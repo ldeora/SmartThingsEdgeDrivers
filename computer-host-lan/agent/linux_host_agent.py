@@ -369,8 +369,12 @@ class CpuWindow:
             if start > cutoff or len(self.samples) < 2:
                 return
             next_stamp, second = self.samples[1]
-            total, idle = self.delta(first, counters)
-            edge_total, edge_idle = self.delta(first, second)
+            full = self.delta(first, counters)
+            edge = self.delta(first, second)
+            if full is None or edge is None:
+                return
+            total, idle = full
+            edge_total, edge_idle = edge
             fraction = (cutoff - start) / (next_stamp - start)
             total -= fraction * edge_total
             idle -= fraction * edge_idle
@@ -400,8 +404,9 @@ class MetricsSampler:
     def start(self) -> None:
         if self._worker is not None:
             raise RuntimeError("CPU collector already started")
-        self._worker = threading.Thread(target=self._collect_cpu, name="cpu-sampler", daemon=True)
-        self._worker.start()
+        worker = threading.Thread(target=self._collect_cpu, name="cpu-sampler", daemon=True)
+        worker.start()
+        self._worker = worker
 
     def close(self) -> None:
         self._stop.set()

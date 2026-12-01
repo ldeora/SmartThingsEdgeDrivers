@@ -228,11 +228,11 @@ class CpuWindowTests(unittest.TestCase):
         for i in range(6):
             self.assertEqual(self.record(2 * i, 1000 + 100 * i, 100 + 20 * i),
                              80.0 if i == 5 else None)
-        self.assertEqual(self.record(12, 1600, 300), 64.0)
+        self.assertEqual(self.record(12, 1600, 400), 64.0)
         # 13: window begins at t=3, halfway through [2,4].
         # t=3..10 contributes 350 total/70 idle; t=10..13
         # contributes 150 total/150 idle: 56% busy.
-        self.assertEqual(self.record(13, 1650, 350), 56.0)
+        self.assertEqual(self.record(13, 1650, 450), 56.0)
 
     def test_counter_weighted_not_mean_of_percentages(self):
         self.record(0, 1000, 100)
@@ -337,6 +337,36 @@ class HTTPTests(unittest.TestCase):
             code, data = self.http(path)
             self.assertEqual(code, 200)
             self.assertEqual(data["id"], info["id"])
+
+    def test_http_metrics_cpu_cache_and_null(self):
+        now = [0.0]
+        window = agent.CpuWindow(clock=lambda: now[0])
+        original = self.state.metrics.cpu
+        self.state.metrics.cpu = window
+        try:
+            code, data = self.http("/v2/metrics")
+            self.assertEqual(code, 200)
+            self.assertIsNone(data["cpu_usage_percent"])
+            for i in range(6):
+                now[0] = 2 * i
+                window.record((1000 + 100 * i, 100 + 20 * i))
+            original_read = agent.read_first
+
+            def no_cpu_read(path):
+                self.assertNotEqual(path, "/proc/stat")
+                return original_read(path)
+
+            with mock.patch.object(agent, "read_first", side_effect=no_cpu_read):
+                for _ in range(4):
+                    code, data = self.http("/v2/metrics")
+                    self.assertEqual(code, 200)
+                    self.assertEqual(data["cpu_usage_percent"], 80.0)
+                now[0] = 15
+                code, data = self.http("/v2/metrics")
+                self.assertEqual(code, 200)
+                self.assertIsNone(data["cpu_usage_percent"])
+        finally:
+            self.state.metrics.cpu = original
 
     def test_authenticated_post_and_replay_rejection(self):
         _, challenge = self.http("/v2/challenge")

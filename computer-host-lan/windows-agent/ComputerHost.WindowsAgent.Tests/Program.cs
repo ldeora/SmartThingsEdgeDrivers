@@ -78,17 +78,17 @@ double? RecordCpu(double stamp, ulong total, ulong idle)
 for (ulong i = 0; i <= 5; i++)
     Assert(RecordCpu(2 * i, 1000 + 100 * i, 100 + 20 * i) == (i == 5 ? (double?)80 : null),
         "CPU full ten-second startup window " + i);
-Assert(RecordCpu(12, 1600, 300) == 64, "CPU rolling window discards old interval");
-Assert(RecordCpu(13, 1650, 350) == 56, "CPU interpolates jittered boundary");
+Assert(RecordCpu(12, 1600, 400) == 64, "CPU rolling window discards old interval");
+Assert(RecordCpu(13, 1650, 450) == 56, "CPU interpolates jittered boundary");
 for (var read = 0; read < 4; read++)
     Assert(cpuWindow.Read() == 56, "CPU repeated read does not advance window");
 cpuNow = 17;
 Assert(cpuWindow.Read() == 56, "CPU four-second freshness boundary");
 cpuNow = 17.001;
 Assert(cpuWindow.Read() is null, "CPU stale value unavailable");
-Assert(RecordCpu(18, 1800, 400) is null, "CPU long gap invalidates history");
+Assert(RecordCpu(18, 1800, 500) is null, "CPU long gap invalidates history");
 for (ulong i = 1; i <= 5; i++)
-    Assert(RecordCpu(18 + 2 * i, 1800 + 100 * i, 400 + 50 * i) == (i == 5 ? (double?)50 : null),
+    Assert(RecordCpu(18 + 2 * i, 1800 + 100 * i, 500 + 50 * i) == (i == 5 ? (double?)50 : null),
         "CPU rebuild after gap " + i);
 cpuNow = 30;
 cpuWindow.Record(null);

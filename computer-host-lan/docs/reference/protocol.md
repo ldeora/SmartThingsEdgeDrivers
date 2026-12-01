@@ -89,7 +89,8 @@ Beginning with rc.4 agents, CPU utilization is 100 × (total counter
 delta minus idle delta) / total counter delta over the most recent
 complete ten-second window ending at the latest background sample.
 Both agents collect approximately every two seconds using monotonic
-clocks that include suspend. A jittered window start is estimated by
+clocks that include suspend. The in-memory history is bounded to 16
+samples; requests cannot append to it. A jittered window start is estimated by
 linear interpolation within the single bracketing counter interval;
 counter differences are weighted by actual CPU time, not averaged as
 individual percentages. Linux counts idle and iowait as idle, excludes
