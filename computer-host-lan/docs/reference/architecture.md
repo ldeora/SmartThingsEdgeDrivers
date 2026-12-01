@@ -23,7 +23,14 @@ are outside the agent's trust boundary.
 | Installers | Versioned Linux standalone protected engine and Windows Setup/PowerShell service maintenance; preserve identity and credentials |
 
 The Windows agent uses GetSystemTimes for CPU, GlobalMemoryStatusEx for
-RAM, the system drive for disk and GetTickCount64 for uptime. Its protected
+RAM, the system drive for disk and GetTickCount64 for uptime. Beginning
+with rc.4, both agents collect CPU counters in a background worker every
+two seconds and maintain a bounded ten-second rolling window independent
+of requests. Monotonic suspend-inclusive clocks, gap/reset invalidation
+and read-time freshness checks prevent reuse of old windows after
+interruptions. Linux starts/stops its collector with the HTTP server;
+Windows uses the existing hosted sampling service. See the
+[metrics contract](protocol.md#v2metrics-field-names). Its protected
 boot-session identity is heuristic, not an electrical sensor. Fast Startup
 can preserve kernel uptime. Linux reads the kernel boot ID. Both advertise
 power only when configured and available; neither fabricates missing

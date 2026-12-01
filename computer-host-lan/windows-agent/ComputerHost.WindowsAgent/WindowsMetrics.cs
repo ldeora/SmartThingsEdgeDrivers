@@ -4,9 +4,11 @@ namespace ComputerHost.WindowsAgent;
 
 public sealed class WindowsMetrics
 {
-    private readonly object _gate = new();
-    private CpuSample? _prior;
-    private double? _currentCpu;
+    private readonly CpuWindow _cpu;
+
+    public WindowsMetrics() : this(new CpuWindow(() => GetTickCount64() / 1000.0)) { }
+
+    public WindowsMetrics(CpuWindow cpu) { _cpu = cpu; }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct WinFileTime { public uint Low; public uint High; public readonly ulong Value => ((ulong)High << 32) | Low; }
@@ -36,27 +38,98 @@ public sealed class WindowsMetrics
 
     public readonly record struct CpuSample(ulong Idle, ulong Kernel, ulong User);
 
-    /// <summary>Kernel includes Idle. Compare deltas, never raw Windows cumulative counters.</summary>
+    private static bool Valid(CpuSample sample) => sample.Idle <= sample.Kernel;
+
+    // Kernel includes Idle. Subtract the cumulative counters before
+    // conversion to double; do not overflow an unsigned sum of deltas.
+    private static (double Total, double Idle)? Delta(CpuSample first, CpuSample after)
+    {
+        if (!Valid(first) || !Valid(after) || after.Idle < first.Idle ||
+            after.Kernel < first.Kernel || after.User < first.User) return null;
+        var kernel = after.Kernel - first.Kernel;
+        var user = after.User - first.User;
+        var idle = after.Idle - first.Idle;
+        var total = (double)kernel + user;
+        return total > 0 && idle <= kernel ? (total, idle) : null;
+    }
+
+    /// <summary>CPU utilization from cumulative counter deltas.</summary>
     public static double? CpuPercent(CpuSample? before, CpuSample after)
     {
-        if (before is not CpuSample first || after.Idle < first.Idle ||
-            after.Kernel < first.Kernel || after.User < first.User) return null;
-        var busyTotal = (after.Kernel - first.Kernel) + (after.User - first.User);
-        var idleDelta = after.Idle - first.Idle;
-        if (busyTotal == 0 || idleDelta > busyTotal) return null;
-        return Math.Round(Math.Clamp(100.0 * (busyTotal - idleDelta) / busyTotal, 0, 100), 1);
+        if (before is not CpuSample first) return null;
+        var delta = Delta(first, after);
+        if (delta is null) return null;
+        return Math.Round(100.0 * (delta.Value.Total - delta.Value.Idle) / delta.Value.Total, 1);
+    }
+
+    public sealed class CpuWindow(Func<double> clock)
+    {
+        public const double SampleSeconds = 2;
+        public const double WindowSeconds = 10;
+        public const double MaxGapSeconds = 4;
+        private const int MaxSamples = 16;
+        private readonly object _gate = new();
+        private readonly List<(double Time, CpuSample Counters)> _samples = new();
+        private double? _current;
+
+        public void Record(CpuSample? counters)
+        {
+            lock (_gate)
+            {
+                var now = clock();
+                _current = null;
+                if (!double.IsFinite(now) || counters is not CpuSample sample || !Valid(sample))
+                {
+                    _samples.Clear();
+                    return;
+                }
+                if (_samples.Count > 0)
+                {
+                    var previous = _samples[^1];
+                    var gap = now - previous.Time;
+                    if (!(gap > 0 && gap <= MaxGapSeconds) ||
+                        Delta(previous.Counters, sample) is null)
+                        _samples.Clear();
+                }
+                _samples.Add((now, sample));
+                if (_samples.Count > MaxSamples) _samples.RemoveAt(0);
+                var cutoff = now - WindowSeconds;
+                while (_samples.Count > 1 && _samples[1].Time <= cutoff)
+                    _samples.RemoveAt(0);
+                var first = _samples[0];
+                if (first.Time > cutoff || _samples.Count < 2) return;
+                var second = _samples[1];
+                var full = Delta(first.Counters, sample);
+                var edge = Delta(first.Counters, second.Counters);
+                if (full is null || edge is null) return;
+                var fraction = (cutoff - first.Time) / (second.Time - first.Time);
+                var total = full.Value.Total - fraction * edge.Value.Total;
+                var idle = full.Value.Idle - fraction * edge.Value.Idle;
+                if (total > 0 && idle >= 0 && idle <= total)
+                    _current = Math.Round(100.0 * (total - idle) / total, 1);
+            }
+        }
+
+        public double? Read()
+        {
+            lock (_gate)
+            {
+                if (_samples.Count == 0) return null;
+                var age = clock() - _samples[^1].Time;
+                return age >= 0 && age <= MaxGapSeconds ? _current : null;
+            }
+        }
     }
 
     public void SampleCpu()
     {
         if (!GetSystemTimes(out var idle, out var kernel, out var user))
-            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "GetSystemTimes failed");
-        var sample = new CpuSample(idle.Value, kernel.Value, user.Value);
-        lock (_gate)
         {
-            _currentCpu = CpuPercent(_prior, sample);
-            _prior = sample;
+            var error = Marshal.GetLastWin32Error();
+            _cpu.Record(null);
+            throw new System.ComponentModel.Win32Exception(error, "GetSystemTimes failed");
         }
+        _cpu.Record(new CpuSample(idle.Value, kernel.Value, user.Value));
     }
 
     public object Read(string id, string bootId)
@@ -97,8 +170,7 @@ public sealed class WindowsMetrics
         }
         catch (IOException) { /* Unknown metric is not zero. */ }
         catch (UnauthorizedAccessException) { /* Unknown metric is not zero. */ }
-        double? cpu;
-        lock (_gate) cpu = _currentCpu;
+        var cpu = _cpu.Read();
         return new
         {
             protocol = AgentContract.Protocol,
@@ -126,7 +198,7 @@ public sealed class CpuSamplingService(WindowsMetrics metrics, ILogger<CpuSampli
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(WindowsMetrics.CpuWindow.SampleSeconds));
         while (!stoppingToken.IsCancellationRequested)
         {
             try { metrics.SampleCpu(); }

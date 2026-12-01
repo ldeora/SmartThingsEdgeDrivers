@@ -17,6 +17,7 @@ import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
 import json
+import math
 import os
 from pathlib import Path
 import platform
@@ -132,15 +133,22 @@ def os_label() -> str:
 def parse_cpu_stat(raw: str | None) -> tuple[int, int] | None:
     if not raw:
         return None
-    first = raw.splitlines()[0].split()
+    lines = raw.splitlines()
+    if not lines:
+        return None
+    first = lines[0].split()
     if len(first) < 5 or first[0] != "cpu":
         return None
     try:
         vals = [int(x) for x in first[1:]]
     except ValueError:
         return None
+    if any(v < 0 for v in vals):
+        return None
+    # guest and guest_nice are already included in user and nice.
+    # Linux reports user,nice,system,idle,iowait,irq,softirq,steal.
     idle = vals[3] + (vals[4] if len(vals) > 4 else 0)
-    return sum(vals), idle
+    return sum(vals[:8]), idle
 
 
 def memory_details(raw: str | None) -> tuple[int | None, float | None, int | None, int | None]:
@@ -307,23 +315,106 @@ def network_details(interface: str | None) -> dict:
     return {"wol_mac": raw, "wol_broadcast": broadcast, "wol_interface": interface}
 
 
-class MetricsSampler:
-    def __init__(self, temperature_path: str | None):
+CPU_SAMPLE_SECONDS = 2.0
+CPU_WINDOW_SECONDS = 10.0
+CPU_MAX_GAP_SECONDS = 4.0
+CPU_MAX_SAMPLES = 16
+
+
+def cpu_clock() -> float:
+    # Linux CLOCK_BOOTTIME is monotonic and includes suspend. A resumed
+    # agent must not publish the pre-suspend sample as current.
+    return time.clock_gettime(time.CLOCK_BOOTTIME)
+
+
+class CpuWindow:
+    """Bounded rolling counter window; only the collector advances it."""
+
+    def __init__(self, clock=cpu_clock):
+        self.clock = clock
         self.lock = threading.Lock()
-        self.last_cpu: tuple[int, int] | None = None
+        self.samples: list[tuple[float, tuple[int, int]]] = []
+        self.current: float | None = None
+
+    @staticmethod
+    def delta(before: tuple[int, int], after: tuple[int, int]) -> tuple[int, int] | None:
+        total, idle = after[0] - before[0], after[1] - before[1]
+        if total <= 0 or idle < 0 or idle > total:
+            return None
+        return total, idle
+
+    def record(self, counters: tuple[int, int] | None) -> None:
+        with self.lock:
+            now = self.clock()
+            self.current = None
+            if (not math.isfinite(now) or counters is None or
+                    not 0 <= counters[1] <= counters[0]):
+                self.samples.clear()
+                return
+            if self.samples:
+                stamp, previous = self.samples[-1]
+                if (not 0 < now - stamp <= CPU_MAX_GAP_SECONDS or
+                        self.delta(previous, counters) is None):
+                    self.samples.clear()
+            self.samples.append((now, counters))
+            if len(self.samples) > CPU_MAX_SAMPLES:
+                del self.samples[0]
+            cutoff = now - CPU_WINDOW_SECONDS
+            # Keep one sample at/before the window start and the next
+            # sample after it. Interpolate only the boundary interval,
+            # using counter differences rather than absolute counters.
+            while len(self.samples) > 1 and self.samples[1][0] <= cutoff:
+                del self.samples[0]
+            start, first = self.samples[0]
+            if start > cutoff or len(self.samples) < 2:
+                return
+            next_stamp, second = self.samples[1]
+            full = self.delta(first, counters)
+            edge = self.delta(first, second)
+            if full is None or edge is None:
+                return
+            total, idle = full
+            edge_total, edge_idle = edge
+            fraction = (cutoff - start) / (next_stamp - start)
+            total -= fraction * edge_total
+            idle -= fraction * edge_idle
+            if total > 0 and 0 <= idle <= total:
+                self.current = round(100.0 * (total - idle) / total, 1)
+
+    def read(self) -> float | None:
+        with self.lock:
+            if not self.samples or not 0 <= self.clock() - self.samples[-1][0] <= CPU_MAX_GAP_SECONDS:
+                return None
+            return self.current
+
+
+class MetricsSampler:
+    def __init__(self, temperature_path: str | None, *, cpu: CpuWindow | None = None):
+        self.cpu = cpu if cpu is not None else CpuWindow()
         self.temperature_path = temperature_path
+        self._stop = threading.Event()
+        self._worker: threading.Thread | None = None
+
+    def _collect_cpu(self) -> None:
+        while not self._stop.is_set():
+            self.cpu.record(parse_cpu_stat(read_first("/proc/stat")))
+            if self._stop.wait(CPU_SAMPLE_SECONDS):
+                break
+
+    def start(self) -> None:
+        if self._worker is not None:
+            raise RuntimeError("CPU collector already started")
+        worker = threading.Thread(target=self._collect_cpu, name="cpu-sampler", daemon=True)
+        worker.start()
+        self._worker = worker
+
+    def close(self) -> None:
+        self._stop.set()
+        if self._worker is not None:
+            self._worker.join(timeout=CPU_MAX_GAP_SECONDS)
 
     def sample(self) -> dict:
-        now = parse_cpu_stat(read_first("/proc/stat"))
-        cpu_percent = None
-        with self.lock:
-            previous = self.last_cpu
-            self.last_cpu = now
-        if now and previous:
-            total = now[0] - previous[0]
-            idle = now[1] - previous[1]
-            if total > 0:
-                cpu_percent = round(100 * max(0, min(1, (total - idle) / total)), 1)
+        cpu_percent = self.cpu.read()
         total_mem, memory_percent, memory_used, memory_available = memory_details(read_first("/proc/meminfo"))
         disk_percent, disk_total, disk_used, disk_available = disk_details()
         temp, temp_label = choose_temperature(self.temperature_path)
@@ -751,10 +842,12 @@ def main(argv=None) -> int:
     server = BoundedHTTPServer((opts.bind, opts.port), make_handler(state))
     print(f"Linux Host Agent {VERSION} ID={identifier} listening on {opts.bind}:{opts.port}", flush=True)
     try:
+        state.metrics.start()
         server.serve_forever(poll_interval=0.5)
     except KeyboardInterrupt:
         pass
     finally:
+        state.metrics.close()
         server.server_close()
     return 0
 

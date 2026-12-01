@@ -2,6 +2,12 @@
 
 ## Unreleased — rc.4
 
+- Linux and Windows: CPU utilization now uses a request-independent
+  rolling ten-second window, with a two-second collection cadence and
+  unavailable values during warm-up, sampling interruptions or stale
+  readings. Linux no longer double-counts guest CPU time. Existing CPU
+  automation thresholds may need review; protocol and units unchanged.
+
 - Windows: intentional compatibility change — Setup and the ZIP installer
   now reject retained state owned by individual administrators rather than
   automatically accepting and canonicalizing it. Some older or manually
