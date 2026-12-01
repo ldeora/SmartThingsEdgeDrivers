@@ -42,6 +42,14 @@ class InstallerAPIReadOnlyTests(unittest.TestCase):
     def inspect_fixture_cli(self, *, python_override=None):
         return api.inspection(root=self.root, python_override=python_override)
 
+    def test_help_describes_read_only_installer_api(self):
+        stdout = StringIO()
+        with contextlib.redirect_stdout(stdout), self.assertRaises(SystemExit) as result:
+            api.main(['--help'])
+        self.assertEqual(result.exception.code, 0)
+        self.assertIn('Computer Host LAN read-only Linux installer JSON API', stdout.getvalue())
+        self.assertNotIn('Experimental', stdout.getvalue())
+
     def test_inspect_never_discloses_private_state(self):
         self.put(core.SYSTEMD_PATHS[0], b'previous service')
         self.put(core.POWER_DROPIN, b'[Service]\n')

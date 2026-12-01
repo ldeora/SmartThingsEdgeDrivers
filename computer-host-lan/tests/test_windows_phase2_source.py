@@ -39,6 +39,15 @@ class WindowsPhase2SourceTests(unittest.TestCase):
         for windows_api in ('GetSystemTimes','GlobalMemoryStatusEx','GetTickCount64','DnsServiceRegister'):
             self.assertIn(windows_api,sources)
 
+    def test_windows_install_warning_describes_unsigned_release(self):
+        install = (WINDOWS / 'scripts/Install-WindowsAgent.ps1').read_text()
+        self.assertIn(
+            "Write-Warning 'Unsigned package: verify the published SHA-256 checksum; "
+            "a matching checksum does not authenticate the publisher.'", install)
+        self.assertNotIn('Unsigned development build', install)
+        self.assertNotIn('Experimental Windows Service installer', install)
+        self.assertNotIn('isolated test PC', install)
+
     def test_setup_scripts_avoid_module_dependent_hash_and_acl_reads(self):
         # Setup invokes native PowerShell 5.1 with restricted auto-loading.
         # Cover the full shipped script inventory, including recovery helpers
