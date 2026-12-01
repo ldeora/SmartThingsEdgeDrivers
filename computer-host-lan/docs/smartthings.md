@@ -78,7 +78,11 @@ See [troubleshooting](troubleshooting.md) if the state seems wrong.
 
 Use Switch On to request wake and Switch Off to request shutdown if power
 control is enabled. The separate Wake, Restart and Sleep buttons offer
-the corresponding operations. Use **Host Status = Running** for a routine
+the corresponding operations. When the last health poll succeeded, Switch
+On and (beginning with rc.4) momentary Wake verify health instead of sending
+another magic packet or displaying Starting. If that poll fails, a later
+explicit Wake can request transmission; the same command does not retry.
+Use **Host Status = Running** for a routine
 that needs a responding agent; use **Stopped** as an inferred shutdown
 outcome, not a safety interlock. Unreachable alone does not distinguish
 network failure, a stopped service and a powered-off PC. Save work and keep

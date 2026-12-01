@@ -63,7 +63,7 @@ try {
       foreach ($field in $contract.protocol_envelope_required) {
         if ($null -eq $response.PSObject.Properties[$field]) { throw "Missing v2 envelope field: $field" }
       }
-      if ($response.protocol -cne $contract.name -or $response.api_version -isnot [ValueType] -or
+      if ($response.protocol -cne $contract.name -or ($response.api_version -isnot [int] -and $response.api_version -isnot [long]) -or
           $response.api_version -ne $contract.api_version -or $response.platform -cne 'windows' -or
           $response.id -cne $id) { throw 'Incorrect v2 response envelope' }
     }

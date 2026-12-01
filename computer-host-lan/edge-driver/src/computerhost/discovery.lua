@@ -93,7 +93,7 @@ function M.save_fields(device,host,port,id,name,info)
       -- containing commas must not become multiple advertised commands.
       local actions={}
       for _,action in ipairs(info.power_actions) do
-        if action=="shutdown" or action=="reboot" or action=="suspend" then
+        if type(action)=="string" and C.POWER_ACTIONS[action] then
           actions[#actions+1]=action
         end
       end

@@ -36,6 +36,26 @@ Assert(AgentContract.ServiceType == "_computerhost._tcp.local", "same mDNS servi
 Assert(AgentContract.SupportedPowerActions.SequenceEqual(new[] { "reboot", "shutdown", "suspend" }), "opt-in power actions contract");
 Assert(AgentContract.MonitoringFeatures.SequenceEqual(new[] { "health", "metrics", "wol-metadata" }), "monitoring capabilities");
 Assert(JsonSerializer.Serialize(AgentContract.Envelope("x")).Contains("\"api_version\":2"), "protocol JSON snake_case");
+// Exercise the same response factory used by the real HTTP 202 path,
+// without dispatching a physical power operation.
+foreach (var action in AgentContract.SupportedPowerActions)
+{
+    using var acceptedDocument = JsonDocument.Parse(JsonSerializer.Serialize(
+        AgentContract.PowerAccepted("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", action)));
+    var response = acceptedDocument.RootElement;
+    Assert(response.EnumerateObject().Count() == 6 &&
+        response.GetProperty("protocol").GetString() == "computer-host-agent" &&
+        response.GetProperty("api_version").GetInt32() == 2 &&
+        response.GetProperty("platform").GetString() == "windows" &&
+        response.GetProperty("id").GetString() == "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" &&
+        response.GetProperty("accepted").GetBoolean() &&
+        response.GetProperty("action").GetString() == action,
+        "actual accepted-power response factory v2 envelope " + action);
+}
+var overlappingPayloadRejected = false;
+try { AgentContract.Envelope("x", ("id", "replacement")); }
+catch (ArgumentException) { overlappingPayloadRejected = true; }
+Assert(overlappingPayloadRejected, "payload cannot override authoritative response envelope");
 
 // Cross-language vector from shared/contract-v2.json, verified against Linux Python and Lua.
 var vector = new PowerAuthentication(string.Concat(Enumerable.Repeat("01", 32)));

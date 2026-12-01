@@ -200,7 +200,7 @@ function M.fetch_health(host,port)
 end
 function M.fetch_metrics(host,port) return fetch(host,port,"/v2/metrics") end
 function M.control(host,port,uuid,key,action)
-  if action~="shutdown" and action~="suspend" and action~="reboot" then return nil,"invalid power action" end
+  if not C.POWER_ACTIONS[action] then return nil,"invalid power action" end
   if not SHA.hmac_hex(key,"") then return nil,"missing/invalid 256-bit control key" end
   local challenge,err,challenge_status=fetch(host,port,"/v2/challenge")
   if not challenge then return nil,err,challenge_status end
