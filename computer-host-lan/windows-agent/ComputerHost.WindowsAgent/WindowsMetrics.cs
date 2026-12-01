@@ -171,26 +171,20 @@ public sealed class WindowsMetrics
         catch (IOException) { /* Unknown metric is not zero. */ }
         catch (UnauthorizedAccessException) { /* Unknown metric is not zero. */ }
         var cpu = _cpu.Read();
-        return new
-        {
-            protocol = AgentContract.Protocol,
-            api_version = AgentContract.ApiVersion,
-            platform = AgentContract.Platform,
-            id,
-            cpu_usage_percent = cpu,
-            memory_usage_percent = Math.Round(100.0 * memoryUsedBytes / Math.Max(1.0, mem.TotalPhys), 1),
-            memory_total_bytes = mem.TotalPhys,
-            memory_used_bytes = memoryUsedBytes,
-            memory_available_bytes = memoryAvailableBytes,
-            disk_root_usage_percent = disk,
-            disk_root_total_bytes = diskTotalBytes,
-            disk_root_used_bytes = diskUsedBytes,
-            disk_root_available_bytes = diskAvailableBytes,
-            cpu_temperature_c = (double?)null,
-            cpu_temperature_label = (string?)null,
-            uptime_seconds = Math.Round(GetTickCount64() / 1000.0, 1),
-            boot_id = bootId
-        };
+        return AgentContract.Envelope(id,
+            ("cpu_usage_percent", cpu),
+            ("memory_usage_percent", Math.Round(100.0 * memoryUsedBytes / Math.Max(1.0, mem.TotalPhys), 1)),
+            ("memory_total_bytes", mem.TotalPhys),
+            ("memory_used_bytes", memoryUsedBytes),
+            ("memory_available_bytes", memoryAvailableBytes),
+            ("disk_root_usage_percent", disk),
+            ("disk_root_total_bytes", diskTotalBytes),
+            ("disk_root_used_bytes", diskUsedBytes),
+            ("disk_root_available_bytes", diskAvailableBytes),
+            ("cpu_temperature_c", null),
+            ("cpu_temperature_label", null),
+            ("uptime_seconds", Math.Round(GetTickCount64() / 1000.0, 1)),
+            ("boot_id", bootId));
     }
 }
 

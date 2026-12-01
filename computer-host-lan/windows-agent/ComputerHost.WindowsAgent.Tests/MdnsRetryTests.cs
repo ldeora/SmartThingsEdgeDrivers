@@ -39,6 +39,30 @@ internal static class MdnsRetryTests
 
     internal static async Task Run()
     {
+        var constructed = false;
+        var native = new MdnsAdvertisingService.Native((name, host, ip4, ip6, port,
+            priority, weight, count, keys, values) =>
+        {
+            constructed = true;
+            Check(name == $"Computer Host Agent (Windows) on {Environment.MachineName}._computerhost._tcp.local",
+                "actual native service name matches v2 service type/domain");
+            Check(host == Environment.MachineName + ".local" && port == 18766 &&
+                ip4 == IntPtr.Zero && ip6 == IntPtr.Zero && priority == 0 && weight == 0,
+                "actual native host and custom port");
+            var txt = new Dictionary<string, string>();
+            for (var i = 0; i < count; i++)
+            {
+                var key = Marshal.PtrToStringUni(Marshal.ReadIntPtr(keys, i * IntPtr.Size))!;
+                var value = Marshal.PtrToStringUni(Marshal.ReadIntPtr(values, i * IntPtr.Size))!;
+                txt.Add(key, value);
+            }
+            Check(txt.Count == 3 && txt["platform"] == "windows" &&
+                txt["agent"] == "computer-host-agent" && txt["api"] == "2",
+                "actual marshalled native TXT values match v2 contract");
+            return IntPtr.Zero; // no real native instance or registration
+        });
+        Check(native.Construct(new AgentOptions { Port = 18766 }) == IntPtr.Zero && constructed,
+            "production construction invoked native boundary");
         foreach (uint immediate in new uint[] { 9506, 5 })
         {
             using var stop = new CancellationTokenSource();

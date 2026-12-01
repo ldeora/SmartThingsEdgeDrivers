@@ -106,13 +106,29 @@ class MetadataRecoveryTests(unittest.TestCase):
             dev.preferences.controlKey=string.rep('a',64)
             fields[C.FIELD_POWER_ACTIONS]='reboot,shutdown,suspend'
             local control_result
+            local control_calls=0
             package.loaded['computerhost.api'].control=function()
+              control_calls=control_calls+1
               return control_result[1],control_result[2]
             end
+            for _,advertised in ipairs({'notshutdown','shutdown-extra','reboot,suspend',''}) do
+              fields[C.FIELD_POWER_ACTIONS]=advertised
+              fields[C.FIELD_PENDING_ACTION]=nil
+              ok,err=Power.action(dev,'shutdown')
+              assert(not ok and err:find('does not advertise',1,true))
+              assert(control_calls==0 and fields[C.FIELD_PENDING_ACTION]==nil)
+            end
+            info={id=valid,power_actions={'reboot,shutdown','notshutdown',{},'suspend'}}
+            assert(D.refresh_fields(dev,'192.168.50.123',8765))
+            assert(fields[C.FIELD_POWER_ACTIONS]=='suspend')
+            ok,err=Power.action(dev,'shutdown')
+            assert(not ok and control_calls==0)
+            fields[C.FIELD_POWER_ACTIONS]='reboot,shutdown,suspend'
             for _,reason in ipairs({
               'HTTP status 409 (power operation already pending)',
               'HTTP status 409 (Windows shutdown or reboot is already in progress)',
-              'HTTP status 503 (Service Unavailable)'}) do
+              'HTTP status 503 (Service Unavailable)',
+              'HTTP transport failed: timeout'}) do
               control_result={nil,reason}
               fields[C.FIELD_PENDING_ACTION]=nil
               ok,err=Power.action(dev,'shutdown')

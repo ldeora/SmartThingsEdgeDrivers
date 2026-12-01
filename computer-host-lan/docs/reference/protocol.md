@@ -154,7 +154,9 @@ Existing custom capability attributes must retain their semantics. Account-level
   (lowercase hex signature). Nonces are one-time-use; invalid signatures
   do not consume them. Windows also binds a challenge to the requesting
   remote address; Linux does not. Reject request bodies and transfer encoding.
-  No silent retry of accepted signed requests.
+  No automatic replay of signed POSTs, including when a request was sent
+  but its response was lost. Uncertain acceptance is not acknowledged as
+  a successful action.
 * POST response on acceptance is HTTP 202 including `accepted:true`, `action`,
   UUID and protocol envelope. Unauthorized=401, disabled=403,
   helper unavailable=503, unacceptable request=400/404.

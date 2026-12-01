@@ -398,6 +398,13 @@ local function momentary(driver,device,command)
     end
   end
   if component=="wake" then
+    if device:get_field(C.FIELD_LAST_OK) then
+      -- Mirror switch ON: verify recent reachability instead of replacing
+      -- a running/rebooting/suspending host with a spurious Wake transition.
+      -- A failed poll is not permission to send a second command here.
+      poll(driver,device,"wake command: already reachable")
+      return
+    end
     local ok,err=Power.wake(device)
     if not ok then log.error("Computer Host Wake rejected: "..tostring(err)); return end
     host_status(device,"starting")

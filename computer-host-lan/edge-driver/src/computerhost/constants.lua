@@ -7,6 +7,7 @@ M.BASIC_PROFILE_NAME = "computer-host"
 M.PROTOCOL_NAME = "computer-host-agent"
 M.PROTOCOL_VERSION = 2
 M.PLATFORMS = {linux = true, windows = true}
+M.POWER_ACTIONS = {shutdown = true, reboot = true, suspend = true}
 function M.profile_for(platform)
   return platform == "windows" and M.WINDOWS_PROFILE_NAME or M.PROFILE_NAME
 end

@@ -38,7 +38,12 @@ measurements. The protocol is separate from application versioning.
 
 ## Discovery and identity
 
-DNS-SD advertises _computerhost._tcp.local; info validation creates a device
+DNS-SD advertises _computerhost._tcp.local; Windows uses the service type,
+platform, protocol and API constants from AgentContract at native instance
+construction. Linux's static Avahi XML is verified against the shared
+contract fixture. Successful agent responses use the platform's common
+flat response envelope; HTTP errors retain their existing formats.
+Info validation creates a device
 network ID of computer-host:<lowercase UUID>. A matching known responsive
 endpoint wins over a competing candidate; after failure, a matching new
 endpoint may be selected but must pass normal health confirmation before
@@ -77,7 +82,9 @@ must not masquerade as power completion.
 Pending actions expire after 180 seconds; settled Stopped/Suspended may
 survive continued host silence. During shutdown grace, duplicate OFF and
 conflicting actions cannot overwrite the pending action. Momentary Wake
-sends a packet but is not physical confirmation. Read
+refreshes health instead of sending a packet when the last poll succeeded;
+otherwise packet transmission is not physical confirmation. The driver
+stores and matches only exact supported advertised action tokens. Read
 [Host Status](../smartthings.md#host-status-and-the-switch) for user semantics.
 
 HTTP 202 has platform-specific meaning: Linux shutdown/reboot helper accepts

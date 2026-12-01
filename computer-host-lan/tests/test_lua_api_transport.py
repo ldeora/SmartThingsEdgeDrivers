@@ -82,13 +82,11 @@ class LuaHTTPTransportTests(unittest.TestCase):
                 end
             }
 
-            package.loaded['computerhost.constants'] = {
-                HTTP_TIMEOUT = 4,
-                HTTP_TOTAL_DEADLINE = 8,
-                DRIVER_VERSION = '0.4.5-rc.1',
-                PROTOCOL_NAME = 'computer-host-agent',
-                PROTOCOL_VERSION = 2
-            }
+            -- Load the actual driver constants through package.path.
+            -- Only transport dependencies are doubled; do not shadow the
+            -- production protocol/timeout contract with a stale table.
+            local C = require 'computerhost.constants'
+            assert(C.HTTP_TIMEOUT == 4 and C.HTTP_TOTAL_DEADLINE == 8)
             package.loaded['computerhost.util'] = {
                 parse_host_port = function(host, port) return host, port end,
                 host_for_url = function(host) return host end,
@@ -219,6 +217,10 @@ class LuaHTTPTransportTests(unittest.TestCase):
                 ok,err=sock:send('GET /v2/health HTTP/1.1\r\n\r\n')
                 if not ok then return nil,err end
                 if mode=='exception' then error('injected parser error') end
+                -- The POST was sent, but its response is unavailable.
+                if mode=='uncertain-post' and request.method=='POST' then
+                    return nil,'timeout'
+                end
                 if mode=='compatibility' or (mode=='compatibility-post' and request.method=='POST') then
                     local token,extra=coroutine.yield('alternate wait',nil,4,'extra')
                     assert(token=='resume' and extra==42)
@@ -354,6 +356,19 @@ class LuaHTTPTransportTests(unittest.TestCase):
             assert(created==2 and completed==2 and closed==2 and #diagnostics==1)
         """)
 
+
+    def test_uncertain_post_is_not_replayed_or_acknowledged(self):
+        self.run_lua(self.DEADLINE_FIXTURE + r"""
+            mode='uncertain-post'
+            local thread=coroutine.create(function()
+                return api.control('127.0.0.1',8765,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',string.rep('0',64),'shutdown')
+            end)
+            local resumed,accepted,err=coroutine.resume(thread)
+            assert(resumed and not accepted and err:find('timeout',1,true))
+            assert(coroutine.status(thread)=='dead')
+            assert(created==2 and closed==2 and completed==1,
+                   'one challenge and one uncertain POST, no retry')
+        """)
 
     def test_compatibility_during_post_does_not_replay(self):
         self.run_lua(self.DEADLINE_FIXTURE + r"""

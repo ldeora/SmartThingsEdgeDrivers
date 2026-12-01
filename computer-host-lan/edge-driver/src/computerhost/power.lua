@@ -53,8 +53,12 @@ local function action(device,action)
   local key=U.key(device)
   if not key then return false,"missing/invalid 64-character control key" end
   local declared=device:get_field(C.FIELD_POWER_ACTIONS)
-  if type(declared)=="string" and not declared:find(action,1,true) then
-    return false,"agent does not advertise power control: "..action
+  if type(declared)=="string" then
+    local advertised=false
+    for token in declared:gmatch("[^,]+") do
+      if token==action then advertised=true; break end
+    end
+    if not advertised then return false,"agent does not advertise power control: "..action end
   end
   local host,port=address(device)
   if not host then return false,"unknown agent address" end

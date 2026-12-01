@@ -42,34 +42,22 @@ _ = app.Services.GetRequiredService<PowerConfiguration>();
 app.MapGet("/v2/info", (PersistentIdentity identity, PowerConfiguration power, WolMetadata wol) =>
 {
     var build = Environment.OSVersion.Version.Build;
-    return Results.Json(new
-    {
-        protocol = AgentContract.Protocol,
-        api_version = AgentContract.ApiVersion,
-        agent_version = AgentContract.AgentVersion,
-        id = identity.Id,
-        hostname = Environment.MachineName,
-        platform = AgentContract.Platform,
-        os = $"Microsoft Windows (build {build})",
-        features = power.Enabled
+    return Results.Json(AgentContract.Envelope(identity.Id,
+        ("agent_version", AgentContract.AgentVersion),
+        ("hostname", Environment.MachineName),
+        ("os", $"Microsoft Windows (build {build})"),
+        ("features", power.Enabled
             ? AgentContract.MonitoringFeatures.Concat(new[] { "power-control" }).ToArray()
-            : AgentContract.MonitoringFeatures,
-        power_actions = power.Enabled ? AgentContract.SupportedPowerActions : Array.Empty<string>(),
-        wol_mac = wol.Mac,
-        wol_broadcast = wol.Broadcast,
-        wol_interface = wol.InterfaceId
-    });
+            : AgentContract.MonitoringFeatures),
+        ("power_actions", power.Enabled ? AgentContract.SupportedPowerActions : Array.Empty<string>()),
+        ("wol_mac", wol.Mac),
+        ("wol_broadcast", wol.Broadcast),
+        ("wol_interface", wol.InterfaceId)));
 });
-app.MapGet("/v2/health", (PersistentIdentity identity, BootSession session) => Results.Json(new
-{
-    protocol = AgentContract.Protocol,
-    api_version = AgentContract.ApiVersion,
-    platform = AgentContract.Platform,
-    id = identity.Id,
-    status = "running",
-    boot_id = session.BootId,
-    uptime_seconds = Math.Round(WindowsMetrics.GetTickCount64() / 1000.0, 1)
-}));
+app.MapGet("/v2/health", (PersistentIdentity identity, BootSession session) =>
+    Results.Json(AgentContract.Envelope(identity.Id, ("status", "running"),
+        ("boot_id", session.BootId),
+        ("uptime_seconds", Math.Round(WindowsMetrics.GetTickCount64() / 1000.0, 1)))));
 app.MapGet("/v2/metrics", (PersistentIdentity identity, BootSession session, WindowsMetrics metrics) =>
     Results.Json(metrics.Read(identity.Id, session.BootId)));
 
@@ -81,8 +69,7 @@ app.MapGet("/v2/challenge", (HttpContext context, PersistentIdentity identity, P
     var nonce = power.Authentication.Issue(remote);
     if (nonce is null) return Results.StatusCode(429);
     context.Response.Headers["Cache-Control"] = "no-store";
-    return Results.Json(new { protocol = AgentContract.Protocol, api_version = AgentContract.ApiVersion,
-        platform = AgentContract.Platform, id = identity.Id, nonce, expires_in = 30 });
+    return Results.Json(AgentContract.Envelope(identity.Id, ("nonce", nonce), ("expires_in", 30)));
 });
 app.MapPost("/v2/power/{action}", (string action, HttpContext context, PersistentIdentity identity,
     PowerConfiguration power, PowerDispatcher dispatcher) =>
@@ -103,8 +90,7 @@ app.MapPost("/v2/power/{action}", (string action, HttpContext context, Persisten
     if (dispatch != PowerDispatchResult.Accepted)
         return Results.StatusCode(503);
     context.Response.Headers["Cache-Control"] = "no-store";
-    return Results.Json(new { protocol = AgentContract.Protocol, api_version = AgentContract.ApiVersion,
-        platform = AgentContract.Platform, id = identity.Id, accepted = true, action }, statusCode: 202);
+    return Results.Json(AgentContract.PowerAccepted(identity.Id, action), statusCode: 202);
 });
 app.MapFallback(() => Results.NotFound());
 

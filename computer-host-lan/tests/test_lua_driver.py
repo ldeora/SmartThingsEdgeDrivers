@@ -185,6 +185,27 @@ class LuaDriverTests(unittest.TestCase):
             assert(#device.events==previous_events) -- health confirms without switch bounce
             assert(fields.computerhost_pending_action==nil)
             assert(fields.computerhost_host_failures==0)
+            -- Momentary Wake on a verified running host is only a health
+            -- refresh: no magic packet, pending action or Starting event.
+            local momentary_wakes=wakes
+            local momentary_events=#device.events
+            TEMPLATE.capability_handlers.momentary.push(driver,device,{component='wake'})
+            assert(wakes==momentary_wakes and #device.events==momentary_events)
+            assert(device.last_status=='running' and fields.computerhost_pending_action==nil)
+            -- A stale reachability flag followed by a failed poll must not
+            -- manufacture Starting or send a Wake in the same command.
+            healthy=false
+            TEMPLATE.capability_handlers.momentary.push(driver,device,{component='wake'})
+            assert(wakes==momentary_wakes and fields.computerhost_last_ok==false)
+            assert(fields.computerhost_pending_action==nil and device.last_status=='running')
+            -- Once known unreachable, the ordinary momentary Wake still
+            -- transmits a packet and records Starting, not an accepted switch.
+            TEMPLATE.capability_handlers.momentary.push(driver,device,{component='wake'})
+            assert(wakes==momentary_wakes+1 and #device.events==momentary_events)
+            assert(fields.computerhost_pending_action=='wake' and device.last_status=='starting')
+            healthy=true
+            timers['Computer Host health'].fn()
+            assert(fields.computerhost_pending_action==nil and device.last_status=='running')
             -- If users disable outage-based OFF inference, stay ON.
             device.preferences.assumeOffWhenUnreachable=false
             healthy=false
