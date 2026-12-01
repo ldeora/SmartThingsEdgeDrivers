@@ -412,7 +412,7 @@ func userFacingPrivilegeFailure(reply privilegedResult) error {
 		return errors.New("the existing installation or operating environment needs attention. Check the read-only inspection before retrying")
 	case "aborted":
 		if reply.FailureStage == "power_configuration" {
-			return errors.New("operation aborted before applying changes: the power drop-in or historical service command could not be recognized safely. Ask an administrator to inspect enable-power.conf, preserve a copy outside systemd drop-in directories if safe, and explicitly choose the desired power setting on retry. For historical restore, choose a backup recording the power setting")
+			return errors.New("operation aborted before applying changes: the power drop-in or historical service command could not be recognized safely. Ask an administrator to inspect enable-power.conf, if safe, move the original file to a protected location outside systemd drop-in directories, and explicitly choose the desired power setting on retry. For historical restore, choose a backup recording the power setting")
 		}
 		if reply.Operation == "restore" {
 			return errors.New("historical restore was aborted before applying changes; check the current installation and selected backup")
