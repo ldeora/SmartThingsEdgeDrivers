@@ -13,9 +13,30 @@ param(
   [string]$InstallResultPath = '',
   [switch]$UseExistingFiles,
   [string]$HubIPv4 = '',
-  [string]$DiagnosticPath = ''
+  [string]$DiagnosticPath = '',
+  [string]$ExpectedVersion = ''
 )
 $ErrorActionPreference = 'Stop'
+
+# Inno can run Windows PowerShell 5.1 with restricted module auto-loading.
+# Stream file bytes through the .NET hash implementation; never emit the
+# digest into diagnostics. The caller compares or stores it in memory only.
+function Get-FileSha256([string]$Path) {
+  $sha256 = [Security.Cryptography.SHA256]::Create()
+  try {
+    $stream = [IO.File]::OpenRead($Path)
+    try {
+      return ([BitConverter]::ToString($sha256.ComputeHash($stream))).Replace('-', '')
+    } finally { $stream.Dispose() }
+  } finally { $sha256.Dispose() }
+}
+$zipPrepared = $false
+$zipCommitStarted = $false
+$freshStarted = $false
+$serviceAttempted = $false
+$serviceCreated = $false
+$firewallAttempted = $false
+$firewallCreated = $false
 try {
   $inspectionStage = 'initialization'
   $service = 'ComputerHostAgent'
@@ -52,7 +73,31 @@ try {
       $PublishedDirectory = Join-Path (Split-Path -Parent $PSScriptRoot) 'publish/win-x64'
     }
     $source = Join-Path $PublishedDirectory 'ComputerHost.WindowsAgent.exe'
-    if (-not (Test-Path -LiteralPath $source)) { throw "Published executable not found: $source" }
+    if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw "Published executable not found: $source" }
+    if ($UseExistingFiles -and -not [string]::Equals(
+        [IO.Path]::GetFullPath($PublishedDirectory).TrimEnd('\'),
+        [IO.Path]::GetFullPath($programs).TrimEnd('\'),
+        [StringComparison]::OrdinalIgnoreCase)) {
+      throw '-UseExistingFiles requires PublishedDirectory to be the Program Files install directory.'
+    }
+    # Setup supplies its compiled-in version; ZIP/source installs use the
+    # published executable's informational version (without build metadata).
+    if (-not $ExpectedVersion) {
+      $ExpectedVersion = ([Diagnostics.FileVersionInfo]::GetVersionInfo(
+        [IO.Path]::GetFullPath($source)).ProductVersion -split '\+', 2)[0]
+    }
+    if ($ExpectedVersion -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+(?:-(?:rc|beta)\.[0-9]+)?\z') {
+      throw 'Cannot determine a valid expected agent version before installation.'
+    }
+    $healthScript = Join-Path $PSScriptRoot 'Check-WindowsAgentHealth.ps1'
+    $prepareScript = Join-Path $PSScriptRoot 'Prepare-WindowsAgentUpgrade.ps1'
+    $restoreScript = Join-Path $PSScriptRoot 'Restore-WindowsAgentUpgrade.ps1'
+    if (-not (Test-Path -LiteralPath $healthScript -PathType Leaf)) { throw 'Matching agent health script missing.' }
+    if (-not $UseExistingFiles -and
+        (-not (Test-Path -LiteralPath $prepareScript -PathType Leaf) -or
+         -not (Test-Path -LiteralPath $restoreScript -PathType Leaf))) {
+      throw 'Matching upgrade recovery scripts missing.'
+    }
   }
   $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
   if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Run PowerShell as Administrator.' }
@@ -252,7 +297,12 @@ try {
         $security = ([IO.FileInfo]::new($Path)).GetAccessControl()
       }
     } else {
-      $security = Get-Acl -LiteralPath $Path -ErrorAction Stop
+      # .NET (PowerShell 7) exposes the equivalent extension methods.
+      if ($isDirectory) {
+        $security = [System.IO.FileSystemAclExtensions]::GetAccessControl([IO.DirectoryInfo]::new($Path))
+      } else {
+        $security = [System.IO.FileSystemAclExtensions]::GetAccessControl([IO.FileInfo]::new($Path))
+      }
     }
     $descriptor = [Security.AccessControl.RawSecurityDescriptor]::new(
       $security.GetSecurityDescriptorBinaryForm(), 0)
@@ -294,14 +344,64 @@ try {
     Assert-TrustedStateEntry $state 'Directory'
     Assert-ExistingStateFiles
   }
-  # Setup's final read-only validation uses the explicit settings chosen in
-  # the wizard. It does not depend on the earlier preference inspection.
+  # Validate the same bounded credential format as the service before any
+  # stop, copy or ACL change. Never echo the retained secret or its hash.
+  $tokenPath = Join-Path $state 'control-token'
+  $identityPath = Join-Path $state 'installation-id'
+  function Assert-RetainedPowerKey {
+    Assert-TrustedStateEntry $tokenPath 'ControlToken'
+    $stream = [IO.File]::Open($tokenPath, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+    try {
+      if ($stream.Length -gt 256) { throw 'Existing control-token invalid or oversized; refusing to rotate automatically.' }
+      $reader = [IO.StreamReader]::new($stream)
+      try {
+        if ($reader.ReadToEnd().Trim() -cnotmatch '^[a-fA-F0-9]{64}\z') {
+          throw 'Existing control-token invalid or oversized; refusing to rotate automatically.'
+        }
+      } finally { $reader.Dispose() }
+    } finally { $stream.Dispose() }
+  }
+  $retainedKeyHash = $null
+  $retainedIdentityHash = $null
+  if (Test-StateEntryPresent $tokenPath) {
+    if ($effectivePower) { Assert-RetainedPowerKey }
+    # Record continuity of bounded, ACL-validated material even on opt-out.
+    # An oversized disabled token is neither consumed nor rewritten.
+    if ((Get-Item -LiteralPath $tokenPath -Force).Length -le 256) {
+      $retainedKeyHash = (Get-FileSha256 $tokenPath)
+    }
+  } elseif ($effectivePower -and $existing -and $previousPower) {
+    throw 'Previously enabled control-token is missing. Preserve identity; disable power explicitly or recover the original key before retrying.'
+  }
+  if (Test-StateEntryPresent $identityPath) {
+    $id = [IO.File]::ReadAllText($identityPath, [Text.Encoding]::ASCII).Trim()
+    $guid = [Guid]::Empty
+    if (-not [Guid]::TryParseExact($id, 'D', [ref]$guid) -or $guid.ToString('D') -cne $id) {
+      throw 'Existing installation identity is invalid; refusing to regenerate it.'
+    }
+    $retainedIdentityHash = (Get-FileSha256 $identityPath)
+  } elseif ($existing) {
+    throw 'Existing service has no retained installation identity; preserve state and recover the original identity before retrying.'
+  }
+  # A fresh operation has no previous service snapshot. Do not overwrite
+  # an existing firewall rule that could not be attributed to this attempt.
+  if (-not $existing -and -not $SkipFirewall) {
+    $priorRules = @(Get-NetFirewallRule -PolicyStore PersistentStore -ErrorAction Stop |
+      Where-Object Name -eq 'ComputerHostAgent-TCP8765')
+    if ($priorRules.Count -ne 0) { throw 'Existing firewall rule without an installed service; inspect it before reinstalling.' }
+  }
+  # Setup's final read-only validation uses the actual chosen settings.
   if ($ValidateOnly) { return }
   if ($PSCmdlet.ShouldProcess($service, ('Install service; power enabled: ' + $effectivePower))) {
-    # Stop the existing agent before changing its persistent-state ACLs.
-    if ($existing -and $existing.Status -ne 'Stopped') {
-      Stop-Service -Name $service -ErrorAction Stop
+    # Setup already owns its pre-copy snapshot. ZIP upgrades must use the
+    # same preparation/restore pair, never stop and overwrite directly.
+    if (-not $UseExistingFiles) {
+      & $prepareScript -SkipFirewallSnapshot:$SkipFirewall
+      $zipPrepared = [bool]$existing
+    } elseif ($existing -and (Get-Service -Name $service).Status -ne 'Stopped') {
+      throw 'Setup did not stop the existing service before copying files.'
     }
+    $freshStarted = -not $existing
     # This API creates the directory with its final DACL atomically. If an
     # attacker wins the path-creation race, an existing directory is returned
     # unchanged and the immediate owner/ACL/reparse check below rejects it.
@@ -388,16 +488,15 @@ try {
         $serviceSid, 'Read', 'Allow'))
       Set-StateFileAcl $tokenPath $keyAcl
       Assert-TrustedStateEntry $tokenPath 'ControlToken'
-      $existingKey = (Get-Content -LiteralPath $tokenPath -Raw).Trim()
-      if ($existingKey -cnotmatch '^[a-fA-F0-9]{64}$') {
-        throw 'Existing control-token invalid; refusing to rotate automatically.'
-      }
+      Assert-RetainedPowerKey
     }
     if (-not $existing) {
       # sc.exe requires the unusual spaces after its "name=" arguments.
       $binPath = '"' + $exe + '"'
+      $serviceAttempted = $true
       & sc.exe create $service 'binPath=' $binPath 'start=' 'auto' 'obj=' 'NT AUTHORITY\LocalService' 'DisplayName=' 'Computer Host Agent (monitoring)' | Out-Host
       if ($LASTEXITCODE -ne 0) { throw 'Unable to register ComputerHostAgent Windows Service' }
+      $serviceCreated = $true
       & sc.exe failure $service 'reset=' '3600' 'actions=' 'restart/5000/restart/10000/none/0' | Out-Host
       if ($LASTEXITCODE -ne 0) { throw 'Unable to set service recovery' }
     }
@@ -418,10 +517,18 @@ try {
     }
     # The firewall must match the actual HTTP listener, not just its default.
     if (-not $SkipFirewall) {
-      Get-NetFirewallRule -Name 'ComputerHostAgent-TCP8765' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+      if ($existing) {
+        Get-NetFirewallRule -PolicyStore PersistentStore -Name 'ComputerHostAgent-TCP8765' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction Stop
+      } else {
+        $priorRules = @(Get-NetFirewallRule -PolicyStore PersistentStore -ErrorAction Stop |
+          Where-Object Name -eq 'ComputerHostAgent-TCP8765')
+        if ($priorRules.Count -ne 0) { throw 'Firewall rule appeared during fresh installation; refusing to overwrite it.' }
+      }
+      $firewallAttempted = $true
       New-NetFirewallRule -Name 'ComputerHostAgent-TCP8765' -DisplayName 'Computer Host Agent (trusted LAN)' `
         -Direction Inbound -Action Allow -Protocol TCP -LocalPort $listenPort -Program $exe -Profile Private `
-        -RemoteAddress $remoteScope | Out-Null
+        -RemoteAddress $remoteScope -ErrorAction Stop | Out-Null
+      $firewallCreated = $true
       Write-Warning "Firewall allows TCP $listenPort only from $remoteScope on PRIVATE networks. UDP/5353 mDNS remains subject to Windows network discovery policy."
       # Loopback /v2/health cannot detect a hub blocked by a Public profile.
       # This check only warns; never silently switch the Windows network to
@@ -469,6 +576,25 @@ try {
     if (Test-Path -LiteralPath $bootSessionPath) {
       Assert-TrustedStateEntry $bootSessionPath 'AgentFile'
     }
+    # Mandatory gate is inside the operation, so a failed fresh health
+    # check can clean up its own service/rule rather than restore nothing.
+    & $healthScript -ExpectedVersion $ExpectedVersion
+    if ((Get-Service -Name $service -ErrorAction Stop).Status -ne 'Running') {
+      throw 'Agent service did not remain running after the health gate.'
+    }
+    if ($retainedIdentityHash -and (Get-FileSha256 $identityPath) -cne $retainedIdentityHash) {
+      throw 'Retained installation identity changed during installation.'
+    }
+    if ($retainedKeyHash -and (Get-FileSha256 $tokenPath) -cne $retainedKeyHash) {
+      throw 'Retained power key changed during installation.'
+    }
+    if ($zipPrepared) {
+      # A failed deletion may leave a partial snapshot. Never try to
+      # roll back from it after successful runtime qualification.
+      $zipCommitStarted = $true
+      & $restoreScript -Mode Commit -RequireSnapshot
+      $zipPrepared = $false
+    }
     Get-Service -Name $service | Format-Table Name,Status,StartType
     Write-Host "Identity/state kept in $state. Power commands enabled: $effectivePower"
     if ($effectivePower) { Write-Warning 'Privileged commands are enabled. Keep control-token secret; put it in SmartThings device preferences only over a trusted channel. Never share it in logs.' }
@@ -485,16 +611,100 @@ try {
   }
   
 } catch {
+  $originalFailure = $_.Exception.Message
+  $originalFailureType = $_.Exception.GetType().Name
+  $recoveryMessage = ''
+  if ($zipPrepared -and $zipCommitStarted) {
+    $recoveryMessage = ' New agent passed its health gate but snapshot cleanup could not be confirmed. Preserve remaining rollback material and seek assistance; do not restore a partial snapshot.'
+  } elseif ($zipPrepared) {
+    try {
+      & $restoreScript -Mode Restore -RequireSnapshot -KeepSnapshot
+      if ($retainedIdentityHash -and (Get-FileSha256 $identityPath) -cne $retainedIdentityHash) {
+        throw 'Retained identity continuity could not be confirmed.'
+      }
+      if ($retainedKeyHash -and (Get-FileSha256 $tokenPath) -cne $retainedKeyHash) {
+        throw 'Retained key continuity could not be confirmed.'
+      }
+      & $restoreScript -Mode Commit -RequireSnapshot
+      $recoveryMessage = ' Previous application files, supported firewall configuration and service restored; retained state was not deleted.'
+    } catch {
+      $recoveryMessage = ' Upgrade recovery incomplete: ' + $_.Exception.Message + ' Preserve rollback material and state; consult recovery instructions.'
+    }
+  } elseif ($freshStarted) {
+    # Never invoke the normal uninstaller here: it can remove a rule or
+    # application directory that existed before this failed attempt.
+    $cleanupFailures = @()
+    if ($serviceAttempted) {
+      try {
+        $created = Get-CimInstance Win32_Service -Filter "Name='$service'" -ErrorAction Stop
+        if ($created) {
+          if (-not $serviceCreated -or $created.StartName -ne 'NT AUTHORITY\LocalService' -or
+              -not [string]::Equals($created.PathName.Trim().Trim('"'), $exe, [StringComparison]::OrdinalIgnoreCase)) {
+            throw 'Service creation/ownership could not be confirmed; left unchanged.'
+          }
+          if ((Get-Service -Name $service -ErrorAction Stop).Status -ne 'Stopped') {
+            Stop-Service -Name $service -ErrorAction Stop
+            $controller = Get-Service -Name $service -ErrorAction Stop
+            try {
+              $controller.WaitForStatus([System.ServiceProcess.ServiceControllerStatus]::Stopped, [TimeSpan]::FromSeconds(40))
+            } finally { $controller.Dispose() }
+          }
+          & sc.exe delete $service | Out-Host
+          if ($LASTEXITCODE -ne 0) { throw 'Service deletion failed.' }
+          for ($i = 0; $i -lt 40; $i++) {
+            if (-not (Get-CimInstance Win32_Service -Filter "Name='$service'" -ErrorAction Stop)) { break }
+            Start-Sleep -Milliseconds 250
+          }
+          if (Get-CimInstance Win32_Service -Filter "Name='$service'" -ErrorAction Stop) {
+            throw 'Service deletion could not be confirmed.'
+          }
+        }
+      } catch { $cleanupFailures += $_.Exception.Message }
+    }
+    if ($firewallAttempted) {
+      try {
+        $rules = @(Get-NetFirewallRule -PolicyStore PersistentStore -ErrorAction Stop |
+          Where-Object Name -eq 'ComputerHostAgent-TCP8765')
+        if ($rules.Count -gt 0) {
+          if (-not $firewallCreated -or $rules.Count -ne 1) { throw 'Firewall creation/ownership could not be confirmed; left unchanged.' }
+          $rule = $rules[0]
+          $app = @($rule | Get-NetFirewallApplicationFilter -ErrorAction Stop)
+          $ports = @($rule | Get-NetFirewallPortFilter -ErrorAction Stop)
+          $addresses = @($rule | Get-NetFirewallAddressFilter -ErrorAction Stop)
+          if ($app.Count -ne 1 -or $ports.Count -ne 1 -or $addresses.Count -ne 1 -or
+              -not [string]::Equals($app[0].Program, $exe, [StringComparison]::OrdinalIgnoreCase) -or
+              [string]$rule.Profile -ne 'Private' -or [string]$rule.Direction -ne 'Inbound' -or
+              [string]$rule.Action -ne 'Allow' -or [string]$ports[0].Protocol -notin @('TCP','6') -or
+              [string]$ports[0].LocalPort -ne [string]$listenPort -or
+              [string]$addresses[0].RemoteAddress -ne $remoteScope) {
+            throw 'Firewall rule differs from the attempted installation; left unchanged.'
+          }
+          $rule | Remove-NetFirewallRule -ErrorAction Stop
+          if (@(Get-NetFirewallRule -PolicyStore PersistentStore -ErrorAction Stop |
+              Where-Object Name -eq 'ComputerHostAgent-TCP8765').Count -ne 0) {
+            throw 'Firewall rule deletion could not be confirmed.'
+          }
+        }
+      } catch { $cleanupFailures += $_.Exception.Message }
+    }
+    if ($cleanupFailures.Count -gt 0) {
+      $recoveryMessage = ' Fresh-install cleanup incomplete: ' + ($cleanupFailures -join '; ') + ' Inspect service and firewall before retrying.'
+    } else {
+      $recoveryMessage = ' Fresh-install service/firewall cleanup completed for this attempt.'
+    }
+    $recoveryMessage += ' Application files, possible Setup registration, and private state may remain; use normal uninstall/reinstall if needed. Do not purge state.'
+  }
+  $failureMessage = $originalFailure + $recoveryMessage
   if ($DiagnosticPath) {
     try {
       # The diagnostic captures the exception type and message, not token contents.
       $operation = if ($InspectConfiguration) { "configuration inspection ($inspectionStage)" } else { 'service installation' }
       $message = "ComputerHostAgent $operation failed: " +
-        $_.Exception.GetType().Name + ': ' + $_.Exception.Message
+        $originalFailureType + ': ' + $failureMessage
       [System.IO.File]::WriteAllText(
         [System.IO.Path]::GetFullPath($DiagnosticPath), $message,
         (New-Object System.Text.UTF8Encoding($false)))
     } catch { }
   }
-  throw
+  throw $failureMessage
 }

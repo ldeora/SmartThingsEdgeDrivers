@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 STAMP = (2026, 11, 16, 12, 0, 0)
 HELPERS = ("Install-WindowsAgent.ps1", "Uninstall-WindowsAgent.ps1",
            "Get-WolDiagnostics.ps1", "Collect-WindowsDiagnostics.ps1",
-           "Verify-Package.ps1", "Restore-WindowsAgentUpgrade.ps1",
+           "Verify-Package.ps1", "Prepare-WindowsAgentUpgrade.ps1", "Restore-WindowsAgentUpgrade.ps1",
     "Check-WindowsAgentHealth.ps1", "Set-WindowsHubAddress.ps1")
 # Compatibility entry points from older fallback ZIPs. These are navigation
 # files, not duplicate copies of obsolete beta or maintainer documents.

@@ -44,7 +44,20 @@ not interrupted-transaction recovery. If a transaction is pending, choose
 interrupted work or finishes terminal cleanup; it does not resume a historical
 operation. If the protected helper/journal cannot be verified, stop and retain
 all evidence; never delete journal, staging or backup files to force progress.
-Windows: use Setup's recovery offer or the matching ZIP's
+Windows: Setup and ZIP upgrades share the pre-copy recovery snapshot.
+If the new agent fails to start or pass local health, version and identity
+verification, the installer attempts to restore the previous application
+files, supported firewall configuration and service state. A previously
+running service must pass a local health check before the snapshot is
+removed. A previously stopped service stays stopped on rollback.
+Private state is retained; the snapshot is not a backup of private state
+or arbitrary additional application files. A failed fresh install has no
+previous service to restore: the installer attempts to remove only its
+confirmed newly created service and firewall rule. Application files,
+Setup's installed-apps entry and private state may remain. Do not purge
+state to retry. Check the reported cleanup/recovery outcome. If recovery
+is incomplete, preserve the snapshot and state and seek assistance.
+Use Setup's recovery offer or the matching ZIP's
 `Restore-WindowsAgentUpgrade.ps1 -Mode Restore` as documented in the
 [installation guide](install-windows.md). Restart Setup after recovery.
 

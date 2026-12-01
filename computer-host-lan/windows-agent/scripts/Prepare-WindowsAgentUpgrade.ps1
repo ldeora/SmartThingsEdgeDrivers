@@ -1,7 +1,7 @@
-# Used by the graphical installer BEFORE Inno replaces files.
+# Used by Setup and ZIP upgrades BEFORE replacing files.
 # Avoid modifying an unrelated service that happens to use our service name.
 [CmdletBinding()]
-param([switch]$ValidateOnly, [string]$DiagnosticPath = '')
+param([switch]$ValidateOnly, [string]$DiagnosticPath = '', [switch]$SkipFirewallSnapshot)
 $ErrorActionPreference = 'Stop'
 try {
   $ErrorActionPreference = 'Stop'
@@ -33,9 +33,43 @@ try {
   }
   if ($ValidateOnly) { Write-Host 'PASS existing agent service ownership validation'; return }
   $running = Get-Service -Name $serviceName -ErrorAction Stop
-  $wasRunning = $running.Status -ne 'Stopped'
+  if ($running.Status -notin @('Running','Stopped')) { throw 'Existing service is transitioning; retry after it settles.' }
+  $wasRunning = $running.Status -eq 'Running'
   $programs = Join-Path $programRoot 'Computer Host Agent'
   $backup = $programs + '.upgrade-rollback'
+  # Record only the known project-owned rule layout; do not overwrite a
+  # foreign rule or claim to restore unsupported filters. ZIP -SkipFirewall
+  # leaves the firewall entirely untouched, including during recovery.
+  $saved = @{ Present = $false; WasRunning = $wasRunning; SkipFirewall = [bool]$SkipFirewallSnapshot }
+  if (-not $SkipFirewallSnapshot) {
+    $rules = @(Get-NetFirewallRule -PolicyStore PersistentStore -ErrorAction Stop |
+      Where-Object Name -eq 'ComputerHostAgent-TCP8765')
+    if ($rules.Count -gt 1) { throw 'Ambiguous firewall rule; refusing upgrade.' }
+    if ($rules.Count -eq 1) {
+      $rule = $rules[0]
+      $address = @($rule | Get-NetFirewallAddressFilter -ErrorAction Stop)
+      $ports = @($rule | Get-NetFirewallPortFilter -ErrorAction Stop)
+      $app = @($rule | Get-NetFirewallApplicationFilter -ErrorAction Stop)
+      $filter = @($rule | Get-NetFirewallServiceFilter -ErrorAction Stop)
+      if ($app.Count -ne 1 -or $address.Count -ne 1 -or $ports.Count -ne 1 -or $filter.Count -ne 1 -or
+          -not [string]::Equals($app[0].Program, $installedPath, [StringComparison]::OrdinalIgnoreCase) -or
+          [string]$rule.Profile -ne 'Private' -or [string]$rule.Direction -ne 'Inbound' -or
+          [string]$rule.Action -ne 'Allow' -or [string]$rule.Enabled -ne 'True' -or
+          [string]$ports[0].Protocol -notin @('TCP','6') -or
+          [string]$ports[0].RemotePort -ne 'Any' -or [string]$address[0].LocalAddress -ne 'Any' -or
+          [string]$filter[0].Service -ne 'Any' -or @($ports[0].LocalPort).Count -ne 1 -or
+          [string]$ports[0].LocalPort -notmatch '^[0-9]+$') {
+        throw 'Existing firewall rule has unsupported settings; inspect it before upgrade.'
+      }
+      $saved.Present = $true
+      $saved.RemoteAddress = @($address[0].RemoteAddress)
+      $saved.LocalPort = @($ports[0].LocalPort)
+      $saved.Profile = [string]$rule.Profile
+    }
+  }
+  if (Test-Path -LiteralPath (Join-Path $programs 'firewall-rollback.json')) {
+    throw 'Reserved snapshot metadata filename exists in application directory; refusing upgrade.'
+  }
   $snapshotAttempted = $false
   try {
     if ($wasRunning) {
@@ -51,15 +85,6 @@ try {
     # and restore the original service before returning an error to Setup.
     $snapshotAttempted = $true
     Copy-Item -LiteralPath $programs -Destination $backup -Recurse -Force -ErrorAction Stop
-    $rule = Get-NetFirewallRule -Name 'ComputerHostAgent-TCP8765' -ErrorAction SilentlyContinue
-    $saved = @{ Present = [bool]$rule }
-    if ($rule) {
-      $address = $rule | Get-NetFirewallAddressFilter
-      $ports = $rule | Get-NetFirewallPortFilter
-      $saved.RemoteAddress = @($address.RemoteAddress)
-      $saved.LocalPort = @($ports.LocalPort)
-      $saved.Profile = [string]$rule.Profile
-    }
     [IO.File]::WriteAllText((Join-Path $backup 'firewall-rollback.json'),
       ($saved | ConvertTo-Json -Depth 5), [Text.Encoding]::UTF8)
   } catch {

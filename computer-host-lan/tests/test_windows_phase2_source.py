@@ -1,5 +1,6 @@
 """Static contract checks only: these do NOT compile or execute C# on Windows."""
 import json
+import re
 from pathlib import Path
 import unittest
 import yaml
@@ -37,6 +38,23 @@ class WindowsPhase2SourceTests(unittest.TestCase):
             self.assertNotIn(linux_marker,sources)
         for windows_api in ('GetSystemTimes','GlobalMemoryStatusEx','GetTickCount64','DnsServiceRegister'):
             self.assertIn(windows_api,sources)
+
+    def test_setup_scripts_avoid_module_dependent_hash_and_acl_reads(self):
+        # Setup invokes native PowerShell 5.1 with restricted auto-loading.
+        # Cover the full shipped script inventory, including recovery helpers
+        # and scripts invoked indirectly by the installer.
+        iss = (WINDOWS / 'installer/ComputerHostLAN.iss').read_text()
+        scripts = set(re.findall(r'\.\.\\scripts\\([^"\\]+\.ps1)"', iss, re.IGNORECASE))
+        self.assertTrue({
+            'Install-WindowsAgent.ps1', 'Prepare-WindowsAgentUpgrade.ps1',
+            'Restore-WindowsAgentUpgrade.ps1', 'Check-WindowsAgentHealth.ps1',
+            'Uninstall-WindowsAgent.ps1', 'Set-WindowsHubAddress.ps1',
+        }.issubset(scripts))
+        for name in sorted(scripts):
+            with self.subTest(script=name):
+                source = (WINDOWS / 'scripts' / name).read_text()
+                self.assertIsNone(re.search(r'\b(?:Get-FileHash|Get-Acl)\b', source, re.IGNORECASE),
+                                  'Use compatible .NET hash and ACL read APIs in Setup scripts')
 
     def test_ci_windows_contract_and_publish_source(self):
         workflow=(ROOT.parent / '.github/workflows/computer-host-windows.yml').read_text() if (ROOT.parent / '.github/workflows/computer-host-windows.yml').exists() else ''

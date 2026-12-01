@@ -178,6 +178,62 @@ a valid replacement (1024–65535); removing the Port setting selects the
 default 8765. Do not delete the entire configuration file to bypass the
 check.
 
+### Windows credential or firewall recovery refusal
+
+**Missing or invalid control key.** If the existing service previously had
+power enabled, the installer refuses to replace a missing key automatically.
+When power is requested, a malformed or oversized retained key is also
+refused. If you have a verified private backup of the original key for this
+same installation, have an administrator recover it using the existing
+protected state permissions. If exposure is suspected, arrange deliberate
+credential replacement instead. To continue monitoring without power,
+explicitly choose monitoring-only in Setup (or the ZIP installer's
+`-DisablePower` option) and disable power commands in the SmartThings
+device preferences. This leaves the retained state in place. Never post
+the key or delete the state directory to bypass this check.
+
+**Missing or invalid installation identity.** Preserve the state and any
+rollback material. Have an administrator recover the original, verified
+installation-id from a private backup of this same computer, with safe
+ownership and permissions. Do not copy another computer's identity, invent
+a UUID or delete the SmartThings device. If no verified original identity
+is available, seek assistance before choosing a deliberately fresh
+installation; a new identity creates a different SmartThings device.
+
+**Firewall rule exists without a registered service.** This may indicate
+manual service removal or incomplete cleanup. First check whether an
+upgrade snapshot exists; if it does, follow [upgrade and recovery](upgrade.md)
+rather than removing rules. Have an administrator inspect the named rule
+in Windows Defender Firewall with Advanced Security, its program path,
+direction, protocol, port, profile and remote scope. Only if the service
+is confirmed absent and the rule is verified as an unused leftover of this
+installation should the administrator remove that specific rule, then
+retry with the intended hub address. For example, in elevated PowerShell,
+after those checks:
+
+```powershell
+Remove-NetFirewallRule -PolicyStore PersistentStore -Name ComputerHostAgent-TCP8765
+```
+
+Do not remove an unknown or unrelated rule, other firewall rules, or the
+private state folder.
+
+**Unsupported or disabled existing firewall rule.** An upgrade refuses
+when it cannot reliably restore the rule's settings. A disabled rule may
+be intentional. Do not automatically enable it or broaden its scope to
+bypass the refusal. Ask an administrator to inspect the rule and any
+local policy, preserve its original settings, and determine whether the
+supported Private-profile, inbound TCP rule with the intended hub address
+or explicitly chosen LocalSubnet scope is appropriate. Correct the rule
+only after that decision, then retry. If the rule must remain customized
+or disabled, seek assistance; the ZIP installer's explicit
+`-SkipFirewall` option leaves firewall configuration untouched and requires
+the administrator to manage the network access separately.
+
+If cleanup or restoration was reported incomplete, retain all remaining
+rollback material and state, and follow [upgrade and recovery](upgrade.md).
+Do not treat incomplete cleanup as a successful installation.
+
 ## Reporting a problem
 
 Report exact OS, agent and driver versions, symptoms, whether local health works, and redacted logs. Never share control keys, nonces, signatures, UUIDs, IPs or MAC addresses. See [security](../SECURITY.md).
