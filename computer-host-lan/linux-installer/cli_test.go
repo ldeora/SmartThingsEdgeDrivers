@@ -7,6 +7,30 @@ import (
 	"testing"
 )
 
+func TestCLIHelpDescribesUnsignedReleaseAndConsentBoundary(t *testing.T) {
+	var out strings.Builder
+	if code := runCLI([]string{"--help"}, &out); code != 0 {
+		t.Fatalf("help failed: %d", code)
+	}
+	got := out.String()
+	for _, want := range []string{
+		"Computer Host LAN — noninteractive installer",
+		"Plan is unprivileged and never requests authorization.",
+		"preauthorized administrator access",
+		"unsigned; verify the published SHA-256 checksum",
+		"integrity, not publisher identity",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("help missing %q", want)
+		}
+	}
+	for _, obsolete := range []string{"development only", "eventual release"} {
+		if strings.Contains(got, obsolete) {
+			t.Errorf("help contains obsolete wording %q", obsolete)
+		}
+	}
+}
+
 func TestCLIRejectsAmbiguousOrUnauthorizedOptions(t *testing.T) {
 	cases := [][]string{
 		nil, {"install"}, {"install", "--confirm", "install"},

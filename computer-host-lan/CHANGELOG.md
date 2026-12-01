@@ -2,6 +2,11 @@
 
 ## Unreleased — rc.4
 
+- Linux installer: clarify real CLI, read-only inspection and inert demo
+  wording. Research modules and fixtures remain in the Git repository,
+  separately tested and excluded from release archives. No change to
+  installation or recovery commands.
+
 - Protocol v2: use authoritative agent response and Windows DNS-SD
   constants; retain the existing wire format. Momentary Wake refreshes a
   recently reachable host instead of reporting Starting; advertised power

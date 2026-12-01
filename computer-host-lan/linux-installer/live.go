@@ -1,9 +1,9 @@
 package main
 
-// Real, unprivileged *read-only* inspection and planning. Unlike the existing
-// UI demo this invokes the merged installer-api.sh from the source checkout.
-// It does not invoke install-agent.sh, sudo, systemctl mutations or networking.
-// It has no operation capable of writing system or agent files.
+// Real, unprivileged read-only inspection and planning, normally using the
+// embedded inspector. An explicit trusted -api launcher is read-only too.
+// Neither inspection nor planning invokes a privileged transaction. The UI
+// may explicitly browse local mDNS for hub candidates; no host is contacted.
 
 import (
 	"bufio"
@@ -135,7 +135,7 @@ func newAPIClient(path string) (apiClient, error) {
 		return apiClient{}, errors.New("read-only backend is missing or not executable; supply a trusted launcher with -api")
 	}
 	// An explicitly selected launcher must not be writable by another user.
-	// Never turn this source-checkout prototype into a privileged runner.
+	// Never use a caller-selected read-only launcher as a privileged runner.
 	if info.Mode().Perm()&0o022 != 0 {
 		return apiClient{}, errors.New("read-only backend is group/world writable; choose a trusted -api launcher")
 	}

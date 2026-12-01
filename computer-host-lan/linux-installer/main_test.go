@@ -43,7 +43,7 @@ func TestFreshInstallDefaultsMonitoringOnly(t *testing.T) {
 	for _, want := range []string{
 		"DEMO ONLY", "Monitoring: enabled",
 		"Power management: false", "Persistent Wake-on-LAN: false",
-		"NOT CHECKED", "NOT IMPLEMENTED",
+		"NOT CHECKED", "NOT PERFORMED in demo mode",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("preview missing %q: %s", want, got)
@@ -72,10 +72,13 @@ func TestAccessibleFlowContainsNoANSIAndSkipsManualIP(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := out.String()
-	for _, want := range []string{"Fresh installation", "Power management: false", "DEMO COMPLETE"} {
+	for _, want := range []string{"PLAIN-TEXT WIZARD DEMO", "Fresh installation", "Power management: false", "DEMO COMPLETE"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("accessible flow missing %q: %s", want, got)
 		}
+	}
+	if strings.Contains(got, "NOT IMPLEMENTED") || strings.Contains(got, "EXPERIMENT") {
+		t.Fatalf("obsolete demo wording: %q", got)
 	}
 	if strings.Contains(got, "\x1b") || strings.Contains(got, "Hub IPv4 (never contacted)") {
 		t.Fatalf("unexpected ANSI or hidden field prompt: %q", got)
