@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -32,8 +33,15 @@ public sealed class MdnsAdvertisingService : BackgroundService
         void Free(IntPtr instance);
     }
 
-    internal sealed class Native : INative
+    // Test seam at the actual native construction boundary; retry/ownership
+    // logic remains unchanged and production still invokes dnsapi directly.
+    internal delegate IntPtr ConstructInstance(string serviceName, string hostName,
+        IntPtr ip4, IntPtr ip6, ushort port, ushort priority, ushort weight,
+        uint propertyCount, IntPtr keys, IntPtr values);
+
+    internal sealed class Native(ConstructInstance construct) : INative
     {
+        internal Native() : this(DnsServiceConstructInstance) { }
         [DllImport("dnsapi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
         private static extern IntPtr DnsServiceConstructInstance(
             [MarshalAs(UnmanagedType.LPWStr)] string serviceName,
@@ -54,7 +62,8 @@ public sealed class MdnsAdvertisingService : BackgroundService
             IntPtr instance;
             var hostname = Environment.MachineName;
             var keys = new[] { "platform", "agent", "api" };
-            var values = new[] { "windows", AgentContract.Protocol, "2" };
+            var values = new[] { AgentContract.Platform, AgentContract.Protocol,
+                AgentContract.ApiVersion.ToString(CultureInfo.InvariantCulture) };
             var keyStrings = keys.Select(Marshal.StringToHGlobalUni).ToArray();
             var valueStrings = values.Select(Marshal.StringToHGlobalUni).ToArray();
             var keyBlock = Marshal.AllocHGlobal(IntPtr.Size * keys.Length);
@@ -66,8 +75,8 @@ public sealed class MdnsAdvertisingService : BackgroundService
                     Marshal.WriteIntPtr(keyBlock, i * IntPtr.Size, keyStrings[i]);
                     Marshal.WriteIntPtr(valueBlock, i * IntPtr.Size, valueStrings[i]);
                 }
-                var serviceName = $"Computer Host Agent (Windows) on {hostname}._computerhost._tcp.local";
-                instance = DnsServiceConstructInstance(serviceName, hostname + ".local", IntPtr.Zero, IntPtr.Zero,
+                var serviceName = $"Computer Host Agent (Windows) on {hostname}.{AgentContract.ServiceType}";
+                instance = construct(serviceName, hostname + ".local", IntPtr.Zero, IntPtr.Zero,
                     checked((ushort)options.Port), 0, 0, (uint)keys.Length, keyBlock, valueBlock);
             }
             finally

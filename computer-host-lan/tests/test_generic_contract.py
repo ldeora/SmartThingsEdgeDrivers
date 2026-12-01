@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import sys
 import unittest
+import xml.etree.ElementTree as ET
 from http.server import ThreadingHTTPServer
 from urllib.error import HTTPError
 from urllib.request import urlopen
@@ -56,11 +57,15 @@ class AgentV2ContractTests(unittest.TestCase):
             self.assertEqual(exc.exception.code, 404)
 
     def test_advertisement_matches_linux_agent_v2(self):
-        advertisement = (ROOT / 'agent/systemd/avahi-linux-host-agent.service').read_text()
-        self.assertIn('<type>_computerhost._tcp</type>', advertisement)
-        self.assertIn('api=2', advertisement)
-        self.assertIn('platform=linux', advertisement)
-        self.assertIn('computer-host-agent', advertisement)
+        contract = json.loads((ROOT / 'shared/contract-v2.json').read_text())
+        path = ROOT / 'agent/systemd/avahi-linux-host-agent.service'
+        service = ET.parse(path).getroot().find('service')
+        self.assertIsNotNone(service)
+        self.assertEqual(service.findtext('type'), contract['service_type'])
+        self.assertEqual(int(service.findtext('port')), contract['default_port'])
+        records = [tuple(entry.text.split('=', 1)) for entry in service.findall('txt-record')]
+        self.assertCountEqual(records, [('api', str(contract['api_version'])),
+                                        ('agent', contract['name']), ('platform', 'linux')])
 
     def test_pending_platform_applied_before_initial_profile_check(self):
         driver = (ROOT / 'edge-driver/src/init.lua').read_text()

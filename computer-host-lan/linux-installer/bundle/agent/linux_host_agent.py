@@ -33,6 +33,7 @@ import uuid
 PROTOCOL = "computer-host-agent"
 VERSION = "0.4.7-rc.3"
 API_VERSION = 2
+PLATFORM = "linux"
 ALLOWED_ACTIONS = frozenset(("shutdown", "reboot", "suspend"))
 MAX_REPLY_BYTES = 32 * 1024
 CLIENT_IO_TIMEOUT_SECONDS = 4.0
@@ -633,6 +634,15 @@ def request_power(sockpath: str, action: str, timeout: float = 3.5) -> None:
         raise RuntimeError("power helper rejected the request")
 
 
+def envelope(identifier: str, **payload) -> dict:
+    # Duplicate envelope keys are programming errors, not payload overrides.
+    fields = {"protocol": PROTOCOL, "api_version": API_VERSION,
+              "platform": PLATFORM, "id": identifier}
+    if fields.keys() & payload.keys():
+        raise ValueError("payload overlaps protocol envelope")
+    return {**fields, **payload}
+
+
 class AgentState:
     def __init__(self, identifier: str, secret: str, enable_power: bool,
                  helper_socket: str, interface: str | None, temperature_path: str | None):
@@ -647,12 +657,11 @@ class AgentState:
 
     def info(self) -> dict:
         actions = sorted(ALLOWED_ACTIONS) if self.enable_power else []
-        return {"protocol": PROTOCOL, "api_version": API_VERSION,
-                "agent_version": VERSION, "id": self.identifier,
-                "hostname": socket.gethostname(), "platform": "linux", "os": os_label(),
-                "features": ["health", "metrics", "wol-metadata"] + (["power-control"] if actions else []),
-                "power_actions": actions,
-                **network_details(self.interface or default_interface())}
+        return envelope(self.identifier, agent_version=VERSION,
+                        hostname=socket.gethostname(), os=os_label(),
+                        features=["health", "metrics", "wol-metadata"] + (["power-control"] if actions else []),
+                        power_actions=actions,
+                        **network_details(self.interface or default_interface()))
 
 
 def make_handler(state: AgentState):
@@ -747,12 +756,10 @@ def make_handler(state: AgentState):
             if self.path == "/v2/info":
                 return self.reply(state.info())
             if self.path == "/v2/health":
-                return self.reply({"protocol": PROTOCOL, "api_version": API_VERSION,
-                                   "id": state.identifier, "platform": "linux", "status": "running",
-                                   "boot_id": boot_id(), "uptime_seconds": uptime_seconds()})
+                return self.reply(envelope(state.identifier, status="running",
+                                           boot_id=boot_id(), uptime_seconds=uptime_seconds()))
             if self.path == "/v2/metrics":
-                return self.reply({"protocol": PROTOCOL, "api_version": API_VERSION,
-                                   "id": state.identifier, "platform": "linux", **state.metrics.sample()})
+                return self.reply(envelope(state.identifier, **state.metrics.sample()))
             if self.path == "/v2/challenge":
                 if not state.enable_power:
                     return self.reply({"error": "power control disabled"}, 403)
@@ -762,9 +769,7 @@ def make_handler(state: AgentState):
                     nonce = state.nonces.issue()
                 except NonceCapacityError:
                     return self.reply({"error": "challenge capacity reached"}, 429)
-                return self.reply({"protocol": PROTOCOL, "api_version": API_VERSION,
-                                   "id": state.identifier, "platform": "linux",
-                                   "nonce": nonce, "expires_in": 30})
+                return self.reply(envelope(state.identifier, nonce=nonce, expires_in=30))
             return self.reply({"error": "not found"}, 404)
 
         def do_POST(self):
@@ -789,9 +794,7 @@ def make_handler(state: AgentState):
                 request_power(state.helper_socket, action)
             except (OSError, ValueError, RuntimeError) as exc:
                 return self.reply({"error": "power helper unavailable"}, 503)
-            return self.reply({"accepted": True, "action": action,
-                               "id": state.identifier, "platform": "linux", "protocol": PROTOCOL,
-                               "api_version": API_VERSION}, 202)
+            return self.reply(envelope(state.identifier, accepted=True, action=action), 202)
 
         def reply(self, obj: dict, code: int = 200):
             encoded = json.dumps(obj, separators=(",", ":"), ensure_ascii=True).encode("utf-8")

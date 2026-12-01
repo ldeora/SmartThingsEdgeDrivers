@@ -180,7 +180,7 @@ local function validate(data)
     return nil,"incompatible protocol/API version"
   end
   if not U.uuid_valid(data.id) then return nil,"invalid installation ID" end
-  if data.platform~="linux" and data.platform~="windows" then
+  if not C.PLATFORMS[data.platform] then
     return nil,"unknown operating system platform"
   end
   data.id=data.id:lower()

@@ -13,9 +13,21 @@ public static class AgentContract
     public static readonly string[] MonitoringFeatures = ["health", "metrics", "wol-metadata"];
     public static readonly string[] SupportedPowerActions = ["reboot", "shutdown", "suspend"];
 
-    public static object Envelope(string installationId) => new
+    // Successful v2 responses stay flat; payload fields cannot replace the
+    // authoritative envelope. Errors retain their existing HTTP contracts.
+    public static Dictionary<string, object?> Envelope(string installationId,
+        params (string Key, object? Value)[] payload)
     {
-        protocol = Protocol, api_version = ApiVersion, platform = Platform,
-        id = installationId
-    };
+        var response = new Dictionary<string, object?>
+        {
+            ["protocol"] = Protocol, ["api_version"] = ApiVersion,
+            ["platform"] = Platform, ["id"] = installationId
+        };
+        foreach (var (key, value) in payload)
+            response.Add(key, value);
+        return response;
+    }
+
+    public static Dictionary<string, object?> PowerAccepted(string installationId, string action) =>
+        Envelope(installationId, ("accepted", true), ("action", action));
 }

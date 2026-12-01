@@ -382,7 +382,14 @@ class HTTPTests(unittest.TestCase):
             self.state.metrics.cpu = original
 
     def test_authenticated_post_and_replay_rejection(self):
-        _, challenge = self.http("/v2/challenge")
+        challenge_status, challenge = self.http("/v2/challenge")
+        self.assertEqual(challenge_status, 200)
+        contract = json.loads((ROOT / "shared/contract-v2.json").read_text())
+        expected = {"protocol": contract["name"], "api_version": contract["api_version"],
+                    "platform": "linux", "id": self.state.identifier}
+        for field in contract["protocol_envelope_required"]:
+            self.assertEqual(challenge[field], expected[field])
+        self.assertEqual(challenge["expires_in"], 30)
         nonce = challenge["nonce"]
         signature = agent.signature(self.state.secret, "/v2/power/reboot", nonce)
         headers = {"X-ComputerHost-Nonce": nonce, "X-ComputerHost-Signature": signature}
@@ -390,6 +397,9 @@ class HTTPTests(unittest.TestCase):
             status, body = self.http("/v2/power/reboot", "POST", headers)
             self.assertEqual(status, 202)
             self.assertEqual(body["action"], "reboot")
+            self.assertIs(body["accepted"], True)
+            for field in contract["protocol_envelope_required"]:
+                self.assertEqual(body[field], expected[field])
             rp.assert_called_once_with(self.state.helper_socket, "reboot")
         status, body = self.http("/v2/power/reboot", "POST", headers)
         self.assertEqual(status, 401)

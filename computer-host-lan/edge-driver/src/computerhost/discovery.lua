@@ -89,7 +89,15 @@ function M.save_fields(device,host,port,id,name,info)
       end
     end
     if type(info.power_actions)=="table" then
-      device:set_field(C.FIELD_POWER_ACTIONS,table.concat(info.power_actions,","),{persist=true})
+      -- Store only exact supported action tokens. An unknown string
+      -- containing commas must not become multiple advertised commands.
+      local actions={}
+      for _,action in ipairs(info.power_actions) do
+        if action=="shutdown" or action=="reboot" or action=="suspend" then
+          actions[#actions+1]=action
+        end
+      end
+      device:set_field(C.FIELD_POWER_ACTIONS,table.concat(actions,","),{persist=true})
     end
   end
 end

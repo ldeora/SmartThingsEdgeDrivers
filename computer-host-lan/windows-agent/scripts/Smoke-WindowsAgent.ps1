@@ -58,7 +58,17 @@ try {
     $info = Invoke-RestMethod -Uri "$base/v2/info" -TimeoutSec 3
     $health = Invoke-RestMethod -Uri "$base/v2/health" -TimeoutSec 3
     $metrics = Invoke-RestMethod -Uri "$base/v2/metrics" -TimeoutSec 3
-    if ($info.platform -ne 'windows' -or $info.api_version -ne 2) { throw 'Incorrect info envelope' }
+    $contract = Get-Content -LiteralPath (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'shared/contract-v2.json') -Raw | ConvertFrom-Json
+    function Assert-V2Envelope($response, [string]$id) {
+      foreach ($field in $contract.protocol_envelope_required) {
+        if ($null -eq $response.PSObject.Properties[$field]) { throw "Missing v2 envelope field: $field" }
+      }
+      if ($response.protocol -cne $contract.name -or $response.api_version -isnot [ValueType] -or
+          $response.api_version -ne $contract.api_version -or $response.platform -cne 'windows' -or
+          $response.id -cne $id) { throw 'Incorrect v2 response envelope' }
+    }
+    foreach ($response in @($info,$health,$metrics)) { Assert-V2Envelope $response $info.id }
+    Write-Host 'PASS actual info, health and metrics v2 envelopes'
     $release = Get-Content -LiteralPath (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'release.json') -Raw | ConvertFrom-Json
     if ($info.agent_version -ne $release.windows_agent) { throw 'Runtime agent version differs from release.json' }
     if ($health.id -ne $info.id -or $metrics.id -ne $info.id) { throw 'Identity mismatch' }
@@ -147,7 +157,8 @@ try {
     $info = Invoke-RestMethod -Uri "$base/v2/info" -TimeoutSec 3
     if (@($info.power_actions).Count -ne 3) { throw 'Power capability not advertised when explicitly enabled' }
     $challenge = Invoke-RestMethod -Uri "$base/v2/challenge" -TimeoutSec 3
-    if ($challenge.nonce.Length -ne 48) { throw 'Invalid challenge length' }
+    Assert-V2Envelope $challenge $info.id
+    if ($challenge.nonce.Length -ne 48 -or $challenge.expires_in -ne 30) { throw 'Invalid challenge payload' }
     try {
       Invoke-WebRequest -Uri "$base/v2/power/reboot" -Method Post -Headers @{
         'X-ComputerHost-Nonce' = $challenge.nonce

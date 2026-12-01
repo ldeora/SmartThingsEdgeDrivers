@@ -2,6 +2,11 @@
 
 ## Unreleased — rc.4
 
+- Protocol v2: use authoritative agent response and Windows DNS-SD
+  constants; retain the existing wire format. Momentary Wake refreshes a
+  recently reachable host instead of reporting Starting; advertised power
+  actions require exact tokens. Uncertain POST outcomes are not retried.
+
 - Linux and Windows: CPU utilization now uses a request-independent
   rolling ten-second window, with a two-second collection cadence and
   unavailable values during warm-up, sampling interruptions or stale
