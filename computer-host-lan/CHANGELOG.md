@@ -1,7 +1,9 @@
 # Computer Host LAN — release history
 
-## Unreleased — rc.4
+## v1.0.0-rc.4
 
+- Linux: migrate recognized legacy power drop-ins to one authoritative service command and an explicit environment-based opt-in; preserve the selected interpreter, bind address, port and power preference. Refuse ambiguous administrator overrides before mutation (#218).
+- Windows: validate retained state, canonical unicast IPv4 and explicit ports before mutation; preserve valid custom scope/port. Improve ZIP upgrade rollback and fresh failure cleanup, reporting incomplete recovery rather than claiming success (#219–#220).
 - Linux installer: clarify real CLI, read-only inspection and inert demo
   wording. Research modules and fixtures remain in the Git repository,
   separately tested and excluded from release archives. No change to

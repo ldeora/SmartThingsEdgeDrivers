@@ -7,6 +7,9 @@ Use the
 [Windows installation guide](install-windows.md) to verify the matching package.
 Do not elevate a development source archive or ordinary CI artifact.
 Never delete a working device or private state to repair an upgrade.
+Do not run an older installer over a newer installation. On Linux, use the
+supported local Restore operation to return to an eligible previous version;
+on Windows, follow the documented recovery procedure or seek support.
 
 ## Fresh installation on a new computer
 
@@ -65,7 +68,7 @@ Use Setup's recovery offer or the matching ZIP's
 
 rc.2 removed the managed agent files, including its power and WOL interface
 drop-ins, but retained the private state directory and backup. The persistent
-NIC WOL policy is separate. On Linux run the rc.3 installer, choose
+NIC WOL policy is separate. On Linux run the current version-matched installer, choose
 **1 — Install / reinstall**, review and type **REUSE** only if this is your own
 previous Computer Host LAN v2 installation. The controller checks the state
 layout, UUID/key, account, stopped services and private v2 backup evidence.
@@ -97,7 +100,7 @@ CLI: `./computer-host-linux-installer cli backups`, then
 Use the name and digest from the reviewed list, not an arbitrary path. Local
 backup digests bind the selection, not release authenticity.
 
-## Normal uninstall and reinstall after rc.3
+## Normal uninstall and reinstall
 
 Choose Linux **7 — Uninstall** or `-uninstall`, then type UNINSTALL. This
 removes managed agent files/services but retains the identity, key, account,

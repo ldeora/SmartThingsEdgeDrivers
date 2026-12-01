@@ -270,6 +270,31 @@ jobs:
           path: ${{ runner.temp }}/computer-host-windows/
           if-no-files-found: error
           retention-days: 7
+      - name: Build non-distributable post-copy failure fixture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $src = 'windows-agent/installer/ComputerHostLAN.iss'
+          $fixture = 'windows-agent/installer/rollback-fixture.iss'
+          $text = Get-Content -LiteralPath $src -Raw
+          $needle = '-UseExistingFiles -ExpectedVersion "{#WindowsAgentVersion}"'
+          if ([regex]::Matches($text, [regex]::Escape($needle)).Count -ne 1) { throw 'Fault fixture location changed' }
+          $text = $text.Replace($needle, '-UseExistingFiles -ExpectedVersion "9.9.9"')
+          [IO.File]::WriteAllText((Join-Path (Get-Location) $fixture), $text, [Text.UTF8Encoding]::new($false))
+          $out = Join-Path $env:RUNNER_TEMP 'rollback-fixture'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          Push-Location windows-agent/installer
+          try {
+            & $env:INNO_ISCC "/O$out" '/Frollback-fixture' rollback-fixture.iss
+            if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $out 'rollback-fixture.exe'))) { throw 'Fault fixture build failed' }
+          } finally { Pop-Location; Remove-Item -LiteralPath $fixture -Force }
+      - name: Upload rollback-only fixture (never a release asset)
+        uses: actions/upload-artifact@v7
+        with:
+          name: computer-host-rollback-fixture-NOT-FOR-RELEASE
+          path: ${{ runner.temp }}/rollback-fixture/rollback-fixture.exe
+          if-no-files-found: error
+          retention-days: 1
   assemble:
     name: Validate release asset set (no publication)
     needs: [linux-source, linux-installer-compare, windows-x64]
@@ -317,3 +342,47 @@ jobs:
           path: ${{ runner.temp }}/computer-host-release/
           if-no-files-found: error
           retention-days: 7
+
+  published-linux-upgrade:
+    name: Published rc.3 -> candidate Linux lifecycle
+    needs: assemble
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: computer-host-lan-complete-unsigned-candidate
+          path: ${{ runner.temp }}/qualified-candidate
+      - name: Prepare disposable systemd VM
+        run: |
+          sudo -n apt-get update
+          sudo -n apt-get install -y avahi-daemon ethtool
+          sudo -n systemctl start avahi-daemon
+      - name: Install published release, upgrade, restore and re-upgrade
+        shell: bash
+        run: |
+          set -euo pipefail
+          read -r integration agent < <(python3 -c 'import json; d=json.load(open("computer-host-lan/release.json")); print(d["integration"], d["agent"])')
+          bash computer-host-lan/scripts/ci/test_published_upgrade_linux.sh "$integration" "$agent"
+  published-windows-upgrade:
+    name: Published rc.3 -> candidate Windows upgrade and rollback
+    needs: assemble
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: computer-host-lan-complete-unsigned-candidate
+          path: ${{ runner.temp }}/qualified-candidate
+      - uses: actions/download-artifact@v8
+        with:
+          name: computer-host-rollback-fixture-NOT-FOR-RELEASE
+          path: ${{ runner.temp }}/rollback-fixture
+      - name: Install published Setup, exercise rollback, upgrade exact candidate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $release = Get-Content computer-host-lan/release.json -Raw | ConvertFrom-Json
+          & ./computer-host-lan/scripts/ci/Test-PublishedUpgradeWindows.ps1 -Integration $release.integration -AgentVersion $release.windows_agent

@@ -1,21 +1,21 @@
 {
-  "integration": "1.0.0-rc.3",
-  "agent": "0.4.7-rc.3",
-  "edge_driver": "0.4.7-rc.3",
+  "integration": "1.0.0-rc.4",
+  "agent": "0.4.8-rc.4",
+  "edge_driver": "0.4.8-rc.4",
   "agent_protocol": 2,
-  "release_stage": "rc-published-v1.0.0-rc.3",
+  "release_stage": "rc-candidate-v1.0.0-rc.4",
   "hardware_validated": [
-    "Scoped physical results and outstanding checks: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119. Exact rc.3 Gentoo upgrade/monitoring/identity/tile/shutdown-WOL and terminal acceptance: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119#issuecomment-7228856669. Not blanket platform or stable qualification."
+    "Historical exact rc.3 Gentoo evidence: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119#issuecomment-7228856669. rc.4 physical acceptance remains to be recorded in https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217."
   ],
   "ci_validated": [
-    "Exact published source workflow evidence: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119#issuecomment-7228759761. Publication/asset digests: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119#issuecomment-7229736483."
+    "Implementation baseline 508293a8755ad2dd2dc5b5785946133976ccc4dc: five automatic main workflows passed (46705521565, 46705521534, 46705521944, 46705521627, 46705521510). Exact rc.4 candidate qualification is tracked in https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217."
   ],
   "managed_state": "/var/lib/linux-host-agent",
   "windows_managed_state": "%ProgramData%/ComputerHostAgent",
   "power_control_default": "disabled",
   "redistribution_license": "Apache-2.0",
   "linux_reference_baseline": "Gentoo physical scope in https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119#issuecomment-7228856669",
-  "windows_agent": "0.2.8-rc.3",
+  "windows_agent": "0.2.9-rc.4",
   "windows_power_control": "Opt-in best effort; WOL hardware dependent; see qualification record for version-specific physical results.",
   "smartthings_beta_channel": {
     "name": "ARoedl SmartThings Edge Drivers",
@@ -26,16 +26,16 @@
   },
   "github_prerelease": "https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.3",
   "field_reports": [
-    "Historical field reports: https://github.com/ldeora/SmartThingsEdgeDrivers/blob/ae6a53d870df67a1e3756a06ed9857731d8ba8a5/computer-host-lan/release.json. Current qualification record: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119."
+    "Historical field reports and stable gates: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119. rc.4 field reports: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217."
   ],
-  "release_candidate_tag": "computer-host-lan-v1.0.0-rc.3",
+  "release_candidate_tag": "computer-host-lan-v1.0.0-rc.4",
   "linux_installer": {
     "runtime": "linux-amd64",
     "go_version": "1.25.14",
     "unsigned": true,
     "reproducible_build_required": true
   },
-  "candidate_acceptance": "Release availability refers only to last_published source and asset manifest, not later main or rebuilt bytes. Current qualification, separate SmartThings assignment and stable approval: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119.",
+  "candidate_acceptance": "Exact rc.4 build, physical qualification and separate release/channel approval: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217. Historical stable gates: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119. Last published source and asset manifest remain rc.3 until publication is recorded.",
   "last_published": {
     "tag": "computer-host-lan-v1.0.0-rc.3",
     "source_commit": "2d041b4d1c441a51df6e20523132aba6329deb4b",

@@ -40,7 +40,7 @@ See [driver state model](architecture.md#state-and-power-transitions).
 ```json
 {
   "protocol": "computer-host-agent", "api_version": 2,
-  "agent_version": "0.4.7-rc.3", "platform": "linux",
+  "agent_version": "0.4.8-rc.4", "platform": "linux",
   "id": "0b5553a0-9b6b-4ef7-83d8-fbe3c913719d",
   "hostname": "workstation", "os": "Linux",
   "features": ["health", "metrics", "wol-metadata", "power-control"],

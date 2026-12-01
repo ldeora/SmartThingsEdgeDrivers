@@ -2,7 +2,7 @@
 
 Computer Host LAN is designed for a trusted private LAN, not an Internet-facing
 service. These are the current protocol-v2 guarantees and limitations. Use the
-[versioned release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.3) and its matching instructions.
+[versioned release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.4) and its matching instructions.
 
 ## Network and data
 
