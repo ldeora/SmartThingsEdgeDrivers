@@ -1,8 +1,8 @@
 # Volunteer testing checklist
 
-Use only the trusted, version-matched [published release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.3) and
+Use only the trusted, version-matched [versioned release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.4) and
 [SmartThings driver](smartthings.md#add-a-computer). This is a practical
-volunteer checklist, not a claim that every test has passed. No special
+volunteer checklist, not a claim that every test has passed. Private qualification uses only the maintainer-approved exact candidate set and manifest; public testing uses the versioned published assets. If the release page is unavailable, use the matching previous published documentation. No special
 hardware is needed for monitoring; optional power requires physical access.
 Save your work. Do not test unsafe-state or destructive recovery fixtures on
 a working computer.
@@ -14,6 +14,7 @@ a working computer.
 | Linux installer | Wizard, review, authorization, result and terminal input work; no unexpected network changes. |
 | Upgrade | Same device, settings, key and routines; no uninstall/re-pair; running agent version correct. |
 | Telemetry | CPU, RAM/disk percentages and capacities, uptime, supported platform extras and status plausible. |
+| CPU measurement | Observe idle, sustained bounded load, independent clients and post-resume warm-up; compare to native counters over the same ten-second window. Record unavailable readings or resets. |
 | Device tile | Host Status and switch action, detail view, settings and routines work. |
 | Service recovery | Restarting the service resumes reporting on the same device. |
 | Network changes | Rediscovery after host address change; appropriate firewall update after hub address change. |

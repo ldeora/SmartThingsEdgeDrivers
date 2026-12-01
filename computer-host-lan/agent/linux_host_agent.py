@@ -31,7 +31,7 @@ import time
 import uuid
 
 PROTOCOL = "computer-host-agent"
-VERSION = "0.4.7-rc.3"
+VERSION = "0.4.8-rc.4"
 API_VERSION = 2
 PLATFORM = "linux"
 ALLOWED_ACTIONS = frozenset(("shutdown", "reboot", "suspend"))

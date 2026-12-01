@@ -5,10 +5,11 @@ local Edge driver and lightweight host agent. No additional broker, cloud
 account or Home Assistant installation is required; SmartThings itself
 uses its platform services.
 
-**Current published release: [v1.0.0-rc.3](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.3).**
-Use version-matched packages from the release, not CI artifacts or development
-source scripts. This working branch may contain documentation improvements
-since that tag; it is not a new binary release.
+**Release documentation: [v1.0.0-rc.4](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.4).**
+For public availability, see the versioned release page and [release history](CHANGELOG.md).
+Use only matching trusted release packages; if the rc.4 page is unavailable,
+use the last published release and its own documentation. Private qualification
+uses the maintainer-approved, checksummed candidate set only.
 
 ## Get started
 
@@ -21,7 +22,7 @@ since that tag; it is not a new binary release.
 | [Troubleshooting](docs/troubleshooting.md) | Network, power, metrics, diagnostics and support |
 | [Volunteer testing](docs/testing.md) | Practical acceptance checklist |
 | [Security and privacy](SECURITY.md) | Trust model, credentials, limitations, security reporting |
-| [Release notes](docs/release-notes/v1.0.0-rc.3.md) | Current changes and limitations |
+| [Release notes](docs/release-notes/v1.0.0-rc.4.md) | Current changes and limitations |
 
 **Upgrading?** Run the new installer over the existing installation. Keep
 identity, key, settings, routines and the same SmartThings device; refresh
@@ -45,8 +46,8 @@ publication establishes every computer's power-state compatibility.
 
 ## Release and source
 
-Integration 1.0.0-rc.3; Linux agent/Edge 0.4.7-rc.3; Windows agent 0.2.8-rc.3;
-protocol v2. See [release history](CHANGELOG.md) and the [qualification record](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119).
+Integration 1.0.0-rc.4; Linux agent/Edge 0.4.8-rc.4; Windows agent 0.2.9-rc.4;
+protocol v2. See [release history](CHANGELOG.md) and the [rc.4 qualification record](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217) and [historical stable gates](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119).
 The packages are unsigned: verify SHA-256 against the trusted versioned
 release; checksums do not authenticate the publisher. The source ZIP is
 source only, not a Linux installer. Do not mix protocol-v1 Linux Host LAN

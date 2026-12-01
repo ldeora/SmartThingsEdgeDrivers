@@ -2,6 +2,8 @@
 
 Use the instructions matching the package you downloaded. Use only a trusted version-matched release installer, not a development source archive or ordinary CI artifact.
 
+For public installations, use the versioned release page below. If unavailable, use the last published release and its matching guide. For supervised private qualification, use only the maintainer-approved candidate and matching checksum manifest.
+
 ## 1. Prepare your computer
 
 Use a Linux x86_64 (amd64) computer with systemd, Python 3.10+ and Avahi for
@@ -14,8 +16,8 @@ for distribution-specific instructions. See the [support table](../README.md#pla
 
 ## 2. Download and verify the installer
 
-Download `computer-host-lan-v1.0.0-rc.3-linux-x64-unsigned-installer`
-and `SHA256SUMS.txt` from the [v1.0.0-rc.3 release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.3)
+Download `computer-host-lan-v1.0.0-rc.4-linux-x64-unsigned-installer`
+and `SHA256SUMS.txt` from the [v1.0.0-rc.4 release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.4)
 into a private download directory. From that directory run:
 
 ```sh
