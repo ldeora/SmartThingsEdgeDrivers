@@ -8,8 +8,7 @@ uses its platform services.
 **Release documentation: [v1.0.0-rc.4](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.4).**
 For public availability, see the versioned release page and [release history](CHANGELOG.md).
 Use only matching trusted release packages; if the rc.4 page is unavailable,
-use the last published release and its own documentation. Private qualification
-uses the maintainer-approved, checksummed candidate set only.
+use the last published release and its own documentation.
 
 ## Get started
 

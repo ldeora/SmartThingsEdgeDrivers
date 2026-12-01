@@ -2,7 +2,7 @@
 
 Use only the trusted, version-matched [versioned release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.4) and
 [SmartThings driver](smartthings.md#add-a-computer). This is a practical
-volunteer checklist, not a claim that every test has passed. Private qualification uses only the maintainer-approved exact candidate set and manifest; public testing uses the versioned published assets. If the release page is unavailable, use the matching previous published documentation. No special
+volunteer checklist, not a claim that every test has passed. If the release page is unavailable, use the matching previous published documentation. No special
 hardware is needed for monitoring; optional power requires physical access.
 Save your work. Do not test unsafe-state or destructive recovery fixtures on
 a working computer.

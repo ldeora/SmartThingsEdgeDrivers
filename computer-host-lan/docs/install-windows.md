@@ -2,7 +2,7 @@
 
 Use the instructions matching the version of the package you downloaded.
 
-For public installations, use the versioned release page below. If unavailable, use the last published release and its matching guide. For supervised private qualification, use only the maintainer-approved candidate and matching checksum manifest.
+For public installations, use the versioned release page below. If unavailable, use the last published release and its matching guide.
 
 ## 1. Prepare and download
 

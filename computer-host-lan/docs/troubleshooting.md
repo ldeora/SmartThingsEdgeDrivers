@@ -256,3 +256,11 @@ Report ordinary bugs in the [issue tracker](https://github.com/ldeora/SmartThing
 or the [Community discussion](https://community.smartthings.com/t/st-edge-computer-host-lan-bring-windows-and-linux-computers-into-smartthings-public-beta/312605).
 For security concerns use the private reporting procedure in [SECURITY](../SECURITY.md).
 See the [volunteer checklist](testing.md) for useful test cases.
+
+## Linux power configuration refusal
+
+An upgrade refuses an unrecognized or unsafe `enable-power.conf` rather than
+silently overwriting administrator settings. Keep the original file and check
+its ownership, permissions and contents. See [power configuration compatibility](reference/linux-installer.md#power-configuration-compatibility)
+for the recognized templates and safe administrative review. Do not delete
+private state, credentials or backups to work around the refusal.
