@@ -82,7 +82,7 @@ try {
     $value = $property.Value
     $parsed = 0
     if (($value -isnot [int] -and $value -isnot [long] -and $value -isnot [string]) -or
-        [string]$value -cnotmatch '^[0-9]+$' -or
+        [string]$value -cnotmatch '^[0-9]+\z' -or
         -not [int]::TryParse([string]$value, [ref]$parsed) -or
         $parsed -lt 1024 -or $parsed -gt 65535) {
       throw 'HostAgent:Port must be a valid TCP port (1024-65535); remove the setting only to select the default.'

@@ -68,7 +68,8 @@ and access-list policy before stopping an existing service. Individual
 administrator accounts are not accepted as owners in place of the built-in
 Administrators group; the exact ComputerHostAgent service SID is the only
 non-administrative allow principal. The control-token needs a protected
-DACL and service read-only permissions. Unsafe or unsupported ACLs and
+DACL; allow entries for the service may grant only read/synchronize rights.
+Unsafe or unsupported ACLs and
 reparse points are refused, not silently trusted. These checks do not
 prove effective access under the running service's token; the runtime
 checks still apply, including monitoring-only degradation for unsafe power

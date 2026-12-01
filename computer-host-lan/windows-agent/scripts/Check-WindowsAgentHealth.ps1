@@ -17,7 +17,7 @@ $port = 8765
 if ($null -ne $property) {
   $value = $property.Value
   if (($value -isnot [int] -and $value -isnot [long] -and $value -isnot [string]) -or
-      [string]$value -cnotmatch '^[0-9]+$' -or
+      [string]$value -cnotmatch '^[0-9]+\z' -or
       -not [int]::TryParse([string]$value, [ref]$port) -or
       $port -lt 1024 -or $port -gt 65535) { throw 'Invalid configured agent port' }
 }
