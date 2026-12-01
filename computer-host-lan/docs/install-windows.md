@@ -61,6 +61,28 @@ script. See [maintenance journeys](upgrade.md) before a reinstall or fresh start
 
 Setup installs no drivers, scheduled tasks or browser components. Its hub search runs from a temporary folder and is not kept.
 
+### Existing state and configuration checks
+
+Setup and the ZIP installer apply the service's retained-state ownership
+and access-list policy before stopping an existing service. Individual
+administrator accounts are not accepted as owners in place of the built-in
+Administrators group; the exact ComputerHostAgent service SID is the only
+non-administrative allow principal. The control-token needs a protected
+DACL and service read-only permissions. Unsafe or unsupported ACLs and
+reparse points are refused, not silently trusted. These checks do not
+prove effective access under the running service's token; the runtime
+checks still apply, including monitoring-only degradation for unsafe power
+credentials. If refused, preserve existing identity and credentials and
+have an administrator inspect the state before retrying.
+
+Hub addresses must be canonical dotted-decimal unicast IPv4 (no link-local,
+loopback, unspecified, multicast or reserved first octets). A retained
+HostAgent:Port must be an integer or decimal integer string in 1024–65535;
+only an absent setting selects the default 8765. Explicit invalid values
+are refused before stopping the service. Setup's connection page uses the
+same configuration-aware local health, identity and version check as its
+installation gate.
+
 ### How do I uninstall it?
 
 Settings → Apps → Installed apps → "Computer Host LAN - Windows Agent" → Uninstall. This removes the service, program files, firewall rule and Start menu entry.

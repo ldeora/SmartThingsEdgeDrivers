@@ -13,7 +13,8 @@ internal static class Program
     internal static string? ValidIp(string? input)
     {
         if (!IPAddress.TryParse(input, out var address) ||
-            address.AddressFamily != AddressFamily.InterNetwork)
+            address.AddressFamily != AddressFamily.InterNetwork ||
+            !string.Equals(address.ToString(), input, StringComparison.Ordinal))
             return null;
         var bytes = address.GetAddressBytes();
         // Exclude unspecified, loopback, link-local and multicast/broadcast.
@@ -53,8 +54,15 @@ internal static class Program
             ("127.0.0.1", "Loopback"),
             ("", "Empty")
         });
+        var accepted = new[] { "1.0.0.1", "126.255.255.254", "128.0.0.1",
+            "169.253.1.1", "169.255.1.1", "223.255.255.254" };
+        var rejected = new[] { "0.1.2.3", "127.1.2.3", "169.254.1.1", "224.0.0.1",
+            "240.0.0.1", "255.255.255.255", "192.168.1", "192.168.001.1",
+            "0xC0A80101", "3232235777", "192.168.1.1 ", "::ffff:192.168.1.1" };
         return lines.Length == 2 && lines.Contains("192.168.1.20|Hub A") &&
-               lines.Contains("10.0.0.42|HubB");
+               lines.Contains("10.0.0.42|HubB") &&
+               accepted.All(ip => ValidIp(ip) == ip) &&
+               rejected.All(ip => ValidIp(ip) is null);
     }
 
     public static async Task<int> Main(string[] args)

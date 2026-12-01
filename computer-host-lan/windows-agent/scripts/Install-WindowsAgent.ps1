@@ -36,7 +36,8 @@ try {
       $addr.ToString() -ceq $Address -and
       $addr.AddressFamily -eq [Net.Sockets.AddressFamily]::InterNetwork -and
       $addr.GetAddressBytes()[0] -gt 0 -and $addr.GetAddressBytes()[0] -ne 127 -and
-      $addr.GetAddressBytes()[0] -lt 224)
+      $addr.GetAddressBytes()[0] -lt 224 -and
+      -not ($addr.GetAddressBytes()[0] -eq 169 -and $addr.GetAddressBytes()[1] -eq 254))
   }
   if ($EnablePower -and $DisablePower) { throw 'Choose either -EnablePower or -DisablePower, not both.' }
   if (($PSBoundParameters.ContainsKey('HubIPv4') -and -not (Test-HubIPv4 $HubIPv4)) -or
@@ -69,17 +70,44 @@ try {
   # foreign firewall rule is consent to widen access or enable power.
   $inspectionStage = 'existing configuration'
   $configPath = Join-Path $programs 'appsettings.json'
+  # The same narrow port contract is used in the read-only health gate.
+  # Absent is the documented default; an explicit null, invalid value or
+  # non-integral JSON number is not permission to fall back to another port.
+  function Get-ConfiguredPort($Config) {
+    if ($Config.HostAgent -isnot [pscustomobject]) {
+      throw 'Existing HostAgent configuration is invalid.'
+    }
+    $property = $Config.HostAgent.PSObject.Properties['Port']
+    if ($null -eq $property) { return 8765 }
+    $value = $property.Value
+    $parsed = 0
+    if (($value -isnot [int] -and $value -isnot [long] -and $value -isnot [string]) -or
+        [string]$value -cnotmatch '^[0-9]+$' -or
+        -not [int]::TryParse([string]$value, [ref]$parsed) -or
+        $parsed -lt 1024 -or $parsed -gt 65535) {
+      throw 'HostAgent:Port must be a valid TCP port (1024-65535); remove the setting only to select the default.'
+    }
+    return $parsed
+  }
   $previousPower = $false
-  if ($existing) {
+  $retainedConfigPresent = Test-Path -LiteralPath $configPath
+  if ($existing -or $retainedConfigPresent) {
     if (-not (Test-Path -LiteralPath $configPath -PathType Leaf)) { throw 'Existing agent configuration is missing.' }
     try { $previousConfig = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json }
     catch { throw 'Existing agent configuration cannot be read as JSON.' }
-    if ($null -eq $previousConfig.HostAgent) { throw 'Existing HostAgent configuration is invalid.' }
+    $null = Get-ConfiguredPort $previousConfig
     $storedPower = $previousConfig.HostAgent.PSObject.Properties['EnablePowerControl']
     if ($null -ne $storedPower) {
       if ($storedPower.Value -isnot [bool]) { throw 'Existing power preference is not a JSON boolean.' }
-      $previousPower = $storedPower.Value
+      if ($existing) { $previousPower = $storedPower.Value }
     }
+  }
+  # A fresh ZIP install uses the published settings; a retained file is
+  # validated above even if the service was previously unregistered.
+  if (-not $retainedConfigPresent -and -not $InspectConfiguration -and -not $ValidateOnly) {
+    try { $sourceConfig = Get-Content -LiteralPath (Join-Path $PublishedDirectory 'appsettings.json') -Raw | ConvertFrom-Json }
+    catch { throw 'Published agent configuration cannot be read as JSON.' }
+    $null = Get-ConfiguredPort $sourceConfig
   }
   function Get-PreviousFirewallScope {
     try {
@@ -129,19 +157,9 @@ try {
   $adminSid = [Security.Principal.SecurityIdentifier]::new('S-1-5-32-544')
   $systemSid = [Security.Principal.SecurityIdentifier]::new('S-1-5-18')
   $localServiceSid = [Security.Principal.SecurityIdentifier]::new('S-1-5-19')
-  $currentAdminSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-  $trustedAdminSids = @($adminSid.Value, $systemSid.Value, $currentAdminSid)
-  # Preserve retained state installed by a different local administrator.
-  try {
-    $adminMembers = @(Get-LocalGroupMember -SID $adminSid -ErrorAction Stop)
-    foreach ($member in $adminMembers) {
-      if ($member.SID) { $trustedAdminSids += $member.SID.Value }
-    }
-  } catch {
-    # Some PowerShell/Windows editions cannot enumerate local group members.
-    # The built-in groups and current elevated administrator remain trusted.
-  }
-  $trustedAdminSids = @($trustedAdminSids | Sort-Object -Unique)
+  # Match StateProtection's SERVICE policy, never its explicit-directory
+  # development-console exception or membership in the local admin group.
+  $trustedAdminSids = @($adminSid.Value, $systemSid.Value)
 
   # sc.exe computes the SID for a service name even before that service is
   # registered. Trust only this service's SID, never every S-1-5-80-* SID.
@@ -153,10 +171,64 @@ try {
   if (-not $serviceSidMatch.Success) {
     throw 'Windows did not return a valid ComputerHostAgent service SID; refusing to handle persistent state.'
   }
+  # StateProtection.cs pins this exact service SID. A disagreement must
+  # fail closed instead of allowing a different service into private state.
+  if ($serviceSidMatch.Value -cne 'S-1-5-80-3087533459-2037897677-1353449284-3397642928-3366244619') {
+    throw 'ComputerHostAgent service SID does not match the runtime policy.'
+  }
   $serviceSid = [Security.Principal.SecurityIdentifier]::new($serviceSidMatch.Value)
   $identitySids = @($systemSid, $adminSid)
 
   $stateRecovery = 'If this PC has never had Computer Host LAN installed, inspect the folder and remove it only after confirming it contains no legitimate installation state. For an existing installation, preserve installation-id. If an untrusted account could read or modify control-token, treat that key as compromised, replace it deliberately, and update the SmartThings controlKey preference. The installer never deletes or rotates credentials automatically.'
+  # Keep the raw descriptor checks in lockstep with StateProtection.cs.
+  # This is read-only service-policy validation in the installer identity,
+  # not proof of effective access under a live LocalService service token.
+  function Assert-ServiceStateDescriptor(
+    [Security.AccessControl.RawSecurityDescriptor]$Descriptor,
+    [ValidateSet('Directory','ControlToken','AgentFile')][string]$Kind,
+    [string]$Path) {
+    $ownerAllowed = $trustedAdminSids
+    if ($Kind -eq 'AgentFile') {
+      $ownerAllowed = @($trustedAdminSids + $localServiceSid.Value + $serviceSid.Value)
+    }
+    if ($null -eq $Descriptor.Owner -or $ownerAllowed -notcontains $Descriptor.Owner.Value) {
+      throw "ComputerHostAgent state has an untrusted owner; refusing to read or replace retained credentials: $Path. $stateRecovery"
+    }
+    if ($Kind -ne 'AgentFile' -and
+        ($Descriptor.ControlFlags -band [Security.AccessControl.ControlFlags]::DiscretionaryAclProtected) -eq 0) {
+      throw "Existing ComputerHostAgent state has an unprotected access list; refusing installation: $Path. $stateRecovery"
+    }
+    $dacl = $Descriptor.DiscretionaryAcl
+    if ($null -eq $dacl) {
+      throw "ComputerHostAgent state has a null access list; refusing installation: $Path. $stateRecovery"
+    }
+    $readMask = [int]([Security.AccessControl.FileSystemRights]::Read -bor [Security.AccessControl.FileSystemRights]::Synchronize)
+    foreach ($ace in $dacl) {
+      if ($ace -isnot [Security.AccessControl.CommonAce] -or $ace.IsCallback -or
+          $ace.AceQualifier -notin @([Security.AccessControl.AceQualifier]::AccessAllowed,
+                                     [Security.AccessControl.AceQualifier]::AccessDenied)) {
+        throw "ComputerHostAgent state contains an unsupported access entry; refusing installation: $Path. $stateRecovery"
+      }
+      if ($ace.AceQualifier -eq [Security.AccessControl.AceQualifier]::AccessDenied) { continue }
+      $subject = $ace.SecurityIdentifier.Value
+      if ($trustedAdminSids -notcontains $subject -and $subject -ne $serviceSid.Value) {
+        throw "ComputerHostAgent state grants access to an untrusted principal; refusing installation: $Path. $stateRecovery"
+      }
+      if ($Kind -eq 'ControlToken' -and $subject -eq $serviceSid.Value -and
+          ($ace.AccessMask -band (-bnot $readMask)) -ne 0) {
+        throw "ComputerHostAgent service has excessive control-token permissions; refusing installation: $Path. $stateRecovery"
+      }
+    }
+  }
+
+  function Test-StateEntryPresent([string]$Path) {
+    # Unlike a provider existence check, inspect the entry itself. Missing
+    # paths are allowed; access errors and reparse points are not absence.
+    try { $null = [IO.File]::GetAttributes($Path); return $true }
+    catch [IO.FileNotFoundException] { return $false }
+    catch [IO.DirectoryNotFoundException] { return $false }
+  }
+
   function Assert-TrustedStateEntry([string]$Path,
     [ValidateSet('Directory','ControlToken','AgentFile')][string]$Kind) {
     $entry = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
@@ -181,42 +253,9 @@ try {
     } else {
       $security = Get-Acl -LiteralPath $Path -ErrorAction Stop
     }
-    switch ($Kind) {
-      'Directory' {
-        $ownerAllowedSids = $trustedAdminSids
-        $aceAllowedSids = @($trustedAdminSids + $serviceSid.Value)
-      }
-      'ControlToken' {
-        $ownerAllowedSids = $trustedAdminSids
-        $aceAllowedSids = @($trustedAdminSids + $serviceSid.Value)
-      }
-      'AgentFile' {
-        # LocalService owns files created by the agent (not the directory or
-        # control-token). Permit only this service SID, not arbitrary services.
-        $agentFileSids = @($trustedAdminSids + $localServiceSid.Value + $serviceSid.Value)
-        $ownerAllowedSids = $agentFileSids
-        $aceAllowedSids = $agentFileSids
-      }
-    }
-    $owner = $security.GetOwner([Security.Principal.SecurityIdentifier]).Value
-    if ($ownerAllowedSids -notcontains $owner) {
-      throw "ComputerHostAgent state has an untrusted owner; refusing to read or replace retained credentials: $Path. $stateRecovery"
-    }
-    foreach ($rule in $security.Access) {
-      if ($rule.AccessControlType -ne [Security.AccessControl.AccessControlType]::Allow) { continue }
-      try {
-        $subject = $rule.IdentityReference.Translate(
-          [Security.Principal.SecurityIdentifier]).Value
-      } catch {
-        throw "ComputerHostAgent state has an unresolved access principal; refusing installation: $Path. $stateRecovery"
-      }
-      if ($aceAllowedSids -notcontains $subject) {
-        throw "ComputerHostAgent state grants access to an untrusted principal; refusing installation: $Path. $stateRecovery"
-      }
-    }
-    if ($isDirectory -and -not $security.AreAccessRulesProtected) {
-      throw "Existing ComputerHostAgent state has an unprotected access list; refusing installation: $Path. $stateRecovery"
-    }
+    $descriptor = [Security.AccessControl.RawSecurityDescriptor]::new(
+      $security.GetSecurityDescriptorBinaryForm(), 0)
+    Assert-ServiceStateDescriptor $descriptor $Kind $Path
   }
   function Set-StateDirectoryAcl([string]$Path, $Acl) {
     if ($PSVersionTable.PSVersion.Major -le 5) {
@@ -235,7 +274,7 @@ try {
   function Assert-ExistingStateFiles {
     foreach ($name in @('control-token', 'installation-id', 'boot-session.json')) {
       $existingFile = Join-Path $state $name
-      if (Test-Path -LiteralPath $existingFile) {
+      if (Test-StateEntryPresent $existingFile) {
         $kind = if ($name -eq 'control-token') { 'ControlToken' } else { 'AgentFile' }
         Assert-TrustedStateEntry $existingFile $kind
       }
@@ -250,7 +289,7 @@ try {
       $sid, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
   }
 
-  if (Test-Path -LiteralPath $state) {
+  if (Test-StateEntryPresent $state) {
     Assert-TrustedStateEntry $state 'Directory'
     Assert-ExistingStateFiles
   }
@@ -301,6 +340,7 @@ try {
     # Preserve the valid previous preference unless explicitly changed.
     if (-not (Test-Path -LiteralPath $configPath)) { throw "Missing $configPath" }
     $config = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
+    $listenPort = Get-ConfiguredPort $config
     $config.HostAgent | Add-Member -NotePropertyName EnablePowerControl -NotePropertyValue $effectivePower -Force
     # Windows PowerShell 5.1's Set-Content -Encoding utf8 adds a BOM.
   # Write BOM-less UTF-8 consistently from either 32- or 64-bit PowerShell.
@@ -376,15 +416,6 @@ try {
       Write-Warning 'Unable to update ComputerHostAgent service description; continuing installation.'
     }
     # The firewall must match the actual HTTP listener, not just its default.
-    $listenPort = 8765
-    if ($null -ne $config.HostAgent.Port) {
-      $parsedPort = 0
-      if (-not [int]::TryParse([string]$config.HostAgent.Port, [ref]$parsedPort) -or
-          $parsedPort -lt 1024 -or $parsedPort -gt 65535) {
-        throw 'HostAgent:Port must be a valid TCP port (1024-65535).'
-      }
-      $listenPort = $parsedPort
-    }
     if (-not $SkipFirewall) {
       Get-NetFirewallRule -Name 'ComputerHostAgent-TCP8765' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
       New-NetFirewallRule -Name 'ComputerHostAgent-TCP8765' -DisplayName 'Computer Host Agent (trusted LAN)' `

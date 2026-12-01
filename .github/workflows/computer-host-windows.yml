@@ -113,6 +113,7 @@ jobs:
             [IO.File]::WriteAllText($plantedToken, (('b' * 64) + [Environment]::NewLine), [Text.Encoding]::ASCII)
             $weakAcl = Get-Acl -LiteralPath $state
             $weakAcl.SetAccessRuleProtection($true, $false)
+            $weakAcl.SetOwner([Security.Principal.SecurityIdentifier]::new('S-1-5-32-544'))
             foreach ($sid in @('S-1-5-18','S-1-5-32-544','S-1-5-32-545')) {
               $weakAcl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
                 [Security.Principal.SecurityIdentifier]::new($sid),
@@ -283,6 +284,119 @@ jobs:
                 (Get-Content -LiteralPath $identityPath -Raw).Trim() -cne $installedId) {
               throw 'Power opt-out upgrade changed the existing key or installation identity'
             }
+            # WP2: the service is running. Refusal must precede any stop,
+            # copy, ACL normalization, key change or firewall mutation.
+            $runningPid = (Get-CimInstance Win32_Service -Filter "Name='ComputerHostAgent'").ProcessId
+            $configPath = Join-Path $env:ProgramFiles 'Computer Host Agent/appsettings.json'
+            $savedConfig = [IO.File]::ReadAllBytes($configPath)
+            function Assert-PreflightRefused([string]$Reason, [string[]]$Extra = @()) {
+              $hash = (Get-FileHash -LiteralPath $configPath).Hash
+              foreach ($mode in @('validate','install')) {
+                $arguments = @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',$install)
+                if ($mode -eq 'validate') { $arguments += '-ValidateOnly' }
+                else { $arguments += @('-PublishedDirectory',$publish) }
+                if ($Extra.Count -eq 0) { $arguments += '-SkipFirewall' }
+                else { $arguments += $Extra }
+                $output = & powershell.exe @arguments 2>&1
+                if ($LASTEXITCODE -eq 0 -or ($output | Out-String) -notmatch $Reason) {
+                  throw "Expected $mode refusal ($Reason)"
+                }
+                if ((Get-CimInstance Win32_Service -Filter "Name='ComputerHostAgent'").ProcessId -ne $runningPid -or
+                    (Get-Service ComputerHostAgent).Status -ne 'Running' -or
+                    (Get-FileHash -LiteralPath $configPath).Hash -ne $hash -or
+                    (Get-Content -LiteralPath $secretPath -Raw).Trim() -cne $secret -or
+                    (Get-Content -LiteralPath $identityPath -Raw).Trim() -cne $installedId) {
+                  throw 'Preflight refusal changed the running installation'
+                }
+              }
+            }
+            & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $install -ValidateOnly -SkipFirewall
+            if ($LASTEXITCODE -ne 0) { throw 'Valid installed state failed read-only preflight' }
+            foreach ($value in @('not-a-port', 1023, 65536, 18766.5, $true, $null)) {
+              try {
+                $invalid = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
+                $invalid.HostAgent.Port = $value
+                $invalid | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $configPath -Encoding utf8
+                Assert-PreflightRefused 'HostAgent:Port must be'
+              } finally { [IO.File]::WriteAllBytes($configPath, $savedConfig) }
+            }
+            foreach ($ip in @('169.254.1.1','192.168.001.1','192.168.1','0.1.2.3','127.1.2.3','224.0.0.1','240.0.0.1')) {
+              Assert-PreflightRefused 'Choose one valid firewall option' @('-HubIPv4',$ip)
+            }
+            # State fixtures on the actual protected files. Preserve and
+            # verify every injected ACL rather than relying on an error alone.
+            foreach ($fixture in @('local-service','token-write','unprotected','admin-owner')) {
+              $path = if ($fixture -eq 'local-service') { $identityPath } else { $secretPath }
+              $originalAcl = Get-Acl -LiteralPath $path
+              $acl = Get-Acl -LiteralPath $path
+              $reason = switch ($fixture) {
+                'local-service' {
+                  $sid = [Security.Principal.SecurityIdentifier]::new('S-1-5-19')
+                  $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid,'Read','Allow'))
+                  'untrusted principal'
+                }
+                'token-write' {
+                  $sid = [Security.Principal.SecurityIdentifier]::new($serviceSid)
+                  $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid,'Write','Allow'))
+                  'excessive control-token permissions'
+                }
+                'unprotected' {
+                  $acl.SetAccessRuleProtection($false,$true)
+                  'unprotected access list'
+                }
+                'admin-owner' {
+                  $acl.SetOwner([Security.Principal.WindowsIdentity]::GetCurrent().User)
+                  'untrusted owner'
+                }
+              }
+              try {
+                Set-Acl -LiteralPath $path -AclObject $acl
+                $injected = (Get-Acl -LiteralPath $path).GetSecurityDescriptorSddlForm('Owner,Access')
+                Assert-PreflightRefused $reason
+                if ((Get-Acl -LiteralPath $path).GetSecurityDescriptorSddlForm('Owner,Access') -cne $injected) {
+                  throw 'Preflight normalized a refused ACL'
+                }
+              } finally {
+                # Explicitly mark the sections modified so restoration
+                # persists even when the original object was only read.
+                $restore = Get-Acl -LiteralPath $path
+                $restore.SetSecurityDescriptorBinaryForm($originalAcl.GetSecurityDescriptorBinaryForm(),
+                  [Security.AccessControl.AccessControlSections]::Owner -bor [Security.AccessControl.AccessControlSections]::Access)
+                Set-Acl -LiteralPath $path -AclObject $restore
+              }
+            }
+            # Use the real raw-descriptor policy function in an isolated
+            # script block; no installation command is executed here.
+            $tokens = $null; $parseErrors = $null
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile($install,[ref]$tokens,[ref]$parseErrors)
+            if ($parseErrors.Count -ne 0) { throw 'Installer parse errors' }
+            $policy = $ast.Find({ param($node)
+              $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Assert-ServiceStateDescriptor'
+            }, $true)
+            if ($null -eq $policy) { throw 'Raw service-state policy not found' }
+            & {
+              . ([scriptblock]::Create($policy.Extent.Text))
+              $trustedAdminSids = @('S-1-5-32-544','S-1-5-18')
+              $localServiceSid = [Security.Principal.SecurityIdentifier]::new('S-1-5-19')
+              $serviceSid = [Security.Principal.SecurityIdentifier]::new($serviceSid)
+              $stateRecovery = 'fixture'
+              $descriptor = [Security.AccessControl.RawSecurityDescriptor]::new('O:BAG:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)')
+              Assert-ServiceStateDescriptor $descriptor 'Directory' 'fixture'
+              $callback = [Security.AccessControl.CommonAce]::new(
+                [Security.AccessControl.AceFlags]::None,[Security.AccessControl.AceQualifier]::AccessAllowed,
+                1,[Security.Principal.SecurityIdentifier]::new('S-1-5-32-544'),$true,([byte[]]@(0,0,0,0)))
+              $descriptor.DiscretionaryAcl.InsertAce($descriptor.DiscretionaryAcl.Count,$callback)
+              $rejected = $false
+              try { Assert-ServiceStateDescriptor $descriptor 'Directory' 'fixture' }
+              catch { if ($_.Exception.Message -match 'unsupported access entry') { $rejected = $true } else { throw } }
+              if (-not $rejected) { throw 'Callback ACE was not rejected by installer policy' }
+              $nullDacl = [Security.AccessControl.RawSecurityDescriptor]::new('O:BAG:BA')
+              $rejected = $false
+              try { Assert-ServiceStateDescriptor $nullDacl 'AgentFile' 'fixture' }
+              catch { if ($_.Exception.Message -match 'null access list') { $rejected = $true } else { throw } }
+              if (-not $rejected) { throw 'Null DACL was not rejected by installer policy' }
+            }
+            Write-Host 'PASS service-policy and invalid configuration preflight refused before mutation'
             # Reuse the legacy ZIP/PowerShell path to verify custom settings survive
             # an upgrade, and the firewall listens on the actual configured port.
             $appConfig = Join-Path $env:ProgramFiles 'Computer Host Agent/appsettings.json'

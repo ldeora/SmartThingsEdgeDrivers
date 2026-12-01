@@ -394,6 +394,8 @@ jobs:
           $before = (Get-CimInstance Win32_Service -Filter "Name='ComputerHostAgent'").ProcessId
           $beforeConfig = (Get-FileHash -LiteralPath $configPath).Hash
           RunSetup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /HUBIP=$hub /LOCALSUBNET=1" -ExpectRefusal -ExpectedReason 'Conflicting or invalid arguments.'
+          RunSetup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /HUBIP=169.254.1.1 /ENABLEPOWER=0" -ExpectRefusal -ExpectedReason 'Conflicting or invalid arguments.'
+          RunSetup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /HUBIP=192.168.001.1 /ENABLEPOWER=0" -ExpectRefusal -ExpectedReason 'Conflicting or invalid arguments.'
           Set-NetFirewallRule -Name 'ComputerHostAgent-TCP8765' -RemoteAddress Any
           RunSetup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -ExpectRefusal -ExpectedReason 'Missing hub address.'
           Remove-NetFirewallRule -Name 'ComputerHostAgent-TCP8765'
@@ -426,6 +428,18 @@ jobs:
             [IO.File]::WriteAllBytes($configPath, $savedConfig)
           }
           Write-Host 'PASS explicit overrides do not bypass existing configuration safety validation'
+          try {
+            $invalidConfig = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
+            $invalidConfig.HostAgent.Port = 'invalid'
+            $invalidConfig | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $configPath -Encoding utf8
+            $invalidHash = (Get-FileHash -LiteralPath $configPath).Hash
+            RunSetup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /HUBIP=$hub /ENABLEPOWER=0" -ExpectRefusal -ExpectedReason 'Existing installation or selected settings failed safety validation.'
+            if ((Get-CimInstance Win32_Service -Filter "Name='ComputerHostAgent'").ProcessId -ne $runningPid -or
+                (Get-FileHash -LiteralPath $configPath).Hash -ne $invalidHash) {
+              throw 'Invalid configured port changed the existing installation'
+            }
+          } finally { [IO.File]::WriteAllBytes($configPath, $savedConfig) }
+          Write-Host 'PASS Setup refuses invalid configured port before service stop'
           Write-Host 'TEST: uninstall removes service/firewall but retains state'
           $uninstaller = Join-Path (Join-Path $env:ProgramFiles 'Computer Host Agent') 'unins000.exe'
           if (-not (Test-Path $uninstaller)) { throw 'Inno uninstall entry missing' }
