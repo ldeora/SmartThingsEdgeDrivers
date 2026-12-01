@@ -92,8 +92,9 @@ def derive_expectations(source: Path, manifest_bytes: bytes, *,
         if (_VERSION_LINE.findall(agent) != [expected_agent_version.encode('ascii')] or
                 core.PROTOCOL_MARKER.findall(agent) != [b'computer-host-agent']):
             raise HistoricalExpectationError('historical_version_mismatch')
-        # Use only the CURRENT reviewed planner, on verified frozen bytes
-        # in a private disposable directory. No imports from historical source.
+        # Render the common layout using the reviewed planner, but keep the
+        # v2_fixed_plan_1 power rendering independent of its current policy.
+        # Historical source is authenticated data, never imported or executed.
         with tempfile.TemporaryDirectory(prefix='computer-host-expectations-') as tmp:
             private = Path(tmp)
             for name, content in pinned.items():
@@ -101,9 +102,18 @@ def derive_expectations(source: Path, manifest_bytes: bytes, *,
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(content)
             plan = core.generate_plan(
-                private, python_bin, enable_power=power_enabled,
-                disable_power=not power_enabled, wol_interface=wol_interface,
+                private, python_bin, enable_power=False,
+                disable_power=True, wol_interface=wol_interface,
                 is_existing_power=False, avahi_dir=avahi_present)
+            if power_enabled:
+                # The original renderer read the pinned template as text
+                # (including universal-newline handling) and substituted
+                # the selected interpreter. Do not use the current power
+                # template or change the frozen historical output contract.
+                power = (private / 'agent/systemd/enable-power.conf').read_text()
+                power = power.replace('/usr/bin/python3', python_bin).encode()
+                plan = [core.Change(item.path, power) if item.path == core.POWER_DROPIN
+                        else item for item in plan]
         by_path = {item.path: item.content for item in plan}
         if len(by_path) != len(plan) or not set(by_path).issubset(core.MANAGED_PATHS):
             raise HistoricalExpectationError('unsupported_historical_plan')

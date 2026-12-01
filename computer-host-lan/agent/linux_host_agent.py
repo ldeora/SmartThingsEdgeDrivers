@@ -735,7 +735,10 @@ def main(argv=None) -> int:
     parser.add_argument("--state-dir", type=Path, default=state_dir())
     parser.add_argument("--wol-interface", default=os.environ.get("LINUX_HOST_WOL_INTERFACE") or None)
     parser.add_argument("--temperature-path", default=None)
-    parser.add_argument("--enable-power-control", action="store_true", default=False)
+    # Only an exact opt-in enables power. The historical explicit CLI flag
+    # remains supported (including when restoring an older service unit).
+    parser.add_argument("--enable-power-control", action="store_true",
+                        default=os.environ.get("LINUX_HOST_ENABLE_POWER") == "1")
     parser.add_argument("--helper-socket", default="/run/linux-host-agent/power.sock")
     opts = parser.parse_args(argv)
     if not 1 <= opts.port <= 65535:

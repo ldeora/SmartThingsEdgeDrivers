@@ -121,26 +121,40 @@ class InstallerAPIReadOnlyTests(unittest.TestCase):
 
     def test_plan_monitoring_by_default_and_preserves_power(self):
         self.put(core.APP_FILES[0], (ROOT / 'agent/linux_host_agent.py').read_bytes())
-        old = self.put(core.POWER_DROPIN, b'CUSTOM=preserve\n')
+        legacy = (b'# Opt-in systemd drop-in: enables authenticated remote power endpoints.\n'
+                  b'[Service]\nExecStart=\nExecStart=/usr/bin/python3.11 '
+                  b'/opt/linux-host-agent/linux_host_agent.py --bind 0.0.0.0 '
+                  b'--port 8765 --enable-power-control\n')
+        old = self.put(core.POWER_DROPIN, legacy)
         result = api.change_plan(root=self.root, source=ROOT)
         self.assertEqual(result['operation'], 'plan')
         self.assertEqual(result['mode'], 'read_only')
         self.assertEqual(result['power_option'], 'preserve')
         self.assertEqual(result['selected_python'], '/usr/bin/python3.11')
         self.assertFalse(result['changes_applied'])
-        self.assertNotIn(core.POWER_DROPIN, [item['path'] for item in result['changes']])
-        self.assertEqual(old.read_bytes(), b'CUSTOM=preserve\n')
+        dropin = next(item for item in result['changes'] if item['path'] == core.POWER_DROPIN)
+        self.assertEqual(dropin['action'], 'replace')
+        self.assertEqual(old.read_bytes(), legacy)
         self.assertTrue(any(item['path'] == core.APP_FILES[0] and item['action'] == 'replace'
                             for item in result['changes']))
         self.assertEqual(result['privileged_transaction_state'], 'unknown')
 
     def test_plan_disabling_power_does_not_mutate(self):
         self.put(core.APP_FILES[0], (ROOT / 'agent/linux_host_agent.py').read_bytes())
-        old = self.put(core.POWER_DROPIN, b'old')
+        old = self.put(core.POWER_DROPIN, (ROOT / 'agent/systemd/enable-power.conf').read_bytes())
         result = api.change_plan(root=self.root, source=ROOT, disable_power=True)
         dropin = next(item for item in result['changes'] if item['path'] == core.POWER_DROPIN)
         self.assertEqual(dropin['action'], 'remove')
-        self.assertEqual(old.read_bytes(), b'old')
+        self.assertEqual(old.read_bytes(), (ROOT / 'agent/systemd/enable-power.conf').read_bytes())
+
+    def test_plan_refuses_custom_power_dropin_for_every_choice(self):
+        self.put(core.APP_FILES[0], (ROOT / 'agent/linux_host_agent.py').read_bytes())
+        old = self.put(core.POWER_DROPIN, b'[Service]\nExecStart=/custom/agent\n')
+        before = old.read_bytes()
+        for choice in ({}, {'enable_power': True}, {'disable_power': True}):
+            with self.subTest(choice=choice), self.assertRaises(api.PowerConfigurationUnavailable):
+                api.change_plan(root=self.root, source=ROOT, **choice)
+            self.assertEqual(old.read_bytes(), before)
 
     def test_retained_state_plan_is_candidate_only_and_does_not_read_credentials(self):
         private = self.put('/var/lib/linux-host-agent/control-token', b'PRIVATE-FIXTURE')

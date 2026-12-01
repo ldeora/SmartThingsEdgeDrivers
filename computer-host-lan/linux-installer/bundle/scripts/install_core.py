@@ -56,6 +56,10 @@ class InstallError(RuntimeError):
     pass
 
 
+class PowerConfigurationError(InstallError):
+    """Existing power configuration cannot safely be migrated or restored."""
+
+
 class InstallTransaction:
     def __init__(self, root: Path = Path('/')):
         self.root = root
@@ -508,6 +512,71 @@ def validate_v2_backup(backup: Path, *, root: Path = Path('/'),
         raise InstallError('Backup service-state metadata is invalid')
 
 
+# The two exact project templates are recognized independently of the
+# selected interpreter. Do not execute, resolve or require the old binary.
+_POWER_COMMENT = b'# Opt-in systemd drop-in: enables authenticated remote power endpoints.\n'
+POWER_DROPIN_CONTENT = _POWER_COMMENT + b'[Service]\nEnvironment=LINUX_HOST_ENABLE_POWER=1\n'
+_LEGACY_PREFIX = _POWER_COMMENT + b'[Service]\nExecStart=\nExecStart='
+_LEGACY_AGENT_ARGS = b' /opt/linux-host-agent/linux_host_agent.py --bind 0.0.0.0 --port 8765'
+_LEGACY_SUFFIX = _LEGACY_AGENT_ARGS + b' --enable-power-control\n'
+# Recognition of historical bytes is not authorization to select or run
+# a new interpreter. Older shell installers allowed absolute paths outside
+# the current trusted interpreter directories.
+_LEGACY_PYTHON = re.compile(rb'/[A-Za-z0-9_.+-]+(?:/[A-Za-z0-9_.+-]+)*')
+
+
+def legacy_power_dropin(python_bin: bytes) -> bytes:
+    """Render only the known old template, with a syntactically safe path."""
+    if (not _LEGACY_PYTHON.fullmatch(python_bin) or
+            b'..' in python_bin.split(b'/')):
+        raise PowerConfigurationError('Non-standard power configuration; inspect before retrying')
+    return _LEGACY_PREFIX + python_bin + _LEGACY_SUFFIX
+
+
+def read_power_dropin(transaction: InstallTransaction) -> bytes | None:
+    """Recognize the current or historical exact project-owned power option.
+
+    A locally edited file must not be overwritten, removed or silently
+    interpreted as consent, even for explicit enable/disable requests.
+    The existing managed-file read refuses links/special files and is bounded.
+    """
+    try:
+        content = _managed_bytes(transaction, POWER_DROPIN)
+        if content is None:
+            return None
+        info = transaction.location(POWER_DROPIN).lstat()
+        expected_uid = 0 if transaction.root == Path('/') else os.geteuid()
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != expected_uid or
+                info.st_nlink != 1 or info.st_mode & 0o022):
+            raise PowerConfigurationError('Unsafe power drop-in; inspect before retrying')
+        if content == POWER_DROPIN_CONTENT:
+            return content
+        if content.startswith(_LEGACY_PREFIX) and content.endswith(_LEGACY_SUFFIX):
+            python_bin = content[len(_LEGACY_PREFIX):-len(_LEGACY_SUFFIX)]
+            if content == legacy_power_dropin(python_bin):
+                return content
+    except (OSError, InstallError) as exc:
+        raise PowerConfigurationError(
+            'Cannot safely recognize the existing power drop-in; inspect it before retrying') from exc
+    raise PowerConfigurationError(
+        'Non-standard power drop-in; preserve it and inspect before retrying')
+
+
+def legacy_power_for_unit(unit: bytes) -> bytes:
+    """Compatibility for old partial backups that did not record power.
+
+    Derive the old CLI opt-in from the selected snapshot's known service
+    command, not the current interpreter. Both old and new agents accept
+    the historical CLI flag. Refuse ambiguous/custom commands.
+    """
+    starts = [line[len(b'ExecStart='):] for line in unit.splitlines()
+              if line.startswith(b'ExecStart=')]
+    if len(starts) != 1 or not starts[0].endswith(_LEGACY_AGENT_ARGS):
+        raise PowerConfigurationError(
+            'Historical service command is not recognized; choose a backup recording power')
+    return legacy_power_dropin(starts[0][:-len(_LEGACY_AGENT_ARGS)])
+
+
 def generate_plan(source: Path, python_bin: str, *, enable_power: bool,
                   disable_power: bool, wol_interface: str | None,
                   is_existing_power: bool, avahi_dir: bool,
@@ -528,15 +597,16 @@ def generate_plan(source: Path, python_bin: str, *, enable_power: bool,
                 raise InstallError(f'Expected Python template placeholder in {absolute}')
             text = text.replace('/usr/bin/python3', python_bin)
         plan.append(Change(absolute, text.encode()))
-    if enable_power:
-        text = (unit_root / 'enable-power.conf').read_text().replace('/usr/bin/python3', python_bin)
-        plan.append(Change(POWER_DROPIN, text.encode()))
-    elif disable_power:
+    if disable_power:
         plan.append(Change(POWER_DROPIN, None))
-    elif is_existing_power:
-        # Retain any locally customized power drop-in byte for byte. The
-        # operator may explicitly refresh it with --enable-power.
-        pass
+    elif enable_power or is_existing_power:
+        # Callers have validated any existing drop-in. Include the power
+        # option in the same journaled plan as the agent and base service,
+        # even on preserve, so the before-state records the matching pair.
+        content = (unit_root / 'enable-power.conf').read_bytes()
+        if content != POWER_DROPIN_CONTENT:
+            raise InstallError('Unexpected power configuration template')
+        plan.append(Change(POWER_DROPIN, content))
     if wol_interface:
         plan.append(Change(WOL_DROPIN, f'[Service]\nEnvironment="LINUX_HOST_WOL_INTERFACE={wol_interface}"\n'.encode()))
     if avahi_dir:
@@ -678,7 +748,7 @@ def run_cli(argv=None) -> int:
         trans = InstallTransaction()
         changes = generate_plan(args.source, args.python_bin, enable_power=args.enable_power,
                                 disable_power=args.disable_power, wol_interface=args.wol_interface,
-                                is_existing_power=trans.location(POWER_DROPIN).exists(),
+                                is_existing_power=read_power_dropin(trans) is not None,
                                 avahi_dir=Path('/etc/avahi/services').is_dir())
         for change in changes:
             target = trans.location(change.path)

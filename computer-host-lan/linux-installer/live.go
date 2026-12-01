@@ -94,12 +94,17 @@ type apiFailure struct {
 // displayed: the Go UI recognizes only these stable backend error categories.
 type apiError struct{ code string }
 
-func (e apiError) Error() string { return "read-only backend: " + e.code }
+func (e apiError) Error() string {
+	if e.code == "power_configuration" {
+		return "existing power drop-in is not recognized or cannot be read safely; ask an administrator to inspect enable-power.conf, if safe, move the original file to a protected location outside systemd drop-in directories, and explicitly choose the desired power setting on retry"
+	}
+	return "read-only backend: " + e.code
+}
 
 func permittedError(code string) bool {
 	switch code {
 	case "invalid_argument", "unsafe_managed_path", "source_unavailable",
-		"prerequisite_missing", "internal_error", "wol_preview_unavailable":
+		"prerequisite_missing", "internal_error", "wol_preview_unavailable", "power_configuration":
 		return true
 	default:
 		return false
