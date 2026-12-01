@@ -55,11 +55,30 @@ and exercises the extracted PowerShell kit. For native development, run dotnet b
 native qualification. Inspect the workflow for exact commands, compiler
 version and build flags. Never invoke shutdown/suspend on CI.
 
+## Experimental research (repository only)
+
+The `experimental/` area retains earlier restore/adoption, historical
+expectation and alternative WOL investigation code and fixture tests.
+It is intentionally outside the supported release source archives and
+embedded installer. Do not install or elevate these scripts, infer
+production support from them, or add them to the production import path.
+Use only disposable fixture environments; see `experimental/README.md`
+in the repository for the inventory and test command:
+
+```sh
+python3 -B -m unittest discover -s experimental/tests -q
+```
+
+The Linux workflow runs this separate research suite on Python 3.10–3.14.
+The ordinary production test command and distribution containers do not
+discover it. The shipping persistent WOL and historical recovery
+implementation remains in scripts and retains its own tests.
+
 ## CI and documentation contracts
 
 | Workflow under repository .github/workflows | Responsibility |
 | --- | --- |
-| computer-host-linux.yml | Python 3.10–3.14, Lua, distro smoke, native cosock, NetworkManager, source archive |
+| computer-host-linux.yml | Python 3.10–3.14, Lua, distro smoke, native cosock, NetworkManager, source archive and separate research-fixture matrix |
 | computer-host-linux-installer.yml | Go, embedded parity, PTY/terminal stress, integration and license evidence |
 | computer-host-windows.yml | .NET contract/service/power tests and ARM64 build |
 | computer-host-inno.yml | Native Setup GUI and lifecycle/upgrade/uninstall |
