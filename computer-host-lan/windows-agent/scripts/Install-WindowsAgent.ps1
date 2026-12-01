@@ -17,6 +17,19 @@ param(
   [string]$ExpectedVersion = ''
 )
 $ErrorActionPreference = 'Stop'
+
+# Inno can run Windows PowerShell 5.1 with restricted module auto-loading.
+# Stream file bytes through the .NET hash implementation; never emit the
+# digest into diagnostics. The caller compares or stores it in memory only.
+function Get-FileSha256([string]$Path) {
+  $sha256 = [Security.Cryptography.SHA256]::Create()
+  try {
+    $stream = [IO.File]::OpenRead($Path)
+    try {
+      return ([BitConverter]::ToString($sha256.ComputeHash($stream))).Replace('-', '')
+    } finally { $stream.Dispose() }
+  } finally { $sha256.Dispose() }
+}
 $zipPrepared = $false
 $zipCommitStarted = $false
 $freshStarted = $false
@@ -284,7 +297,12 @@ try {
         $security = ([IO.FileInfo]::new($Path)).GetAccessControl()
       }
     } else {
-      $security = Get-Acl -LiteralPath $Path -ErrorAction Stop
+      # .NET (PowerShell 7) exposes the equivalent extension methods.
+      if ($isDirectory) {
+        $security = [System.IO.FileSystemAclExtensions]::GetAccessControl([IO.DirectoryInfo]::new($Path))
+      } else {
+        $security = [System.IO.FileSystemAclExtensions]::GetAccessControl([IO.FileInfo]::new($Path))
+      }
     }
     $descriptor = [Security.AccessControl.RawSecurityDescriptor]::new(
       $security.GetSecurityDescriptorBinaryForm(), 0)
@@ -350,7 +368,7 @@ try {
     # Record continuity of bounded, ACL-validated material even on opt-out.
     # An oversized disabled token is neither consumed nor rewritten.
     if ((Get-Item -LiteralPath $tokenPath -Force).Length -le 256) {
-      $retainedKeyHash = (Get-FileHash -LiteralPath $tokenPath -Algorithm SHA256).Hash
+      $retainedKeyHash = (Get-FileSha256 $tokenPath)
     }
   } elseif ($effectivePower -and $existing -and $previousPower) {
     throw 'Previously enabled control-token is missing. Preserve identity; disable power explicitly or recover the original key before retrying.'
@@ -361,7 +379,7 @@ try {
     if (-not [Guid]::TryParseExact($id, 'D', [ref]$guid) -or $guid.ToString('D') -cne $id) {
       throw 'Existing installation identity is invalid; refusing to regenerate it.'
     }
-    $retainedIdentityHash = (Get-FileHash -LiteralPath $identityPath -Algorithm SHA256).Hash
+    $retainedIdentityHash = (Get-FileSha256 $identityPath)
   } elseif ($existing) {
     throw 'Existing service has no retained installation identity; preserve state and recover the original identity before retrying.'
   }
@@ -564,10 +582,10 @@ try {
     if ((Get-Service -Name $service -ErrorAction Stop).Status -ne 'Running') {
       throw 'Agent service did not remain running after the health gate.'
     }
-    if ($retainedIdentityHash -and (Get-FileHash -LiteralPath $identityPath -Algorithm SHA256).Hash -cne $retainedIdentityHash) {
+    if ($retainedIdentityHash -and (Get-FileSha256 $identityPath) -cne $retainedIdentityHash) {
       throw 'Retained installation identity changed during installation.'
     }
-    if ($retainedKeyHash -and (Get-FileHash -LiteralPath $tokenPath -Algorithm SHA256).Hash -cne $retainedKeyHash) {
+    if ($retainedKeyHash -and (Get-FileSha256 $tokenPath) -cne $retainedKeyHash) {
       throw 'Retained power key changed during installation.'
     }
     if ($zipPrepared) {
@@ -594,16 +612,17 @@ try {
   
 } catch {
   $originalFailure = $_.Exception.Message
+  $originalFailureType = $_.Exception.GetType().Name
   $recoveryMessage = ''
   if ($zipPrepared -and $zipCommitStarted) {
     $recoveryMessage = ' New agent passed its health gate but snapshot cleanup could not be confirmed. Preserve remaining rollback material and seek assistance; do not restore a partial snapshot.'
   } elseif ($zipPrepared) {
     try {
       & $restoreScript -Mode Restore -RequireSnapshot -KeepSnapshot
-      if ($retainedIdentityHash -and (Get-FileHash -LiteralPath $identityPath -Algorithm SHA256).Hash -cne $retainedIdentityHash) {
+      if ($retainedIdentityHash -and (Get-FileSha256 $identityPath) -cne $retainedIdentityHash) {
         throw 'Retained identity continuity could not be confirmed.'
       }
-      if ($retainedKeyHash -and (Get-FileHash -LiteralPath $tokenPath -Algorithm SHA256).Hash -cne $retainedKeyHash) {
+      if ($retainedKeyHash -and (Get-FileSha256 $tokenPath) -cne $retainedKeyHash) {
         throw 'Retained key continuity could not be confirmed.'
       }
       & $restoreScript -Mode Commit -RequireSnapshot
@@ -681,7 +700,7 @@ try {
       # The diagnostic captures the exception type and message, not token contents.
       $operation = if ($InspectConfiguration) { "configuration inspection ($inspectionStage)" } else { 'service installation' }
       $message = "ComputerHostAgent $operation failed: " +
-        $_.Exception.GetType().Name + ': ' + $failureMessage
+        $originalFailureType + ': ' + $failureMessage
       [System.IO.File]::WriteAllText(
         [System.IO.Path]::GetFullPath($DiagnosticPath), $message,
         (New-Object System.Text.UTF8Encoding($false)))

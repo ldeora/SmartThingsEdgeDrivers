@@ -576,24 +576,33 @@ jobs:
             # The real rule is removed; creation fails once; restore uses
             # the native cmdlet on its next call.
             & {
-              $script:wp3FailFirewall = $true
-              function New-NetFirewallRule {
-                [CmdletBinding()]
-                param($Name,$DisplayName,$Direction,$Action,$Protocol,$LocalPort,$Program,$Profile,$RemoteAddress)
-                if ($script:wp3FailFirewall) {
-                  $script:wp3FailFirewall = $false
-                  throw 'CI injected firewall creation failure'
+              # The installer and restore each run in a different script
+              # scope. Use a CI-only runspace-global flag for exactly one
+              # failure, and always remove it when this fixture finishes.
+              $global:ComputerHostWp3CiFailFirewall = $true
+              try {
+                function New-NetFirewallRule {
+                  [CmdletBinding()]
+                  param($Name,$DisplayName,$Direction,$Action,$Protocol,$LocalPort,$Program,$Profile,$RemoteAddress)
+                  if ($global:ComputerHostWp3CiFailFirewall) {
+                    $global:ComputerHostWp3CiFailFirewall = $false
+                    throw 'CI injected firewall creation failure'
+                  }
+                  NetSecurity\New-NetFirewallRule @PSBoundParameters
                 }
-                NetSecurity\New-NetFirewallRule @PSBoundParameters
+                $rejected = $false
+                try { & $install -PublishedDirectory $publish -HubIPv4 '192.0.2.22' -EnablePower }
+                catch {
+                  if ($_.Exception.Message -notmatch 'CI injected firewall creation failure' -or
+                      $_.Exception.Message -notmatch 'Previous application files, supported firewall configuration and service restored') { throw }
+                  $rejected = $true
+                }
+                if (-not $rejected -or $global:ComputerHostWp3CiFailFirewall) {
+                  throw 'Firewall failure injection did not execute'
+                }
+              } finally {
+                Remove-Variable -Name ComputerHostWp3CiFailFirewall -Scope Global -ErrorAction SilentlyContinue
               }
-              $rejected = $false
-              try { & $install -PublishedDirectory $publish -HubIPv4 '192.0.2.22' -EnablePower }
-              catch {
-                if ($_.Exception.Message -notmatch 'CI injected firewall creation failure' -or
-                    $_.Exception.Message -notmatch 'Previous application files, supported firewall configuration and service restored') { throw }
-                $rejected = $true
-              }
-              if (-not $rejected -or $script:wp3FailFirewall) { throw 'Firewall failure injection did not execute' }
             }
             Assert-OldZipRestored
             # A stopped original service must stay stopped after restore.

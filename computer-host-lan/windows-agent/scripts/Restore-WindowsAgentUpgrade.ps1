@@ -4,6 +4,19 @@
 [CmdletBinding()]
 param([ValidateSet('Restore','Commit')][string]$Mode = 'Restore', [switch]$RequireSnapshot, [switch]$KeepSnapshot)
 $ErrorActionPreference = 'Stop'
+
+# Inno can run Windows PowerShell 5.1 with restricted module auto-loading.
+# Stream file bytes through the .NET hash implementation; never emit the
+# digest into diagnostics. The caller compares or stores it in memory only.
+function Get-FileSha256([string]$Path) {
+  $sha256 = [Security.Cryptography.SHA256]::Create()
+  try {
+    $stream = [IO.File]::OpenRead($Path)
+    try {
+      return ([BitConverter]::ToString($sha256.ComputeHash($stream))).Replace('-', '')
+    } finally { $stream.Dispose() }
+  } finally { $sha256.Dispose() }
+}
 $programRoot = if ([Environment]::Is64BitOperatingSystem -and $env:ProgramW6432) {
   $env:ProgramW6432
 } else { $env:ProgramFiles }
@@ -66,8 +79,8 @@ foreach ($file in Get-ChildItem -LiteralPath $backup -File -Recurse -Force) {
   if ($file.FullName -eq $firewallSnapshot) { continue }
   $relative = $file.FullName.Substring($backup.Length + 1)
   $target = Join-Path $programs $relative
-  if ((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash -cne
-      (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash) {
+  if ((Get-FileSha256 $file.FullName) -cne
+      (Get-FileSha256 $target)) {
     throw 'Restored application file verification failed; preserve snapshot.'
   }
 }
