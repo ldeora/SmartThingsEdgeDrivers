@@ -1,4 +1,4 @@
-# Experimental Windows Service installer. Run from elevated PowerShell on an isolated test PC.
+# Computer Host Agent Windows Service installer. Run from elevated PowerShell.
 # Power is strictly opt-in. Never changes sleep/fast-startup/WOL settings or firmware.
 [CmdletBinding(SupportsShouldProcess=$true)]
 param(
@@ -598,7 +598,7 @@ try {
     Get-Service -Name $service | Format-Table Name,Status,StartType
     Write-Host "Identity/state kept in $state. Power commands enabled: $effectivePower"
     if ($effectivePower) { Write-Warning 'Privileged commands are enabled. Keep control-token secret; put it in SmartThings device preferences only over a trusted channel. Never share it in logs.' }
-    Write-Warning 'Unsigned development build: use only on a test PC and do not distribute as a trusted public installer.'
+    Write-Warning 'Unsigned package: verify the published SHA-256 checksum; a matching checksum does not authenticate the publisher.'
     # Advisory UI result only. Never include a key, key hash or host identity.
     # The actual health/version/identity gate remains mandatory in Setup.
     if ($InstallResultPath) {

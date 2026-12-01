@@ -55,9 +55,12 @@ if missing and run setup again to enable WOL.
 
 For plain-text prompts, run `./computer-host-linux-installer -accessible`.
 For a real read-only plan, use `./computer-host-linux-installer -live -preview`.
-For a simulated wizard, use `-demo`. The read-only plan and simulated
-wizard never elevate; the accessible installation wizard still requires
-explicit consent and administrator authorization.
+For an inert simulated wizard, use `-demo` (or `-demo -accessible` for
+plain-text prompts). Use `-preview` alone for a simulated plan. These modes
+perform no real inspection, discovery, installation, WOL configuration or
+runtime verification. The real read-only plan and simulated modes never
+elevate; the accessible installation wizard still requires explicit
+consent and administrator authorization.
 
 ## 4. Connect to SmartThings
 

@@ -108,7 +108,7 @@ func (s selection) preview() string {
 			"Monitoring: enabled\n"+
 			"Power management: %t\n"+
 			"Persistent Wake-on-LAN: %t\n"+
-			"Next: root-authorized transaction and runtime verification (NOT IMPLEMENTED)",
+			"Installation and runtime verification: NOT PERFORMED in demo mode",
 		action, s.hubName(), s.effectivePower(), s.effectiveWOL(),
 	)
 	if s.hubChoice == "manual" {
@@ -128,7 +128,7 @@ func interactiveForm(s *selection) *huh.Form {
 		huh.NewGroup(
 			huh.NewSelect[string]().
 				Title("Computer Host LAN — What would you like to do?").
-				Description("EXPERIMENT ONLY: no real installation state is inspected.").
+				Description("DEMO ONLY: no real installation state is inspected.").
 				Options(
 					huh.NewOption("New installation (demo)", "install"),
 					huh.NewOption("Upgrade existing installation (demo)", "upgrade"),
@@ -187,7 +187,7 @@ func interactiveForm(s *selection) *huh.Form {
 				Value(&s.powerChoice),
 			huh.NewSelect[string]().
 				Title("Persistent Wake-on-LAN").
-				Description("Separate opt-in; NIC checks and WOL changes are NOT implemented.").
+				Description("Simulated choice only; no NIC checks or WOL changes in demo mode.").
 				Options(
 					huh.NewOption("Keep current/default setting (recommended)", "keep"),
 					huh.NewOption("Enable", "enabled"),
@@ -222,7 +222,7 @@ func runInteractive(w io.Writer) error {
 		return errors.New("interactive demo needs a terminal; use -demo -accessible for plain prompts or -preview")
 	}
 	s := selection{action: "install", hubChoice: "none", powerChoice: "keep", wolChoice: "keep"}
-	fmt.Fprintln(w, "COMPUTER HOST LAN — LINUX WIZARD EXPERIMENT")
+	fmt.Fprintln(w, "COMPUTER HOST LAN — LINUX WIZARD DEMO")
 	fmt.Fprintln(w, "DEMO ONLY: no probing, discovery, installation, key access or system changes.")
 	err := interactiveForm(&s).Run()
 	if errors.Is(err, huh.ErrUserAborted) {
@@ -248,7 +248,7 @@ func runInteractive(w io.Writer) error {
 func runAccessible(reader io.Reader, writer io.Writer) error {
 	s := selection{action: "install", hubChoice: "none", powerChoice: "keep", wolChoice: "keep"}
 	sc := bufio.NewScanner(reader)
-	fmt.Fprintln(writer, "COMPUTER HOST LAN — PLAIN-TEXT WIZARD EXPERIMENT")
+	fmt.Fprintln(writer, "COMPUTER HOST LAN — PLAIN-TEXT WIZARD DEMO")
 	fmt.Fprintln(writer, "DEMO ONLY. Type 'back' for a previous step or 'quit' to cancel.")
 	step := 0
 	for step <= 5 {

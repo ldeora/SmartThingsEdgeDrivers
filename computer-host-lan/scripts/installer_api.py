@@ -325,7 +325,7 @@ def main(argv: list[str] | None = None) -> int:
     raw = list(argv) if argv is not None else sys.argv[1:]
     operation = raw[0] if raw and raw[0] in ('inspect', 'plan', 'verify') else 'unknown'
     try:
-        parser = JSONArgumentParser(description='Experimental read-only Linux installer JSON API')
+        parser = JSONArgumentParser(description='Computer Host LAN read-only Linux installer JSON API')
         sub = parser.add_subparsers(dest='command', required=True, parser_class=JSONArgumentParser)
         inspect = sub.add_parser('inspect', help='redacted unprivileged environment summary')
         inspect.add_argument('--python')

@@ -283,9 +283,10 @@ Separate removal must not reinstall or modify agent services.
 | WOL ownership and parity | test_persistent_wol.py and native NetworkManager property smoke; physical tests still needed per platform |
 | Terminal ownership | framed_input.go, terminal_handoff.go, Go PTY integration/stress |
 
-The source contains experimental restore_adopt_* and wol_fs_* primitives and
-their tests. These are not a second production installer or permission to
-activate schema-2 journals. The current schema-1 journal does not bind
+The Git repository retains earlier restore_adopt_* and wol_fs_* research
+and fixture tests in its repository-only experimental/ area (excluded from
+release source archives). These are not a second production installer or
+permission to activate schema-2 journals. The current schema-1 journal does not bind
 all schema-2 immutable intent/receipt semantics; mixed-version initial
 write ambiguity, durable filesystem identity and cross-reboot continuity
 need separate compatible design and qualification. Do not infer reboot-

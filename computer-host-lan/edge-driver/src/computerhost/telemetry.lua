@@ -61,7 +61,7 @@ local function finite_number(value)
   return type(value)=="number" and value==value and value~=math.huge and value~=-math.huge
 end
 
--- EXPERIMENT: Advertise the CPU sensor's supported range for SmartThings
+-- Advertise the CPU sensor's supported range for SmartThings
 -- automation conditions. This is standard temperatureMeasurement metadata,
 -- not a new sensor or an alteration to the reported temperature.
 -- Transient field: re-emit once after a driver restart/profile migration.

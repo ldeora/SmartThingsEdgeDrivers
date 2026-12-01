@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-const cliUsage = `Computer Host LAN — noninteractive installer (development only)
+const cliUsage = `Computer Host LAN — noninteractive installer
 
 Usage:
   installer cli plan --action install|upgrade|repair [--power preserve|enable|disable] [--wol keep|configure|leave] [--wol-interface IFNAME]
@@ -35,7 +35,9 @@ then use cli install --confirm REUSE (not INSTALL). No credential is reset.
 Review cli backups before restoring a local backup. Restore preserves the current
 identity and key, and creates a new recovery snapshot. It may install older code.
 Status/recovery use the existing protected helper.
-Use an independently authenticated executable for any eventual release.
+Use only a trusted, version-matched release executable. Current release packages
+are unsigned; verify the published SHA-256 checksum before execution.
+A matching checksum verifies integrity, not publisher identity.
 Except for --help, stdout contains a single JSON result.
 Exit: 0 completed, 1 failed/unknown, 2 invalid invocation,
       3 outstanding transaction or cleanup required.
