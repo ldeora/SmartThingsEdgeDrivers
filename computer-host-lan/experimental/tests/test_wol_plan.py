@@ -10,8 +10,9 @@ import tempfile
 import unittest
 from unittest import mock
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
+sys.path.insert(0, str(ROOT / 'experimental' / 'scripts'))
 import wol_plan as planner
 
 IFACE = 'enp1s0f0'
@@ -418,7 +419,7 @@ class WolPlannerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=account_home) as directory:
             dest = Path(directory)
             for name in ('wol_plan.py', 'wol_inspect.py'):
-                shutil.copyfile(ROOT / 'scripts' / name, dest / name)
+                shutil.copyfile(ROOT / 'experimental' / 'scripts' / name, dest / name)
                 (dest / name).chmod(0o600)
             command = [sys.executable, '-I', '-S', '-B',
                        str(dest / 'wol_plan.py'), '--interface', '../invalid']
@@ -444,7 +445,7 @@ class WolPlannerTests(unittest.TestCase):
             self.assertIn('unsafe inspector source', done.stderr)
             self.assertEqual(done.stdout, '')
             sibling.unlink()
-            sibling.symlink_to(ROOT / 'scripts' / 'wol_inspect.py')
+            sibling.symlink_to(ROOT / 'experimental' / 'scripts' / 'wol_inspect.py')
             done = subprocess.run(command, cwd='/', capture_output=True,
                                   text=True, timeout=15)
             self.assertNotEqual(done.returncode, 0)

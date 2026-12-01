@@ -10,8 +10,9 @@ import tempfile
 import unittest
 from unittest import mock
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
+sys.path.insert(0, str(ROOT / 'experimental' / 'scripts'))
 import wol_fs_acceptance as acceptance
 import wol_fs_identity as identity
 import wol_publication as publication
