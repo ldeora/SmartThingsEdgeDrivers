@@ -95,6 +95,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Candidate ZIP integrity failed' }
 $diag = Join-Path $env:RUNNER_TEMP 'zip-health-failure.txt'
 & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $unpack 'scripts/Install-WindowsAgent.ps1') -ExpectedVersion '9.9.9' -DiagnosticPath $diag
 if ($LASTEXITCODE -eq 0) { throw 'ZIP fault unexpectedly succeeded' }
+# The expected native failure has been consumed; Start-Process does not reset LASTEXITCODE.
+$global:LASTEXITCODE = 0
 if ((Get-Content -LiteralPath $diag -Raw) -notmatch 'Agent health, version, or identity could not be confirmed' -or (Get-Content -LiteralPath $diag -Raw) -notmatch 'Previous application files, supported firewall configuration and service restored') { throw 'Expected ZIP health-gate rollback missing' }
 if ((AssertRuntime '0.2.8-rc.3' $port) -cne $baselineActions) { throw 'ZIP rollback lost power availability' }
 AssertContinuity
