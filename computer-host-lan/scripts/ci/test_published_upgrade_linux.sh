@@ -1,6 +1,6 @@
-#!/usr/bin/env bash
+#!/bin/sh
 # Real systemd upgrade on a disposable GitHub-hosted VM only.
-set -euo pipefail
+set -eu
 test "$GITHUB_ACTIONS" = true
 test "$RUNNER_ENVIRONMENT" = github-hosted
 test -d /run/systemd/system
@@ -21,7 +21,10 @@ identity=/var/lib/linux-host-agent/installation-id
 key=/var/lib/linux-host-agent/control-token
 unit=/etc/systemd/system/linux-host-agent.service
 # Compare credentials privately; do not print their contents or hashes.
-fingerprint() { sudo -n sha256sum "$1" | cut -d' ' -f1; }
+fingerprint() {
+  digest_line=$(sudo -n sha256sum "$1") || return 1
+  printf '%s\n' "$digest_line" | cut -d' ' -f1
+}
 check_runtime() {
   systemctl is-active --quiet linux-host-agent.service
   systemctl is-enabled --quiet linux-host-agent.service
@@ -70,14 +73,22 @@ check_runtime "$2"
 check_continuity
 check_status
 sudo -n grep -Fxq 'Environment=LINUX_HOST_ENABLE_POWER=1' "$dropin"
-! sudo -n grep -q '^ExecStart=' "$dropin"
+if sudo -n grep -q '^ExecStart=' "$dropin"; then
+  echo 'Legacy ExecStart override remains after upgrade' >&2
+  exit 1
+fi
 systemctl show linux-host-agent.service -p ExecStart -p Environment
 systemctl show linux-host-agent.service -p Environment --value | grep -qw 'LINUX_HOST_ENABLE_POWER=1'
 start=$(systemctl show linux-host-agent.service -p ExecStart --value)
-[[ "$start" == *'/opt/linux-host-agent/linux_host_agent.py --bind 0.0.0.0 --port 8765'* ]]
-[[ "$start" != *'--enable-power-control'* ]]
+case "$start" in
+  *'/opt/linux-host-agent/linux_host_agent.py --bind 0.0.0.0 --port 8765'*) ;;
+  *) echo 'Unexpected effective ExecStart' >&2; exit 1 ;;
+esac
+case "$start" in
+  *'--enable-power-control'*) echo 'Legacy power flag remains' >&2; exit 1 ;;
+esac
 "$candidate" cli backups --elevation sudo > backups.json
-read -r name digest < <(python3 - <<'PY'
+python3 - > backup-selection.txt <<'PY'
 import json
 d=json.load(open("backups.json"))
 assert d["status"] == "passed"
@@ -85,7 +96,7 @@ matches=[x for x in d["backups"] if x["version"] == "0.4.7-rc.3" and x["power"] 
 assert len(matches) == 1, "Expected exactly one rc.3 power-enabled snapshot"
 print(matches[0]["name"], matches[0]["digest"])
 PY
-)
+read -r name digest < backup-selection.txt
 "$candidate" cli restore --backup "$name" --backup-digest "$digest" --confirm RESTORE --elevation sudo
 check_runtime 0.4.7-rc.3
 check_continuity
