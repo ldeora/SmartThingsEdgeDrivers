@@ -1,4 +1,4 @@
-# Read-only, bounded health gate for graphical upgrades. Do not print identity or keys.
+# Read-only, bounded health gate for Setup and ZIP installs/upgrades. Do not print identity or keys.
 [CmdletBinding()]
 param([Parameter(Mandatory)][string]$ExpectedVersion, [int]$Attempts = 15)
 $ErrorActionPreference = 'Stop'
@@ -29,7 +29,7 @@ for ($i = 0; $i -lt $Attempts; $i++) {
     if ($info.protocol -eq 'computer-host-agent' -and [int]$info.api_version -eq 2 -and
         $info.platform -eq 'windows' -and $info.agent_version -eq $ExpectedVersion -and
         $info.id -ceq $expectedId -and $health.id -ceq $expectedId -and
-        $health.status -eq 'running') { Write-Host 'PASS health, identity and runtime version'; exit 0 }
+        $health.status -eq 'running') { Write-Host 'PASS health, identity and runtime version'; return }
   } catch { }
   Start-Sleep -Milliseconds 650
 }

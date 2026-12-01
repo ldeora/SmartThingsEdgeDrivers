@@ -1,4 +1,4 @@
-# Recover a pre-upgrade Windows agent after a failed graphical installation.
+# Recover a pre-upgrade Windows agent after a failed Setup or ZIP installation.
 # The snapshot is admin-protected in Program Files; persistent keys/UUIDs are
 # never copied, logged, or deleted. A successful upgrade commits the snapshot.
 [CmdletBinding()]
@@ -22,6 +22,21 @@ if ($Mode -eq 'Commit') {
   Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction Stop
   return
 }
+$firewallSnapshot = Join-Path $backup 'firewall-rollback.json'
+if (-not (Test-Path -LiteralPath $firewallSnapshot -PathType Leaf)) {
+  throw 'Upgrade snapshot metadata missing; preserve snapshot for manual recovery.'
+}
+$saved = Get-Content -LiteralPath $firewallSnapshot -Raw | ConvertFrom-Json
+# Old snapshots did not record service state or SkipFirewall. Preserve the
+# original historical default of restarting and restoring the firewall.
+$wasRunning = if ($null -eq $saved.PSObject.Properties['WasRunning']) { $true } else { $saved.WasRunning }
+$skipFirewall = if ($null -eq $saved.PSObject.Properties['SkipFirewall']) { $false } else { $saved.SkipFirewall }
+if ($wasRunning -isnot [bool] -or $skipFirewall -isnot [bool] -or $saved.Present -isnot [bool]) {
+  throw 'Upgrade snapshot metadata invalid; preserve snapshot for manual recovery.'
+}
+if ($saved.Present -and (-not $saved.RemoteAddress -or -not $saved.LocalPort -or -not $saved.Profile)) {
+  throw 'Upgrade snapshot firewall metadata incomplete; preserve snapshot for manual recovery.'
+}
 if (-not (Test-Path -LiteralPath (Join-Path $backup 'ComputerHost.WindowsAgent.exe') -PathType Leaf)) {
   throw 'Original agent binary missing from upgrade snapshot.'
 }
@@ -36,19 +51,53 @@ if ($running.Status -ne 'Stopped') {
 Get-ChildItem -LiteralPath $backup -Force | Where-Object {
   $_.Name -ne 'firewall-rollback.json'
 } | Copy-Item -Destination $programs -Recurse -Force -ErrorAction Stop
-$firewallSnapshot = Join-Path $backup 'firewall-rollback.json'
-if (Test-Path -LiteralPath $firewallSnapshot) {
-  $saved = Get-Content -LiteralPath $firewallSnapshot -Raw | ConvertFrom-Json
+# Verify every original application file, without deleting unknown files
+# added by the failed copy or unrelated Setup-managed entries.
+foreach ($file in Get-ChildItem -LiteralPath $backup -File -Recurse -Force) {
+  if ($file.FullName -eq $firewallSnapshot) { continue }
+  $relative = $file.FullName.Substring($backup.Length + 1)
+  $target = Join-Path $programs $relative
+  if ((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash -cne
+      (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash) {
+    throw 'Restored application file verification failed; preserve snapshot.'
+  }
+}
+if (-not $skipFirewall) {
   Get-NetFirewallRule -Name 'ComputerHostAgent-TCP8765' -ErrorAction SilentlyContinue |
     Remove-NetFirewallRule -ErrorAction Stop
   if ($saved.Present) {
     New-NetFirewallRule -Name 'ComputerHostAgent-TCP8765' -DisplayName 'Computer Host Agent (trusted LAN)' `
       -Direction Inbound -Action Allow -Protocol TCP -LocalPort @($saved.LocalPort) `
-      -Program $exe -Profile $saved.Profile -RemoteAddress @($saved.RemoteAddress) | Out-Null
+      -Program $exe -Profile $saved.Profile -RemoteAddress @($saved.RemoteAddress) -ErrorAction Stop | Out-Null
+  }
+  $rules = @(Get-NetFirewallRule -PolicyStore PersistentStore -ErrorAction Stop |
+    Where-Object Name -eq 'ComputerHostAgent-TCP8765')
+  if ($rules.Count -ne [int]$saved.Present) { throw 'Firewall restoration could not be confirmed; preserve snapshot.' }
+  if ($saved.Present) {
+    $address = @($rules[0] | Get-NetFirewallAddressFilter -ErrorAction Stop)
+    $port = @($rules[0] | Get-NetFirewallPortFilter -ErrorAction Stop)
+    $app = @($rules[0] | Get-NetFirewallApplicationFilter -ErrorAction Stop)
+    if ($address.Count -ne 1 -or $port.Count -ne 1 -or $app.Count -ne 1 -or
+        -not [string]::Equals($app[0].Program, $exe, [StringComparison]::OrdinalIgnoreCase) -or
+        [string]$rules[0].Profile -ne $saved.Profile -or
+        [string]$rules[0].Enabled -ne 'True' -or [string]$rules[0].Direction -ne 'Inbound' -or
+        [string]$rules[0].Action -ne 'Allow' -or [string]$port[0].Protocol -notin @('TCP','6') -or
+        (@($address[0].RemoteAddress | Sort-Object) -join ',') -ne (@($saved.RemoteAddress | Sort-Object) -join ',') -or
+        (@($port[0].LocalPort | Sort-Object) -join ',') -ne (@($saved.LocalPort | Sort-Object) -join ',')) {
+      throw 'Firewall restoration differs from snapshot; preserve snapshot.'
+    }
   }
 }
-Start-Service -Name $service -ErrorAction Stop
-(Get-Service -Name $service).WaitForStatus(
-  [System.ServiceProcess.ServiceControllerStatus]::Running, [TimeSpan]::FromSeconds(30))
+if ($wasRunning) {
+  Start-Service -Name $service -ErrorAction Stop
+  (Get-Service -Name $service).WaitForStatus(
+    [System.ServiceProcess.ServiceControllerStatus]::Running, [TimeSpan]::FromSeconds(30))
+  $version = ([Diagnostics.FileVersionInfo]::GetVersionInfo($exe).ProductVersion -split '\+', 2)[0]
+  if (-not $version) { throw 'Cannot determine restored agent version; preserve snapshot.' }
+  & (Join-Path $PSScriptRoot 'Check-WindowsAgentHealth.ps1') -ExpectedVersion $version
+  if ((Get-Service -Name $service).Status -ne 'Running') { throw 'Restored service did not remain running; preserve snapshot.' }
+} elseif ((Get-Service -Name $service).Status -ne 'Stopped') {
+  throw 'Original stopped service state could not be restored; preserve snapshot.'
+}
 Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction Stop
 Write-Host 'Previous Computer Host Agent files, firewall and service restored.'

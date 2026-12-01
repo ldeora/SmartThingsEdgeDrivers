@@ -43,7 +43,7 @@ Source: "..\scripts\Uninstall-WindowsAgent.ps1"; DestDir: "{app}\Installer"; Fla
 Source: "..\scripts\Prepare-WindowsAgentUpgrade.ps1"; Flags: dontcopy
 Source: "..\scripts\Restore-WindowsAgentUpgrade.ps1"; Flags: dontcopy
 Source: "..\scripts\Restore-WindowsAgentUpgrade.ps1"; DestDir: "{app}\Installer"; Flags: ignoreversion
-Source: "..\scripts\Check-WindowsAgentHealth.ps1"; Flags: dontcopy
+Source: "..\scripts\Check-WindowsAgentHealth.ps1"; DestDir: "{app}\Installer"; Flags: ignoreversion
 Source: "..\scripts\Set-WindowsHubAddress.ps1"; DestDir: "{app}\Installer"; Flags: ignoreversion
 Source: "..\publish\hub-discovery\ComputerHost.HubDiscovery.exe"; Flags: dontcopy
 Source: "CONNECT-TO-SMARTTHINGS.html"; DestDir: "{app}\Docs"; Flags: ignoreversion
@@ -487,6 +487,8 @@ var
 begin
   Result := True;
   if not UpgradePrepared then Exit;
+  if not FileExists(ExpandConstant('{tmp}\Check-WindowsAgentHealth.ps1')) then
+    ExtractTemporaryFile('Check-WindowsAgentHealth.ps1');
   ExtractTemporaryFile('Restore-WindowsAgentUpgrade.ps1');
   Params := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
     ExpandConstant('{tmp}\Restore-WindowsAgentUpgrade.ps1') + '" -Mode ' + Mode;
@@ -995,6 +997,8 @@ begin
   if WizardSilent then Exit;
   if MsgBox('An unfinished Computer Host LAN upgrade was detected. Restore the previous installation before proceeding?',
     mbConfirmation, MB_YESNO) <> IDYES then Exit;
+  if not FileExists(ExpandConstant('{tmp}\Check-WindowsAgentHealth.ps1')) then
+    ExtractTemporaryFile('Check-WindowsAgentHealth.ps1');
   ExtractTemporaryFile('Restore-WindowsAgentUpgrade.ps1');
   Params := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
     ExpandConstant('{tmp}\Restore-WindowsAgentUpgrade.ps1') + '" -Mode Restore';
@@ -1098,7 +1102,7 @@ begin
   Params := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
     ExpandConstant('{app}\Installer\Install-WindowsAgent.ps1') +
     '" -PublishedDirectory "' + ExpandConstant('{app}') +
-    '" -UseExistingFiles -DiagnosticPath "' + DiagnosticFile + '" -InstallResultPath "' + ResultFile + '"';
+    '" -UseExistingFiles -ExpectedVersion "{#WindowsAgentVersion}" -DiagnosticPath "' + DiagnosticFile + '" -InstallResultPath "' + ResultFile + '"';
   if LocalSubnetCheck.Checked then Params := Params + ' -LocalSubnet'
   else Params := Params + ' -HubIPv4 ' + SelectedHubIP;
   if PowerCheck.Checked then Params := Params + ' -EnablePower'
@@ -1115,21 +1119,17 @@ begin
     end;
     Log(FailureMessage);
     if not WizardSilent then MsgBox(FailureMessage, mbError, MB_OK);
-    FinishUpgrade('Restore');
+    if not FinishUpgrade('Restore') then
+    begin
+      Log('Upgrade recovery incomplete; preserve rollback snapshot and state.');
+      if not WizardSilent then MsgBox('Recovery could not be completed. Preserve rollback files and private state.', mbError, MB_OK);
+    end;
   end
   else
   begin
-    if not CheckAgentHealth(15) then
-    begin
-      InstallFailed := True;
-      // State may be recoverable. Say what failed before attempting rollback.
-      if not WizardSilent then
-        MsgBox('The agent did not pass the health, version or identity check. ' +
-          'Setup will try to restore a previous installation, if one exists. If recovery fails, ' +
-          'keep the rollback files and consult the installation guide.', mbError, MB_OK);
-      FinishUpgrade('Restore');
-    end
-    else if FinishUpgrade('Commit') then
+    // The service installer must pass the same 15-attempt version/identity/
+    // health gate before returning success. Fresh cleanup owns its failure.
+    if FinishUpgrade('Commit') then
     begin
       InstallCommitted := True;
       AgentHealthy := True;
