@@ -519,7 +519,10 @@ POWER_DROPIN_CONTENT = _POWER_COMMENT + b'[Service]\nEnvironment=LINUX_HOST_ENAB
 _LEGACY_PREFIX = _POWER_COMMENT + b'[Service]\nExecStart=\nExecStart='
 _LEGACY_AGENT_ARGS = b' /opt/linux-host-agent/linux_host_agent.py --bind 0.0.0.0 --port 8765'
 _LEGACY_SUFFIX = _LEGACY_AGENT_ARGS + b' --enable-power-control\n'
-_LEGACY_PYTHON = re.compile(rb'/(?:usr/)?s?bin/[A-Za-z0-9_./+-]+')
+# Recognition of historical bytes is not authorization to select or run
+# a new interpreter. Older shell installers allowed absolute paths outside
+# the current trusted interpreter directories.
+_LEGACY_PYTHON = re.compile(rb'/[A-Za-z0-9_.+-]+(?:/[A-Za-z0-9_.+-]+)*')
 
 
 def legacy_power_dropin(python_bin: bytes) -> bytes:

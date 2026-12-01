@@ -167,13 +167,17 @@ historical explicit `--enable-power-control` flag. Only the exact value
 preserving an obsolete command line.
 
 Install, upgrade and repair recognize the exact previous project drop-in
-with a syntactically valid interpreter path, or the current environment
-template. Preserve migrates an enabled historical option within the same
+with a syntactically valid historical absolute interpreter path (including
+/usr/local or /opt), or the current environment template. Recognition
+does not relax the current privileged interpreter-selection rules. Preserve migrates an enabled historical option within the same
 snapshot/journal as the agent and service. Disable removes the recognized
 option. Non-standard or unsafe files are refused before managed mutation;
 do not delete or overwrite them to bypass preflight. An administrator
-should inspect the existing configuration and arrange an explicit supported
-migration. Credentials and WOL policy are unaffected.
+should inspect the existing configuration and, if safe, move the original
+file to a protected location outside systemd drop-in directories before
+retrying with an explicit Enable or Disable choice. Do not discard custom
+settings; review their effects before moving the file or reloading systemd.
+Credentials and WOL policy are unaffected.
 
 Historical backups recording the power drop-in restore the recorded
 agent/unit/drop-in pair. Older partial backups that omit the option keep

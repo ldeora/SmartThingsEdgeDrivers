@@ -101,18 +101,51 @@ class TransactionTests(unittest.TestCase):
         plan = core.generate_plan(ROOT, '/usr/bin/python3', enable_power=False,
                                   disable_power=False, wol_interface=None,
                                   is_existing_power=True, avahi_dir=False)
-        self.assertNotIn(core.POWER_DROPIN, [x.path for x in plan])
+        mapping = {item.path: item.content for item in plan}
+        self.assertEqual(mapping[core.POWER_DROPIN],
+                         (ROOT / 'agent/systemd/enable-power.conf').read_bytes())
+        self.assertIn(b'Environment=LINUX_HOST_ENABLE_POWER=1\n', mapping[core.POWER_DROPIN])
+        self.assertNotIn(b'ExecStart', mapping[core.POWER_DROPIN])
+        self.assertIn(b'ExecStart=/usr/bin/python3 ', mapping[core.SYSTEMD_PATHS[0]])
+        self.assertIn(b'Environment=LINUX_HOST_ENABLE_POWER=0\n', mapping[core.SYSTEMD_PATHS[0]])
 
     def test_explicit_power_optin_generates_compatible_service(self):
         plan = core.generate_plan(ROOT, '/usr/bin/python3.11', enable_power=True,
                                   disable_power=False, wol_interface='enp3s0',
                                   is_existing_power=False, avahi_dir=True)
         mapping = {c.path:c.content for c in plan}
-        self.assertIn(b'/usr/bin/python3.11', mapping[core.POWER_DROPIN])
-        self.assertIn(b'--enable-power-control', mapping[core.POWER_DROPIN])
+        self.assertEqual(mapping[core.POWER_DROPIN],
+                         (ROOT / 'agent/systemd/enable-power.conf').read_bytes())
+        self.assertIn(b'Environment=LINUX_HOST_ENABLE_POWER=1\n', mapping[core.POWER_DROPIN])
+        self.assertNotIn(b'ExecStart', mapping[core.POWER_DROPIN])
+        self.assertIn(b'ExecStart=/usr/bin/python3.11 ', mapping[core.SYSTEMD_PATHS[0]])
+        self.assertIn(b'Environment=LINUX_HOST_ENABLE_POWER=0\n', mapping[core.SYSTEMD_PATHS[0]])
         self.assertIn(b'enp3s0', mapping[core.WOL_DROPIN])
         self.assertIn(core.AVAHI_PATH, mapping)
         self.assertNotIn(b'/usr/bin/python3 ', mapping[core.SYSTEMD_PATHS[0]])
+
+    def test_legacy_power_recognition_accepts_historical_absolute_paths(self):
+        template = (b'# Opt-in systemd drop-in: enables authenticated remote power endpoints.\n'
+                    b'[Service]\nExecStart=\nExecStart=/usr/bin/python3 '
+                    b'/opt/linux-host-agent/linux_host_agent.py --bind 0.0.0.0 '
+                    b'--port 8765 --enable-power-control\n')
+        for path in (b'/usr/local/bin/python3', b'/opt/python3.12/bin/python3'):
+            with self.subTest(path=path):
+                data = template.replace(b'/usr/bin/python3', path)
+                self.put(core.POWER_DROPIN, data)
+                self.assertEqual(core.read_power_dropin(self.trans), data)
+                unit = (b'[Service]\nExecStart=' + path +
+                        b' /opt/linux-host-agent/linux_host_agent.py --bind 0.0.0.0 --port 8765\n')
+                self.assertEqual(core.legacy_power_for_unit(unit), data)
+        for path in (b'python3', b'/opt//bin/python3', b'/opt/../bin/python3',
+                     b'/opt/python3/', b'/opt/python 3', b'/opt/python%i',
+                     b'/opt/python3\nEnvironment=BAD'):
+            with self.subTest(path=path):
+                self.put(core.POWER_DROPIN, template.replace(b'/usr/bin/python3', path))
+                with self.assertRaises(core.PowerConfigurationError):
+                    core.read_power_dropin(self.trans)
+                with self.assertRaises(core.PowerConfigurationError):
+                    core.legacy_power_dropin(path)
 
     def test_explicit_power_optout_removes_dropin(self):
         plan = core.generate_plan(ROOT, '/usr/bin/python3', enable_power=False,

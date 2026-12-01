@@ -96,7 +96,7 @@ type apiError struct{ code string }
 
 func (e apiError) Error() string {
 	if e.code == "power_configuration" {
-		return "existing power drop-in is not recognized or cannot be read safely; preserve it and ask an administrator to inspect enable-power.conf before retrying"
+		return "existing power drop-in is not recognized or cannot be read safely; ask an administrator to inspect enable-power.conf, preserve a copy outside systemd drop-in directories if safe, and explicitly choose the desired power setting on retry"
 	}
 	return "read-only backend: " + e.code
 }

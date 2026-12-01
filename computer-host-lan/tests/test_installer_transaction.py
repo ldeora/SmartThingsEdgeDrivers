@@ -885,6 +885,27 @@ class InstallerBackendTests(unittest.TestCase):
         self.assertIn(b'ExecStart=/usr/bin/python3.13 ', unit.read_bytes())
         self.assertNotIn(b'ExecStart', dropin.read_bytes())
 
+    def test_historical_non_system_python_can_migrate_or_disable_power(self):
+        for old_python in (b'/usr/local/bin/python3', b'/opt/python3.12/bin/python3'):
+            for disable in (False, True):
+                with self.subTest(old_python=old_python, disable=disable):
+                    unit, token, dropin, old = self._legacy_power_fixture()
+                    legacy = old.replace(b'/usr/bin/python3.11', old_python)
+                    dropin.write_bytes(legacy)
+                    before = token.read_bytes()
+                    result = self.backend.run(
+                        self.request('upgrade', python_bin='/usr/bin/python3.12',
+                                     disable_power=disable), ROOT, self.hashes)
+                    self.assertEqual(result.status, 'installed')
+                    self.assertIn(b'ExecStart=/usr/bin/python3.12 ', unit.read_bytes())
+                    if disable:
+                        self.assertFalse(dropin.exists())
+                    else:
+                        self.assertEqual(dropin.read_bytes(),
+                                         (ROOT / 'agent/systemd/enable-power.conf').read_bytes())
+                    self.assertEqual(self.services.activations, [(not disable, disable)])
+                    self.assertEqual(token.read_bytes(), before)
+
     def test_power_migration_rollback_restores_original_dropin_and_unit(self):
         unit, token, dropin, old = self._legacy_power_fixture()
         original = (unit.read_bytes(), token.read_bytes())
@@ -2021,7 +2042,7 @@ class InstallerBackendTests(unittest.TestCase):
         unit_record = next(item for item in data['items'] if item['path'] == core.SYSTEMD_PATHS[0])
         old_unit = (ROOT / 'agent/systemd/linux-host-agent.service').read_bytes().replace(
             b'Environment=LINUX_HOST_ENABLE_POWER=0\n', b'').replace(
-            b'/usr/bin/python3 ', b'/usr/bin/python3.11 ')
+            b'/usr/bin/python3 ', b'/opt/python3.12/bin/python3 ')
         (backup / unit_record['file']).write_bytes(old_unit)
         data['previous'].update(socket_active=True, socket_enabled=True)
         manifest.write_text(json.dumps(data))
@@ -2031,7 +2052,7 @@ class InstallerBackendTests(unittest.TestCase):
                          'restored')
         self.assertEqual(target.read_bytes(), old_unit)
         self.assertEqual(trans.location(core.APP_FILES[0]).read_bytes(), historic)
-        self.assertIn(b'ExecStart=/usr/bin/python3.11 ', dropin.read_bytes())
+        self.assertIn(b'ExecStart=/opt/python3.12/bin/python3 ', dropin.read_bytes())
         self.assertIn(b'--enable-power-control\n', dropin.read_bytes())
         self.assertNotIn(b'LINUX_HOST_ENABLE_POWER', dropin.read_bytes())
         self.assertEqual(self.services.historical_verified, ('0.4.5-rc.1', UUID, True))
