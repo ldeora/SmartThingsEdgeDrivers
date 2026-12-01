@@ -31,6 +31,7 @@ INTERPRETER_COMMAND = (
 ERROR_CODES = frozenset({
     'invalid_argument', 'unsafe_managed_path', 'source_unavailable',
     'prerequisite_missing', 'internal_error', 'wol_preview_unavailable',
+    'power_configuration',
 })
 
 
@@ -44,6 +45,10 @@ InvalidRequest = InvalidArgument
 
 class UnsafeManagedPath(RuntimeError):
     code = 'unsafe_managed_path'
+
+
+class PowerConfigurationUnavailable(RuntimeError):
+    code = 'power_configuration'
 
 
 class SourceUnavailable(RuntimeError):
@@ -244,9 +249,11 @@ def change_plan(*, source: Path = DEFAULT_SOURCE, root: Path = Path('/'),
             pass
         if not reuse_candidate:
             raise PrerequisiteMissing('legacy or ambiguous agent installation') from exc
-    power_state = managed_file_status(trans, core.POWER_DROPIN)
-    if power_state in ('unsafe', 'unreadable'):
-        raise UnsafeManagedPath('cannot safely determine existing power settings')
+    try:
+        existing_power = core.read_power_dropin(trans) is not None
+    except core.PowerConfigurationError as exc:
+        raise PowerConfigurationUnavailable(
+            'Existing power drop-in is not recognized; inspect it before retrying') from exc
     avahi_state = managed_file_status(trans, core.AVAHI_PATH)
     if avahi_state in ('unsafe', 'unreadable'):
         raise UnsafeManagedPath('cannot safely inspect managed Avahi path')
@@ -254,7 +261,7 @@ def change_plan(*, source: Path = DEFAULT_SOURCE, root: Path = Path('/'),
         changes = core.generate_plan(
             source, selected_python, enable_power=enable_power,
             disable_power=disable_power, wol_interface=wol_interface,
-            is_existing_power=power_state == 'present',
+            is_existing_power=existing_power,
             avahi_dir=(root / 'etc/avahi/services').is_dir(),
         )
     except (OSError, UnicodeError, core.InstallError) as exc:
@@ -343,7 +350,7 @@ def main(argv: list[str] | None = None) -> int:
                 configure_wol=args.configure_wol,
             )
     except (InvalidArgument, UnsafeManagedPath, SourceUnavailable, PrerequisiteMissing,
-            WolPreviewUnavailable) as exc:
+            WolPreviewUnavailable, PowerConfigurationUnavailable) as exc:
         print(error_response(operation, exc.code), file=sys.stderr)
         return 2
     except Exception:

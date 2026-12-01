@@ -8,6 +8,7 @@ User=linuxhost
 Group=linuxhost
 StateDirectory=linux-host-agent
 StateDirectoryMode=0700
+Environment=LINUX_HOST_ENABLE_POWER=0
 ExecStart=/usr/bin/python3 /opt/linux-host-agent/linux_host_agent.py --bind 0.0.0.0 --port 8765
 Restart=on-failure
 RestartSec=5

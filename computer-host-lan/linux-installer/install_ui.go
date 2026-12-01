@@ -352,7 +352,7 @@ func validAbortedFailureStage(code, stage string) bool {
 		return false
 	}
 	switch stage {
-	case "payload", "existing_state", "plan", "snapshot":
+	case "payload", "existing_state", "plan", "snapshot", "power_configuration":
 		return true
 	}
 	return false
@@ -411,6 +411,9 @@ func userFacingPrivilegeFailure(reply privilegedResult) error {
 	case "unsupported_environment":
 		return errors.New("the existing installation or operating environment needs attention. Check the read-only inspection before retrying")
 	case "aborted":
+		if reply.FailureStage == "power_configuration" {
+			return errors.New("operation aborted before applying changes: the power drop-in or historical service command could not be recognized safely. Preserve the existing configuration and ask an administrator to inspect enable-power.conf; for historical restore, choose a backup recording the power setting")
+		}
 		if reply.Operation == "restore" {
 			return errors.New("historical restore was aborted before applying changes; check the current installation and selected backup")
 		}

@@ -57,6 +57,24 @@ class StateTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 agent.control_secret(token)
 
+    def test_power_opt_in_environment_and_legacy_flag(self):
+        for value, flag, expected in (
+                (None, False, False), ('0', False, False), ('true', False, False),
+                ('1', False, True), ('0', True, True), (None, True, True)):
+            with self.subTest(value=value, flag=flag), tempfile.TemporaryDirectory() as d:
+                with mock.patch.dict(os.environ, {}, clear=True), \
+                        mock.patch.object(agent, 'BoundedHTTPServer') as server, \
+                        mock.patch.object(agent, 'make_handler') as handler, \
+                        mock.patch('builtins.print'):
+                    if value is not None:
+                        os.environ['LINUX_HOST_ENABLE_POWER'] = value
+                    args = ['--state-dir', d]
+                    if flag:
+                        args.append('--enable-power-control')
+                    self.assertEqual(agent.main(args), 0)
+                    self.assertIs(handler.call_args.args[0].enable_power, expected)
+                    server.return_value.server_close.assert_called_once()
+
     def test_metrics_parsing(self):
         self.assertEqual(agent.parse_cpu_stat("cpu 10 1 2 20 3 0 0 0 0 0\n"), (36, 23))
         self.assertEqual(agent.memory_metrics("MemTotal: 1000 kB\nMemAvailable: 200 kB\n"), (1024000, 80.0))

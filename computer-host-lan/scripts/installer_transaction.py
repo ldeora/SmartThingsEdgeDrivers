@@ -38,7 +38,7 @@ _PREAPPLY = frozenset(('INSPECTED', 'STAGED', 'SNAPSHOTTED'))
 _APPLIED = frozenset(('APPLYING', 'ACTIVATING', 'VERIFYING'))
 _ALLOWED_OPS = frozenset(('install', 'upgrade', 'repair'))
 # Safe public pre-apply failure stage names, never raw exception details.
-_ABORT_STAGES = frozenset(('payload', 'existing_state', 'plan', 'snapshot'))
+_ABORT_STAGES = frozenset(('payload', 'existing_state', 'plan', 'snapshot', 'power_configuration'))
 _PYTHON_PATH = re.compile(r'/[A-Za-z0-9_./+-]+\Z')
 # Keep in sync with the fixed PATH allowlist in installer-entry.sh.
 _TRUSTED_PYTHON_PREFIXES = ('/usr/sbin/', '/usr/bin/', '/sbin/', '/bin/')
@@ -1070,11 +1070,23 @@ class InstallerBackend:
                 if (identity is None or
                         check.verify(journal).public()['credential_continuity'] != 'verified'):
                     raise ControllerError('unsupported_environment')
-                # A partial historical backup leaves unrecorded optional
-                # files as they are; do not activate a socket without opt-in.
-                power = (summary['power'] == 'enabled' or
-                         (summary['power'] == 'keep' and
-                          transaction.location(core.POWER_DROPIN).is_file()))
+                # Complete (or power-recording) backups restore their exact
+                # agent/drop-in pair. Old partial backups omit the drop-in:
+                # keep the user's power choice, but make an enabled option
+                # compatible with the restored agent and its interpreter.
+                failure_stage = 'power_configuration'
+                compatible_power = None
+                if summary['power'] == 'keep':
+                    current_power = core.read_power_dropin(transaction)
+                    power = current_power is not None
+                    if power:
+                        unit_record = next(item for item in manifest['items']
+                                           if item['path'] == core.SYSTEMD_PATHS[0])
+                        unit = core._read_backup_file(
+                            source / unit_record['file'], core.MAX_PROTOCOL_BYTES)
+                        compatible_power = core.legacy_power_for_unit(unit)
+                else:
+                    power = summary['power'] == 'enabled'
                 if not power and (desired['socket_active'] or desired['socket_enabled']):
                     raise ControllerError('invalid_backup')
                 failure_stage = 'snapshot'
@@ -1100,11 +1112,18 @@ class InstallerBackend:
                 # Existing rc.2 restore primitive: exact recorded bytes,
                 # modes and uid/gid, no private-state or NIC mutations.
                 transaction.restore(source)
+                if compatible_power is not None:
+                    # Only the unrecorded power option is adapted. All
+                    # recorded snapshot bytes stay exact. The current-before
+                    # snapshot includes this optional path for rollback.
+                    transaction.apply([core.Change(core.POWER_DROPIN, compatible_power)])
                 _sync_managed_directories(changes, transaction)
                 journal.advance('APPLYING', 'ACTIVATING')
                 self.services.restore_services(desired)
                 journal.advance('ACTIVATING', 'VERIFYING')
                 if (not _files_match_snapshot(source, transaction) or
+                        (compatible_power is not None and
+                         core.read_power_dropin(transaction) != compatible_power) or
                         self.services.verify_historical_restore(
                             desired, version=summary['version'], identity=identity,
                             power=power) is not True or
@@ -1312,9 +1331,8 @@ class InstallerBackend:
                                   (previous['first_install'] or previous['agent_active'])
                                   else 'not_verified')
                 previous['newly_enabled_power'] = request.enable_power
-                power_dropin = transaction.location(core.POWER_DROPIN)
-                transaction.refuse_links(power_dropin)
-                existing_power = power_dropin.exists()
+                failure_stage = 'power_configuration'
+                existing_power = core.read_power_dropin(transaction) is not None
                 power_enabled = request.enable_power or (
                     existing_power and not request.disable_power)
                 failure_stage = 'plan'

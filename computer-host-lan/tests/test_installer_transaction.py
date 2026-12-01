@@ -841,8 +841,75 @@ class InstallerBackendTests(unittest.TestCase):
         self.assertEqual(self.services.activations, [(True, False)])
         dropin = self.installed_paths().location(core.POWER_DROPIN)
         self.assertTrue(dropin.exists())
-        self.assertIn(b'python3', dropin.read_bytes())
+        self.assertEqual(dropin.read_bytes(),
+                         (ROOT / 'agent/systemd/enable-power.conf').read_bytes())
+        self.assertNotIn(b'ExecStart', dropin.read_bytes())
         self.assertFalse(self.installed_paths().location(core.WOL_DROPIN).exists())
+
+    def _legacy_power_fixture(self):
+        unit, token = self.continuity_fixture()
+        token.write_text('a9' * 32 + '\n')
+        dropin = self.installed_paths().location(core.POWER_DROPIN)
+        dropin.parent.mkdir(parents=True, exist_ok=True)
+        old = (b'# Opt-in systemd drop-in: enables authenticated remote power endpoints.\n'
+                  b'[Service]\nExecStart=\nExecStart=/usr/bin/python3.11 '
+                  b'/opt/linux-host-agent/linux_host_agent.py --bind 0.0.0.0 '
+                  b'--port 8765 --enable-power-control\n')
+        dropin.write_bytes(old)
+        self.services.original.update(socket_active=True, socket_enabled=True)
+        self.services.states.update(socket_active=True, socket_enabled=True)
+        return unit, token, dropin, old
+
+    def test_preserved_power_migrates_with_changed_interpreter(self):
+        unit, token, dropin, old = self._legacy_power_fixture()
+        identity = token.parent / 'installation-id'
+        retained = (identity.read_bytes(), token.read_bytes())
+        # The old executable need not exist on the fixture host. A repair
+        # selecting a different interpreter must not keep the old override.
+        result = self.backend.run(self.request('repair', python_bin='/usr/bin/python3.12'),
+                                  ROOT, self.hashes)
+        self.assertEqual(result.status, 'installed')
+        self.assertIn(b'ExecStart=/usr/bin/python3.12 ', unit.read_bytes())
+        self.assertNotIn(b'ExecStart', dropin.read_bytes())
+        self.assertEqual(dropin.read_bytes(),
+                         (ROOT / 'agent/systemd/enable-power.conf').read_bytes())
+        self.assertEqual(self.services.activations, [(True, False)])
+        self.assertEqual((identity.read_bytes(), token.read_bytes()), retained)
+        backup, = (self.root / core.BACKUP_BASE.lstrip('/')).glob('snapshot-*')
+        data = json.loads((backup / 'manifest.json').read_text())
+        record = next(item for item in data['items'] if item['path'] == core.POWER_DROPIN)
+        self.assertEqual((backup / record['file']).read_bytes(), old)
+        # Repeated preserve stays enabled and uses the next base interpreter.
+        self.assertEqual(self.backend.run(self.request('upgrade', python_bin='/usr/bin/python3.13'),
+                                          ROOT, self.hashes).status, 'installed')
+        self.assertIn(b'ExecStart=/usr/bin/python3.13 ', unit.read_bytes())
+        self.assertNotIn(b'ExecStart', dropin.read_bytes())
+
+    def test_power_migration_rollback_restores_original_dropin_and_unit(self):
+        unit, token, dropin, old = self._legacy_power_fixture()
+        original = (unit.read_bytes(), token.read_bytes())
+        self.services.fail_verify = True
+        with self.assertRaises(installer.ControllerError) as caught:
+            self.backend.run(self.request('upgrade', python_bin='/usr/bin/python3.12'),
+                             ROOT, self.hashes)
+        self.assertEqual(caught.exception.code, 'rolled_back')
+        self.assertEqual(dropin.read_bytes(), old)
+        self.assertEqual((unit.read_bytes(), token.read_bytes()), original)
+        self.assertEqual(self.store.public_status()['privileged_transaction_state'], 'none')
+
+    def test_custom_power_dropin_refused_before_managed_changes(self):
+        unit, token, dropin, _ = self._legacy_power_fixture()
+        dropin.write_bytes(b'[Service]\nExecStart=/custom/agent\n')
+        before = (unit.read_bytes(), token.read_bytes(), dropin.read_bytes())
+        for choice in ({}, {'enable_power': True}, {'disable_power': True}):
+            with self.subTest(choice=choice), self.assertRaises(installer.ControllerError) as caught:
+                self.backend.run(self.request('upgrade', **choice), ROOT, self.hashes)
+            self.assertEqual(caught.exception.code, 'aborted')
+            self.assertEqual(caught.exception.failure_stage, 'power_configuration')
+            self.assertEqual((unit.read_bytes(), token.read_bytes(), dropin.read_bytes()), before)
+            self.assertEqual(self.services.activations, [])
+            self.assertEqual(self.services.user_preflights, 0)
+            self.assertEqual(self.store.public_status()['privileged_transaction_state'], 'none')
 
     def test_upgrade_preserves_intentionally_stopped_and_disabled_state(self):
         old = self.existing_install(active=False, enabled=False)
@@ -1942,6 +2009,50 @@ class InstallerBackendTests(unittest.TestCase):
         result = self.backend.run(self.request('upgrade'), ROOT, self.hashes)
         self.assertEqual(result.status, 'installed')
         self.assertEqual(result.credential_result.public()['credential_continuity'], 'verified')
+
+    def test_old_partial_restore_keeps_power_compatible_with_old_agent(self):
+        backup, target, token, historic = self.historical_restore_fixture(partial=True)
+        trans = self.installed_paths()
+        dropin = trans.location(core.POWER_DROPIN)
+        dropin.write_bytes((ROOT / 'agent/systemd/enable-power.conf').read_bytes())
+        before = token.read_bytes()
+        manifest = backup / 'manifest.json'
+        data = json.loads(manifest.read_text())
+        unit_record = next(item for item in data['items'] if item['path'] == core.SYSTEMD_PATHS[0])
+        old_unit = (ROOT / 'agent/systemd/linux-host-agent.service').read_bytes().replace(
+            b'Environment=LINUX_HOST_ENABLE_POWER=0\n', b'').replace(
+            b'/usr/bin/python3 ', b'/usr/bin/python3.11 ')
+        (backup / unit_record['file']).write_bytes(old_unit)
+        data['previous'].update(socket_active=True, socket_enabled=True)
+        manifest.write_text(json.dumps(data))
+        selected = self.backend.list_backups()[0]
+        self.assertEqual(selected['power'], 'keep')
+        self.assertEqual(self.backend.restore_backup(backup.name, selected['digest']).status,
+                         'restored')
+        self.assertEqual(target.read_bytes(), old_unit)
+        self.assertEqual(trans.location(core.APP_FILES[0]).read_bytes(), historic)
+        self.assertIn(b'ExecStart=/usr/bin/python3.11 ', dropin.read_bytes())
+        self.assertIn(b'--enable-power-control\n', dropin.read_bytes())
+        self.assertNotIn(b'LINUX_HOST_ENABLE_POWER', dropin.read_bytes())
+        self.assertEqual(self.services.historical_verified, ('0.4.5-rc.1', UUID, True))
+        self.assertEqual(token.read_bytes(), before)
+        self.assertEqual(self.backend.run(self.request('upgrade'), ROOT, self.hashes).status,
+                         'installed')
+        self.assertEqual(dropin.read_bytes(),
+                         (ROOT / 'agent/systemd/enable-power.conf').read_bytes())
+
+    def test_old_partial_restore_refuses_unrecognized_service_command(self):
+        backup, target, token, _ = self.historical_restore_fixture(partial=True)
+        dropin = self.installed_paths().location(core.POWER_DROPIN)
+        dropin.write_bytes((ROOT / 'agent/systemd/enable-power.conf').read_bytes())
+        before = (target.read_bytes(), token.read_bytes(), dropin.read_bytes())
+        selected = self.backend.list_backups()[0]
+        with self.assertRaises(installer.ControllerError) as caught:
+            self.backend.restore_backup(backup.name, selected['digest'])
+        self.assertEqual(caught.exception.code, 'aborted')
+        self.assertEqual(caught.exception.failure_stage, 'power_configuration')
+        self.assertEqual((target.read_bytes(), token.read_bytes(), dropin.read_bytes()), before)
+        self.assertEqual(self.services.uninstall_stops, 0)
 
     def test_historical_restore_rejects_stale_selection_before_changes(self):
         backup, target, token, _ = self.historical_restore_fixture()
