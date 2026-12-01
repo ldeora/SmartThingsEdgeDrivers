@@ -82,13 +82,11 @@ class LuaHTTPTransportTests(unittest.TestCase):
                 end
             }
 
-            package.loaded['computerhost.constants'] = {
-                HTTP_TIMEOUT = 4,
-                HTTP_TOTAL_DEADLINE = 8,
-                DRIVER_VERSION = '0.4.5-rc.1',
-                PROTOCOL_NAME = 'computer-host-agent',
-                PROTOCOL_VERSION = 2
-            }
+            -- Load the actual driver constants through package.path.
+            -- Only transport dependencies are doubled; do not shadow the
+            -- production protocol/timeout contract with a stale table.
+            local C = require 'computerhost.constants'
+            assert(C.HTTP_TIMEOUT == 4 and C.HTTP_TOTAL_DEADLINE == 8)
             package.loaded['computerhost.util'] = {
                 parse_host_port = function(host, port) return host, port end,
                 host_for_url = function(host) return host end,
