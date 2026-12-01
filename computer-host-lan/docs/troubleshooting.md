@@ -140,6 +140,44 @@ The agent reports the time since Windows last really started, the same value as 
 
 Stop and preserve installation identity, credentials, rollback material and journals. Follow [upgrade and recovery](upgrade.md); do not purge state or delete a pending protected journal to bypass refusal. After rc.2 uninstall, use menu option 1 and REUSE before attempting historical restore. If reuse cannot be validated, seek support; a deliberate [completely fresh installation](upgrade.md#start-completely-fresh) creates a different SmartThings device and requires rebuilding routines. Never use that path simply to repair an upgrade.
 
+### Windows state or configuration refusal
+
+If Setup or the ZIP installer reports unusual state ownership or permissions,
+do not delete or purge the folder. Preserve the installation identity and
+control key privately. A rejected preflight leaves the existing service and
+files unchanged.
+
+Older installations or manually changed state may be owned by an individual
+administrator instead of the built-in Administrators group. If an
+administrator has verified that the affected entry is genuine installation
+state, its original owner is trusted, its permissions are otherwise safe,
+and the entry and its parent path are not links or reparse points, correct
+only the reported ownership. For example, **only if the reported entry is
+the state directory itself**, in an elevated Command Prompt:
+
+```bat
+icacls "%ProgramData%\ComputerHostAgent" /setowner *S-1-5-32-544
+```
+
+The SID selects the built-in Administrators group regardless of Windows
+display language. If a particular retained file is reported instead, have
+the administrator inspect that file and correct its owner individually.
+Do not recursively change ownership, reset access permissions, or follow
+links to bypass validation. Keep a private backup of legitimate state
+before making changes. Retry Setup only after the correction succeeds.
+Changing ownership does not remove unsafe access permissions or prove
+that a previously exposed key is still trustworthy. If ownership, access
+or provenance is uncertain, stop and seek assistance; if the key could
+have been exposed, arrange deliberate credential recovery and replacement
+rather than continuing with a potentially compromised key.
+
+If the refusal concerns the configured HTTP port, have the administrator
+inspect the existing appsettings.json under the Computer Host Agent
+program directory. Preserve the valid custom port, or explicitly choose
+a valid replacement (1024–65535); removing the Port setting selects the
+default 8765. Do not delete the entire configuration file to bypass the
+check.
+
 ## Reporting a problem
 
 Report exact OS, agent and driver versions, symptoms, whether local health works, and redacted logs. Never share control keys, nonces, signatures, UUIDs, IPs or MAC addresses. See [security](../SECURITY.md).

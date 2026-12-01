@@ -90,7 +90,7 @@ var
 
 function IsValidIPv4(const Address: String): Boolean;
 var
-  I, StartPos, Count, N, FirstOctet: Integer;
+  I, StartPos, Count, N, FirstOctet, SecondOctet: Integer;
   Part: String;
 begin
   Result := False;
@@ -98,6 +98,7 @@ begin
   Count := 0;
   StartPos := 1;
   FirstOctet := -1;
+  SecondOctet := -1;
   for I := 1 to Length(Address) + 1 do
   begin
     if (I > Length(Address)) or (Address[I] = '.') then
@@ -109,13 +110,14 @@ begin
       if (N < 0) or (N > 255) then Exit;
       Count := Count + 1;
       if Count = 1 then FirstOctet := N;
+      if Count = 2 then SecondOctet := N;
       StartPos := I + 1;
     end
     else if (Address[I] < '0') or (Address[I] > '9') then Exit;
   end;
   Result := (Count = 4) and (FirstOctet > 0) and
     (FirstOctet <> 127) and (FirstOctet < 224) and
-    (Address <> '255.255.255.255');
+    not ((FirstOctet = 169) and (SecondOctet = 254));
 end;
 
 function ValidControlKey(const Value: String): Boolean;
@@ -461,32 +463,19 @@ begin
   Result := True;
 end;
 
-// Match a customized HTTP port retained during upgrade; the installer
-// PowerShell script validates the same configured port before service start.
-function AgentPort: Integer;
+// Require a healthy new agent before removing the last known-good snapshot.
+function CheckAgentHealth(Attempts: Integer): Boolean;
 var
-  Raw: AnsiString;
-  Config, Value: String;
-  Position, I, Parsed: Integer;
+  ExitCode: Integer;
+  Params: String;
 begin
-  Result := 8765;
-  if not LoadStringFromFile(ExpandConstant('{app}\appsettings.json'), Raw) then Exit;
-  Config := LowerCase(String(Raw));
-  StringChangeEx(Config, ' ', '', True);
-  StringChangeEx(Config, #13, '', True);
-  StringChangeEx(Config, #10, '', True);
-  StringChangeEx(Config, #9, '', True);
-  Position := Pos('"port":', Config);
-  if Position = 0 then Exit;
-  Position := Position + Length('"port":');
-  Value := '';
-  for I := Position to Length(Config) do
-  begin
-    if (Config[I] < '0') or (Config[I] > '9') then Break;
-    Value := Value + Config[I];
-  end;
-  Parsed := StrToIntDef(Value, 8765);
-  if (Parsed >= 1024) and (Parsed <= 65535) then Result := Parsed;
+  if not FileExists(ExpandConstant('{tmp}\Check-WindowsAgentHealth.ps1')) then
+    ExtractTemporaryFile('Check-WindowsAgentHealth.ps1');
+  Params := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
+    ExpandConstant('{tmp}\Check-WindowsAgentHealth.ps1') + '" -ExpectedVersion "{#WindowsAgentVersion}" -Attempts ' + IntToStr(Attempts);
+  Result := ExecWithNativeSysDir(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    Params, '', SW_HIDE, ewWaitUntilTerminated, ExitCode) and (ExitCode = 0);
+  if not Result then Log('Agent health/identity/version check failed.');
 end;
 
 // Restore original application files, firewall and service if the install
@@ -507,22 +496,10 @@ begin
 end;
 
 procedure ShowConnectionPage;
-var
-  ResultCode, I: Integer;
 begin
-  // No host identifier or key appears in the result or in installer logs.
-  AgentHealthy := False;
-  for I := 1 to 5 do
-  begin
-    if Exec(ExpandConstant('{sys}\curl.exe'),
-      '--fail --silent --output NUL --max-time 3 http://127.0.0.1:' + IntToStr(AgentPort()) + '/v2/health',
-      '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0) then
-    begin
-      AgentHealthy := True;
-      Break;
-    end;
-    Sleep(400);
-  end;
+  // Use the same strict JSON/configuration and runtime check as the commit
+  // gate. Never guess a listener port by scanning text or falling back.
+  AgentHealthy := CheckAgentHealth(3);
   if AgentHealthy then
     AgentStatus.Caption := 'Computer Host Agent is running and responding.'
   else
@@ -1028,20 +1005,6 @@ begin
   else SnapshotRecovered := True;
 end;
 
-// Require a healthy new agent before removing the last known-good snapshot.
-function CheckAgentBeforeCommit: Boolean;
-var
-  ExitCode: Integer;
-  Params: String;
-begin
-  ExtractTemporaryFile('Check-WindowsAgentHealth.ps1');
-  Params := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
-    ExpandConstant('{tmp}\Check-WindowsAgentHealth.ps1') + '" -ExpectedVersion "{#WindowsAgentVersion}"';
-  Result := ExecWithNativeSysDir(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-    Params, '', SW_HIDE, ewWaitUntilTerminated, ExitCode) and (ExitCode = 0);
-  if not Result then Log('Agent health/identity/version gate failed before committing upgrade.');
-end;
-
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   ExitCode: Integer;
@@ -1156,7 +1119,7 @@ begin
   end
   else
   begin
-    if not CheckAgentBeforeCommit then
+    if not CheckAgentHealth(15) then
     begin
       InstallFailed := True;
       // State may be recoverable. Say what failed before attempting rollback.

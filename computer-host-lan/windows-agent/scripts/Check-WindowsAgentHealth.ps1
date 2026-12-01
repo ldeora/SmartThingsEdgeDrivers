@@ -10,9 +10,17 @@ $expectedId = (Get-Content -LiteralPath $idPath -Raw).Trim()
 $guid = [Guid]::Empty
 if (-not [Guid]::TryParseExact($expectedId, 'D', [ref]$guid)) { throw 'Invalid persisted installation identity' }
 $cfg = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
+# Match Install-WindowsAgent.ps1: only an absent setting uses the default.
+if ($cfg.HostAgent -isnot [pscustomobject]) { throw 'Invalid HostAgent configuration' }
+$property = $cfg.HostAgent.PSObject.Properties['Port']
 $port = 8765
-if ($null -ne $cfg.HostAgent.Port) { $port = [int]$cfg.HostAgent.Port }
-if ($port -lt 1024 -or $port -gt 65535) { throw 'Invalid configured agent port' }
+if ($null -ne $property) {
+  $value = $property.Value
+  if (($value -isnot [int] -and $value -isnot [long] -and $value -isnot [string]) -or
+      [string]$value -cnotmatch '^[0-9]+\z' -or
+      -not [int]::TryParse([string]$value, [ref]$port) -or
+      $port -lt 1024 -or $port -gt 65535) { throw 'Invalid configured agent port' }
+}
 $base = 'http://127.0.0.1:' + $port
 for ($i = 0; $i -lt $Attempts; $i++) {
   try {

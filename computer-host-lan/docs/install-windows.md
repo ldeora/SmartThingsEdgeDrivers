@@ -61,6 +61,16 @@ script. See [maintenance journeys](upgrade.md) before a reinstall or fresh start
 
 Setup installs no drivers, scheduled tasks or browser components. Its hub search runs from a temporary folder and is not kept.
 
+### Why does Setup refuse to upgrade my existing installation?
+
+Setup and the ZIP installer refuse unusual state-folder permissions or an
+invalid configured port before changing the existing installation. Do not
+delete the state folder or remove your SmartThings device. If a trusted
+individual administrator owns the original state, an administrator may
+be able to correct ownership without losing the device or key. Follow the
+[Windows state and configuration troubleshooting instructions](troubleshooting.md#windows-state-or-configuration-refusal)
+before retrying.
+
 ### How do I uninstall it?
 
 Settings → Apps → Installed apps → "Computer Host LAN - Windows Agent" → Uninstall. This removes the service, program files, firewall rule and Start menu entry.
