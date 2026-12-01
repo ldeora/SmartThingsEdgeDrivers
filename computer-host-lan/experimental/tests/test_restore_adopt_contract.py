@@ -10,8 +10,9 @@ import sys
 import tempfile
 import unittest
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
+sys.path.insert(0, str(ROOT / 'experimental' / 'scripts'))
 import installer_root as old_request
 import transaction_journal as old_journal
 import restore_adopt_contract as contract

@@ -124,6 +124,26 @@ jobs:
       - name: Unit tests, installer preview, loopback smoke
         run: ./scripts/ci/run-container-tests.sh
 
+  experimental-research:
+    name: Research fixtures (Python ${{ matrix.python }}, not shipped)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: computer-host-lan
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.10', '3.11', '3.12', '3.13', '3.14']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Run isolated experimental fixture suite (no privileged operations)
+        run: |
+          python -m pip install -r requirements-test.txt
+          python -B -m unittest discover -s experimental/tests -q
+
   source-release-smoke:
     name: Reproducible source archives and checksums
     runs-on: ubuntu-latest

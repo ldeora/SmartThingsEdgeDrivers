@@ -26,6 +26,10 @@ TIMESTAMP = (2026, 11, 16, 12, 0, 0)
 
 def source_files():
     for p in sorted(BASE.rglob('*')):
+        # Research belongs to the repository, not a supported release kit.
+        # Exclude the whole top-level area, including its tests and docs.
+        if p.relative_to(BASE).parts[0] == 'experimental':
+            continue
         if not p.is_file():
             continue
         if p.is_symlink():

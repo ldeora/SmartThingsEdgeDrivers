@@ -6,8 +6,9 @@ import tempfile
 import unittest
 from unittest import mock
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
+sys.path.insert(0, str(ROOT / 'experimental' / 'scripts'))
 import restore_adopt_journal as v2
 import transaction_journal as old
 from test_restore_adopt_contract import ADOPT, RESTORE, ADOPT_EVIDENCE, BEFORE, H

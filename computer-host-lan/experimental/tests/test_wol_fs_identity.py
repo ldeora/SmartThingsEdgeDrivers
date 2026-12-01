@@ -8,8 +8,9 @@ import tempfile
 import unittest
 from unittest import mock
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
+sys.path.insert(0, str(ROOT / 'experimental' / 'scripts'))
 import wol_fs_identity as identity
 
 UUID = bytes.fromhex('0123456789abcdef0123456789abcdef')
