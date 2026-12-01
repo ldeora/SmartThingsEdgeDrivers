@@ -66,7 +66,7 @@ See [driver state model](architecture.md#state-and-power-transitions).
 
 | Field | Meaning | Linux | Windows |
 |---|---|---|---|
-| `cpu_usage_percent` | Total CPU utilization, percent | Yes | Yes |
+| `cpu_usage_percent` | Total CPU utilization, rolling ten-second window, percent (rc.4 agents) | Yes | Yes |
 | `memory_usage_percent` | Memory utilization, percent | Yes | Yes |
 | `memory_total_bytes` | Installed RAM | Yes | Yes |
 | `memory_used_bytes` | Physical RAM used; total minus available (optional) | Yes | Yes |
@@ -82,8 +82,33 @@ See [driver state model](architecture.md#state-and-power-transitions).
 | `load_1m`, `load_5m`, `load_15m` | Linux load averages | Yes | Omit; not directly comparable |
 
 Missing measurements may be JSON `null`. The Edge Driver skips unavailable
-numeric data; it does not substitute zero. The first CPU utilization reading
-may be null because it requires sampling a delta.
+numeric data; it does not substitute zero or erase the last displayed
+value.
+
+Beginning with rc.4 agents, CPU utilization is 100 × (total counter
+delta minus idle delta) / total counter delta over the most recent
+complete ten-second window ending at the latest background sample.
+Both agents collect approximately every two seconds using monotonic
+clocks that include suspend. A jittered window start is estimated by
+linear interpolation within the single bracketing counter interval;
+counter differences are weighted by actual CPU time, not averaged as
+individual percentages. Linux counts idle and iowait as idle, excludes
+guest/guest_nice from the total (already included in user/nice), and
+includes steal; Windows subtracts idle from kernel + user (kernel
+includes idle). Platform accounting and Windows processor-group
+limitations still apply; identical workloads need not yield identical
+readings.
+
+Until a full valid window exists (normally about ten seconds after agent
+start), CPU is null. A failed/invalid sample, nonpositive counter delta,
+impossible idle delta, clock regression or collection gap over four
+seconds discards the old window; a cached result older than four seconds
+is null. A fresh complete window is required after interruption. Reads
+never advance collection or reset the baseline. This changes CPU
+semantics, not protocol v2 fields or units. Earlier agents used
+request-to-request Linux deltas or latest two-second Windows deltas.
+SmartThings continues polling at its configured interval; existing
+CPU-based routine thresholds may need adjustment.
 
 `disk_root_total_bytes` is an **additive, optional** v2 metrics field. Old
 agents may omit it; old drivers ignore it. It is measured for the same root

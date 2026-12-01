@@ -70,6 +70,20 @@ try {
     catch { if ($_.Exception.Response.StatusCode.value__ -ne 403) { throw } }
     try { Invoke-WebRequest -Uri "$base/v2/power/shutdown" -Method Post -TimeoutSec 3 -ErrorAction Stop | Out-Null; throw 'Power unexpectedly allowed' }
     catch { if ($_.Exception.Response.StatusCode.value__ -ne 403) { throw } }
+    # No metrics request drives collection. After a full independent
+    # window, a monitoring-only agent must provide an actual CPU value.
+    $cpuReady = $false
+    for ($i = 0; $i -lt 12; $i++) {
+      Start-Sleep -Seconds 2
+      $cpu = (Invoke-RestMethod -Uri "$base/v2/metrics" -TimeoutSec 3).cpu_usage_percent
+      if ($null -ne $cpu) {
+        if ($cpu -lt 0 -or $cpu -gt 100) { throw 'CPU utilization out of range' }
+        $cpuReady = $true
+        break
+      }
+    }
+    if (-not $cpuReady) { throw 'Background CPU sampler did not produce a valid window' }
+    Write-Host 'PASS background CPU window populated on monitoring-only agent'
     $oldId, $oldBoot = $info.id, $health.boot_id
   }
   finally { Stop-Agent $p }

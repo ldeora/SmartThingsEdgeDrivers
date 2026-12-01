@@ -63,6 +63,56 @@ var b = new WindowsMetrics.CpuSample(1200, 5600, 5400);
 Assert(WindowsMetrics.CpuPercent(a, b) == 80, "CPU delta excludes idle kernel time");
 Assert(WindowsMetrics.CpuPercent(null, b) is null, "CPU first sample null");
 Assert(WindowsMetrics.CpuPercent(b, a) is null, "CPU backwards time rejected");
+Assert(WindowsMetrics.CpuPercent(a, a) is null, "CPU zero counter progress unavailable");
+// Same aggregate counter vectors as Linux. Kernel includes idle.
+static WindowsMetrics.CpuSample CpuCounters(ulong total, ulong idle) =>
+    new(idle, total, 0);
+double cpuNow = 0;
+var cpuWindow = new WindowsMetrics.CpuWindow(() => cpuNow);
+double? RecordCpu(double stamp, ulong total, ulong idle)
+{
+    cpuNow = stamp;
+    cpuWindow.Record(CpuCounters(total, idle));
+    return cpuWindow.Read();
+}
+for (ulong i = 0; i <= 5; i++)
+    Assert(RecordCpu(2 * i, 1000 + 100 * i, 100 + 20 * i) == (i == 5 ? (double?)80 : null),
+        "CPU full ten-second startup window " + i);
+Assert(RecordCpu(12, 1600, 300) == 64, "CPU rolling window discards old interval");
+Assert(RecordCpu(13, 1650, 350) == 56, "CPU interpolates jittered boundary");
+for (var read = 0; read < 4; read++)
+    Assert(cpuWindow.Read() == 56, "CPU repeated read does not advance window");
+cpuNow = 17;
+Assert(cpuWindow.Read() == 56, "CPU four-second freshness boundary");
+cpuNow = 17.001;
+Assert(cpuWindow.Read() is null, "CPU stale value unavailable");
+Assert(RecordCpu(18, 1800, 400) is null, "CPU long gap invalidates history");
+for (ulong i = 1; i <= 5; i++)
+    Assert(RecordCpu(18 + 2 * i, 1800 + 100 * i, 400 + 50 * i) == (i == 5 ? (double?)50 : null),
+        "CPU rebuild after gap " + i);
+cpuNow = 30;
+cpuWindow.Record(null);
+Assert(cpuWindow.Read() is null, "CPU failed native sample invalidates history");
+cpuWindow = new WindowsMetrics.CpuWindow(() => cpuNow);
+RecordCpu(0, 1000, 100);
+RecordCpu(2, 1100, 100);
+RecordCpu(4, 1300, 300);
+RecordCpu(6, 1500, 500);
+RecordCpu(8, 1700, 700);
+Assert(RecordCpu(10, 1900, 900) == 11.1, "CPU weighted by cumulative counter deltas");
+Assert(RecordCpu(12, 100, 50) is null, "CPU total reset invalidates window");
+Assert(RecordCpu(14, 110, 75) is null, "CPU impossible idle delta invalidates window");
+Assert(RecordCpu(16, 110, 75) is null, "CPU zero progress invalidates window");
+Assert(RecordCpu(15, 210, 125) is null, "CPU non-monotonic clock invalidates window");
+foreach (var idleIncrement in new ulong[] { 0, 100 })
+{
+    cpuWindow = new WindowsMetrics.CpuWindow(() => cpuNow);
+    for (ulong i = 0; i <= 5; i++)
+        RecordCpu(i * 2, 1000 + 100 * i, 100 + idleIncrement * i);
+    Assert(cpuWindow.Read() == (idleIncrement == 0 ? 100 : 0), "CPU actual idle/full load");
+}
+Assert(WindowsMetrics.CpuPercent(new WindowsMetrics.CpuSample(10, 30, 50),
+    new WindowsMetrics.CpuSample(11, 40, 49)) is null, "CPU individual Windows counter regression rejected");
 Assert(WolMetadata.LooksVirtualAdapter("vEthernet (WSL)", "Hyper-V Virtual Ethernet Adapter"),
     "WSL / Hyper-V virtual adapter excluded from automatic WOL selection");
 Assert(WolMetadata.LooksVirtualAdapter("Ethernet 2", "VMware Virtual Ethernet Adapter"),
@@ -194,9 +244,26 @@ finally { if (Directory.Exists(temp)) Directory.Delete(temp, recursive: true); }
 
 if (OperatingSystem.IsWindows())
 {
-    var metrics = new WindowsMetrics();
-    metrics.SampleCpu();
-    var json = JsonSerializer.Serialize(metrics.Read(Guid.NewGuid().ToString(), Guid.NewGuid().ToString()));
+    // Real Windows metrics serialization with a deterministic CPU window.
+    cpuWindow = new WindowsMetrics.CpuWindow(() => cpuNow);
+    for (ulong i = 0; i <= 5; i++)
+        RecordCpu(i * 2, 1000 + 100 * i, 100 + 20 * i);
+    var metrics = new WindowsMetrics(cpuWindow);
+    for (var read = 0; read < 4; read++)
+    {
+        using var sampleDoc = JsonDocument.Parse(JsonSerializer.Serialize(
+            metrics.Read(Guid.NewGuid().ToString(), Guid.NewGuid().ToString())));
+        Assert(sampleDoc.RootElement.GetProperty("cpu_usage_percent").GetDouble() == 80,
+            "CPU metrics reads do not collect native counters");
+    }
+    cpuNow = 15;
+    using (var staleDoc = JsonDocument.Parse(JsonSerializer.Serialize(
+        metrics.Read(Guid.NewGuid().ToString(), Guid.NewGuid().ToString()))))
+        Assert(staleDoc.RootElement.GetProperty("cpu_usage_percent").ValueKind == JsonValueKind.Null,
+            "CPU metrics serialize stale data as null");
+    var nativeMetrics = new WindowsMetrics();
+    nativeMetrics.SampleCpu();
+    var json = JsonSerializer.Serialize(nativeMetrics.Read(Guid.NewGuid().ToString(), Guid.NewGuid().ToString()));
     using var doc = JsonDocument.Parse(json);
     var root = doc.RootElement;
     var memoryTotal = root.GetProperty("memory_total_bytes").GetUInt64();

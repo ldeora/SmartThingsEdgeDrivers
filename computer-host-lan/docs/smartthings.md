@@ -37,6 +37,15 @@ GiB uses 1024³ bytes. Available filesystem space may exclude reserved space;
 Used + Available need not equal Total. Values update on polling, not as an
 instantaneous stream.
 
+With rc.4 agents, CPU utilization reflects the latest ten-second rolling
+window on either operating system, regardless of how often the hub or
+another client reads metrics. It is unavailable during initial warm-up
+or after a sampling interruption until the agent has a valid window.
+The app may continue displaying the last known reading while data is
+unavailable. Existing CPU-based routines may see different readings:
+review thresholds and timing after upgrading. The hub's polling interval
+is unchanged.
+
 ## Host Status and the switch
 
 The tile shows Host Status, while its power button operates the switch.

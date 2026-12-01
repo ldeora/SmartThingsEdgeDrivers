@@ -75,6 +75,12 @@ class StateTests(unittest.TestCase):
                     self.assertIs(handler.call_args.args[0].enable_power, expected)
                     server.return_value.server_close.assert_called_once()
 
+    def test_cpu_guest_time_not_counted_twice(self):
+        self.assertEqual(agent.parse_cpu_stat("cpu 100 20 30 40 5 6 7 8 25 10"), (216, 45))
+        for bad in (" ", "cpu -1 2 3 4", "cpu 1 2 x 4", "cpu 1 2 3"):
+            with self.subTest(bad=bad):
+                self.assertIsNone(agent.parse_cpu_stat(bad))
+
     def test_metrics_parsing(self):
         self.assertEqual(agent.parse_cpu_stat("cpu 10 1 2 20 3 0 0 0 0 0\n"), (36, 23))
         self.assertEqual(agent.memory_metrics("MemTotal: 1000 kB\nMemAvailable: 200 kB\n"), (1024000, 80.0))
@@ -199,6 +205,103 @@ class StateTests(unittest.TestCase):
         self.assertIsNone(helper.authorize_and_parse(22, 22, b"/bin/sh\n"))
         self.assertIsNone(helper.authorize_and_parse(33, 22, b"reboot\n"))
         self.assertIsNone(helper.authorize_and_parse(22, 22, b"shutdown;rm -rf /\n"))
+
+
+class CpuWindowTests(unittest.TestCase):
+    def setUp(self):
+        self.now = 0.0
+        self.window = agent.CpuWindow(clock=lambda: self.now)
+
+    def record(self, stamp, total, idle):
+        self.now = stamp
+        self.window.record((total, idle))
+        return self.window.read()
+
+    def fill(self, start=0):
+        for i in range(6):
+            value = self.record(start + 2 * i, 1000 + 100 * i, 500 + 50 * i)
+            self.assertEqual(value, 50.0 if i == 5 else None)
+
+    def test_full_window_and_rolling_boundary(self):
+        # 0..10: 80% busy; 10..12: idle. At 12 the oldest
+        # two-second interval has rolled out: 64% busy.
+        for i in range(6):
+            self.assertEqual(self.record(2 * i, 1000 + 100 * i, 100 + 20 * i),
+                             80.0 if i == 5 else None)
+        self.assertEqual(self.record(12, 1600, 300), 64.0)
+        # 13: window begins at t=3, halfway through [2,4].
+        # t=3..10 contributes 350 total/70 idle; t=10..13
+        # contributes 150 total/150 idle: 56% busy.
+        self.assertEqual(self.record(13, 1650, 350), 56.0)
+
+    def test_counter_weighted_not_mean_of_percentages(self):
+        self.record(0, 1000, 100)
+        self.record(2, 1100, 100)
+        self.record(4, 1300, 300)
+        self.record(6, 1500, 500)
+        self.record(8, 1700, 700)
+        self.assertEqual(self.record(10, 1900, 900), 11.1)
+
+    def test_stale_gap_and_invalid_reset(self):
+        self.fill()
+        self.now = 14
+        self.assertEqual(self.window.read(), 50.0)
+        self.now = 14.001
+        self.assertIsNone(self.window.read())
+        self.assertIsNone(self.record(15, 1800, 900))
+        for i in range(1, 6):
+            self.assertEqual(self.record(15 + 2 * i, 1800 + 100 * i, 900 + 50 * i),
+                             50.0 if i == 5 else None)
+        self.now = 27
+        self.window.record(None)
+        self.assertIsNone(self.window.read())
+        self.fill(28)
+        # Decreasing total, impossible idle delta, no progress, reversed
+        # clock and negative counters all discard the prior window.
+        self.assertIsNone(self.record(40, 100, 50))
+        self.assertIsNone(self.record(42, 110, 75))
+        self.assertIsNone(self.record(44, 110, 75))
+        self.assertIsNone(self.record(43, 210, 125))
+        self.assertIsNone(self.record(45, 10, -1))
+        self.assertEqual(self.window.samples, [])
+
+    def test_zero_and_full_utilization_are_real_measurements(self):
+        for idle_increment, expected in ((100, 0.0), (0, 100.0)):
+            self.window = agent.CpuWindow(clock=lambda: self.now)
+            for i in range(6):
+                value = self.record(i * 2, 1000 + 100 * i, 100 + idle_increment * i)
+            self.assertEqual(value, expected)
+
+    def test_metric_reads_never_collect_or_advance_cpu(self):
+        self.fill()
+        sampler = agent.MetricsSampler(None, cpu=self.window)
+        original = agent.read_first
+
+        def no_cpu_read(path):
+            self.assertNotEqual(path, "/proc/stat")
+            return original(path)
+
+        with mock.patch.object(agent, "read_first", side_effect=no_cpu_read):
+            before = list(self.window.samples)
+            for _ in range(4):
+                self.assertEqual(sampler.sample()["cpu_usage_percent"], 50.0)
+            self.assertEqual(self.window.samples, before)
+            self.now = 15
+            self.assertIsNone(sampler.sample()["cpu_usage_percent"])
+            self.assertEqual(self.window.samples, before)
+
+    def test_background_collector_starts_and_stops_without_requests(self):
+        sampler = agent.MetricsSampler(None)
+        collected = threading.Event()
+        with mock.patch.object(agent, "read_first", return_value="cpu 1 2 3 4"), \
+                mock.patch.object(sampler.cpu, "record", side_effect=lambda _: collected.set()) as record:
+            sampler.start()
+            try:
+                self.assertTrue(collected.wait(3))
+                record.assert_called_once_with((10, 4))
+            finally:
+                sampler.close()
+            self.assertFalse(sampler._worker.is_alive())
 
 
 class HTTPTests(unittest.TestCase):
