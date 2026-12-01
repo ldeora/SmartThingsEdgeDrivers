@@ -126,8 +126,22 @@ Structural checks under an elevated installer identity do not establish
 effective access under the running service token; native runtime checks
 remain necessary.
 
-Upgrade snapshots capture managed app/config/service/firewall
-state; verify runtime version, identity and health before committing.
+Both Setup and ZIP upgrades use the pre-copy application snapshot; the
+installer validates retained identity and a requested retained power
+credential before stopping the service. Missing identity for an existing
+service, invalid/oversized requested key, or a missing key for previously
+enabled power refuses; explicit power opt-out may preserve an invalid
+credential without consuming it. The health/version/identity gate is
+inside the service installation and must pass before commit. Recovery
+restores and verifies original application files, supported firewall scope
+and port (SkipFirewall leaves firewall untouched), and the prior
+running/stopped service state. A restored previously running agent must
+pass its local runtime gate. Refuse missing required snapshots; never
+attempt rollback from a potentially partial snapshot after failed commit
+cleanup. No generalized private-state rollback or crash journal is added.
+Fresh failure removes only confirmed newly created service/firewall
+resources; possible application files, Setup registration and private
+state remain. Ambiguous cleanup or recovery is reported as incomplete.
 Recovery validates the abandoned snapshot; after restoring, restart Setup
 to re-inspect instead of reusing stale choices. Normal removal retains
 ProgramData. Unsafe identity refuses startup; unsafe/missing key disables

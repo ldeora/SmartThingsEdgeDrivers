@@ -33,4 +33,4 @@ for ($i = 0; $i -lt $Attempts; $i++) {
   } catch { }
   Start-Sleep -Milliseconds 650
 }
-throw 'Agent health, version, or identity could not be confirmed; restore the previous installation.'
+throw 'Agent health, version, or identity could not be confirmed.'

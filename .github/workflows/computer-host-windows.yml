@@ -606,6 +606,14 @@ jobs:
             Start-Service ComputerHostAgent
             & (Join-Path $agent 'scripts/Check-WindowsAgentHealth.ps1') -ExpectedVersion $customInfo.agent_version
             Assert-OldZipRestored
+            $rejected = $false
+            try { & (Join-Path $agent 'scripts/Restore-WindowsAgentUpgrade.ps1') -Mode Restore -RequireSnapshot }
+            catch {
+              if ($_.Exception.Message -notmatch 'Required upgrade snapshot is missing') { throw }
+              $rejected = $true
+            }
+            if (-not $rejected) { throw 'Required missing snapshot was treated as successful recovery' }
+            Assert-OldZipRestored
             Write-Host 'PASS ZIP preflight, health/firewall failure recovery and stopped service restoration'
 
             # The uninstaller deliberately retains ProgramData for reinstallation.
@@ -622,6 +630,22 @@ jobs:
               Start-Sleep -Milliseconds 250
             }
             if (-not $removed) { throw 'Service remained registered after uninstall' }
+
+            # A rule without a registered service cannot be assumed to
+            # belong to a new attempt. Preserve it on refusal.
+            $orphan = New-NetFirewallRule -Name 'ComputerHostAgent-TCP8765' -DisplayName 'CI retained rule' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 18766 -Program $binaryPath -Profile Private -RemoteAddress '192.0.2.23'
+            try {
+              $rejected = $false
+              try { & $install -PublishedDirectory $publish -HubIPv4 '192.0.2.22' -EnablePower }
+              catch {
+                if ($_.Exception.Message -notmatch 'Existing firewall rule without an installed service') { throw }
+                $rejected = $true
+              }
+              if (-not $rejected -or (Get-CimInstance Win32_Service -Filter "Name='ComputerHostAgent'")) {
+                throw 'Fresh preflight did not preserve the pre-existing firewall rule'
+              }
+              Assert-ZipScope '192.0.2.23'
+            } finally { $orphan | Remove-NetFirewallRule -ErrorAction Stop }
 
             # A fresh/reinstall failure may leave application/private files,
             # but must remove only its own service and firewall rule.
