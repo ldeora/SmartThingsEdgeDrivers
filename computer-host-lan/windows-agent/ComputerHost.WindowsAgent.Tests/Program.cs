@@ -78,8 +78,8 @@ double? RecordCpu(double stamp, ulong total, ulong idle)
 for (ulong i = 0; i <= 5; i++)
     Assert(RecordCpu(2 * i, 1000 + 100 * i, 100 + 20 * i) == (i == 5 ? (double?)80 : null),
         "CPU full ten-second startup window " + i);
-Assert(RecordCpu(12, 1600, 400) == 64, "CPU rolling window discards old interval");
-Assert(RecordCpu(13, 1650, 450) == 56, "CPU interpolates jittered boundary");
+Assert(RecordCpu(12, 1600, 300) == 64, "CPU rolling window discards old interval");
+Assert(RecordCpu(13, 1650, 350) == 56, "CPU interpolates jittered boundary");
 for (var read = 0; read < 4; read++)
     Assert(cpuWindow.Read() == 56, "CPU repeated read does not advance window");
 cpuNow = 17;
@@ -93,6 +93,17 @@ for (ulong i = 1; i <= 5; i++)
 cpuNow = 30;
 cpuWindow.Record(null);
 Assert(cpuWindow.Read() is null, "CPU failed native sample invalidates history");
+// An impossible idle delta must invalidate an already populated window.
+cpuWindow = new WindowsMetrics.CpuWindow(() => cpuNow);
+for (ulong i = 0; i <= 5; i++)
+    Assert(RecordCpu(2 * i, 1000 + 100 * i, 100 + 20 * i) == (i == 5 ? (double?)80 : null),
+        "CPU impossible-delta fixture warm-up " + i);
+Assert(RecordCpu(12, 1600, 400) is null && cpuWindow.Read() is null,
+    "CPU impossible idle delta resets complete window");
+for (ulong i = 1; i <= 5; i++)
+    Assert(RecordCpu(12 + 2 * i, 1600 + 100 * i, 400 + 50 * i) == (i == 5 ? (double?)50 : null),
+        "CPU full window rebuilt after impossible idle delta " + i);
+
 cpuWindow = new WindowsMetrics.CpuWindow(() => cpuNow);
 RecordCpu(0, 1000, 100);
 RecordCpu(2, 1100, 100);

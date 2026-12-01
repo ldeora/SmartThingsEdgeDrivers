@@ -228,11 +228,24 @@ class CpuWindowTests(unittest.TestCase):
         for i in range(6):
             self.assertEqual(self.record(2 * i, 1000 + 100 * i, 100 + 20 * i),
                              80.0 if i == 5 else None)
-        self.assertEqual(self.record(12, 1600, 400), 64.0)
+        self.assertEqual(self.record(12, 1600, 300), 64.0)
         # 13: window begins at t=3, halfway through [2,4].
         # t=3..10 contributes 350 total/70 idle; t=10..13
         # contributes 150 total/150 idle: 56% busy.
-        self.assertEqual(self.record(13, 1650, 450), 56.0)
+        self.assertEqual(self.record(13, 1650, 350), 56.0)
+
+    def test_impossible_idle_delta_resets_complete_window(self):
+        for i in range(6):
+            self.assertEqual(self.record(2 * i, 1000 + 100 * i, 100 + 20 * i),
+                             80.0 if i == 5 else None)
+        # Both absolute counters look plausible, but idle advanced by
+        # 200 while total advanced by only 100. Reject the old window.
+        self.assertIsNone(self.record(12, 1600, 400))
+        self.assertIsNone(self.window.read())
+        # A fresh baseline needs another complete ten-second window.
+        for i in range(1, 6):
+            self.assertEqual(self.record(12 + 2 * i, 1600 + 100 * i, 400 + 50 * i),
+                             50.0 if i == 5 else None)
 
     def test_counter_weighted_not_mean_of_percentages(self):
         self.record(0, 1000, 100)
