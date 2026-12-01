@@ -179,7 +179,8 @@ try {
   $serviceSid = [Security.Principal.SecurityIdentifier]::new($serviceSidMatch.Value)
   $identitySids = @($systemSid, $adminSid)
 
-  $stateRecovery = 'If this PC has never had Computer Host LAN installed, inspect the folder and remove it only after confirming it contains no legitimate installation state. For an existing installation, preserve installation-id. If an untrusted account could read or modify control-token, treat that key as compromised, replace it deliberately, and update the SmartThings controlKey preference. The installer never deletes or rotates credentials automatically.'
+  $stateRecovery = 'Do not delete the state folder. Preserve installation-id and control-token. Ask an administrator to inspect the original ownership, permissions and path before retrying. If an untrusted account could read or modify the key, treat it as compromised and arrange deliberate credential recovery and replacement; changing ownership alone cannot establish trust. See the Windows state troubleshooting instructions. The installer never deletes or rotates credentials automatically.'
+  $ownerRecovery = 'If the only issue is ownership by a verified trusted individual administrator, and the original state and permissions have been checked, an administrator can set the owner of the affected entry to the built-in Administrators group and retry. Do not follow links or reset permissions recursively. ' + $stateRecovery
   # Keep the raw descriptor checks in lockstep with StateProtection.cs.
   # This is read-only service-policy validation in the installer identity,
   # not proof of effective access under a live LocalService service token.
@@ -192,7 +193,7 @@ try {
       $ownerAllowed = @($trustedAdminSids + $localServiceSid.Value + $serviceSid.Value)
     }
     if ($null -eq $Descriptor.Owner -or $ownerAllowed -notcontains $Descriptor.Owner.Value) {
-      throw "ComputerHostAgent state has an untrusted owner; refusing to read or replace retained credentials: $Path. $stateRecovery"
+      throw "ComputerHostAgent state has an untrusted owner; refusing to read or replace retained credentials: $Path. $ownerRecovery"
     }
     if ($Kind -ne 'AgentFile' -and
         ($Descriptor.ControlFlags -band [Security.AccessControl.ControlFlags]::DiscretionaryAclProtected) -eq 0) {

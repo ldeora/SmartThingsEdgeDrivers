@@ -499,7 +499,7 @@ procedure ShowConnectionPage;
 begin
   // Use the same strict JSON/configuration and runtime check as the commit
   // gate. Never guess a listener port by scanning text or falling back.
-  AgentHealthy := CheckAgentHealth(5);
+  AgentHealthy := CheckAgentHealth(3);
   if AgentHealthy then
     AgentStatus.Caption := 'Computer Host Agent is running and responding.'
   else

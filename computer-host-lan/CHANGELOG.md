@@ -1,5 +1,15 @@
 # Computer Host LAN — release history
 
+## Unreleased — rc.4
+
+- Windows: intentional compatibility change — Setup and the ZIP installer
+  now reject retained state owned by individual administrators rather than
+  automatically accepting and canonicalizing it. Some older or manually
+  modified installations may require a deliberate, verified ownership
+  correction before upgrading. Preserve identity and credentials; see
+  [Windows state troubleshooting](docs/troubleshooting.md#windows-state-or-configuration-refusal).
+  This does not broaden the agent's trust policy.
+
 ## v1.0.0-rc.3 — published 2026-11-27 UTC
 
 [Published release notes](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.3) · [Qualification record](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119)

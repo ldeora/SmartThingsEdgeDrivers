@@ -61,28 +61,15 @@ script. See [maintenance journeys](upgrade.md) before a reinstall or fresh start
 
 Setup installs no drivers, scheduled tasks or browser components. Its hub search runs from a temporary folder and is not kept.
 
-### Existing state and configuration checks
+### Why does Setup refuse to upgrade my existing installation?
 
-Setup and the ZIP installer apply the service's retained-state ownership
-and access-list policy before stopping an existing service. Individual
-administrator accounts are not accepted as owners in place of the built-in
-Administrators group; the exact ComputerHostAgent service SID is the only
-non-administrative allow principal. The control-token needs a protected
-DACL; allow entries for the service may grant only read/synchronize rights.
-Unsafe or unsupported ACLs and
-reparse points are refused, not silently trusted. These checks do not
-prove effective access under the running service's token; the runtime
-checks still apply, including monitoring-only degradation for unsafe power
-credentials. If refused, preserve existing identity and credentials and
-have an administrator inspect the state before retrying.
-
-Hub addresses must be canonical dotted-decimal unicast IPv4 (no link-local,
-loopback, unspecified, multicast or reserved first octets). A retained
-HostAgent:Port must be an integer or decimal integer string in 1024–65535;
-only an absent setting selects the default 8765. Explicit invalid values
-are refused before stopping the service. Setup's connection page uses the
-same configuration-aware local health, identity and version check as its
-installation gate.
+Setup and the ZIP installer refuse unusual state-folder permissions or an
+invalid configured port before changing the existing installation. Do not
+delete the state folder or remove your SmartThings device. If a trusted
+individual administrator owns the original state, an administrator may
+be able to correct ownership without losing the device or key. Follow the
+[Windows state and configuration troubleshooting instructions](troubleshooting.md#windows-state-or-configuration-refusal)
+before retrying.
 
 ### How do I uninstall it?
 

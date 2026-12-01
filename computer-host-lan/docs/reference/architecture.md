@@ -94,13 +94,39 @@ when retained identity is valid. Invalid/conflicting explicit flags refuse;
 missing/ambiguous scope must not broaden to LocalSubnet. Existing power
 configuration must be a boolean (absent legacy field means off, malformed
 configuration refuses). Keep custom port and unrelated settings.
+HostAgent:Port accepts an integer or decimal integer string in 1024–65535;
+only an absent setting selects the default 8765. Explicit invalid values
+(including null) refuse before stopping an existing service. Setup's
+connection page and installation commit gate use the same JSON-aware
+local health, identity and version check (three and fifteen attempts,
+respectively), not a text-scanning port fallback.
 Prior firewall rule must be one enabled Private inbound TCP allow rule for
-the agent executable and canonical unicast IPv4 or LocalSubnet. Recreate
+the agent executable and canonical unicast IPv4 or LocalSubnet. All hub
+address entry points require canonical dotted-decimal IPv4, first octet
+1–223 except 127, excluding 169.254/16. Recreate
 only the project-owned rule. -SkipFirewall is an explicit advanced/test
 option, not a GUI fallback.
 
-The service installation validates ownership and retained ACLs before
-mutation. Upgrade snapshots capture managed app/config/service/firewall
+Setup and the ZIP installer apply the existing service's structural
+state policy before stopping an existing service. The directory and token
+must be owned by Administrators or SYSTEM; agent-created files may also
+be owned by LocalService or the exact ComputerHostAgent service SID.
+Individual administrator ownership is deliberately refused, including
+historical state that rc.3 might have accepted and canonicalized.
+The directory and token require protected DACLs. Raw DACL checks reject
+null DACLs, unsupported/callback ACEs and allow entries other than
+Administrators, SYSTEM or the exact service SID; ordinary deny ACEs
+follow the runtime policy. Service allow entries on the token may grant
+only read/synchronize rights. Reparse points and unreadable entries
+refuse. The development-console owner exception is not copied.
+The installer does not normalize refused state. Owner-only correction
+of verified legitimate historical state is a deliberate administrator
+operation, not an installer bypass; see [troubleshooting](../troubleshooting.md#windows-state-or-configuration-refusal).
+Structural checks under an elevated installer identity do not establish
+effective access under the running service token; native runtime checks
+remain necessary.
+
+Upgrade snapshots capture managed app/config/service/firewall
 state; verify runtime version, identity and health before committing.
 Recovery validates the abandoned snapshot; after restoring, restart Setup
 to re-inspect instead of reusing stale choices. Normal removal retains
