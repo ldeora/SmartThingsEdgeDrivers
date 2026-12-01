@@ -2,14 +2,22 @@
 # The snapshot is admin-protected in Program Files; persistent keys/UUIDs are
 # never copied, logged, or deleted. A successful upgrade commits the snapshot.
 [CmdletBinding()]
-param([ValidateSet('Restore','Commit')][string]$Mode = 'Restore')
+param([ValidateSet('Restore','Commit')][string]$Mode = 'Restore', [switch]$RequireSnapshot, [switch]$KeepSnapshot)
 $ErrorActionPreference = 'Stop'
 $programRoot = if ([Environment]::Is64BitOperatingSystem -and $env:ProgramW6432) {
   $env:ProgramW6432
 } else { $env:ProgramFiles }
 $programs = Join-Path $programRoot 'Computer Host Agent'
 $backup = $programs + '.upgrade-rollback'
-if (-not (Test-Path -LiteralPath $backup -PathType Container)) { return }
+if (-not (Test-Path -LiteralPath $backup)) {
+  if ($RequireSnapshot) { throw 'Required upgrade snapshot is missing; recovery cannot be confirmed.' }
+  Write-Host 'No upgrade snapshot exists; no restoration performed.'
+  return
+}
+$entry = Get-Item -LiteralPath $backup -Force -ErrorAction Stop
+if (-not $entry.PSIsContainer -or ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+  throw 'Upgrade snapshot path is not a trusted directory.'
+}
 $service = 'ComputerHostAgent'
 $exe = Join-Path $programs 'ComputerHost.WindowsAgent.exe'
 $svc = Get-CimInstance Win32_Service -Filter "Name='$service'" -ErrorAction Stop
@@ -37,8 +45,9 @@ if ($wasRunning -isnot [bool] -or $skipFirewall -isnot [bool] -or $saved.Present
 if ($saved.Present -and (-not $saved.RemoteAddress -or -not $saved.LocalPort -or -not $saved.Profile)) {
   throw 'Upgrade snapshot firewall metadata incomplete; preserve snapshot for manual recovery.'
 }
-if (-not (Test-Path -LiteralPath (Join-Path $backup 'ComputerHost.WindowsAgent.exe') -PathType Leaf)) {
-  throw 'Original agent binary missing from upgrade snapshot.'
+if (-not (Test-Path -LiteralPath (Join-Path $backup 'ComputerHost.WindowsAgent.exe') -PathType Leaf) -or
+    -not (Test-Path -LiteralPath (Join-Path $backup 'appsettings.json') -PathType Leaf)) {
+  throw 'Original agent binary or configuration missing from upgrade snapshot.'
 }
 $running = Get-Service -Name $service -ErrorAction Stop
 if ($running.Status -ne 'Stopped') {
@@ -63,7 +72,7 @@ foreach ($file in Get-ChildItem -LiteralPath $backup -File -Recurse -Force) {
   }
 }
 if (-not $skipFirewall) {
-  Get-NetFirewallRule -Name 'ComputerHostAgent-TCP8765' -ErrorAction SilentlyContinue |
+  Get-NetFirewallRule -PolicyStore PersistentStore -Name 'ComputerHostAgent-TCP8765' -ErrorAction SilentlyContinue |
     Remove-NetFirewallRule -ErrorAction Stop
   if ($saved.Present) {
     New-NetFirewallRule -Name 'ComputerHostAgent-TCP8765' -DisplayName 'Computer Host Agent (trusted LAN)' `
@@ -99,5 +108,7 @@ if ($wasRunning) {
 } elseif ((Get-Service -Name $service).Status -ne 'Stopped') {
   throw 'Original stopped service state could not be restored; preserve snapshot.'
 }
-Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction Stop
+if (-not $KeepSnapshot) {
+  Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction Stop
+}
 Write-Host 'Previous Computer Host Agent files, firewall and service restored.'

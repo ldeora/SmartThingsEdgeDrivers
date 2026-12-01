@@ -18,6 +18,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $zipPrepared = $false
+$zipCommitStarted = $false
 $freshStarted = $false
 $serviceAttempted = $false
 $serviceCreated = $false
@@ -346,8 +347,11 @@ try {
   $retainedIdentityHash = $null
   if (Test-StateEntryPresent $tokenPath) {
     if ($effectivePower) { Assert-RetainedPowerKey }
-    # Only read validated, bounded key material when power is requested.
-    if ($effectivePower) { $retainedKeyHash = (Get-FileHash -LiteralPath $tokenPath -Algorithm SHA256).Hash }
+    # Record continuity of bounded, ACL-validated material even on opt-out.
+    # An oversized disabled token is neither consumed nor rewritten.
+    if ((Get-Item -LiteralPath $tokenPath -Force).Length -le 256) {
+      $retainedKeyHash = (Get-FileHash -LiteralPath $tokenPath -Algorithm SHA256).Hash
+    }
   } elseif ($effectivePower -and $existing -and $previousPower) {
     throw 'Previously enabled control-token is missing. Preserve identity; disable power explicitly or recover the original key before retrying.'
   }
@@ -358,6 +362,8 @@ try {
       throw 'Existing installation identity is invalid; refusing to regenerate it.'
     }
     $retainedIdentityHash = (Get-FileHash -LiteralPath $identityPath -Algorithm SHA256).Hash
+  } elseif ($existing) {
+    throw 'Existing service has no retained installation identity; preserve state and recover the original identity before retrying.'
   }
   # A fresh operation has no previous service snapshot. Do not overwrite
   # an existing firewall rule that could not be attributed to this attempt.
@@ -494,7 +500,7 @@ try {
     # The firewall must match the actual HTTP listener, not just its default.
     if (-not $SkipFirewall) {
       if ($existing) {
-        Get-NetFirewallRule -Name 'ComputerHostAgent-TCP8765' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction Stop
+        Get-NetFirewallRule -PolicyStore PersistentStore -Name 'ComputerHostAgent-TCP8765' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction Stop
       } else {
         $priorRules = @(Get-NetFirewallRule -PolicyStore PersistentStore -ErrorAction Stop |
           Where-Object Name -eq 'ComputerHostAgent-TCP8765')
@@ -565,7 +571,10 @@ try {
       throw 'Retained power key changed during installation.'
     }
     if ($zipPrepared) {
-      & $restoreScript -Mode Commit
+      # A failed deletion may leave a partial snapshot. Never try to
+      # roll back from it after successful runtime qualification.
+      $zipCommitStarted = $true
+      & $restoreScript -Mode Commit -RequireSnapshot
       $zipPrepared = $false
     }
     Get-Service -Name $service | Format-Table Name,Status,StartType
@@ -586,16 +595,19 @@ try {
 } catch {
   $originalFailure = $_.Exception.Message
   $recoveryMessage = ''
-  if ($zipPrepared) {
+  if ($zipPrepared -and $zipCommitStarted) {
+    $recoveryMessage = ' New agent passed its health gate but snapshot cleanup could not be confirmed. Preserve remaining rollback material and seek assistance; do not restore a partial snapshot.'
+  } elseif ($zipPrepared) {
     try {
-      & $restoreScript -Mode Restore
+      & $restoreScript -Mode Restore -RequireSnapshot -KeepSnapshot
       if ($retainedIdentityHash -and (Get-FileHash -LiteralPath $identityPath -Algorithm SHA256).Hash -cne $retainedIdentityHash) {
         throw 'Retained identity continuity could not be confirmed.'
       }
       if ($retainedKeyHash -and (Get-FileHash -LiteralPath $tokenPath -Algorithm SHA256).Hash -cne $retainedKeyHash) {
         throw 'Retained key continuity could not be confirmed.'
       }
-      $recoveryMessage = ' Previous application files, firewall and service restored; retained state was not deleted.'
+      & $restoreScript -Mode Commit -RequireSnapshot
+      $recoveryMessage = ' Previous application files, supported firewall configuration and service restored; retained state was not deleted.'
     } catch {
       $recoveryMessage = ' Upgrade recovery incomplete: ' + $_.Exception.Message + ' Preserve rollback material and state; consult recovery instructions.'
     }
@@ -613,8 +625,10 @@ try {
           }
           if ((Get-Service -Name $service -ErrorAction Stop).Status -ne 'Stopped') {
             Stop-Service -Name $service -ErrorAction Stop
-            (Get-Service -Name $service -ErrorAction Stop).WaitForStatus(
-              [System.ServiceProcess.ServiceControllerStatus]::Stopped, [TimeSpan]::FromSeconds(40))
+            $controller = Get-Service -Name $service -ErrorAction Stop
+            try {
+              $controller.WaitForStatus([System.ServiceProcess.ServiceControllerStatus]::Stopped, [TimeSpan]::FromSeconds(40))
+            } finally { $controller.Dispose() }
           }
           & sc.exe delete $service | Out-Host
           if ($LASTEXITCODE -ne 0) { throw 'Service deletion failed.' }

@@ -67,6 +67,9 @@ try {
       $saved.Profile = [string]$rule.Profile
     }
   }
+  if (Test-Path -LiteralPath (Join-Path $programs 'firewall-rollback.json')) {
+    throw 'Reserved snapshot metadata filename exists in application directory; refusing upgrade.'
+  }
   $snapshotAttempted = $false
   try {
     if ($wasRunning) {

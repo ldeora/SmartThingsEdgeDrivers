@@ -440,6 +440,17 @@ jobs:
             }
           } finally { [IO.File]::WriteAllBytes($configPath, $savedConfig) }
           Write-Host 'PASS Setup refuses invalid configured port before service stop'
+          $savedKeyBytes = [IO.File]::ReadAllBytes($key)
+          try {
+            [IO.File]::WriteAllText($key, 'invalid-ci-key', [Text.Encoding]::ASCII)
+            $badHash = (Get-FileHash -LiteralPath $key).Hash
+            RunSetup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /HUBIP=$hub /ENABLEPOWER=1" -ExpectRefusal -ExpectedReason 'Existing installation or selected settings failed safety validation.'
+            if ((Get-CimInstance Win32_Service -Filter "Name='ComputerHostAgent'").ProcessId -ne $runningPid -or
+                (Get-FileHash -LiteralPath $key).Hash -ne $badHash) {
+              throw 'Setup invalid key refusal mutated existing service or key'
+            }
+          } finally { [IO.File]::WriteAllBytes($key,$savedKeyBytes) }
+          Write-Host 'PASS Setup refuses invalid retained key before service stop'
           Write-Host 'TEST: uninstall removes service/firewall but retains state'
           $uninstaller = Join-Path (Join-Path $env:ProgramFiles 'Computer Host Agent') 'unins000.exe'
           if (-not (Test-Path $uninstaller)) { throw 'Inno uninstall entry missing' }
@@ -450,6 +461,23 @@ jobs:
           if (Test-Path $guide) { throw 'Uninstall left installed onboarding guide' }
           if (Test-Path $shortcut) { throw 'Uninstall left Start Menu onboarding shortcut' }
           if ((Get-FileHash $key -Algorithm SHA256).Hash -ne $oldKeyHash) { throw 'Uninstall removed/rotated persistent key' }
+          # Real fresh Setup failure: another process owns the listener.
+          # The service/health gate must fail and clean up its own resources.
+          $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Any,8765)
+          $listener.Server.ExclusiveAddressUse = $true
+          $listener.Start()
+          try {
+            RunSetup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /HUBIP=$hub /ENABLEPOWER=0" -ExpectRefusal
+            $failureLog = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'computerhost-setup.log') -Raw
+            if ($failureLog -notmatch 'Fresh-install service/firewall cleanup completed' -or
+                (Get-CimInstance Win32_Service -Filter "Name='ComputerHostAgent'") -or
+                (Get-NetFirewallRule -Name 'ComputerHostAgent-TCP8765' -ErrorAction SilentlyContinue) -or
+                (Get-FileHash -LiteralPath $key).Hash -ne $oldKeyHash -or
+                (Get-Content -LiteralPath (Join-Path $originalPath 'installation-id') -Raw).Trim() -cne $old.id) {
+              throw 'Failed fresh Setup did not confirm owned service/firewall cleanup and retained identity/key'
+            }
+          } finally { $listener.Stop() }
+          Write-Host 'PASS fresh Setup listener/start failure preserves private state and cleans owned service/firewall'
           Write-Host 'TEST: reinstallation with saved state and explicitly disabled power'
           RunSetup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /HUBIP=$hub /ENABLEPOWER=0"
           $reinstalled = WaitAgentReady 'state-preserving reinstall with power opt-out'

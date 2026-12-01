@@ -504,6 +504,110 @@ jobs:
             Assert-ZipScope '192.0.2.21'
             Write-Host 'PASS ZIP scope preservation, explicit replacement and pre-mutation refusal'
 
+            # WP3: invalid and oversized retained credentials must fail
+            # before stopping the existing service (read-only and actual).
+            $savedKey = [IO.File]::ReadAllBytes($secretPath)
+            foreach ($badKey in @('invalid-ci-key', ('a' * 257))) {
+              try {
+                [IO.File]::WriteAllText($secretPath, $badKey, [Text.Encoding]::ASCII)
+                $badHash = (Get-FileHash -LiteralPath $secretPath).Hash
+                $beforePid = (Get-CimInstance Win32_Service -Filter "Name='ComputerHostAgent'").ProcessId
+                $beforeConfig = (Get-FileHash -LiteralPath $appConfig).Hash
+                foreach ($mode in @('validate','install')) {
+                  $arguments = @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',$install,'-EnablePower','-SkipFirewall')
+                  if ($mode -eq 'validate') { $arguments += '-ValidateOnly' }
+                  else { $arguments += @('-PublishedDirectory',$publish) }
+                  $output = & powershell.exe @arguments 2>&1
+                  if ($LASTEXITCODE -eq 0 -or ($output | Out-String) -notmatch 'Existing control-token invalid or oversized') {
+                    throw 'Invalid retained credential was not refused at preflight'
+                  }
+                  if ((Get-CimInstance Win32_Service -Filter "Name='ComputerHostAgent'").ProcessId -ne $beforePid -or
+                      (Get-Service ComputerHostAgent).Status -ne 'Running' -or
+                      (Get-FileHash -LiteralPath $appConfig).Hash -ne $beforeConfig -or
+                      (Get-FileHash -LiteralPath $secretPath).Hash -ne $badHash) {
+                    throw 'Invalid credential refusal mutated the existing installation'
+                  }
+                }
+              } finally { [IO.File]::WriteAllBytes($secretPath,$savedKey) }
+            }
+            $snapshot = (Split-Path -Parent $appConfig) + '.upgrade-rollback'
+            $oldConfigHash = (Get-FileHash -LiteralPath $appConfig).Hash
+            $oldExeHash = (Get-FileHash -LiteralPath $binaryPath).Hash
+            $oldTokenHash = (Get-FileHash -LiteralPath $secretPath).Hash
+            $oldIdentityHash = (Get-FileHash -LiteralPath $identityPath).Hash
+            function Assert-OldZipRestored {
+              if ((Get-Service ComputerHostAgent).Status -ne 'Running' -or (Test-Path -LiteralPath $snapshot) -or
+                  (Get-FileHash -LiteralPath $appConfig).Hash -ne $oldConfigHash -or
+                  (Get-FileHash -LiteralPath $binaryPath).Hash -ne $oldExeHash -or
+                  (Get-FileHash -LiteralPath $secretPath).Hash -ne $oldTokenHash -or
+                  (Get-FileHash -LiteralPath $identityPath).Hash -ne $oldIdentityHash) {
+                throw 'Previous ZIP installation did not recover its files, state and running service'
+              }
+              Assert-ZipScope '192.0.2.21'
+              if ([string](Get-NetFirewallRule -Name 'ComputerHostAgent-TCP8765' | Get-NetFirewallPortFilter).LocalPort -ne '18766') {
+                throw 'ZIP rollback did not restore the custom firewall port'
+              }
+              $health = Invoke-RestMethod http://127.0.0.1:18766/v2/health -TimeoutSec 3
+              if ($health.status -ne 'running' -or $health.id -cne $installedId) {
+                throw 'Restored ZIP agent was not healthy with the original identity'
+              }
+            }
+            # Fail after copying files, setting the new firewall and starting
+            # the real agent. The expected version mismatch is deterministic.
+            $oldMarker = Join-Path (Split-Path -Parent $appConfig) 'wp3-ci-copy-fixture.txt'
+            $newMarker = Join-Path $publish 'wp3-ci-copy-fixture.txt'
+            [IO.File]::WriteAllText($oldMarker,'original')
+            [IO.File]::WriteAllText($newMarker,'replacement')
+            try {
+              $rejected = $false
+              try { & $install -PublishedDirectory $publish -HubIPv4 '192.0.2.22' -EnablePower -ExpectedVersion '0.0.0' }
+              catch {
+                if ($_.Exception.Message -notmatch 'Previous application files, supported firewall configuration and service restored') { throw }
+                $rejected = $true
+              }
+              if (-not $rejected -or [IO.File]::ReadAllText($oldMarker) -cne 'original') {
+                throw 'Health-gate failure did not restore copied application bytes'
+              }
+              Assert-OldZipRestored
+            } finally {
+              Remove-Item -LiteralPath $oldMarker,$newMarker -Force -ErrorAction SilentlyContinue
+            }
+            # Fault injection is test-local, not a production bypass flag.
+            # The real rule is removed; creation fails once; restore uses
+            # the native cmdlet on its next call.
+            & {
+              $script:wp3FailFirewall = $true
+              function New-NetFirewallRule {
+                [CmdletBinding()]
+                param($Name,$DisplayName,$Direction,$Action,$Protocol,$LocalPort,$Program,$Profile,$RemoteAddress)
+                if ($script:wp3FailFirewall) {
+                  $script:wp3FailFirewall = $false
+                  throw 'CI injected firewall creation failure'
+                }
+                NetSecurity\New-NetFirewallRule @PSBoundParameters
+              }
+              $rejected = $false
+              try { & $install -PublishedDirectory $publish -HubIPv4 '192.0.2.22' -EnablePower }
+              catch {
+                if ($_.Exception.Message -notmatch 'CI injected firewall creation failure' -or
+                    $_.Exception.Message -notmatch 'Previous application files, supported firewall configuration and service restored') { throw }
+                $rejected = $true
+              }
+              if (-not $rejected -or $script:wp3FailFirewall) { throw 'Firewall failure injection did not execute' }
+            }
+            Assert-OldZipRestored
+            # A stopped original service must stay stopped after restore.
+            Stop-Service ComputerHostAgent -ErrorAction Stop
+            & (Join-Path $agent 'scripts/Prepare-WindowsAgentUpgrade.ps1')
+            & (Join-Path $agent 'scripts/Restore-WindowsAgentUpgrade.ps1') -Mode Restore -RequireSnapshot
+            if ((Get-Service ComputerHostAgent).Status -ne 'Stopped' -or (Test-Path -LiteralPath $snapshot)) {
+              throw 'Rollback did not restore the original stopped service state'
+            }
+            Start-Service ComputerHostAgent
+            & (Join-Path $agent 'scripts/Check-WindowsAgentHealth.ps1') -ExpectedVersion $customInfo.agent_version
+            Assert-OldZipRestored
+            Write-Host 'PASS ZIP preflight, health/firewall failure recovery and stopped service restoration'
+
             # The uninstaller deliberately retains ProgramData for reinstallation.
             # A stricter owner/DACL preflight must not reject that legitimate state
             # after the original Windows service is no longer registered.
@@ -518,6 +622,67 @@ jobs:
               Start-Sleep -Milliseconds 250
             }
             if (-not $removed) { throw 'Service remained registered after uninstall' }
+
+            # A fresh/reinstall failure may leave application/private files,
+            # but must remove only its own service and firewall rule.
+            function Assert-FreshFailureCleaned {
+              if ((Get-CimInstance Win32_Service -Filter "Name='ComputerHostAgent'") -or
+                  (Get-NetFirewallRule -Name 'ComputerHostAgent-TCP8765' -ErrorAction SilentlyContinue) -or
+                  (Test-Path -LiteralPath $snapshot) -or
+                  (Get-FileHash -LiteralPath $secretPath).Hash -ne $oldTokenHash -or
+                  (Get-FileHash -LiteralPath $identityPath).Hash -ne $oldIdentityHash) {
+                throw 'Fresh failure left owned service/firewall or changed retained credentials'
+              }
+            }
+            & {
+              function sc.exe {
+                if ($args[0] -eq 'create') { $global:LASTEXITCODE = 5; return }
+                & "$env:WINDIR\System32\sc.exe" @args
+              }
+              $rejected = $false
+              try { & $install -PublishedDirectory $publish -HubIPv4 '192.0.2.22' -EnablePower }
+              catch {
+                if ($_.Exception.Message -notmatch 'Unable to register ComputerHostAgent' -or
+                    $_.Exception.Message -notmatch 'Fresh-install service/firewall cleanup completed') { throw }
+                $rejected = $true
+              }
+              if (-not $rejected) { throw 'Service registration failure not injected' }
+            }
+            Assert-FreshFailureCleaned
+            & {
+              function New-NetFirewallRule { throw 'CI injected fresh firewall failure' }
+              $rejected = $false
+              try { & $install -PublishedDirectory $publish -HubIPv4 '192.0.2.22' -EnablePower }
+              catch {
+                if ($_.Exception.Message -notmatch 'CI injected fresh firewall failure' -or
+                    $_.Exception.Message -notmatch 'Fresh-install service/firewall cleanup completed') { throw }
+                $rejected = $true
+              }
+              if (-not $rejected) { throw 'Fresh firewall failure not injected' }
+            }
+            Assert-FreshFailureCleaned
+            & {
+              function Start-Service { throw 'CI injected fresh service start failure' }
+              $rejected = $false
+              try { & $install -PublishedDirectory $publish -HubIPv4 '192.0.2.22' -EnablePower }
+              catch {
+                if ($_.Exception.Message -notmatch 'CI injected fresh service start failure' -or
+                    $_.Exception.Message -notmatch 'Fresh-install service/firewall cleanup completed') { throw }
+                $rejected = $true
+              }
+              if (-not $rejected) { throw 'Fresh service start failure not injected' }
+            }
+            Assert-FreshFailureCleaned
+            $rejected = $false
+            try { & $install -PublishedDirectory $publish -HubIPv4 '192.0.2.22' -EnablePower -ExpectedVersion '0.0.0' }
+            catch {
+              if ($_.Exception.Message -notmatch 'Agent health, version, or identity could not be confirmed' -or
+                  $_.Exception.Message -notmatch 'Fresh-install service/firewall cleanup completed') { throw }
+              $rejected = $true
+            }
+            if (-not $rejected) { throw 'Fresh health gate unexpectedly accepted wrong version' }
+            Assert-FreshFailureCleaned
+            Write-Host 'PASS fresh ZIP registration, firewall, service-start and health failure cleanup with retained credentials'
             & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $install -PublishedDirectory $publish -SkipFirewall -EnablePower
             if ($LASTEXITCODE -ne 0) { throw 'Retained-state reinstallation failed' }
             if ((Get-Content -LiteralPath $secretPath -Raw).Trim() -cne $secret -or

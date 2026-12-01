@@ -86,6 +86,7 @@ var
   OpenChannelButton, CopyLinkButton, ShowKeyButton, CopyKeyButton: TNewButton;
   LinkEdit, KeyEdit: TNewEdit;
   Searched, InstallFailed, AgentHealthy, UpgradePrepared, InstallCommitted: Boolean;
+  UpgradeSnapshotExpected: Boolean;
   ExistingInstallation, InspectionFailed, InvalidArguments: Boolean;
 
 function IsValidIPv4(const Address: String): Boolean;
@@ -487,14 +488,22 @@ var
 begin
   Result := True;
   if not UpgradePrepared then Exit;
+  if not UpgradeSnapshotExpected then
+  begin
+    // Fresh install cleanup is owned by the service installer. There is
+    // no previous service/application snapshot to restore or commit.
+    UpgradePrepared := False;
+    Exit;
+  end;
   if not FileExists(ExpandConstant('{tmp}\Check-WindowsAgentHealth.ps1')) then
     ExtractTemporaryFile('Check-WindowsAgentHealth.ps1');
   ExtractTemporaryFile('Restore-WindowsAgentUpgrade.ps1');
   Params := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
-    ExpandConstant('{tmp}\Restore-WindowsAgentUpgrade.ps1') + '" -Mode ' + Mode;
+    ExpandConstant('{tmp}\Restore-WindowsAgentUpgrade.ps1') + '" -RequireSnapshot -Mode ' + Mode;
   Result := ExecWithNativeSysDir(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
     Params, '', SW_HIDE, ewWaitUntilTerminated, ExitCode) and (ExitCode = 0);
-  if not Result then Log('Upgrade ' + Mode + ' failed; inspect the admin-protected rollback snapshot.');
+  if Result then UpgradePrepared := False
+  else Log('Upgrade ' + Mode + ' failed; inspect the admin-protected rollback snapshot.');
 end;
 
 procedure ShowConnectionPage;
@@ -1001,7 +1010,7 @@ begin
     ExtractTemporaryFile('Check-WindowsAgentHealth.ps1');
   ExtractTemporaryFile('Restore-WindowsAgentUpgrade.ps1');
   Params := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
-    ExpandConstant('{tmp}\Restore-WindowsAgentUpgrade.ps1') + '" -Mode Restore';
+    ExpandConstant('{tmp}\Restore-WindowsAgentUpgrade.ps1') + '" -RequireSnapshot -Mode Restore';
   Result := ExecWithNativeSysDir(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
     Params, '', SW_HIDE, ewWaitUntilTerminated, ExitCode) and (ExitCode = 0);
   if not Result then MsgBox('Recovery could not be completed. Preserve the rollback snapshot and consult the release recovery instructions.',
@@ -1085,7 +1094,10 @@ begin
     end;
   end
   else
+  begin
     UpgradePrepared := True;
+    UpgradeSnapshotExpected := DirExists(ExpandConstant('{autopf}\Computer Host Agent.upgrade-rollback'));
+  end;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -1143,7 +1155,11 @@ begin
     else
     begin
       InstallFailed := True;
-      FinishUpgrade('Restore');
+      // The new agent passed health; a failed commit may have partially
+      // deleted the snapshot. Do not retry recovery from partial files.
+      UpgradePrepared := False;
+      Log('New agent verified, but upgrade snapshot cleanup incomplete. Preserve remaining files; seek assistance.');
+      if not WizardSilent then MsgBox('The agent passed its health check, but rollback snapshot cleanup failed. Preserve the remaining files and consult recovery guidance.', mbError, MB_OK);
     end;
   end;
 end;
