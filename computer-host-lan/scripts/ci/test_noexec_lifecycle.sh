@@ -34,17 +34,40 @@ before_tmp="$(findmnt -T /tmp -no OPTIONS)"
 caller="$(id -u)"
 namespace="$(readlink /proc/self/ns/mnt)"
 
-sudo -n unshare --mount --propagation private -- /bin/bash -s -- "$candidate" "$version" "$policy" "$caller" "$namespace" <<'ROOT'
+# Only the assembled AMD64 combined lane changes the disposable VM's
+# outer mount flags. All other lanes constrain the installer namespace.
+scope=private
+if [ "$(uname -m)" = x86_64 ] && [ "$policy" = both ]; then
+  scope=host
+fi
+printf 'Outer mount flags before (%s): /run %s; /tmp %s\n' "$scope" "$before_run" "$before_tmp"
+launcher=(sudo -n)
+if [ "$scope" = private ]; then
+  launcher+=(unshare --mount --propagation private --)
+fi
+rc=0
+"${launcher[@]}" /bin/bash -s -- "$candidate" "$version" "$policy" "$caller" "$namespace" "$scope" <<'ROOT' || rc=$?
 set -euo pipefail
 candidate="$1"
 version="$2"
 policy="$3"
 caller="$4"
 outside_namespace="$5"
+scope="$6"
 test "$(id -u)" = 0
 test "$SUDO_UID" = "$caller"
 test "$caller" != 0
-test "$(readlink /proc/self/ns/mnt)" != "$outside_namespace"
+case "$scope" in
+  private) test "$(readlink /proc/self/ns/mnt)" != "$outside_namespace" ;;
+  host)
+    test "$(uname -m)" = x86_64
+    test "$policy" = both
+    test "$(readlink /proc/self/ns/mnt)" = "$outside_namespace"
+    test "$(readlink /proc/1/ns/mnt)" = "$outside_namespace"
+    test "$(cat /proc/1/comm)" = systemd
+    ;;
+  *) exit 2 ;;
+esac
 test "$(findmnt -T /run -no TARGET)" = /run
 test "$(stat -c %u /run)" = 0
 test ! -L /run
@@ -53,15 +76,61 @@ test ! -L /tmp
 test -d /opt
 test ! -L /opt
 test "$(stat -c '%u:%a' /opt)" = 0:755
-# Change per-mount VFS flags only within the private namespace.
+# Guard the clean host again before changing mount flags.
+for path in /opt/linux-host-agent /var/lib/linux-host-agent \
+    /var/lib/linux-host-agent-installer /var/lib/computer-host-installer \
+    /var/backups/linux-host-agent /usr/libexec/computer-host-lan \
+    /usr/libexec/computer-host-lan.previous /usr/libexec/computer-host-lan.next \
+    /usr/libexec/computer-host-lan-handoff /etc/systemd/system/linux-host-agent.service; do
+  test ! -e "$path"
+  test ! -L "$path"
+done
+if systemctl is-active --quiet linux-host-agent.service ||
+    systemctl is-active --quiet linux-host-agent-power.socket; then
+  exit 1
+fi
+
+# Save VFS flags (not filesystem-wide options) before touching /run.
+# Install cleanup before the first remount; on a failed hosted test
+# restore the mount flags as well as recording the lifecycle failure.
+original_run_vfs="$(findmnt -T /run -no VFS-OPTIONS)"
+run_changed=0
+tmp_bound=0
+probe=
+restore_mounts() {
+  local failed=0
+  if [ "$scope" = host ]; then
+    if [ "$tmp_bound" = 1 ]; then
+      umount /tmp || failed=1
+    fi
+    if [ "$run_changed" = 1 ]; then
+      mount -o "remount,bind,$original_run_vfs" /run || failed=1
+    fi
+  fi
+  return "$failed"
+}
+trap 'result=$?; restore_mounts || result=1; exit "$result"' EXIT
+trap 'exit 143' TERM
+trap 'exit 130' INT
+
+# Private lanes isolate the installer; the host lane also covers PID 1
+# and newly started services. Never remount the root filesystem.
 case "$policy" in
   run) run_policy=noexec; tmp_policy=exec ;;
   tmp) run_policy=exec; tmp_policy=noexec ;;
   both) run_policy=noexec; tmp_policy=noexec ;;
   *) exit 2 ;;
 esac
-mount -o "remount,bind,nosuid,nodev,$run_policy" /run
+if [ "$scope" = host ]; then
+  # Preserve existing VFS flags except the explicitly tested exec policy.
+  run_vfs=$(printf '%s\n' "$original_run_vfs" | sed -E 's/(^|,)(noexec|exec)(,|$)/\1/g; s/,$//')
+  mount -o "remount,bind,$run_vfs,noexec" /run
+else
+  mount -o "remount,bind,nosuid,nodev,$run_policy" /run
+fi
+run_changed=1
 mount --bind /tmp /tmp
+tmp_bound=1
 mount -o "remount,bind,nosuid,nodev,$tmp_policy" /tmp
 for path in /run /tmp; do
   findmnt -T "$path" -no TARGET,FSTYPE,OPTIONS
@@ -111,8 +180,9 @@ cleanup() {
     done
     systemctl is-active "$agent_unit" "$socket_unit" || true
   fi
-  rm -f -- "$probe/reply.json" "$probe/preview.txt"
-  rmdir -- "$probe"
+  rm -f -- "$probe/reply.json" "$probe/preview.txt" || result=1
+  rmdir -- "$probe" || result=1
+  restore_mounts || result=1
   return "$result"
 }
 trap cleanup EXIT
@@ -179,6 +249,22 @@ check_runtime() {
   local power="$1"
   systemctl is-active --quiet "$agent_unit"
   systemctl is-enabled --quiet "$agent_unit"
+  local pid
+  pid=$(systemctl show "$agent_unit" -p MainPID --value)
+  test "$pid" -gt 1
+  # Measure the actual systemd service namespace, not just the
+  # installer's namespace. PrivateTmp may create a separate service mount.
+  python3 -I -S -B - "$pid" "$scope" <<'PY'
+import os, sys
+pid, scope = sys.argv[1:]
+for process in ("1", pid):
+    for path in ("/run", "/tmp"):
+        restricted = bool(os.statvfs("/proc/" + process + "/root" + path).f_flag & os.ST_NOEXEC)
+        print("Runtime mount evidence: " + ("PID 1" if process == "1" else "agent") +
+              " " + path + " ST_NOEXEC=" + str(restricted))
+        if scope == "host":
+            assert restricted, "host-wide noexec did not reach systemd/agent runtime"
+PY
   if [ "$power" = enabled ]; then
     systemctl is-active --quiet "$socket_unit"
     systemctl is-enabled --quiet "$socket_unit"
@@ -256,9 +342,10 @@ check_reply uninstall uninstalled --confirm UNINSTALL --elevation sudo
 check_uninstalled
 check_continuity
 check_recover
-echo 'PASS complete native install, repair, status/recover, uninstall, REUSE refusal, retained-state reinstall and final uninstall'
+echo "PASS complete native lifecycle (installer mount scope: $scope)"
 ROOT
 
 test "$(findmnt -T /run -no OPTIONS)" = "$before_run"
 test "$(findmnt -T /tmp -no OPTIONS)" = "$before_tmp"
-echo "PASS $policy lifecycle; outer mount flags unchanged"
+test "$rc" = 0
+echo "PASS $policy lifecycle ($scope); original outer mount flags restored"

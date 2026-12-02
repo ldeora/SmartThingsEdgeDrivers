@@ -357,26 +357,8 @@ jobs:
           name: computer-host-lan-complete-unsigned-candidate
           path: ${{ runner.temp }}/qualified-candidate
       - name: Prepare disposable systemd VM
-        run: |
-          set -euo pipefail
-          test "$GITHUB_ACTIONS" = true
-          test "$RUNNER_ENVIRONMENT" = github-hosted
-          test "$(uname -m)" = x86_64
-          test "$(id -u)" -ne 0
-          test -d /run/systemd/system
-          test -d /opt
-          test ! -L /opt
-          test "$(stat -c %u /opt)" = 0
-          test ! -e /opt/linux-host-agent
-          test ! -e /var/lib/linux-host-agent
-          stat -c '%n: type=%F uid=%u gid=%g mode=%a' /opt
-          # Hosted VMs may ship /opt mode 0777. Prepare a supported layout
-          # on this disposable CI VM only; the installer never changes it.
-          sudo -n chmod 0755 /opt
-          test "$(stat -c %a /opt)" = 755
-          sudo -n apt-get update
-          sudo -n apt-get install -y avahi-daemon ethtool
-          sudo -n systemctl start avahi-daemon
+        shell: bash
+        run: bash computer-host-lan/scripts/ci/prepare_disposable_vm.sh x86_64
       - name: Install published release, upgrade, restore and re-upgrade
         shell: bash
         run: |
@@ -384,7 +366,7 @@ jobs:
           read -r integration agent < <(python3 -c 'import json; d=json.load(open("computer-host-lan/release.json")); print(d["integration"], d["agent"])')
           bash computer-host-lan/scripts/ci/test_published_upgrade_linux.sh "$integration" "$agent"
   candidate-noexec-lifecycle:
-    name: Assembled Linux AMD64 lifecycle (${{ matrix.policy })
+    name: Assembled Linux AMD64 lifecycle (${{ matrix.policy }})
     needs: assemble
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -400,32 +382,7 @@ jobs:
           path: ${{ runner.temp }}/qualified-candidate
       - name: Prepare disposable systemd VM
         shell: bash
-        run: |
-          set -euo pipefail
-          test "$GITHUB_ACTIONS" = true
-          test "$RUNNER_ENVIRONMENT" = github-hosted
-          test "$(uname -m)" = x86_64
-          test "$(id -u)" -ne 0
-          test -d /run/systemd/system
-          test -d /opt
-          test ! -L /opt
-          test "$(stat -c %u /opt)" = 0
-          for path in /opt/linux-host-agent /var/lib/linux-host-agent \
-              /var/lib/linux-host-agent-installer /var/lib/computer-host-installer \
-              /var/backups/linux-host-agent /usr/libexec/computer-host-lan \
-              /usr/libexec/computer-host-lan.next /usr/libexec/computer-host-lan.previous \
-              /usr/libexec/computer-host-lan-handoff \
-              /etc/systemd/system/linux-host-agent.service; do
-            test ! -e "$path"
-            test ! -L "$path"
-          done
-          # Normalize only the explicitly disposable hosted VM, never in product.
-          stat -c '%n: type=%F uid=%u gid=%g mode=%a' /opt
-          sudo -n chmod 0755 /opt
-          test "$(stat -c %a /opt)" = 755
-          sudo -n apt-get update
-          sudo -n apt-get install -y avahi-daemon ethtool
-          sudo -n systemctl start avahi-daemon
+        run: bash computer-host-lan/scripts/ci/prepare_disposable_vm.sh x86_64
       - name: Verify assembled asset and exercise complete native lifecycle
         shell: bash
         env:
