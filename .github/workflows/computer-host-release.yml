@@ -24,6 +24,27 @@ jobs:
       AGENT_VERSION: ${{ matrix.agent }}
       INSTALLER_SHA256: ${{ matrix.digest }}
     steps:
+      - name: Inspect runtime filesystem and test root execution (diagnostic)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test -d /run/systemd/system
+          sudo -n true
+          uname -m
+          grep -E '^(ID|VERSION_ID)=' /etc/os-release
+          findmnt -T /run -no TARGET,FSTYPE,OPTIONS
+          sudo -n stat -c '%n: type=%F uid=%u gid=%g mode=%a' /run /opt
+          sudo -n python3 -I -S -B -c 'import os; print("ST_NOEXEC:", bool(os.statvfs("/run").f_flag & os.ST_NOEXEC))'
+          probe="$(sudo -n mktemp -d /run/chl-exec-probe.XXXXXXXX)"
+          trap 'sudo -n rm -f -- "$probe/installer"; sudo -n rmdir -- "$probe"' EXIT
+          sudo -n install -m 0700 /bin/true "$probe/installer"
+          findmnt -T "$probe/installer" -no TARGET,FSTYPE,OPTIONS
+          rc=0
+          sudo -n "$probe/installer" || rc=$?
+          printf 'root execution from /run exit=%s\n' "$rc"
+          # Nonzero is evidence, not a workflow error: continue the experiment.
       - name: Prepare disposable systemd VM
         shell: bash
         run: |
@@ -114,3 +135,34 @@ jobs:
           "$candidate" cli status --elevation sudo > status.json
           python3 -c 'import json; d=json.load(open("status.json")); assert d["status"] == "passed" and d["privileged_transaction_state"] == "none"'
           echo 'PASS no pending privileged transaction; no electrical power action invoked'
+
+  comparison-probe:
+    name: Runtime execution comparison (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-26.04, ubuntu-24.04-arm]
+    steps:
+      - name: Inspect runtime filesystem and test root execution (diagnostic)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test -d /run/systemd/system
+          sudo -n true
+          uname -m
+          grep -E '^(ID|VERSION_ID)=' /etc/os-release
+          findmnt -T /run -no TARGET,FSTYPE,OPTIONS
+          sudo -n stat -c '%n: type=%F uid=%u gid=%g mode=%a' /run /opt
+          sudo -n python3 -I -S -B -c 'import os; print("ST_NOEXEC:", bool(os.statvfs("/run").f_flag & os.ST_NOEXEC))'
+          probe="$(sudo -n mktemp -d /run/chl-exec-probe.XXXXXXXX)"
+          trap 'sudo -n rm -f -- "$probe/installer"; sudo -n rmdir -- "$probe"' EXIT
+          sudo -n install -m 0700 /bin/true "$probe/installer"
+          findmnt -T "$probe/installer" -no TARGET,FSTYPE,OPTIONS
+          rc=0
+          sudo -n "$probe/installer" || rc=$?
+          printf 'root execution from /run exit=%s\n' "$rc"
+          # Nonzero is evidence, not a workflow error: continue the experiment.
