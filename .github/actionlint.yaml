@@ -1,0 +1,8 @@
+# actionlint v1.7.12 predates the hosted Ubuntu 26.04 label already
+# verified by the published-rc.3 historical lifecycle workflow.
+# Only suppress this exact outdated label diagnostic in that workflow;
+# all syntax, expression and other runner checks remain enabled.
+paths:
+  .github/workflows/computer-host-release.yml:
+    ignore:
+      - '^label "ubuntu-26\.04" is unknown\.'

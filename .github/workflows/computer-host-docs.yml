@@ -24,3 +24,29 @@ jobs:
         run: python .github/scripts/check_computer_host_docs.py
       - name: Validate links in generated user and Windows fallback archives
         run: python -m unittest discover -s .github/scripts -p test_computer_host_doc_archives.py -v
+
+  workflow-syntax:
+    name: Validate GitHub Actions workflows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Download and verify pinned actionlint
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          archive=actionlint_1.7.12_linux_amd64.tar.gz
+          curl --fail --location --retry 3 --silent --show-error \
+            "https://github.com/rhysd/actionlint/releases/download/v1.7.12/$archive" -o "$archive"
+          printf '%s  %s\n' 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8 "$archive" | sha256sum -c -
+          mkdir actionlint-pinned
+          tar -xzf "$archive" -C actionlint-pinned actionlint
+          "$RUNNER_TEMP/actionlint-pinned/actionlint" -version
+      - name: Lint every workflow independently of its trigger or parse status
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/actionlint-pinned/actionlint" -shellcheck="" -pyflakes=""
