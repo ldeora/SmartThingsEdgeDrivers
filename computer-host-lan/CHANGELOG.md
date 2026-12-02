@@ -1,6 +1,9 @@
 # Computer Host LAN — release history
 
-## v1.0.0-rc.4
+## v1.0.0-rc.4 — published 2026-12-02 UTC
+
+[Published release notes](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.4) · [Qualification record](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217)
+
 
 - Linux: migrate recognized legacy power drop-ins to one authoritative service command and an explicit environment-based opt-in; preserve the selected interpreter, bind address, port and power preference. Refuse ambiguous administrator overrides before mutation (#218).
 - Windows: validate retained state, canonical unicast IPv4 and explicit ports before mutation; preserve valid custom scope/port. Improve ZIP upgrade rollback and fresh failure cleanup, reporting incomplete recovery rather than claiming success (#219–#220).
