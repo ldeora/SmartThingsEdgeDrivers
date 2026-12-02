@@ -5,10 +5,9 @@ local Edge driver and lightweight host agent. No additional broker, cloud
 account or Home Assistant installation is required; SmartThings itself
 uses its platform services.
 
-**Release documentation: [v1.0.0-rc.4](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.4).**
-For public availability, see the versioned release page and [release history](CHANGELOG.md).
-Use only matching trusted release packages; if the rc.4 page is unavailable,
-use the last published release and its own documentation.
+**Current published release: [v1.0.0-rc.4](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.4).**
+Use the matching versioned release packages and [release history](CHANGELOG.md).
+The matching Edge driver is assigned to the public channel.
 
 ## Get started
 
@@ -35,8 +34,8 @@ the port to the Internet. See [security](SECURITY.md).
 
 | Platform | Requirements and qualification |
 | --- | --- |
-| Linux | x86-64, systemd, Python 3.10+, Avahi for discovery. Exact published rc.3 installer upgraded rc.2 on Gentoo with a real hub; monitoring, identity, tile and shutdown/wake passed. Debian, Ubuntu and Fedora have automated container/source coverage, not physical hardware certification. |
-| Windows | Windows 11 x64 target; self-contained .NET runtime. Automated Windows Server CI includes installer, service and protocol checks. Earlier volunteer hardware tests are positive; final rc.3 hardware scope remains tracked separately. |
+| Linux | x86-64, systemd, Python 3.10+, Avahi for discovery. The exact rc.4 candidate passed Gentoo physical upgrade, monitoring, power, CPU load/resume, maintenance and fresh-identity onboarding with a real hub. Ubuntu native CI includes published rc.3 upgrade and recovery; other automated distro coverage is not physical hardware certification. |
+| Windows | Windows 11 x64 target; self-contained .NET runtime. Automated Windows Server CI includes installer, service, protocol and published rc.3 upgrade/rollback checks. Earlier volunteer hardware tests are positive; rc.4 physical Windows acceptance remains unverified. |
 | Windows ARM64 | Cross-build only, no qualified ARM64 graphical installer. |
 
 WOL depends on Ethernet adapter, firmware, network and OS power state;
