@@ -974,3 +974,82 @@ func TestUninstallMissingAgentDiagnostic(t *testing.T) {
 		t.Fatal("Missing actionable absent-agent diagnostic")
 	}
 }
+
+func TestManagedParentsRequireProtectedExistingComponents(t *testing.T) {
+	uid := os.Geteuid()
+	for _, relative := range []string{"opt", "opt/linux-host-agent", "etc", "etc/systemd", "etc/systemd/system", "etc/systemd/system/linux-host-agent.service.d", "etc/avahi", "etc/avahi/services"} {
+		for _, kind := range []string{"world", "group", "symlink", "file"} {
+			t.Run(relative+"/"+kind, func(t *testing.T) {
+				root := t.TempDir()
+				path := filepath.Join(root, relative)
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				switch kind {
+				case "world", "group":
+					mode := os.FileMode(0o777)
+					if kind == "group" {
+						mode = 0o775
+					}
+					if err := os.Mkdir(path, 0o700); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Chmod(path, mode); err != nil {
+						t.Fatal(err)
+					}
+				case "symlink":
+					if err := os.Symlink(filepath.Join(root, "absent"), path); err != nil {
+						t.Fatal(err)
+					}
+				case "file":
+					if err := os.WriteFile(path, []byte("sentinel"), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				before, err := os.Lstat(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := verifyManagedParents(root, uid); !errors.Is(err, errUnsafeManagedParent) {
+					t.Fatalf("unsafe parent accepted: %v", err)
+				}
+				after, err := os.Lstat(path)
+				if err != nil || !os.SameFile(before, after) || before.Mode() != after.Mode() {
+					t.Fatal("unsafe parent was changed")
+				}
+			})
+		}
+	}
+}
+
+func TestManagedParentsAllowMissingProtectedDescendants(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "opt"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyManagedParents(root, os.Geteuid()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(root, "opt/linux-host-agent")); !os.IsNotExist(err) {
+		t.Fatal("read-only guard created a directory")
+	}
+	if err := verifyManagedParents(root, os.Geteuid()+1); !errors.Is(err, errUnsafeManagedParent) {
+		t.Fatal("foreign owner accepted")
+	}
+	for _, action := range []string{"status", "recover", "backups", "wol-check", "wol-remove"} {
+		if managedParentAction(action) {
+			t.Fatalf("unrelated action gated: %s", action)
+		}
+	}
+	for _, action := range []string{"install", "upgrade", "repair", "uninstall", "restore"} {
+		if !managedParentAction(action) {
+			t.Fatalf("managed mutation not gated: %s", action)
+		}
+	}
+	var out bytes.Buffer
+	runErr := relayBootstrapFailure(&out, "install", errUnsafeManagedParent)
+	reply, err := interpretPrivilegedExecution(out.Bytes(), runErr, "install")
+	if err == nil || reply.ErrorCode != "unsafe_managed_parent" {
+		t.Fatalf("unsafe parent diagnostic lost: %+v %v", reply, err)
+	}
+}

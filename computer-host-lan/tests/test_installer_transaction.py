@@ -185,6 +185,56 @@ class InstallerBackendTests(unittest.TestCase):
         token.chmod(0o600)
         return target, token
 
+    def test_unsafe_managed_parent_refuses_before_new_transaction(self):
+        for relative in ('opt', 'opt/linux-host-agent', 'etc/systemd/system',
+                         'etc/systemd/system/linux-host-agent.service.d',
+                         'etc/avahi/services'):
+            for mode in (0o777, 0o775):
+                with self.subTest(relative=relative, mode=mode):
+                    target = self.root / relative
+                    target.mkdir(parents=True, exist_ok=True)
+                    target.chmod(mode)
+                    try:
+                        for action in ('install', 'upgrade', 'repair'):
+                            with self.assertRaises(installer.ControllerError) as err:
+                                self.backend.run(self.request(action), ROOT, self.hashes)
+                            self.assertEqual(err.exception.code, 'unsafe_managed_parent')
+                        with self.assertRaises(installer.ControllerError) as err:
+                            self.backend.uninstall()
+                        self.assertEqual(err.exception.code, 'unsafe_managed_parent')
+                        with self.assertRaises(installer.ControllerError) as err:
+                            self.backend.restore_backup('snapshot-unused', 'a' * 64)
+                        self.assertEqual(err.exception.code, 'unsafe_managed_parent')
+                        self.assertEqual(stat.S_IMODE(target.stat().st_mode), mode)
+                        self.assertFalse((self.root / core.OWNER_FILE.lstrip('/')).exists())
+                        self.assertFalse((self.root / core.BACKUP_BASE.lstrip('/')).exists())
+                        self.assertFalse(self.staging_dir.exists())
+                        self.assertEqual(self.services.user_preflights, 0)
+                        self.assertEqual(self.services.activations, [])
+                        self.assertEqual(self.services.uninstall_stops, 0)
+                        self.assertEqual(self.services.restore_calls, 0)
+                    finally:
+                        target.chmod(0o755)
+
+    def test_managed_parent_guard_refuses_link_and_file_without_replacing(self):
+        target = self.root / 'opt'
+        target.symlink_to(self.root / 'absent', target_is_directory=True)
+        with self.assertRaises(installer.ControllerError) as err:
+            self.backend.run(self.request(), ROOT, self.hashes)
+        self.assertEqual(err.exception.code, 'unsafe_managed_parent')
+        self.assertTrue(target.is_symlink())
+        target.unlink()
+        target.write_bytes(b'unchanged')
+        with self.assertRaises(installer.ControllerError) as err:
+            self.backend.run(self.request(), ROOT, self.hashes)
+        self.assertEqual(err.exception.code, 'unsafe_managed_parent')
+        self.assertEqual(target.read_bytes(), b'unchanged')
+
+    def test_managed_parent_guard_allows_missing_descendants(self):
+        self.backend._require_managed_parents()
+        self.assertFalse((self.root / 'opt').exists())
+        self.assertFalse((self.root / 'etc').exists())
+
     def test_internal_wol_plan_is_applied_after_verification(self):
         intent = {"fixture": "WOL intent"}
         calls = []
@@ -2516,6 +2566,37 @@ class InstallerBackendTests(unittest.TestCase):
         self.assertFalse(self.stage_entries())
         self.assertEqual(self.store.public_status()['privileged_transaction_state'],
                          'none')
+
+    def test_preapply_recovery_can_abort_with_unsafe_managed_parent(self):
+        old, original, _ = self._simulate_crash_at('STAGED')
+        parent = self.root / 'opt'
+        parent.chmod(0o777)
+        try:
+            result = self.backend.recover_interrupted()
+            self.assertEqual(result.status, 'aborted')
+            self.assertEqual(old.read_bytes(), original)
+            self.assertEqual(stat.S_IMODE(parent.stat().st_mode), 0o777)
+            self.assertEqual(self.store.public_status()['privileged_transaction_state'], 'none')
+        finally:
+            parent.chmod(0o755)
+
+    def test_applied_recovery_preserves_journal_until_parent_is_safe(self):
+        old, original, _ = self._simulate_crash_at('APPLYING')
+        damaged = old.read_bytes()
+        parent = self.root / 'opt'
+        parent.chmod(0o777)
+        try:
+            with self.assertRaises(installer.ControllerError) as err:
+                self.backend.recover_interrupted()
+            self.assertEqual(err.exception.code, 'recovery_required')
+            self.assertEqual(old.read_bytes(), damaged)
+            self.assertEqual(self.services.restore_calls, 0)
+            self.assertEqual(self.store.public_status()['privileged_transaction_state'],
+                             'recovery_required')
+        finally:
+            parent.chmod(0o755)
+        self.assertEqual(self.backend.recover_interrupted().status, 'rolled_back')
+        self.assertEqual(old.read_bytes(), original)
 
     def test_recover_snapshotted_preapply(self):
         old, original, _ = self._simulate_crash_at('SNAPSHOTTED')

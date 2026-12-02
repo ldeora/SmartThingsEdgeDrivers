@@ -54,7 +54,8 @@ class ControllerError(RuntimeError):
         if code not in ('invalid_request', 'installation_busy', 'aborted',
                         'rolled_back', 'recovery_required',
                         'unsupported_environment', 'adoption_required',
-                        'unsafe_lock', 'not_installed', 'wol_review_required', 'invalid_backup'):
+                        'unsafe_lock', 'not_installed', 'wol_review_required', 'invalid_backup',
+                        'unsafe_managed_parent'):
             code = 'recovery_required'
         # This is a deliberate, fixed message with no private paths or ID.
         # The Go wizard may display it without needing privileged
@@ -955,6 +956,32 @@ class InstallerBackend:
                                       self.manual_lock_path != _MANUAL_LOCK):
             raise ControllerError('unsupported_environment')
 
+    def _require_managed_parents(self) -> None:
+        """Read-only check of every fixed managed file's existing parents.
+
+        Walk from the fixture root (or / in production), never through a
+        symlink or an unchecked writable component. Missing descendants
+        below a protected parent are allowed; do not create or chmod here.
+        """
+        def check(path):
+            info = path.lstat()
+            if (not stat.S_ISDIR(info.st_mode) or info.st_uid != self.owner_uid or
+                    stat.S_IMODE(info.st_mode) & 0o022):
+                raise ControllerError('unsafe_managed_parent')
+        try:
+            check(self.root)
+            for relative in sorted({str(Path(path).parent).lstrip('/')
+                                    for path in core.MANAGED_PATHS}):
+                current = self.root
+                for component in Path(relative).parts:
+                    current = current / component
+                    try:
+                        check(current)
+                    except FileNotFoundError:
+                        break
+        except OSError:
+            raise ControllerError('unsafe_managed_parent') from None
+
     def run(self, request: InstallRequest, source: Path,
             trusted_hashes: Mapping[str, str]) -> InstallOutcome:
         if not isinstance(request, InstallRequest):
@@ -962,6 +989,7 @@ class InstallerBackend:
         request.validate()
         self._check_context()
         with manual_install_lock(self.manual_lock_path, owner_uid=self.owner_uid):
+            self._require_managed_parents()
             # Only an explicitly authorized orphan-only install may adopt.
             # Import lazily because the existing validator uses this engine.
             from retained_state_eligibility import (
@@ -1036,6 +1064,7 @@ class InstallerBackend:
             store = ProtectedJournal(root=self.root, owner_uid=self.owner_uid)
             if store.public_status()['privileged_transaction_state'] != 'none':
                 raise ControllerError('recovery_required')
+            self._require_managed_parents()
             try:
                 if core.require_v2_or_clean(self.root) != 'v2':
                     raise ControllerError('unsupported_environment')
@@ -1181,6 +1210,7 @@ class InstallerBackend:
                 if ProtectedJournal(root=self.root, owner_uid=self.owner_uid
                                     ).public_status()['privileged_transaction_state'] != 'none':
                     raise ControllerError('recovery_required')
+                self._require_managed_parents()
                 protocol = core.require_v2_or_clean(self.root)
                 transaction = core.InstallTransaction(self.root)
                 agent = transaction.location(core.APP_FILES[0])
@@ -1466,6 +1496,10 @@ class InstallerBackend:
         the first-install exception: the crash can predate the owner record.
         All callers already hold the shared installer and journal locks.
         """
+        # Recovery which actually writes managed files must not traverse
+        # unsafe parents. Pre-apply abort and terminal cleanup do not use
+        # this guard, and a refusal retains the existing recovery evidence.
+        self._require_managed_parents()
         core.validate_v2_backup(
             backup, root=self.root,
             journal_owned_fresh_install=journal_owned_fresh_install)

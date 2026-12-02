@@ -364,7 +364,7 @@ func knownPrivilegedError(code string) bool {
 		"recovery_required", "unsupported_environment", "adoption_required",
 		"unsupported_python", "untrusted_root_launcher", "handoff_noexec", "handoff_unavailable",
 		"invalid_trusted_manifest", "duplicate_key", "bootstrap_failed",
-		"unsafe_lock", "not_installed", "recovery_helper_missing", "wol_review_required", "invalid_backup":
+		"unsafe_lock", "not_installed", "recovery_helper_missing", "wol_review_required", "invalid_backup", "unsafe_managed_parent":
 		return true
 	}
 	return false
@@ -384,6 +384,8 @@ func userFacingPrivilegeFailure(reply privilegedResult) error {
 		return errors.New("Wake-on-LAN ownership or network policy needs review. Open Configure (-configure) to check or remove the installer setting; existing administrator configuration is not overwritten")
 	case "installation_busy":
 		return errors.New("another installation or recovery is in progress. Finish that operation before retrying")
+	case "unsafe_managed_parent":
+		return errors.New("a managed agent or service parent directory is unsafe. Ask an administrator to inspect the ownership, permissions and real-directory layout of the agent, systemd and Avahi paths; preserve existing files, credentials and recovery evidence. Do not change permissions indiscriminately")
 	case "unsafe_lock":
 		return errors.New("an installer lock is unsafe. After confirming no installation or recovery is running, ask an administrator to inspect /run/lock/linux-host-agent-install.lock and /run/computer-host-lan/bootstrap.lock; do not delete lock files during an active installation")
 	case "rolled_back":
