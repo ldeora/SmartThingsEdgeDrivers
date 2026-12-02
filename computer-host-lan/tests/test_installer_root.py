@@ -324,7 +324,8 @@ class RootProtocolTests(unittest.TestCase):
                     'unsafe_managed_parent')), \
                 mock.patch.object(bridge.sys, 'stdin', mock.Mock(buffer=io.BytesIO(body))), \
                 mock.patch.object(bridge, '_reply') as reply:
-            self.assertEqual(bridge.main([]), 3)
+            self.assertEqual(bridge.main(['--request-stdin', '--selected-python',
+                                          '/usr/sbin/python3']), 3)
         data = reply.call_args.args[0]
         self.assertEqual(data['status'], 'error')
         self.assertEqual(data['error_code'], 'unsafe_managed_parent')
