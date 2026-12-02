@@ -41,12 +41,14 @@ if [ "$(uname -m)" = x86_64 ] && [ "$policy" = both ]; then
   scope=host
 fi
 printf 'Outer mount flags before (%s): /run %s; /tmp %s\n' "$scope" "$before_run" "$before_tmp"
-launcher=(sudo -n)
+# Keep the outer launcher POSIX-parseable for the reference syntax gate.
 if [ "$scope" = private ]; then
-  launcher+=(unshare --mount --propagation private --)
+  set -- unshare --mount --propagation private --
+else
+  set --
 fi
 rc=0
-"${launcher[@]}" /bin/bash -s -- "$candidate" "$version" "$policy" "$caller" "$namespace" "$scope" <<'ROOT' || rc=$?
+sudo -n "$@" /bin/bash -s -- "$candidate" "$version" "$policy" "$caller" "$namespace" "$scope" <<'ROOT' || rc=$?
 set -euo pipefail
 candidate="$1"
 version="$2"
