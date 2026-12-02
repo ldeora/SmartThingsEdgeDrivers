@@ -25,6 +25,30 @@ check_status() {
   "$candidate" cli status --elevation sudo > status.json
   python3 -c 'import json; d=json.load(open("status.json")); assert d["privileged_transaction_state"] == "none"'
 }
+# Fixed, public filesystem metadata only: no content, keys, IDs or hashes.
+# Capture before and after a refusal to locate the failed protection check
+# and distinguish a preflight refusal from an interrupted transaction.
+uninstall_diagnostics() {
+  printf '%s\n' '=== Uninstall diagnostic: fixed managed paths ==='
+  for path in / /opt /opt/linux-host-agent /opt/linux-host-agent/linux_host_agent.py \
+      /etc /etc/avahi /etc/avahi/services /etc/avahi/services/linux-host-agent.service \
+      /usr /usr/libexec /usr/libexec/computer-host-lan \
+      /usr/libexec/computer-host-lan.previous /usr/libexec/computer-host-lan.next; do
+    sudo -n stat -c '%n: type=%F uid=%u gid=%g mode=%a links=%h' -- "$path" 2>/dev/null || true
+  done
+  systemctl is-active linux-host-agent.service linux-host-agent-power.socket || true
+  "$candidate" cli status --elevation sudo | python3 -c 'import json,sys; d=json.load(sys.stdin); print({k:d.get(k) for k in ("status","error_code","privileged_transaction_state")})' || true
+}
+uninstall_candidate() {
+  uninstall_diagnostics
+  if "$candidate" cli uninstall --confirm UNINSTALL --elevation sudo; then
+    return 0
+  else
+    result=$?
+    uninstall_diagnostics
+    return "$result"
+  fi
+}
 check_continuity() {
   test "$(fingerprint "$identity")" = "$id_hash"
   test "$(fingerprint "$key")" = "$key_hash"
@@ -74,7 +98,7 @@ check_status
 check_runtime "$2" enabled
 check_continuity
 check_status
-"$candidate" cli uninstall --confirm UNINSTALL --elevation sudo
+uninstall_candidate
 if systemctl is-active --quiet linux-host-agent.service || systemctl is-active --quiet linux-host-agent-power.socket; then
   echo 'Managed service or power socket still active after uninstall' >&2
   exit 1
@@ -87,7 +111,7 @@ check_status
 check_runtime "$2" disabled
 check_continuity
 check_status
-"$candidate" cli uninstall --confirm UNINSTALL --elevation sudo
+uninstall_candidate
 check_continuity
 check_status
 echo 'PASS exact ARM64 candidate install, repair, uninstall, retained-state reinstall and final uninstall'

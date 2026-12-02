@@ -11,11 +11,39 @@ Invoke-WebRequest -Uri 'https://github.com/ldeora/SmartThingsEdgeDrivers/release
 if ((Get-FileHash -LiteralPath $old).Hash -ine 'fdc7e183f12750a91b44fe80b7d14ac9bcb2344b8fccd5ecbfafddce0759c4e6') { throw 'Published rc.3 checksum mismatch' }
 $dir = Join-Path $env:RUNNER_TEMP 'qualified-candidate'
 $entries = @(Get-Content -LiteralPath (Join-Path $dir 'SHA256SUMS.txt'))
-if ($entries.Count -ne 8) { throw 'Unexpected release manifest count' }
+# The release target table is validated by release assembly. Independently
+# require the exact candidate asset names here before exercising rollback.
+$manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../release.json') -Raw | ConvertFrom-Json
+if ($manifest.integration -cne $Integration) { throw 'Candidate version mismatch' }
+$prefix = "computer-host-lan-v$Integration"
+$expected = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+foreach ($suffix in @('source.zip', 'documentation.zip', 'windows-x64-unsigned.zip', 'windows-x64-unsigned-setup.exe')) {
+  [void]$expected.Add("$prefix-$suffix")
+}
+$targets = @($manifest.linux_installer.targets)
+if ($targets.Count -eq 0) { throw 'Missing Linux release targets' }
+foreach ($target in $targets) {
+  $arch = switch -CaseSensitive ($target.runtime) {
+    'linux-amd64' { 'x64' }
+    'linux-arm64' { 'arm64' }
+    default { throw 'Unknown Linux release target' }
+  }
+  if ($target.asset_arch -cne $arch) { throw 'Linux target asset architecture mismatch' }
+  $installer = "$prefix-linux-$arch-unsigned-installer"
+  foreach ($name in @($installer, "$installer.sha256", "$installer.build-info.json", "$prefix-linux-$arch-third-party-notices.txt")) {
+    if (-not $expected.Add($name)) { throw 'Duplicate release target asset' }
+  }
+}
+if (-not $expected.Contains("$prefix-linux-x64-unsigned-installer")) { throw 'Missing AMD64 release target' }
+if ($entries.Count -ne $expected.Count) { throw 'Unexpected release manifest count' }
 foreach ($line in $entries) {
   if ($line -cnotmatch '^([0-9a-f]{64})  ([A-Za-z0-9._-]+)$') { throw 'Invalid checksum manifest entry' }
-  if ((Get-FileHash -LiteralPath (Join-Path $dir $Matches[2])).Hash -ine $Matches[1]) { throw 'Candidate checksum mismatch' }
+  $digest = $Matches[1]
+  $filename = $Matches[2]
+  if (-not $expected.Remove($filename)) { throw 'Unexpected or duplicate candidate checksum entry' }
+  if ((Get-FileHash -LiteralPath (Join-Path $dir $filename)).Hash -ine $digest) { throw 'Candidate checksum mismatch' }
 }
+if ($expected.Count -ne 0) { throw 'Missing candidate checksum entries' }
 $setup = Join-Path $dir "computer-host-lan-v$Integration-windows-x64-unsigned-setup.exe"
 $zip = Join-Path $dir "computer-host-lan-v$Integration-windows-x64-unsigned.zip"
 $fixture = Join-Path $env:RUNNER_TEMP 'rollback-fixture/rollback-fixture.exe'
