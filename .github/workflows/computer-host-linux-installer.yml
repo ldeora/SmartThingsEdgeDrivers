@@ -1,6 +1,13 @@
 name: Computer Host LAN Linux installer integration
 
 on:
+  push:
+    branches: [main, 'v1.1/prototype-linux-arm64-release-targets']
+    paths:
+      - 'computer-host-lan/linux-installer/**'
+      - 'computer-host-lan/scripts/**'
+      - 'computer-host-lan/agent/**'
+      - '.github/workflows/computer-host-linux-installer.yml'
   workflow_dispatch:
   pull_request:
     paths:
@@ -50,6 +57,7 @@ jobs:
         run: |
           cd ../scripts/ci
           python3 -B -m unittest -v test_linux_third_party_notices
+          python3 -B -m unittest -v test_linux_targets
       - name: Check Linux third-party notices match the module graph
         run: python3 -B ../scripts/ci/linux_third_party_notices.py check
       - name: Test embedded bundle generator

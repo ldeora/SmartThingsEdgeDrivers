@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from attested_release_gate import (
     REPO, REPO_ID, check_approval, check_environment, check_jobs, check_ref,
-    gate, release_identity, select_run,
+    gate, release_identity, select_run, check_attested_targets,
 )
 
 SHA = "a" * 40
@@ -42,6 +42,23 @@ class GateTests(unittest.TestCase):
                                       release_stage="attestation-ready-v" + version))
         with self.assertRaises(ValueError):
             release_identity(ENV, dict(MANIFEST, release_stage="rc-published"))
+
+
+    def test_attestation_refuses_multi_target_linux_release(self):
+        manifest = {
+            "linux_installer": {
+                "targets": [
+                    {"runtime": "linux-amd64", "goarch": "amd64",
+                     "goarch_level_key": "GOAMD64", "goarch_level_value": "v1",
+                     "asset_arch": "x64", "runner": "ubuntu-24.04"},
+                    {"runtime": "linux-arm64", "goarch": "arm64",
+                     "goarch_level_key": "GOARM64", "goarch_level_value": "v8.0",
+                     "asset_arch": "arm64", "runner": "ubuntu-24.04-arm"},
+                ],
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "supports linux-amd64 only"):
+            check_attested_targets(manifest)
 
     def test_ref(self):
         check_ref({"object": {"type": "commit", "sha": SHA}}, SHA)

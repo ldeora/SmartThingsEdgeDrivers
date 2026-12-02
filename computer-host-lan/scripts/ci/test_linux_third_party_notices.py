@@ -4,6 +4,10 @@ import tempfile
 import unittest
 
 import linux_third_party_notices as notices
+from linux_targets import SUPPORTED_TARGETS
+
+AMD64 = {"runtime": "linux-amd64", **SUPPORTED_TARGETS["linux-amd64"]}
+ARM64 = {"runtime": "linux-arm64", **SUPPORTED_TARGETS["linux-arm64"]}
 
 MIT = """MIT License
 
@@ -43,7 +47,7 @@ class NoticesTests(unittest.TestCase):
     def test_render_includes_every_full_text_and_lists_modules(self):
         goroot = self.module("goroot", {"LICENSE": BSD3, "PATENTS": "Additional IP Rights Grant"})
         mod = self.module("mod", {"LICENSE.txt": MIT, "README.md": "ignored"})
-        text = notices.render([("example.com/mod", "v1.2.3", mod)], goroot)
+        text = notices.render([("example.com/mod", "v1.2.3", mod)], goroot, AMD64)
         self.assertIn("Components (2):", text)
         self.assertIn("Module: example.com/mod v1.2.3\nLicense: MIT", text)
         self.assertIn("--- LICENSE.txt ---", text)
@@ -52,13 +56,19 @@ class NoticesTests(unittest.TestCase):
         self.assertNotIn("ignored", text)
         self.assertEqual(notices.listed_modules(text), {("example.com/mod", "v1.2.3")})
         # Deterministic output.
-        self.assertEqual(text, notices.render([("example.com/mod", "v1.2.3", mod)], goroot))
+        self.assertEqual(text, notices.render([("example.com/mod", "v1.2.3", mod)], goroot, AMD64))
+
+
+    def test_render_identifies_the_selected_architecture(self):
+        goroot = self.module("goroot-arm64", {"LICENSE": BSD3})
+        text = notices.render([], goroot, ARM64)
+        self.assertIn("from the module graph of the linux/arm64 release build", text)
 
     def test_module_without_licence_fails(self):
         goroot = self.module("goroot", {"LICENSE": BSD3})
         mod = self.module("bare", {"README.md": "no licence"})
         with self.assertRaisesRegex(notices.NoticeError, "no licence file"):
-            notices.render([("example.com/bare", "v1.0.0", mod)], goroot)
+            notices.render([("example.com/bare", "v1.0.0", mod)], goroot, AMD64)
 
     def test_conflicting_licences_fail(self):
         mod = self.module("two", {"LICENSE": MIT, "COPYING": BSD3})

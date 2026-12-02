@@ -36,18 +36,26 @@ jobs:
           path: ${{ runner.temp }}/computer-host-source/
           if-no-files-found: error
           retention-days: 7
+  linux-targets:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.targets.outputs.matrix }}
+      targets: ${{ steps.targets.outputs.targets }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: targets
+        name: Validate release targets and publish matrices
+        run: python3 -B computer-host-lan/scripts/ci/linux_targets.py --github-output "$GITHUB_OUTPUT"
   linux-installer:
-    name: Linux installer (replica ${{ matrix.replica }})
-    runs-on: ubuntu-24.04
+    name: Linux installer ${{ matrix.runtime }} (replica ${{ matrix.replica }})
+    needs: [linux-targets]
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
-      matrix:
-        replica: [a, b]
+      matrix: ${{ fromJSON(needs.linux-targets.outputs.matrix) }}
     env:
       CGO_ENABLED: '0'
       GOOS: linux
-      GOARCH: amd64
-      GOAMD64: v1
       GOFLAGS: ''
       GOTOOLCHAIN: local
       GO_RELEASE_VERSION: '1.25.14'
@@ -59,6 +67,14 @@ jobs:
         with:
           go-version: '1.25.14'
           cache: false
+      - name: Set the validated architecture target
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "GOARCH=${{ matrix.goarch }}" >> "$GITHUB_ENV"
+          echo "${{ matrix.goarch_level_key }}=${{ matrix.goarch_level_value }}" >> "$GITHUB_ENV"
+          echo "RUNTIME=${{ matrix.runtime }}" >> "$GITHUB_ENV"
+          echo "ASSET_ARCH=${{ matrix.asset_arch }}" >> "$GITHUB_ENV"
       - name: Verify and build exact-source Linux installer
         working-directory: computer-host-lan/linux-installer
         shell: bash
@@ -73,20 +89,26 @@ jobs:
           go mod verify
           go mod tidy -diff
           python3 -B sync_bundle.py --check
-          python3 -B ../scripts/ci/linux_third_party_notices.py check
           go test -count=1 ./...
           go vet ./...
           test -z "$(git status --porcelain)"
           version=$(python3 -c 'import json; print(json.load(open("../release.json"))["integration"])')
-          name="computer-host-lan-v${version}-linux-x64-unsigned-installer"
+          name="computer-host-lan-v${version}-linux-${ASSET_ARCH}-unsigned-installer"
           out="$RUNNER_TEMP/linux-installer"
           mkdir "$out"
+          python3 -B ../scripts/ci/linux_third_party_notices.py generate \
+            --target "$RUNTIME" --notices "$out/THIRD-PARTY-NOTICES.txt"
+          if [ "$RUNTIME" = "linux-amd64" ]; then
+            python3 -B ../scripts/ci/linux_third_party_notices.py check --target "$RUNTIME"
+          fi
           go build -mod=readonly -trimpath -buildvcs=true -o "$out/$name" .
           test -z "$(git status --porcelain)"
           go version -m "$out/$name" > "$out/go-build-info.txt"
           grep -F "vcs.revision=$GITHUB_SHA" "$out/go-build-info.txt"
           grep -F "vcs.modified=false" "$out/go-build-info.txt"
-          python3 -B ../scripts/ci/linux_third_party_notices.py check --build-info "$out/go-build-info.txt"
+          python3 -B ../scripts/ci/linux_third_party_notices.py check \
+            --target "$RUNTIME" --notices "$out/THIRD-PARTY-NOTICES.txt" \
+            --build-info "$out/go-build-info.txt"
           # The inert preview must never elevate or touch host state.
           "$out/$name" -preview > "$RUNNER_TEMP/linux-preview.txt"
           grep -F 'DEMO ONLY' "$RUNNER_TEMP/linux-preview.txt"
@@ -96,41 +118,51 @@ jobs:
       - name: Upload independent Linux build
         uses: actions/upload-artifact@v7
         with:
-          name: computer-host-linux-replica-${{ matrix.replica }}
+          name: computer-host-linux-${{ matrix.runtime }}-replica-${{ matrix.replica }}
           path: ${{ runner.temp }}/linux-installer/
           if-no-files-found: error
           retention-days: 7
   linux-installer-compare:
-    name: Verify reproducible Linux installer and metadata
-    needs: [linux-installer]
+    name: Verify reproducible ${{ matrix.runtime }} installer and metadata
+    needs: [linux-targets, linux-installer]
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.linux-targets.outputs.targets) }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
       - uses: actions/download-artifact@v8
         with:
-          name: computer-host-linux-replica-a
+          name: computer-host-linux-${{ matrix.runtime }}-replica-a
           path: ${{ runner.temp }}/linux-a
       - uses: actions/download-artifact@v8
         with:
-          name: computer-host-linux-replica-b
+          name: computer-host-linux-${{ matrix.runtime }}-replica-b
           path: ${{ runner.temp }}/linux-b
-      - name: Compare both executables and construct build metadata
+      - name: Compare both executables, notices and construct build metadata
         shell: bash
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          installer_a="$(find "$RUNNER_TEMP/linux-a" -maxdepth 1 -type f -name '*-unsigned-installer' -printf '%f')"
+          installer_b="$(find "$RUNNER_TEMP/linux-b" -maxdepth 1 -type f -name '*-unsigned-installer' -printf '%f')"
+          test -n "$installer_a" && test "$installer_a" = "$installer_b"
+          cmp "$RUNNER_TEMP/linux-a/$installer_a" "$RUNNER_TEMP/linux-b/$installer_b"
+          cmp "$RUNNER_TEMP/linux-a/go-build-info.txt" "$RUNNER_TEMP/linux-b/go-build-info.txt"
+          cmp "$RUNNER_TEMP/linux-a/THIRD-PARTY-NOTICES.txt" "$RUNNER_TEMP/linux-b/THIRD-PARTY-NOTICES.txt"
           python3 computer-host-lan/scripts/ci/linux_release_metadata.py \
             --manifest computer-host-lan/release.json \
             --source-commit "$GITHUB_SHA" \
+            --target "${{ matrix.runtime }}" \
             --replica-a "$RUNNER_TEMP/linux-a" \
             --replica-b "$RUNNER_TEMP/linux-b" \
-            --notices computer-host-lan/linux-installer/THIRD-PARTY-NOTICES.txt \
+            --notices "$RUNNER_TEMP/linux-a/THIRD-PARTY-NOTICES.txt" \
             --output-dir "$RUNNER_TEMP/computer-host-linux"
       - uses: actions/upload-artifact@v7
         with:
-          name: computer-host-release-linux-installer
+          name: computer-host-release-${{ matrix.runtime }}
           path: ${{ runner.temp }}/computer-host-linux/
           if-no-files-found: error
           retention-days: 7
@@ -307,20 +339,24 @@ jobs:
           pattern: computer-host-release-*
           path: ${{ runner.temp }}/computer-host-release/
           merge-multiple: true
-      - name: Check source, Windows and Linux assets and write unified SHA256SUMS
+      - name: Check source, Windows and all configured Linux assets; write unified SHA256SUMS
         shell: bash
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/computer-host-release"
           test "$(find . -maxdepth 1 -name '*.zip' | wc -l)" -eq 3
           test "$(find . -maxdepth 1 -name '*setup.exe' | wc -l)" -eq 1
+          mapfile -t installers < <(find . -maxdepth 1 -type f -name '*-linux-*-unsigned-installer' -printf '%f\n' | sort)
+          expected_targets="$(python3 -c 'import json, os; print(len(json.load(open(os.path.join(os.environ["GITHUB_WORKSPACE"], "computer-host-lan/release.json")))["linux_installer"]["targets"]))')"
+          test "${#installers[@]}" -eq "$expected_targets"
           sha256sum -c ./*.zip.sha256
           sha256sum -c ./*.exe.sha256
           sha256sum -c ./computer-host-lan-v*-SHA256SUMS.txt
-          sha256sum -c ./*-linux-x64-unsigned-installer.sha256
-          sha256sum -- *.zip *setup.exe *-linux-x64-unsigned-installer \
-            *-linux-x64-unsigned-installer.sha256 *-linux-x64-unsigned-installer.build-info.json \
-            *-linux-x64-third-party-notices.txt > SHA256SUMS.txt
+          for installer in "${installers[@]}"; do
+            sha256sum -c "$installer.sha256"
+          done
+          sha256sum -- *.zip *setup.exe *-linux-*-unsigned-installer* \
+            *-linux-*-third-party-notices.txt > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
           python3 "$GITHUB_WORKSPACE/computer-host-lan/scripts/ci/verify_release_bundle.py" \
             --directory "$PWD" \
@@ -331,10 +367,10 @@ jobs:
             "Commit: $GITHUB_SHA" \
             "Unsigned build candidate, not a published GitHub release; channel remains unchanged." \
             "Source ZIP is source only, not a Linux installation package." \
-            "Linux executable is unsigned, reproduced independently, and not attested." \
+            "Linux executables are unsigned, independently reproduced per target, and not attested." \
             "Real Linux and Windows hub/mDNS/WOL, lifecycle and Windows first-paint tests remain pending." \
             > RELEASE-CANDIDATE-NOTICE.txt
-          ls -lh *.zip *setup.exe *-linux-x64-unsigned-installer* *-linux-x64-third-party-notices.txt SHA256SUMS.txt
+          ls -lh *.zip *setup.exe *-linux-*-unsigned-installer* *-linux-*-third-party-notices.txt SHA256SUMS.txt
       - name: Upload one complete unsigned candidate set
         uses: actions/upload-artifact@v7
         with:

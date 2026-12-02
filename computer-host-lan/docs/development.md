@@ -36,8 +36,16 @@ go mod verify
 go test ./...
 go test -race ./...
 go vet ./...
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o computer-host-linux-installer-test .
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOAMD64=v1 go build -trimpath -o computer-host-linux-installer-amd64 .
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 GOARM64=v8.0 go build -trimpath -o computer-host-linux-installer-arm64 .
 ```
+
+The reviewed release targets are listed in `release.json` and validated by
+`scripts/ci/linux_targets.py`. Release CI builds two independent replicas
+on each target's native hosted runner and verifies byte identity, target
+metadata and target-specific third-party notices. A local cross-build is
+useful for compile checks, but is not a reproducible release artifact or
+physical Raspberry Pi qualification.
 
 Only demo/preview or unprivileged test workflows are appropriate for a
 development build. When an authoritative agent/script/unit changes,

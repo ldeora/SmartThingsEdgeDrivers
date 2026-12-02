@@ -6,6 +6,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+if __package__:
+    from .linux_targets import load_targets
+else:
+    from linux_targets import load_targets
+
 REPO = "ldeora/SmartThingsEdgeDrivers"
 REPO_ID = 895807249
 PREFIX = "computer-host-lan-v"
@@ -17,6 +22,13 @@ WORKFLOWS = {
     "computer-host-release.yml": {"linux-source": 1, "windows-x64": 1,
                                   "Validate release asset set (no publication)": 1},
     "computer-host-linux-installer.yml": {"wizard-tests": 1},
+    "computer-host-linux-arm64.yml": {
+        "Python agent and Edge tests (ARM64, Python 3.11)": 1,
+        "Python agent and Edge tests (ARM64, Python 3.13)": 1,
+        "Debian ARM64 source smoke (debian-12-arm64)": 1,
+        "Debian ARM64 source smoke (debian-13-arm64)": 1,
+        "Native ARM64 installer and terminal tests": 1,
+    },
 }
 ATTEST = "computer-host-linux-attest"
 DRAFT = "computer-host-linux-draft"
@@ -38,6 +50,16 @@ def release_identity(env, manifest):
     require(tag == PREFIX + version and env["GITHUB_REF"] == "refs/tags/" + tag, "release tag mismatch")
     require(manifest["release_candidate_tag"] == tag and manifest["release_stage"] == "attestation-ready-v" + version, "manifest is not approved for attestation")
     return sha, tag
+
+
+
+def check_attested_targets(manifest):
+    """Refuse the legacy single-asset attestation path for a multi-target release."""
+    targets = load_targets(manifest)
+    runtimes = {target["runtime"] for target in targets}
+    require(runtimes == {"linux-amd64"},
+            "attested release workflow currently supports linux-amd64 only; "
+            "generalize its build, verification and draft asset matrix before enabling multi-target attestation")
 
 
 def check_ref(ref, sha):
@@ -102,6 +124,7 @@ def gate(phase):
         environments.append(DRAFT)
     require(phase != "draft" or DRAFT in environments, "invalid phase")
     manifest = json.loads(Path("computer-host-lan/release.json").read_text())
+    check_attested_targets(manifest)
     sha, tag = release_identity(env, manifest)
     check_ref(api("git/ref/heads/main"), sha)
     check_ref(api("git/ref/tags/" + tag), sha)

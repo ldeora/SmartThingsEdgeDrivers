@@ -75,8 +75,13 @@ class LinuxReleaseTests(unittest.TestCase):
             "edge_driver": "0.4.7-rc.3", "windows_agent": "0.2.8-rc.3",
             "agent_protocol": 2,
             "linux_installer": {
-                "runtime": "linux-amd64", "go_version": "1.25.14",
-                "unsigned": True, "reproducible_build_required": True,
+                "targets": [{
+                    "runtime": "linux-amd64", "goarch": "amd64",
+                    "goarch_level_key": "GOAMD64", "goarch_level_value": "v1",
+                    "asset_arch": "x64", "runner": "ubuntu-24.04",
+                }],
+                "go_version": "1.25.14", "unsigned": True,
+                "reproducible_build_required": True,
             },
         }
         self.name = asset_name(self.manifest)
@@ -108,6 +113,45 @@ class LinuxReleaseTests(unittest.TestCase):
         validate_metadata(self.out, self.manifest, self.commit)
         self.assertEqual((self.out / self.name).read_bytes(),
                          (self.a / self.name).read_bytes())
+
+    def test_arm64_target_build_and_metadata_are_validated(self):
+        import hashlib
+        from scripts.ci.linux_release_metadata import (
+            asset_name, assemble, target_notices_name, validate_metadata,
+        )
+
+        manifest = dict(self.manifest)
+        manifest["linux_installer"] = {
+            **self.manifest["linux_installer"],
+            "targets": [{
+                "runtime": "linux-arm64", "goarch": "arm64",
+                "goarch_level_key": "GOARM64", "goarch_level_value": "v8.0",
+                "asset_arch": "arm64", "runner": "ubuntu-24.04-arm",
+            }],
+        }
+        name = asset_name(manifest, "linux-arm64")
+        a, b, out = (self.root / p for p in ("arm-a", "arm-b", "arm-out"))
+        data = b"arm64 fixture not an executable"
+        digest = hashlib.sha256(data).hexdigest()
+        info = "installer: go1.25.14\n" + "".join(
+            f"\tbuild\t{k}={v}\n" for k, v in (
+                ("GOOS", "linux"), ("GOARCH", "arm64"), ("GOARM64", "v8.0"),
+                ("CGO_ENABLED", "0"), ("-trimpath", "true"), ("vcs", "git"),
+                ("vcs.revision", self.commit), ("vcs.modified", "false"))) + (
+            "\tdep\texample.com/mod\tv1.0.0\th1:fixture=\n")
+        notices = self.root / "THIRD-PARTY-NOTICES-arm64.txt"
+        notices.write_text("Go standard library and runtime\n"
+                           "Module: example.com/mod v1.0.0\n")
+        for folder in (a, b):
+            folder.mkdir()
+            (folder / name).write_bytes(data)
+            (folder / f"{name}.sha256").write_text(f"{digest}  {name}\n")
+            (folder / "go-build-info.txt").write_text(info)
+
+        assemble(a, b, out, manifest, self.commit, notices, "linux-arm64")
+        validate_metadata(out, manifest, self.commit, "linux-arm64")
+        self.assertTrue((out / name).is_file())
+        self.assertTrue((out / target_notices_name(manifest, "linux-arm64")).is_file())
 
     def test_notices_asset_matches_linked_modules(self):
         from scripts.ci.linux_release_metadata import notices_name, validate_metadata

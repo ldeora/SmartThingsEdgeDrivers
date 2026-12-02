@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare two exact-source unsigned Go builds and emit release metadata."""
+"""Compare two exact-source unsigned Go builds and emit target-specific metadata."""
 from __future__ import annotations
 
 import argparse
@@ -10,20 +10,24 @@ import re
 import shutil
 
 if __package__:
+    from .linux_targets import installer_name, notices_name as target_asset_notices_name, target_for
     from .linux_third_party_notices import NoticeError, check_build_info as notices_match
 else:
+    from linux_targets import installer_name, notices_name as target_asset_notices_name, target_for
     from linux_third_party_notices import NoticeError, check_build_info as notices_match
 
 
-def asset_name(manifest: dict) -> str:
-    version = manifest["integration"]
-    if not re.fullmatch(r"\d+\.\d+\.\d+(?:-rc\.\d+|-beta\.\d+)?", version):
-        raise ValueError("invalid integration version")
-    return f"computer-host-lan-v{version}-linux-x64-unsigned-installer"
+def asset_name(manifest: dict, target: str = "linux-amd64") -> str:
+    return installer_name(manifest, target_for(manifest, target))
 
 
-def notices_name(manifest: dict) -> str:
-    return asset_name(manifest).replace("-unsigned-installer", "-third-party-notices.txt")
+def target_notices_name(manifest: dict, target: str = "linux-amd64") -> str:
+    return target_asset_notices_name(manifest, target_for(manifest, target))
+
+
+def notices_name(manifest: dict, target: str = "linux-amd64") -> str:
+    """Compatibility name for the target-specific third-party notices asset."""
+    return target_notices_name(manifest, target)
 
 
 def check_notices(path: Path, build_info: str) -> None:
@@ -42,10 +46,11 @@ def file_hash(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def expected_fields(manifest: dict, commit: str, digest: str) -> dict:
+def expected_fields(manifest: dict, commit: str, digest: str,
+                    target: str = "linux-amd64") -> dict:
     policy = manifest["linux_installer"]
-    if (policy.get("runtime") != "linux-amd64" or
-            policy.get("unsigned") is not True or
+    spec = target_for(manifest, target)
+    if (policy.get("unsigned") is not True or
             policy.get("reproducible_build_required") is not True or
             not re.fullmatch(r"1\.\d+\.\d+", policy.get("go_version", "")) or
             not re.fullmatch(r"[a-f0-9]{40}", commit)):
@@ -56,7 +61,9 @@ def expected_fields(manifest: dict, commit: str, digest: str) -> dict:
         "edge_driver": manifest["edge_driver"],
         "agent_protocol": manifest["agent_protocol"],
         "source_commit": commit,
-        "runtime": policy["runtime"],
+        "runtime": spec["runtime"],
+        "goarch": spec["goarch"],
+        "goarch_level": f"{spec['goarch_level_key']}={spec['goarch_level_value']}",
         "go_version": policy["go_version"],
         "unsigned": True,
         "attested": False,
@@ -69,11 +76,17 @@ def check_build_info(raw: str, expected: dict) -> None:
     lines = raw.splitlines()
     if not lines or not lines[0].endswith("go" + expected["go_version"]):
         raise ValueError("Go toolchain version mismatch")
-    # go version -m prints tab-delimited build settings, one per line.
+    level_key, separator, level_value = expected["goarch_level"].partition("=")
+    if not separator:
+        raise ValueError("invalid Go architecture level in expected metadata")
     required = {
-        "GOOS": "linux", "GOARCH": "amd64", "GOAMD64": "v1",
-        "CGO_ENABLED": "0", "-trimpath": "true",
-        "vcs": "git", "vcs.revision": expected["source_commit"],
+        "GOOS": "linux",
+        "GOARCH": expected["goarch"],
+        level_key: level_value,
+        "CGO_ENABLED": "0",
+        "-trimpath": "true",
+        "vcs": "git",
+        "vcs.revision": expected["source_commit"],
         "vcs.modified": "false",
     }
     settings = {}
@@ -96,10 +109,10 @@ def check_checksum(path: Path, name: str, digest: str) -> None:
 
 
 def assemble(a: Path, b: Path, output: Path, manifest: dict, commit: str,
-             notices: Path) -> None:
-    name = asset_name(manifest)
+             notices: Path, target: str = "linux-amd64") -> None:
+    name = asset_name(manifest, target)
     digest = file_hash(a / name)
-    expected = expected_fields(manifest, commit, digest)
+    expected = expected_fields(manifest, commit, digest, target)
     if file_hash(b / name) != digest or (a / name).read_bytes() != (b / name).read_bytes():
         raise ValueError("Linux replicas differ")
     info = (a / "go-build-info.txt").read_text(encoding="utf-8")
@@ -113,18 +126,19 @@ def assemble(a: Path, b: Path, output: Path, manifest: dict, commit: str,
     shutil.copyfile(a / name, output / name)
     (output / name).chmod(0o755)
     shutil.copyfile(a / f"{name}.sha256", output / f"{name}.sha256")
-    shutil.copyfile(notices, output / notices_name(manifest))
+    shutil.copyfile(notices, output / target_notices_name(manifest, target))
     (output / f"{name}.build-info.json").write_text(
         json.dumps({**expected, "go_build_info": info}, indent=2) + "\n",
         encoding="utf-8")
-    validate_metadata(output, manifest, commit)
-    print(f"PASS independently reproduced unsigned Linux installer: {digest}")
+    validate_metadata(output, manifest, commit, target)
+    print(f"PASS independently reproduced {target} unsigned Linux installer: {digest}")
 
 
-def validate_metadata(directory: Path, manifest: dict, commit: str) -> None:
-    name = asset_name(manifest)
+def validate_metadata(directory: Path, manifest: dict, commit: str,
+                      target: str = "linux-amd64") -> None:
+    name = asset_name(manifest, target)
     digest = file_hash(directory / name)
-    expected = expected_fields(manifest, commit, digest)
+    expected = expected_fields(manifest, commit, digest, target)
     check_checksum(directory / f"{name}.sha256", name, digest)
     info_path = directory / f"{name}.build-info.json"
     if info_path.is_symlink() or not info_path.is_file():
@@ -136,22 +150,24 @@ def validate_metadata(directory: Path, manifest: dict, commit: str) -> None:
         if type(metadata[key]) is not type(value) or metadata[key] != value:
             raise ValueError(f"Linux BUILD-INFO {key} mismatch")
     check_build_info(metadata["go_build_info"], expected)
-    check_notices(directory / notices_name(manifest), metadata["go_build_info"])
+    check_notices(directory / target_notices_name(manifest, target),
+                  metadata["go_build_info"])
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--source-commit", required=True)
+    parser.add_argument("--target", default="linux-amd64")
     parser.add_argument("--replica-a", type=Path, required=True)
     parser.add_argument("--replica-b", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--notices", type=Path, required=True,
-                        help="committed linux-installer/THIRD-PARTY-NOTICES.txt")
+                        help="target-specific notices generated from that binary's module graph")
     args = parser.parse_args()
-    assemble(args.replica_a, args.replica_b, args.output_dir,
-             json.loads(args.manifest.read_text(encoding="utf-8")), args.source_commit,
-             args.notices)
+    manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
+    assemble(args.replica_a, args.replica_b, args.output_dir, manifest,
+             args.source_commit, args.notices, args.target)
 
 
 if __name__ == "__main__":
