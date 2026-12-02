@@ -1,0 +1,51 @@
+name: Computer Host LAN noexec handoff regression
+
+on:
+  pull_request:
+    paths:
+      - 'computer-host-lan/linux-installer/**'
+      - 'computer-host-lan/scripts/ci/test_published_noexec.sh'
+      - 'computer-host-lan/docs/reference/rc5-filesystem-design.md'
+      - '.github/workflows/computer-host-linux-noexec.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  published-negative-control:
+    name: Published rc.4 paired exec/noexec control (expected noexec refusal)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Prepare disposable VM and verify published binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(uname -m)" = x86_64
+          test "$(id -u)" -ne 0
+          test -d /run/systemd/system
+          test -d /opt
+          test ! -L /opt
+          test "$(stat -c %u /opt)" = 0
+          test ! -e /opt/linux-host-agent
+          test ! -e /var/lib/linux-host-agent
+          test ! -e /usr/libexec/computer-host-lan
+          sudo -n apt-get update
+          sudo -n apt-get install -y avahi-daemon ethtool
+          sudo -n systemctl start avahi-daemon
+          cd "$RUNNER_TEMP"
+          name=computer-host-lan-v1.0.0-rc.4-linux-x64-unsigned-installer
+          curl --fail --location --retry 3 --silent --show-error \
+            "https://github.com/ldeora/SmartThingsEdgeDrivers/releases/download/computer-host-lan-v1.0.0-rc.4/$name" -o "$name"
+          printf '%s  %s\n' 7ca83d7c66c4fdc44bbeb80289f28807553c53910f76cba1eacefd1acbf6965a "$name" | sha256sum -c -
+          chmod 0700 "$name"
+      - name: Compare published status and refusal in private mount namespaces
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash computer-host-lan/scripts/ci/test_published_noexec.sh \
+            "$RUNNER_TEMP/computer-host-lan-v1.0.0-rc.4-linux-x64-unsigned-installer"
