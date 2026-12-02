@@ -42,7 +42,7 @@ python3 -I -S -B -c 'import os; assert all(os.statvfs(p).f_flag & os.ST_NOEXEC f
 
 staging=/usr/libexec/computer-host-lan-handoff
 probe="$(mktemp -d /run/chl-handoff-smoke.XXXXXXXX)"
-trap 'rm -f -- "$probe/status.json" "$probe/plan.json" "$probe/preview.txt" "$probe/refusal.json"; rmdir -- "$probe"' EXIT
+trap 'rm -f -- "$probe/status.json" "$probe/plan.json" "$probe/preview.txt" "$probe/refusal.json" "$probe/parent-refusal.json"; rmdir -- "$probe"' EXIT
 as_user() {
   sudo -n -H -u "#$caller" -- /usr/bin/env TMPDIR=/tmp "$binary" "$@"
 }
@@ -92,6 +92,29 @@ PY
 test "$(stat -c '%u:%a' "$staging")" = 0:700
 test -z "$(find "$staging" -mindepth 1 -maxdepth 1 -print -quit)"
 assert_clean
+
+# Exercise the real Go bootstrap before helper promotion on a deliberately
+# unsafe disposable-host /opt. chmod is not namespace-local: restore it
+# explicitly and never run this fixture on a user's machine.
+test "$(stat -c '%u:%a' /opt)" = 0:755
+test ! -L /opt
+trap 'chmod 0755 /opt; rm -f -- "$probe/status.json" "$probe/plan.json" "$probe/preview.txt" "$probe/refusal.json" "$probe/parent-refusal.json"; rmdir -- "$probe"' EXIT
+chmod 0777 /opt
+rc=0
+as_user cli install --confirm INSTALL --power enable --wol leave --elevation sudo </dev/null > "$probe/parent-refusal.json" || rc=$?
+test "$rc" = 1
+python3 -I -S -B - "$probe/parent-refusal.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+assert d["schema_version"] == 1 and d["operation"] == "install"
+assert d["status"] == "error" and d["error_code"] == "unsafe_managed_parent"
+assert not d.get("privileged_transaction_state") and d["secrets_included"] is False
+print("PASS unsafe managed parent refused before helper promotion")
+PY
+test "$(stat -c '%u:%a' /opt)" = 0:777
+assert_clean
+test ! -e /var/backups/linux-host-agent
+chmod 0755 /opt
 
 # Refuse actual non-executable staging storage, without making any other
 # system directory noexec or modifying its outer-namespace mount policy.

@@ -28,7 +28,7 @@ var (
 	errInstallerBusy            = errors.New("another installer is running")
 	errNotInstalled             = errors.New("no installed Linux agent")
 	errUnsafeInstallerLock      = errors.New("unsafe installer lock")
-	errUnsafeManagedParent     = errors.New("unsafe managed parent directory")
+	errUnsafeManagedParent      = errors.New("unsafe managed parent directory")
 	errInstallerRecoveryPending = errors.New("recover previous installer transaction before changing the trusted helper")
 	errUnavailablePython        = errors.New("installed helper could not select a compatible system Python")
 	errInvalidHelperResponse    = errors.New("invalid privileged helper response")
