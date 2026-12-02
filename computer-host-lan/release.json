@@ -3,18 +3,18 @@
   "agent": "0.4.8-rc.4",
   "edge_driver": "0.4.8-rc.4",
   "agent_protocol": 2,
-  "release_stage": "rc-candidate-v1.0.0-rc.4",
+  "release_stage": "rc-published-v1.0.0-rc.4",
   "hardware_validated": [
-    "Historical exact rc.3 Gentoo evidence: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119#issuecomment-7228856669. rc.4 physical acceptance remains to be recorded in https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217."
+    "Exact rc.4 Gentoo physical acceptance: upgrade from rc.3, identity/key continuity, systemd migration, CPU load and suspend recovery, reboot/shutdown/WOL, repair/restore/re-upgrade, uninstall and fresh-identity discovery/monitoring/power opt-in. Remaining repeated suspend cycles waived; individual final observations and physical Windows/broader platform scope remain unverified. https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217. Historical rc.3 evidence: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119#issuecomment-7228856669."
   ],
   "ci_validated": [
-    "Implementation baseline 508293a8755ad2dd2dc5b5785946133976ccc4dc: five automatic main workflows passed (46705521565, 46705521534, 46705521944, 46705521627, 46705521510). Exact rc.4 candidate qualification is tracked in https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217."
+    "Exact published source ad2e15e65033529291a55593f6feb74229669a9e: six successful workflows (46732848497, 46732848159, 46732848357, 46732848130, 46732848259, 46737066345), including reproducible Linux installer and native published rc.3 to assembled rc.4 Linux/Windows lifecycle qualification. Windows hosted-runner tests do not establish physical power operation. https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217."
   ],
   "managed_state": "/var/lib/linux-host-agent",
   "windows_managed_state": "%ProgramData%/ComputerHostAgent",
   "power_control_default": "disabled",
   "redistribution_license": "Apache-2.0",
-  "linux_reference_baseline": "Gentoo physical scope in https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119#issuecomment-7228856669",
+  "linux_reference_baseline": "Gentoo physical rc.4 scope in https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217; historical rc.3 evidence in https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119#issuecomment-7228856669",
   "windows_agent": "0.2.9-rc.4",
   "windows_power_control": "Opt-in best effort; WOL hardware dependent; see qualification record for version-specific physical results.",
   "smartthings_beta_channel": {
@@ -24,7 +24,7 @@
     "invitation_url": "https://bestow-regional.api.smartthings.com/invite/1J2Qy7ZkxL20",
     "external_installation_confirmed": true
   },
-  "github_prerelease": "https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.3",
+  "github_prerelease": "https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.4",
   "field_reports": [
     "Historical field reports and stable gates: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119. rc.4 field reports: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217."
   ],
@@ -35,12 +35,12 @@
     "unsigned": true,
     "reproducible_build_required": true
   },
-  "candidate_acceptance": "Exact rc.4 build, physical qualification and separate release/channel approval: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217. Historical stable gates: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119. Last published source and asset manifest remain rc.3 until publication is recorded.",
+  "candidate_acceptance": "Exact rc.4 source, frozen asset verification, physical qualification and separate GitHub/public Edge distribution recorded in https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217#issuecomment-7330293379. Public Edge package 2026-12-01T20:43:01.133431076 assigned 2026-12-02T00:11:38.928357400Z. Public soak ongoing; historical stable gates: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119. No stable approval. Main's publication metadata is not the source of the immutable rc.4 binaries.",
   "last_published": {
-    "tag": "computer-host-lan-v1.0.0-rc.3",
-    "source_commit": "2d041b4d1c441a51df6e20523132aba6329deb4b",
-    "published_at": "2026-11-27T22:54:11Z",
-    "manifest_sha256": "a1692262d4e35fb02f8bc8b760037bf7f0a0eb398cf430b6eda5c948b14e6ff1",
-    "url": "https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.3"
+    "tag": "computer-host-lan-v1.0.0-rc.4",
+    "source_commit": "ad2e15e65033529291a55593f6feb74229669a9e",
+    "published_at": "2026-12-02T00:03:33Z",
+    "manifest_sha256": "e9331271566dc7e8d8d19aea386955fe03f5576c07e3fcecfd258449b5436d99",
+    "url": "https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.4"
   }
 }
