@@ -110,7 +110,9 @@ python3 -I -S -B - "$1" "$2" <<'PY'
 import errno, os, shutil, subprocess, sys, tempfile
 for mount, policy in zip(("/run", "/tmp"), sys.argv[1:]):
     noexec = bool(os.statvfs(mount).f_flag & os.ST_NOEXEC)
-    assert noexec == (policy == "noexec")
+    assert noexec == (policy == "noexec"), (
+        f"{mount}: expected {policy}, observed {'noexec' if noexec else 'exec'}"
+    )
     with tempfile.TemporaryDirectory(prefix="chl-lifecycle-probe-", dir=mount) as root:
         path = os.path.join(root, "probe")
         shutil.copyfile("/bin/true", path)
@@ -137,9 +139,13 @@ restore_mounts() {
   if [ "$scope" = host ]; then
     if [ "$tmp_bound" = 1 ]; then
       umount /tmp || failed=1
+      findmnt -T /tmp -no TARGET,FSTYPE,OPTIONS || failed=1
     fi
     if [ "$run_changed" = 1 ]; then
-      mount -o "remount,bind,$original_run_vfs" /run || failed=1
+      # findmnt lists noexec when set, but normally omits exec. A bind
+      # remount must explicitly clear noexec when restoring an exec mount.
+      mount -o "remount,bind,$original_run_vfs,$original_run_policy" /run || failed=1
+      findmnt -T /run -no TARGET,FSTYPE,OPTIONS || failed=1
     fi
   fi
   return "$failed"
