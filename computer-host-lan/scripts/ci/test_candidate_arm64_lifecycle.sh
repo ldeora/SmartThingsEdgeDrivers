@@ -26,8 +26,8 @@ check_status() {
   python3 -c 'import json; d=json.load(open("status.json")); assert d["privileged_transaction_state"] == "none"'
 }
 # Fixed, public filesystem metadata only: no content, keys, IDs or hashes.
-# Capture before and after a refusal to locate the failed protection check
-# and distinguish a preflight refusal from an interrupted transaction.
+# Capture on failure to locate a protection-check refusal or an
+# interrupted transaction without adding noise to successful runs.
 uninstall_diagnostics() {
   printf '%s\n' '=== Uninstall diagnostic: fixed managed paths ==='
   for path in / /opt /opt/linux-host-agent /opt/linux-host-agent/linux_host_agent.py \
@@ -40,7 +40,6 @@ uninstall_diagnostics() {
   "$candidate" cli status --elevation sudo | python3 -c 'import json,sys; d=json.load(sys.stdin); print({k:d.get(k) for k in ("status","error_code","privileged_transaction_state")})' || true
 }
 uninstall_candidate() {
-  uninstall_diagnostics
   if "$candidate" cli uninstall --confirm UNINSTALL --elevation sudo; then
     return 0
   else

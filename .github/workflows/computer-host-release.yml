@@ -380,7 +380,7 @@ jobs:
   published-linux-upgrade:
     name: Published rc.3 -> candidate Linux lifecycle
     needs: assemble
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -390,6 +390,7 @@ jobs:
           path: ${{ runner.temp }}/qualified-candidate
       - name: Prepare disposable systemd VM
         run: |
+          stat -c '%n: type=%F uid=%u gid=%g mode=%a' /opt
           sudo -n apt-get update
           sudo -n apt-get install -y avahi-daemon ethtool
           sudo -n systemctl start avahi-daemon
@@ -412,6 +413,17 @@ jobs:
           path: ${{ runner.temp }}/qualified-candidate
       - name: Prepare disposable systemd VM
         run: |
+          # The ARM64 runner image may ship /opt as mode 0777.
+          # Normalize only this disposable hosted VM, never the installer.
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(uname -m)" = aarch64
+          test -d /opt && test ! -L /opt
+          test "$(stat -c %u /opt)" = 0
+          test ! -e /opt/linux-host-agent
+          stat -c '%n: type=%F uid=%u gid=%g mode=%a' /opt
+          sudo -n chmod 0755 /opt
+          test "$(stat -c %a /opt)" = 755
           sudo -n apt-get update
           sudo -n apt-get install -y avahi-daemon ethtool
           sudo -n systemctl start avahi-daemon
@@ -420,7 +432,7 @@ jobs:
         run: |
           set -euo pipefail
           read -r integration agent < <(python3 -c 'import json; d=json.load(open("computer-host-lan/release.json")); print(d["integration"], d["agent"])')
-          bash computer-host-lan/scripts/ci/test_candidate_arm64_lifecycle.sh "$integration" "$agent"
+          sh computer-host-lan/scripts/ci/test_candidate_arm64_lifecycle.sh "$integration" "$agent"
   published-windows-upgrade:
     name: Published rc.3 -> candidate Windows upgrade and rollback
     needs: assemble
