@@ -40,7 +40,7 @@ jobs:
           probe="$(sudo -n mktemp -d /run/chl-exec-probe.XXXXXXXX)"
           trap 'sudo -n rm -f -- "$probe/installer"; sudo -n rmdir -- "$probe"' EXIT
           sudo -n install -m 0700 /bin/true "$probe/installer"
-          findmnt -T "$probe/installer" -no TARGET,FSTYPE,OPTIONS
+          sudo -n findmnt -T "$probe/installer" -no TARGET,FSTYPE,OPTIONS
           rc=0
           sudo -n "$probe/installer" || rc=$?
           printf 'root execution from /run exit=%s\n' "$rc"
@@ -161,7 +161,7 @@ jobs:
           probe="$(sudo -n mktemp -d /run/chl-exec-probe.XXXXXXXX)"
           trap 'sudo -n rm -f -- "$probe/installer"; sudo -n rmdir -- "$probe"' EXIT
           sudo -n install -m 0700 /bin/true "$probe/installer"
-          findmnt -T "$probe/installer" -no TARGET,FSTYPE,OPTIONS
+          sudo -n findmnt -T "$probe/installer" -no TARGET,FSTYPE,OPTIONS
           rc=0
           sudo -n "$probe/installer" || rc=$?
           printf 'root execution from /run exit=%s\n' "$rc"
