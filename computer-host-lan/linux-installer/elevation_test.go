@@ -178,7 +178,7 @@ func TestSuPassesRequestAsQuotedArgumentAndKeepsStdinForPassword(t *testing.T) {
 		fields[2] != "-B" || fields[3] != "-c" ||
 		fields[4] != protectedHandoffScript || fields[5] != sourceDir ||
 		fields[6] != strings.Repeat("d", 64) || fields[7] != "1000" ||
-		fields[8] != "/run" || fields[9] != "computer-host-lan" || fields[10] != "0" {
+		fields[8] != protectedHandoffParent || fields[9] != protectedHandoffName || fields[10] != "0" {
 		t.Fatalf("su did not preserve the exact protected launcher arguments: %q", fields)
 	}
 	var childArgs []string
@@ -281,7 +281,6 @@ func testPythonInterpreter(t *testing.T) string {
 
 func runProtectedHandoffFixture(t *testing.T, snapshot executableSnapshot, tamper, fifo bool) ([]byte, error, string) {
 	t.Helper()
-	python := testPythonInterpreter(t)
 	if tamper && fifo {
 		t.Fatal("fixture cannot tamper and replace the snapshot with a FIFO simultaneously")
 	}
@@ -300,6 +299,12 @@ func runProtectedHandoffFixture(t *testing.T, snapshot executableSnapshot, tampe
 		}
 	}
 	parent := t.TempDir()
+	return runProtectedHandoffWithParent(t, snapshot, parent)
+}
+
+func runProtectedHandoffWithParent(t *testing.T, snapshot executableSnapshot, parent string) ([]byte, error, string) {
+	t.Helper()
+	python := testPythonInterpreter(t)
 	if err := os.Chmod(parent, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -311,7 +316,7 @@ func runProtectedHandoffFixture(t *testing.T, snapshot executableSnapshot, tampe
 	args := []string{
 		"-I", "-S", "-B", "-c", protectedHandoffScript,
 		snapshot.directory, snapshot.digest, uid, parent,
-		"computer-host-lan", uid, string(childArgs),
+		protectedHandoffName, uid, string(childArgs),
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
@@ -322,7 +327,7 @@ func runProtectedHandoffFixture(t *testing.T, snapshot executableSnapshot, tampe
 	if ctx.Err() != nil {
 		runErr = ctx.Err()
 	}
-	return output, runErr, filepath.Join(parent, "computer-host-lan")
+	return output, runErr, filepath.Join(parent, protectedHandoffName)
 }
 
 func TestProtectedHandoffScriptExecutesTheDigestMatchedCopy(t *testing.T) {
@@ -356,6 +361,11 @@ func TestProtectedHandoffScriptRefusesTamperedSnapshot(t *testing.T) {
 	output, runErr, root := runProtectedHandoffFixture(t, snapshot, true, false)
 	if runErr == nil || bytes.Contains(output, []byte("TestProtectedHandoffChild")) {
 		t.Fatalf("tampered executable was run: err=%v output=%q", runErr, output)
+	}
+	reply, refusal := interpretPrivilegedExecution(output, runErr, "install")
+	if refusal == nil || reply.ErrorCode != "untrusted_root_launcher" ||
+		!strings.Contains(refusal.Error(), "verified installer") {
+		t.Fatalf("tampering was not classified as an integrity refusal: %+v %v", reply, refusal)
 	}
 	entries, err := os.ReadDir(root)
 	if err != nil || len(entries) != 0 {
@@ -564,3 +574,159 @@ func TestElevationProcessDistinguishesStartFailureFromExitFailure(t *testing.T) 
 // This test is executed only by the protected handoff script, from the
 // root-private copy of the current Go test executable.
 func TestProtectedHandoffChild(t *testing.T) {}
+
+func TestLauncherOnlyHandoffFailureEnvelope(t *testing.T) {
+	for _, code := range []string{"handoff_noexec", "handoff_unavailable", "untrusted_root_launcher"} {
+		raw := []byte("{\"schema_version\":1,\"status\":\"error\",\"error_code\":\"" + code + "\",\"secrets_included\":false}")
+		reply, err := interpretPrivilegedExecution(raw, errors.New("exit status 126"), "install")
+		wantMessage := "/usr/libexec/computer-host-lan-handoff"
+		if code == "untrusted_root_launcher" {
+			wantMessage = "verified installer"
+		}
+		if err == nil || reply.ErrorCode != code || !strings.Contains(err.Error(), wantMessage) {
+			t.Fatalf("lost staging refusal: %+v %v", reply, err)
+		}
+		for _, invalid := range [][]byte{
+			append(append([]byte(nil), raw[:len(raw)-1]...), []byte(",\"privileged_transaction_state\":\"none\"}")...),
+			append(append([]byte(nil), raw[:len(raw)-1]...), []byte(",\"schema_version\":1}")...),
+			append(append([]byte(nil), raw...), []byte("\nextra child output")...),
+		} {
+			got, _ := interpretPrivilegedExecution(invalid, errors.New("exit status 126"), "install")
+			if got.SchemaVersion != 0 {
+				t.Fatalf("ambiguous launcher reply accepted: %+v", got)
+			}
+		}
+		got, _ := interpretPrivilegedExecution(raw, nil, "install")
+		if got.SchemaVersion != 0 {
+			t.Fatal("success exit authenticated a launcher-only failure")
+		}
+	}
+}
+
+func TestHandoffRootMustBeExactlyPrivate(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("non-root fixture")
+	}
+	root := filepath.Join(t.TempDir(), protectedHandoffName)
+	if err := os.Mkdir(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, "handoff-"+strings.Repeat("b", 32))
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	executable := filepath.Join(dir, "installer")
+	if err := os.WriteFile(executable, []byte("fixture"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateProtectedHandoffExecutablePath(executable, root, os.Getuid()); err == nil {
+		t.Fatal("non-private staging root accepted")
+	}
+	if err := os.Chmod(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateProtectedHandoffExecutablePath(executable, root, os.Getuid()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestProtectedHandoffLeavesPreviousPrivateCopiesInert(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("non-root fixture")
+	}
+	snapshot, err := snapshotRunningExecutable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer snapshot.cleanup()
+	parent := t.TempDir()
+	root := filepath.Join(parent, protectedHandoffName)
+	orphan := filepath.Join(root, "handoff-"+strings.Repeat("c", 32))
+	if err := os.MkdirAll(orphan, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := filepath.Join(orphan, "installer")
+	sentinel := []byte("#!/bin/sh\nexit 99\n")
+	if err := os.WriteFile(old, sentinel, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	output, runErr, _ := runProtectedHandoffWithParent(t, snapshot, parent)
+	if runErr != nil || !bytes.Contains(output, []byte("TestProtectedHandoffChild")) {
+		t.Fatalf("old private staging prevented a fresh handoff: %v %q", runErr, output)
+	}
+	got, err := os.ReadFile(old)
+	if err != nil || !bytes.Equal(got, sentinel) {
+		t.Fatal("previous staging file was modified or removed")
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil || len(entries) != 1 || entries[0].Name() != filepath.Base(orphan) {
+		t.Fatalf("fresh copy was not cleaned independently: %v %v", entries, err)
+	}
+}
+
+func TestProtectedHandoffRefusesUnsafeStagingRoot(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("non-root fixture")
+	}
+	snapshot, err := snapshotRunningExecutable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer snapshot.cleanup()
+	for _, kind := range []string{"nonprivate", "symlink"} {
+		t.Run(kind, func(t *testing.T) {
+			parent := t.TempDir()
+			root := filepath.Join(parent, protectedHandoffName)
+			if kind == "symlink" {
+				if err := os.Symlink(t.TempDir(), root); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.Mkdir(root, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			output, runErr, _ := runProtectedHandoffWithParent(t, snapshot, parent)
+			if runErr == nil || !bytes.Contains(output, []byte("\"error_code\":\"handoff_unavailable\"")) ||
+				bytes.Contains(output, []byte("TestProtectedHandoffChild")) {
+				t.Fatalf("unsafe staging did not fail before exec: %v %q", runErr, output)
+			}
+			info, err := os.Lstat(root)
+			if err != nil || (kind == "symlink" && info.Mode()&os.ModeSymlink == 0) ||
+				(kind == "nonprivate" && info.Mode().Perm() != 0o755) {
+				t.Fatal("unsafe staging was silently replaced or normalized")
+			}
+		})
+	}
+}
+
+func TestUntrustedBootstrapEnvelopeRemainsSupported(t *testing.T) {
+	var out bytes.Buffer
+	runErr := relayBootstrapFailure(&out, "install", errUntrustedRootHandoff)
+	reply, err := interpretPrivilegedExecution(out.Bytes(), runErr, "install")
+	if err == nil || reply.ErrorCode != "untrusted_root_launcher" || reply.Operation != "install" {
+		t.Fatalf("lost existing bootstrap integrity refusal: %+v %v", reply, err)
+	}
+}
+
+func TestProtectedParentFreshModeIgnoresRestrictiveUmask(t *testing.T) {
+	// Execute only the launcher's function definitions on disposable
+	// fixtures, not the production root path or child exec.
+	preamble, _, ok := strings.Cut(protectedHandoffScript, "\nhandoff = None\n")
+	if !ok {
+		t.Fatal("protected launcher definition boundary missing")
+	}
+	source := preamble + "\n" +
+		"parent = os.open(sys.argv[1], directory_flags)\n" +
+		"os.umask(0o077)\n" +
+		"child = open_parent_component(parent, 'libexec', os.geteuid(), True)\n" +
+		"assert stat.S_IMODE(os.fstat(child).st_mode) == 0o755\n" +
+		"os.close(child)\n" +
+		"os.mkdir('existing', 0o700, dir_fd=parent)\n" +
+		"child = open_parent_component(parent, 'existing', os.geteuid(), True)\n" +
+		"assert stat.S_IMODE(os.fstat(child).st_mode) == 0o700\n" +
+		"os.close(child)\n" +
+		"os.close(parent)\n"
+	cmd := exec.Command(testPythonInterpreter(t), "-I", "-S", "-B", "-c", source, t.TempDir())
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("fresh protected parent mode or existing-mode preservation failed: %v %q", err, out)
+	}
+}

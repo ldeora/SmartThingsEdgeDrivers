@@ -259,7 +259,7 @@ func prepareCLIRequest(o cliOptions) (cliPrepared, error) {
 		return cliPrepared{}, err
 	}
 	defer cleanup()
-	api, err := newAPIClient(path)
+	api, err := newReadOnlyAPIClient(path, true)
 	if err != nil {
 		return cliPrepared{}, err
 	}

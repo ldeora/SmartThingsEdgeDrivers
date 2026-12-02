@@ -749,7 +749,7 @@ func rootBootstrap(reader io.Reader, writer io.Writer) error {
 	}
 	// Never execute the root bootstrap from the downloaded/user-owned path.
 	// The elevation wrapper must first copy the running image into the
-	// private root-owned /run handoff directory and verify its digest.
+	// private root-owned executable staging directory and verify its digest.
 	if err := requireProtectedHandoffExecutable(); err != nil {
 		return relayBootstrapFailure(writer, request.Action, errUntrustedRootHandoff)
 	}

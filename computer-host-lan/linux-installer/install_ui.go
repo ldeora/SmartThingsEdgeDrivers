@@ -362,7 +362,7 @@ func knownPrivilegedError(code string) bool {
 	switch code {
 	case "invalid_request", "installation_busy", "aborted", "rolled_back",
 		"recovery_required", "unsupported_environment", "adoption_required",
-		"unsupported_python", "untrusted_root_launcher",
+		"unsupported_python", "untrusted_root_launcher", "handoff_noexec", "handoff_unavailable",
 		"invalid_trusted_manifest", "duplicate_key", "bootstrap_failed",
 		"unsafe_lock", "not_installed", "recovery_helper_missing", "wol_review_required", "invalid_backup":
 		return true
@@ -432,6 +432,10 @@ func userFacingPrivilegeFailure(reply privilegedResult) error {
 		default:
 			return errors.New("installation was aborted safely before applying changes; inspect prerequisites before retrying")
 		}
+	case "handoff_noexec":
+		return errors.New("the protected installer staging filesystem does not permit execution; ask an administrator to inspect /usr/libexec/computer-host-lan-handoff and its mount policy. No privileged installer operation was started")
+	case "handoff_unavailable":
+		return errors.New("protected installer staging is unavailable; ask an administrator to inspect the ownership, permissions, writable storage and executable mount policy of /usr/libexec/computer-host-lan-handoff. No privileged installer operation was started")
 	case "untrusted_root_launcher", "invalid_trusted_manifest":
 		return errors.New("the privileged launcher did not pass the protected handoff or embedded manifest check; obtain a verified installer and run it as an ordinary user. Do not invoke the internal -root-bootstrap mode directly")
 	case "bootstrap_failed":
@@ -446,6 +450,25 @@ func userFacingPrivilegeFailure(reply privilegedResult) error {
 func interpretPrivilegedExecution(stdout []byte, runErr error, action string) (privilegedResult, error) {
 	reply, decodeErr := validatedPrivilegedReply(stdout, action)
 	if decodeErr == nil {
+		if reply.ErrorCode == "handoff_noexec" || reply.ErrorCode == "handoff_unavailable" || reply.ErrorCode == "untrusted_root_launcher" {
+			// The launcher emits exactly this fixed envelope, before a
+			// successful exec. No extra fields, duplicate keys, child
+			// result or success exit can authenticate a staging refusal.
+			wire := fmt.Sprintf("{\"schema_version\":1,\"status\":\"error\",\"error_code\":\"%s\",\"secrets_included\":false}", reply.ErrorCode)
+			matched := bytes.Equal(bytes.TrimSpace(stdout), []byte(wire))
+			if reply.ErrorCode == "untrusted_root_launcher" {
+				// The Go bootstrap can also reject its own path before
+				// taking locks. Preserve only its canonical error wire
+				// format (explicit action, empty result fields).
+				bootstrapWire, marshalErr := json.Marshal(privilegedResult{
+					SchemaVersion: 1, Status: "error", Operation: action, ErrorCode: reply.ErrorCode,
+				})
+				matched = matched || (marshalErr == nil && bytes.Equal(bytes.TrimSpace(stdout), bootstrapWire))
+			}
+			if runErr == nil || !matched {
+				return privilegedResult{}, errors.New("invalid or incomplete protected handoff result")
+			}
+		}
 		if reply.Status == "error" {
 			return reply, userFacingPrivilegeFailure(reply)
 		}
@@ -648,7 +671,9 @@ func runInstallingWizardMode(accessible bool, apiPath string, reader io.Reader, 
 	if !accessible && !stdinIsTerminal() {
 		return errors.New("interactive installation needs a terminal; use -accessible")
 	}
-	if apiPath == "" {
+	selectedAPIPath := apiPath
+	bundled := apiPath == ""
+	if bundled {
 		var cleanup func()
 		var err error
 		apiPath, cleanup, err = makeEmbeddedReadOnlyAPI()
@@ -657,7 +682,7 @@ func runInstallingWizardMode(accessible bool, apiPath string, reader io.Reader, 
 		}
 		defer cleanup()
 	}
-	api, err := newAPIClient(apiPath)
+	api, err := newReadOnlyAPIClient(apiPath, bundled)
 	if err != nil {
 		return err
 	}
@@ -670,7 +695,7 @@ func runInstallingWizardMode(accessible bool, apiPath string, reader io.Reader, 
 			return runMaintenanceApplication(api, info, reader, writer, method)
 		}
 		return runMaintenancePresentation(accessible, reader, writer, info, func(choice string) error {
-			return dispatchMaintenance(choice, accessible, apiPath, reader, writer, method, info)
+			return dispatchMaintenance(choice, accessible, selectedAPIPath, reader, writer, method, info)
 		})
 	}
 	if action != "" && ((action == "install") == info.Installation.Detected) {
