@@ -106,7 +106,23 @@ test ! -e /opt/linux-host-agent/linux_host_agent.py
 test ! -e /etc/systemd/system/linux-host-agent.service
 check_continuity
 check_status
-"$candidate" cli install --confirm REUSE --power disable --wol leave --elevation sudo
+# A normal v2 uninstall retains its ownership record. REUSE is reserved
+# for legacy retained state without that record; verify its refusal first.
+if "$candidate" cli install --confirm REUSE --power disable --wol leave --elevation sudo > refused-reuse.json; then
+  echo 'Unexpected legacy REUSE acceptance for retained v2 state' >&2
+  exit 1
+fi
+python3 -c 'import json; d=json.load(open("refused-reuse.json")); assert d["status"] == "error" and d["operation"] == "install" and d["error_code"] == "preflight_failed"'
+test ! -e /opt/linux-host-agent/linux_host_agent.py
+test ! -e /etc/systemd/system/linux-host-agent.service
+if systemctl is-active --quiet linux-host-agent.service || systemctl is-active --quiet linux-host-agent-power.socket; then
+  echo 'Unexpected service activation after REUSE refusal' >&2
+  exit 1
+fi
+check_continuity
+check_status
+echo 'PASS legacy REUSE refused for retained v2 state without mutation'
+"$candidate" cli install --confirm INSTALL --power disable --wol leave --elevation sudo
 check_runtime "$2" disabled
 check_continuity
 check_status

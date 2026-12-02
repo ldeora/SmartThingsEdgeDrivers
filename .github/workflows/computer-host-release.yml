@@ -380,7 +380,8 @@ jobs:
   published-linux-upgrade:
     name: Published rc.3 -> candidate Linux lifecycle
     needs: assemble
-    runs-on: ubuntu-24.04
+    # Preserve the OS used for the established rc.3/rc.4 lifecycle evidence.
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -418,7 +419,8 @@ jobs:
           test "$GITHUB_ACTIONS" = true
           test "$RUNNER_ENVIRONMENT" = github-hosted
           test "$(uname -m)" = aarch64
-          test -d /opt && test ! -L /opt
+          test -d /opt
+          test ! -L /opt
           test "$(stat -c %u /opt)" = 0
           test ! -e /opt/linux-host-agent
           stat -c '%n: type=%F uid=%u gid=%g mode=%a' /opt
