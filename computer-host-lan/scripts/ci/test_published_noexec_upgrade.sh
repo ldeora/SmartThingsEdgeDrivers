@@ -42,9 +42,10 @@ before_run="$(findmnt -T /run -no OPTIONS)"
 before_tmp="$(findmnt -T /tmp -no OPTIONS)"
 caller="$(id -u)"
 namespace="$(readlink /proc/self/ns/mnt)"
+checkout="$(pwd -P)"
 rc=0
 sudo -n unshare --mount --propagation private -- /bin/bash -s -- \
-  "$old" "$candidate" "$baseline" "$old_version" "$version" "$caller" "$namespace" <<'ROOT' || rc=$?
+  "$old" "$candidate" "$baseline" "$old_version" "$version" "$caller" "$namespace" "$checkout" <<'ROOT' || rc=$?
 set -euo pipefail
 old="$1"
 candidate="$2"
@@ -53,6 +54,7 @@ old_version="$4"
 version="$5"
 caller="$6"
 outside_namespace="$7"
+checkout="$8"
 test "$(id -u)" = 0
 test "$SUDO_UID" = "$caller"
 test "$caller" != 0
@@ -166,6 +168,13 @@ check_continuity() {
   test "$(fingerprint "$identity")" = "$id_hash"
   test "$(fingerprint "$key")" = "$key_hash"
 }
+check_candidate_payload() {
+  # Candidate versions can equal the old rc.4 version until the bump.
+  # Require both the corrected installed helper and exact agent bytes.
+  cmp -s "$helper/installer_transaction.py" "$checkout/computer-host-lan/linux-installer/bundle/scripts/installer_transaction.py"
+  cmp -s "$helper/installer_root.py" "$checkout/computer-host-lan/linux-installer/bundle/scripts/installer_root.py"
+  cmp -s "$agent" "$checkout/computer-host-lan/linux-installer/bundle/agent/linux_host_agent.py"
+}
 check_clean() {
   check_reply "$candidate" status passed
   test "$(stat -c '%u:%a' "$staging")" = 0:700
@@ -268,6 +277,7 @@ key_hash=$(fingerprint "$key")
 old_dropin=$(fingerprint "$dropin")
 old_unit=$(fingerprint "$unit")
 old_agent=$(fingerprint "$agent")
+old_helper=$(fingerprint "$helper/installer_transaction.py")
 if [ "$baseline" = rc.3 ]; then
   grep -q '^ExecStart=.*--enable-power-control$' "$dropin"
 else
@@ -301,6 +311,8 @@ check_reply "$candidate" upgrade installed --confirm UPGRADE --power preserve --
 check_runtime "$version"
 check_continuity
 check_clean
+check_candidate_payload
+test "$(fingerprint "$helper/installer_transaction.py")" != "$old_helper"
 grep -Fxq 'Environment=LINUX_HOST_ENABLE_POWER=1' "$dropin"
 if grep -q '^ExecStart=' "$dropin"; then
   echo 'Legacy ExecStart override remains after upgrade' >&2
@@ -315,8 +327,8 @@ esac
 case "$start" in
   *'--enable-power-control'*) echo 'Legacy power flag remains' >&2; exit 1 ;;
 esac
-# Even before the version bump, prove the exact candidate payload was
-# applied (not just a same-version rc.4 runtime).
+# Select the historical snapshot before re-upgrading; this is also
+# unambiguous when the baseline and candidate share a version string.
 check_reply "$candidate" backups passed
 python3 -I -S -B - "$probe/reply.json" "$old_version" > "$probe/selection.txt" <<'PY'
 import json, sys
@@ -333,10 +345,13 @@ check_clean
 test "$(fingerprint "$dropin")" = "$old_dropin"
 test "$(fingerprint "$unit")" = "$old_unit"
 test "$(fingerprint "$agent")" = "$old_agent"
+# Restore agent files, not the historical privileged helper.
+cmp -s "$helper/installer_transaction.py" "$checkout/computer-host-lan/linux-installer/bundle/scripts/installer_transaction.py"
 check_reply "$candidate" upgrade installed --confirm UPGRADE --power preserve --wol keep
 check_runtime "$version"
 check_continuity
 check_clean
+check_candidate_payload
 check_reply "$candidate" recover passed --confirm RECOVER
 check_clean
 echo "PASS published $baseline -> assembled candidate -> historical restore -> re-upgrade on combined noexec installer mounts"
