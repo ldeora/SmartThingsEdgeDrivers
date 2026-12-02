@@ -394,6 +394,31 @@ jobs:
           candidate="$RUNNER_TEMP/qualified-candidate/computer-host-lan-v$integration-linux-x64-unsigned-installer"
           chmod 0700 "$candidate"
           bash computer-host-lan/scripts/ci/test_noexec_lifecycle.sh "$candidate" "$agent" "$MOUNT_POLICY"
+  published-linux-noexec-upgrade:
+    name: Published ${{ matrix.baseline }} -> assembled AMD64 noexec upgrade
+    needs: assemble
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        baseline: [rc.3, rc.4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: computer-host-lan-complete-unsigned-candidate
+          path: ${{ runner.temp }}/qualified-candidate
+      - name: Prepare disposable systemd VM
+        shell: bash
+        run: bash computer-host-lan/scripts/ci/prepare_disposable_vm.sh x86_64
+      - name: Qualify historical upgrade, refusal, restore and re-upgrade
+        shell: bash
+        env:
+          BASELINE: ${{ matrix.baseline }}
+        run: |
+          set -euo pipefail
+          bash computer-host-lan/scripts/ci/test_published_noexec_upgrade.sh "$BASELINE"
   published-windows-upgrade:
     name: Published rc.3 -> candidate Windows upgrade and rollback
     needs: assemble
