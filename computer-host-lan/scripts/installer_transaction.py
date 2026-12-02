@@ -1646,6 +1646,12 @@ class InstallerBackend:
             with handle as journal:
                 try:
                     return self._recover_locked(journal, core.InstallTransaction(self.root))
+                except ControllerError as exc:
+                    # Only the managed-parent refusal has a specific
+                    # remediation. Preserve the journal and its diagnosis.
+                    if exc.code == 'unsafe_managed_parent':
+                        raise
+                    raise ControllerError('recovery_required') from None
                 except Exception:
                     # Keep the journal/snapshot if rollback wasn't verified.
                     raise ControllerError('recovery_required') from None

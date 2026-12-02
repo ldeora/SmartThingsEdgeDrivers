@@ -314,6 +314,25 @@ class RootProtocolTests(unittest.TestCase):
                                     selected_python='/usr/sbin/python3')
                 self.assertEqual(error.exception.code, 'recovery_required')
 
+    def test_blocked_recovery_reports_unsafe_parent_and_pending_transaction(self):
+        import installer_transaction as engine
+
+        body = b'{"schema_version":1,"action":"recover"}'
+        with mock.patch.dict(os.environ, {}, clear=False), \
+                mock.patch.object(bridge, '_read_root_manifest', return_value=self.manifest), \
+                mock.patch.object(bridge, 'dispatch', side_effect=engine.ControllerError(
+                    'unsafe_managed_parent')), \
+                mock.patch.object(bridge.sys, 'stdin', mock.Mock(buffer=io.BytesIO(body))), \
+                mock.patch.object(bridge, '_reply') as reply:
+            self.assertEqual(bridge.main([]), 3)
+        data = reply.call_args.args[0]
+        self.assertEqual(data['status'], 'error')
+        self.assertEqual(data['error_code'], 'unsafe_managed_parent')
+        self.assertEqual(data['privileged_transaction_state'], 'recovery_required')
+        self.assertFalse(data['secrets_included'])
+        self.assertEqual(data['credential_continuity'], 'not_verified')
+        self.assertNotIn('recovery_status', data)
+
     def test_recovery_exposes_only_fixed_operation(self):
         for operation in ('uninstall', 'upgrade', 'private-value', None):
             self.backend.recovered.operation = operation

@@ -415,3 +415,19 @@ func TestPersistentWOLCLIRequiresReviewedDigest(t *testing.T) {
 		}
 	}
 }
+
+func TestCLIUnsafeParentBlockedRecoveryRetainsExitThree(t *testing.T) {
+	result, code := executeCLI([]string{"recover", "--confirm", "RECOVER"}, false,
+		func(o cliOptions) (cliPrepared, error) {
+			return cliPrepared{request: privilegedRequest{SchemaVersion: 1, Action: o.action}}, nil
+		},
+		func(req privilegedRequest, interactive bool, method string) (privilegedResult, error) {
+			return privilegedResult{
+				SchemaVersion: 1, Status: "error", Operation: req.Action,
+				ErrorCode: "unsafe_managed_parent", PrivilegedTransactionState: "recovery_required",
+			}, errors.New("blocked recovery")
+		})
+	if code != 3 || result.ErrorCode != "unsafe_managed_parent" || result.PrivilegedTransactionState != "recovery_required" {
+		t.Fatalf("blocked recovery lost its diagnosis or pending state: %+v %d", result, code)
+	}
+}

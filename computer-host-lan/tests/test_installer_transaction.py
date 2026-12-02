@@ -2588,7 +2588,7 @@ class InstallerBackendTests(unittest.TestCase):
         try:
             with self.assertRaises(installer.ControllerError) as err:
                 self.backend.recover_interrupted()
-            self.assertEqual(err.exception.code, 'recovery_required')
+            self.assertEqual(err.exception.code, 'unsafe_managed_parent')
             self.assertEqual(old.read_bytes(), damaged)
             self.assertEqual(self.services.restore_calls, 0)
             self.assertEqual(self.store.public_status()['privileged_transaction_state'],

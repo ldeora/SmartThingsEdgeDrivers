@@ -11,6 +11,7 @@ import (
 // but an existing unsafe parent is not an acceptable managed layout.
 var managedFileParents = [...]string{
 	"opt/linux-host-agent",
+	"etc/systemd/system",
 	"etc/systemd/system/linux-host-agent.service.d",
 	"etc/avahi/services",
 }
