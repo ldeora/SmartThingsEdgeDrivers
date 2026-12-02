@@ -1,13 +1,6 @@
 name: Computer Host LAN Linux installer integration
 
 on:
-  push:
-    branches: [main, 'v1.1/prototype-linux-arm64-release-targets']
-    paths:
-      - 'computer-host-lan/linux-installer/**'
-      - 'computer-host-lan/scripts/**'
-      - 'computer-host-lan/agent/**'
-      - '.github/workflows/computer-host-linux-installer.yml'
   workflow_dispatch:
   pull_request:
     paths:
@@ -21,8 +14,20 @@ permissions:
 
 jobs:
   wizard-tests:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runtime: linux-amd64
+            runner: ubuntu-24.04
+            arch: amd64
+            artifact_suffix: ''
+          - runtime: linux-arm64
+            runner: ubuntu-24.04-arm
+            arch: arm64
+            artifact_suffix: '-arm64'
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: computer-host-lan/linux-installer
@@ -30,7 +35,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.25.x'
+          go-version: '1.25.14'
           cache: false
       - name: Enforce gofmt source formatting
         run: |
@@ -59,7 +64,9 @@ jobs:
           python3 -B -m unittest -v test_linux_third_party_notices
           python3 -B -m unittest -v test_linux_targets
       - name: Check Linux third-party notices match the module graph
-        run: python3 -B ../scripts/ci/linux_third_party_notices.py check
+        run: |
+          python3 -B ../scripts/ci/linux_third_party_notices.py check --target linux-amd64
+          python3 -B ../scripts/ci/linux_third_party_notices.py check --target linux-arm64
       - name: Test embedded bundle generator
         run: python3 -B -m unittest -v test_sync_bundle
       - name: Check generated embedded bundle is current
@@ -89,7 +96,7 @@ jobs:
         run: |
           go build -o "$RUNNER_TEMP/computer-host-linux-tui-demo" .
           go version -m "$RUNNER_TEMP/computer-host-linux-tui-demo" > "$RUNNER_TEMP/tui-build-info.txt"
-          python3 -B ../scripts/ci/linux_third_party_notices.py check --build-info "$RUNNER_TEMP/tui-build-info.txt"
+          python3 -B ../scripts/ci/linux_third_party_notices.py check --target "${{ matrix.runtime }}" --build-info "$RUNNER_TEMP/tui-build-info.txt"
           "$RUNNER_TEMP/computer-host-linux-tui-demo" -preview > "$RUNNER_TEMP/tui-preview.txt"
           grep -q 'DEMO ONLY — NO CHANGES WILL BE MADE' "$RUNNER_TEMP/tui-preview.txt"
           grep -q 'Power management: false' "$RUNNER_TEMP/tui-preview.txt"
@@ -249,10 +256,10 @@ jobs:
             echo "Unknown authorization method was accepted" >&2
             exit 1
           fi
-      - name: Build static x86_64 test-only binary for Gentoo acceptance
+      - name: Build native static test-only binary
         run: |
           set -eu
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
+          CGO_ENABLED=0 GOOS=linux GOARCH=${{ matrix.arch }} go build -trimpath \
             -o "$RUNNER_TEMP/computer-host-linux-installer-test" .
           cd "$RUNNER_TEMP"
           sha256sum computer-host-linux-installer-test > computer-host-linux-installer-test.sha256
@@ -262,7 +269,7 @@ jobs:
         timeout-minutes: 5
         run: |
           set -eu
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 python3 ../scripts/ci/collect_license_evidence.py go \
+          CGO_ENABLED=0 GOOS=linux GOARCH=${{ matrix.arch }} python3 ../scripts/ci/collect_license_evidence.py go \
             --binary "$RUNNER_TEMP/computer-host-linux-installer-test" \
             --output "$RUNNER_TEMP/computer-host-linux-license-evidence"
       - name: Upload Go license review evidence (not a release asset)
@@ -271,14 +278,14 @@ jobs:
         timeout-minutes: 5
         uses: actions/upload-artifact@v7
         with:
-          name: computer-host-linux-license-evidence
+          name: computer-host-linux-license-evidence${{ matrix.artifact_suffix }}
           path: ${{ runner.temp }}/computer-host-linux-license-evidence/
           if-no-files-found: error
           retention-days: 7
       - name: Upload test-only Linux integration binary (not a release)
         uses: actions/upload-artifact@v7
         with:
-          name: computer-host-linux-wizard-integration-test-only
+          name: computer-host-linux-wizard-integration-test-only${{ matrix.artifact_suffix }}
           path: |
             ${{ runner.temp }}/computer-host-linux-installer-test
             ${{ runner.temp }}/computer-host-linux-installer-test.sha256
@@ -286,8 +293,18 @@ jobs:
           retention-days: 7
 
   terminal-handoff-stress:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runtime: linux-amd64
+            runner: ubuntu-24.04
+            arch: amd64
+          - runtime: linux-arm64
+            runner: ubuntu-24.04-arm
+            arch: arm64
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: computer-host-lan/linux-installer
@@ -295,7 +312,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.25.x'
+          go-version: '1.25.14'
           cache: false
       - name: Build unprivileged fixture test binary
         run: go test -c -o "$RUNNER_TEMP/computer-host-terminal.test" .

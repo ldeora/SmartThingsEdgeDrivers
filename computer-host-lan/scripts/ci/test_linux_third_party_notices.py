@@ -94,12 +94,14 @@ class NoticesTests(unittest.TestCase):
             notices.listed_modules("Module: example.com/a v1.0.0\n")
 
     def test_committed_notices_are_well_formed(self):
-        text = notices.NOTICES.read_text(encoding="utf-8")
-        modules = notices.listed_modules(text)
-        self.assertTrue(modules)
-        self.assertIn("golang.org/x/sys", {path for path, _ in modules})
-        # Every listed component carries a full licence text section.
-        self.assertGreaterEqual(text.count("\n--- LICENSE"), len(modules) + 1)
+        for target in (AMD64, ARM64):
+            with self.subTest(runtime=target["runtime"]):
+                text = notices.default_notices_path(target).read_text(encoding="utf-8")
+                modules = notices.listed_modules(text)
+                self.assertTrue(modules)
+                self.assertIn("golang.org/x/sys", {path for path, _ in modules})
+                self.assertIn(f"from the module graph of the linux/{target['goarch']} release build", text)
+                self.assertGreaterEqual(text.count("\n--- LICENSE"), len(modules) + 1)
 
 
 if __name__ == "__main__":

@@ -12,9 +12,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_MANIFEST = ROOT / "release.json"
 
-# The manifest is the source of truth. This allow-list validates that a target
-# cannot silently select an unreviewed Go architecture, instruction baseline,
-# asset suffix or hosted runner.
+# The manifest selects enabled release targets; this reviewed allow-list defines
+# the permitted architecture, instruction baseline, asset suffix and hosted runner.
 SUPPORTED_TARGETS = {
     "linux-amd64": {
         "goarch": "amd64",

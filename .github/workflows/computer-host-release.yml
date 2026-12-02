@@ -37,7 +37,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   linux-targets:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.targets.outputs.matrix }}
       targets: ${{ steps.targets.outputs.targets }}
@@ -98,9 +98,7 @@ jobs:
           mkdir "$out"
           python3 -B ../scripts/ci/linux_third_party_notices.py generate \
             --target "$RUNTIME" --notices "$out/THIRD-PARTY-NOTICES.txt"
-          if [ "$RUNTIME" = "linux-amd64" ]; then
-            python3 -B ../scripts/ci/linux_third_party_notices.py check --target "$RUNTIME"
-          fi
+          python3 -B ../scripts/ci/linux_third_party_notices.py check --target "$RUNTIME"
           go build -mod=readonly -trimpath -buildvcs=true -o "$out/$name" .
           test -z "$(git status --porcelain)"
           go version -m "$out/$name" > "$out/go-build-info.txt"
@@ -401,6 +399,28 @@ jobs:
           set -euo pipefail
           read -r integration agent < <(python3 -c 'import json; d=json.load(open("computer-host-lan/release.json")); print(d["integration"], d["agent"])')
           bash computer-host-lan/scripts/ci/test_published_upgrade_linux.sh "$integration" "$agent"
+  candidate-arm64-lifecycle:
+    name: Exact candidate ARM64 systemd lifecycle
+    needs: assemble
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: computer-host-lan-complete-unsigned-candidate
+          path: ${{ runner.temp }}/qualified-candidate
+      - name: Prepare disposable systemd VM
+        run: |
+          sudo -n apt-get update
+          sudo -n apt-get install -y avahi-daemon ethtool
+          sudo -n systemctl start avahi-daemon
+      - name: Fresh install, repair, uninstall and retained-state reinstall
+        shell: bash
+        run: |
+          set -euo pipefail
+          read -r integration agent < <(python3 -c 'import json; d=json.load(open("computer-host-lan/release.json")); print(d["integration"], d["agent"])')
+          bash computer-host-lan/scripts/ci/test_candidate_arm64_lifecycle.sh "$integration" "$agent"
   published-windows-upgrade:
     name: Published rc.3 -> candidate Windows upgrade and rollback
     needs: assemble

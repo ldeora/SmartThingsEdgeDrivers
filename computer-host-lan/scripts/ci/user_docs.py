@@ -29,7 +29,8 @@ def docs_paths(version: str) -> tuple[str, ...]:
             "docs/development.md", "docs/reference/architecture.md",
             "docs/reference/protocol.md", "docs/reference/linux-installer.md",
             "docs/images/architecture.svg",
-            "LICENSE", "release.json", "linux-installer/THIRD-PARTY-NOTICES.txt")
+            "LICENSE", "release.json", "linux-installer/THIRD-PARTY-NOTICES.txt",
+            "linux-installer/THIRD-PARTY-NOTICES-arm64.txt")
 
 
 def validate_inputs(root: Path, paths: tuple[str, ...]) -> None:

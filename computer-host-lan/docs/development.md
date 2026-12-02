@@ -45,7 +45,9 @@ The reviewed release targets are listed in `release.json` and validated by
 on each target's native hosted runner and verifies byte identity, target
 metadata and target-specific third-party notices. A local cross-build is
 useful for compile checks, but is not a reproducible release artifact or
-physical Raspberry Pi qualification.
+physical Raspberry Pi qualification. Build-info JSON now includes `goarch`
+and `goarch_level` for each architecture, including AMD64. This is a
+v1.1 release-tooling change; the published v1.0 assets stay unchanged.
 
 Only demo/preview or unprivileged test workflows are appropriate for a
 development build. When an authoritative agent/script/unit changes,
@@ -87,7 +89,8 @@ implementation remains in scripts and retains its own tests.
 | Workflow under repository .github/workflows | Responsibility |
 | --- | --- |
 | computer-host-linux.yml | Python 3.10–3.14, Lua, distro smoke, native cosock, NetworkManager, source archive and separate research-fixture matrix |
-| computer-host-linux-installer.yml | Go, embedded parity, PTY/terminal stress, integration and license evidence |
+| computer-host-linux-installer.yml | Shared native AMD64/ARM64 Go, embedded parity, PTY/terminal stress, integration and license evidence |
+| computer-host-linux-arm64.yml | Native ARM64 Python/Edge, transport and Debian container qualification |
 | computer-host-windows.yml | .NET contract/service/power tests and ARM64 build |
 | computer-host-inno.yml | Native Setup GUI and lifecycle/upgrade/uninstall |
 | computer-host-release.yml | Exact-source unsigned candidate, reproducible Linux binary, Windows installer and archive checks |
@@ -252,8 +255,10 @@ separate. No public assignment or account mutation without explicit approval.
    in the qualification issue; never infer public assignment from GitHub.
 
 Ordinary candidate assets include documentation/source ZIP, Windows x64
-ZIP and Setup.exe, Linux x64 installer, its checksum/build-info/notices
-and unified SHA256SUMS.txt. Verify the precise workflow contract, not this
+ZIP and Setup.exe, and a Linux installer with checksum/build-info/notices
+for each enabled target, plus unified SHA256SUMS.txt. The two-target v1.1
+prototype requires twelve checksummed assets plus the checksum manifest
+(thirteen publication assets; intermediate CI evidence is separate). Verify the precise workflow contract, not this
 summary alone. For redistribution see [notices](THIRD-PARTY-NOTICES.md).
 
 ## Stable qualification

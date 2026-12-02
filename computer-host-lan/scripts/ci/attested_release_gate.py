@@ -14,6 +14,8 @@ else:
 REPO = "ldeora/SmartThingsEdgeDrivers"
 REPO_ID = 895807249
 PREFIX = "computer-host-lan-v"
+# Legacy job policy; must be requalified with the complete multi-target
+# build/attestation workflow before enabling authenticated v1.1+ releases.
 WORKFLOWS = {
     "computer-host-linux.yml": {"python-tests": 5, "distro-source-smoke": 6,
                                 "Reproducible source archives and checksums": 1},
@@ -22,13 +24,6 @@ WORKFLOWS = {
     "computer-host-release.yml": {"linux-source": 1, "windows-x64": 1,
                                   "Validate release asset set (no publication)": 1},
     "computer-host-linux-installer.yml": {"wizard-tests": 1},
-    "computer-host-linux-arm64.yml": {
-        "Python agent and Edge tests (ARM64, Python 3.11)": 1,
-        "Python agent and Edge tests (ARM64, Python 3.13)": 1,
-        "Debian ARM64 source smoke (debian-12-arm64)": 1,
-        "Debian ARM64 source smoke (debian-13-arm64)": 1,
-        "Native ARM64 installer and terminal tests": 1,
-    },
 }
 ATTEST = "computer-host-linux-attest"
 DRAFT = "computer-host-linux-draft"
