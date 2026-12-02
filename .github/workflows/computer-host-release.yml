@@ -1,388 +1,116 @@
-name: Computer Host LAN release candidate (unsigned, not published)
-concurrency:
-  group: computer-host-${{ github.workflow }}-${{ github.head_ref || github.ref }}
-  cancel-in-progress: true
+# Throwaway qualification branch only. Never merge this workflow.
+name: Published Linux installers on Ubuntu 24.04 AMD64 (qualification only)
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'computer-host-lan/**'
-      - '.github/workflows/computer-host-release.yml'
-      - '.github/workflows/computer-host-inno.yml'
-  pull_request:
-    paths:
-      - 'computer-host-lan/**'
-      - '.github/workflows/computer-host-release.yml'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  linux-source:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Build versioned Linux source and docs
-        shell: bash
-        working-directory: computer-host-lan
-        run: |
-          set -euo pipefail
-          python3 scripts/ci/build_release.py --output-dir "$RUNNER_TEMP/computer-host-source"
-          cd "$RUNNER_TEMP/computer-host-source"
-          sha256sum -c *-SHA256SUMS.txt
-      - name: Upload source and documentation candidates
-        uses: actions/upload-artifact@v7
-        with:
-          name: computer-host-release-source
-          path: ${{ runner.temp }}/computer-host-source/
-          if-no-files-found: error
-          retention-days: 7
-  linux-installer:
-    name: Linux installer (replica ${{ matrix.replica }})
+  fresh-install:
+    name: Published ${{ matrix.version }} fresh install on Ubuntu 24.04 AMD64
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        replica: [a, b]
+        include:
+          - version: '1.0.0-rc.3'
+            agent: '0.4.7-rc.3'
+            digest: '4334d16bf147f43fca4adc9f9a2c22d4e97855853915c9acdde063bd977a84bf'
+          - version: '1.0.0-rc.4'
+            agent: '0.4.8-rc.4'
+            digest: '7ca83d7c66c4fdc44bbeb80289f28807553c53910f76cba1eacefd1acbf6965a'
     env:
-      CGO_ENABLED: '0'
-      GOOS: linux
-      GOARCH: amd64
-      GOAMD64: v1
-      GOFLAGS: ''
-      GOTOOLCHAIN: local
-      GO_RELEASE_VERSION: '1.25.14'
+      RELEASE_VERSION: ${{ matrix.version }}
+      AGENT_VERSION: ${{ matrix.agent }}
+      INSTALLER_SHA256: ${{ matrix.digest }}
     steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-      - uses: actions/setup-go@v6
-        with:
-          go-version: '1.25.14'
-          cache: false
-      - name: Verify and build exact-source Linux installer
-        working-directory: computer-host-lan/linux-installer
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(go env GOVERSION)" = "go$GO_RELEASE_VERSION"
-          test -z "$(git status --porcelain)"
-          unformatted="$(gofmt -l .)"
-          test -z "$unformatted" || { printf 'Unformatted Go sources:\n%s\n' "$unformatted"; exit 1; }
-          go mod download
-          go mod verify
-          go mod tidy -diff
-          python3 -B sync_bundle.py --check
-          python3 -B ../scripts/ci/linux_third_party_notices.py check
-          go test -count=1 ./...
-          go vet ./...
-          test -z "$(git status --porcelain)"
-          version=$(python3 -c 'import json; print(json.load(open("../release.json"))["integration"])')
-          name="computer-host-lan-v${version}-linux-x64-unsigned-installer"
-          out="$RUNNER_TEMP/linux-installer"
-          mkdir "$out"
-          go build -mod=readonly -trimpath -buildvcs=true -o "$out/$name" .
-          test -z "$(git status --porcelain)"
-          go version -m "$out/$name" > "$out/go-build-info.txt"
-          grep -F "vcs.revision=$GITHUB_SHA" "$out/go-build-info.txt"
-          grep -F "vcs.modified=false" "$out/go-build-info.txt"
-          python3 -B ../scripts/ci/linux_third_party_notices.py check --build-info "$out/go-build-info.txt"
-          # The inert preview must never elevate or touch host state.
-          "$out/$name" -preview > "$RUNNER_TEMP/linux-preview.txt"
-          grep -F 'DEMO ONLY' "$RUNNER_TEMP/linux-preview.txt"
-          cd "$out"
-          sha256sum "$name" > "$name.sha256"
-          sha256sum -c "$name.sha256"
-      - name: Upload independent Linux build
-        uses: actions/upload-artifact@v7
-        with:
-          name: computer-host-linux-replica-${{ matrix.replica }}
-          path: ${{ runner.temp }}/linux-installer/
-          if-no-files-found: error
-          retention-days: 7
-  linux-installer-compare:
-    name: Verify reproducible Linux installer and metadata
-    needs: [linux-installer]
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-      - uses: actions/download-artifact@v8
-        with:
-          name: computer-host-linux-replica-a
-          path: ${{ runner.temp }}/linux-a
-      - uses: actions/download-artifact@v8
-        with:
-          name: computer-host-linux-replica-b
-          path: ${{ runner.temp }}/linux-b
-      - name: Compare both executables and construct build metadata
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          python3 computer-host-lan/scripts/ci/linux_release_metadata.py \
-            --manifest computer-host-lan/release.json \
-            --source-commit "$GITHUB_SHA" \
-            --replica-a "$RUNNER_TEMP/linux-a" \
-            --replica-b "$RUNNER_TEMP/linux-b" \
-            --notices computer-host-lan/linux-installer/THIRD-PARTY-NOTICES.txt \
-            --output-dir "$RUNNER_TEMP/computer-host-linux"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: computer-host-release-linux-installer
-          path: ${{ runner.temp }}/computer-host-linux/
-          if-no-files-found: error
-          retention-days: 7
-  windows-x64:
-    runs-on: windows-2025
-    defaults:
-      run:
-        working-directory: computer-host-lan
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: '10.0.x'
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-      - name: Windows contract telemetry and HMAC tests
-        run: dotnet run --project windows-agent/ComputerHost.WindowsAgent.Tests/ComputerHost.WindowsAgent.Tests.csproj -c Release
-      - name: Publish unsigned Windows x64 executable
-        shell: pwsh
-        run: ./windows-agent/scripts/Publish-WindowsAgent.ps1 -Runtime win-x64
-      - name: Run safe HTTP smoke without sending power commands
-        shell: pwsh
-        run: ./windows-agent/scripts/Smoke-WindowsAgent.ps1 -Executable "${{ github.workspace }}/computer-host-lan/windows-agent/publish/win-x64/ComputerHost.WindowsAgent.exe"
-      - name: Publish and self-test SmartThings hub discovery helper for Setup
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          dotnet publish windows-agent/HubDiscovery/ComputerHost.HubDiscovery.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o windows-agent/publish/hub-discovery
-          if ($LASTEXITCODE -ne 0) { throw 'Hub discovery helper publish failed' }
-          & ./windows-agent/publish/hub-discovery/ComputerHost.HubDiscovery.exe --self-test
-          if ($LASTEXITCODE -ne 0) { throw 'Hub discovery candidate self-tests failed' }
-      - name: Install Inno Setup 7 for candidate setup build
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          if (-not (Get-Command winget.exe -ErrorAction SilentlyContinue)) { throw 'WinGet unavailable: cannot build Windows Setup.exe' }
-          winget install -e --id JRSoftware.InnoSetup.7 --source winget --accept-package-agreements --accept-source-agreements --silent --disable-interactivity
-          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup 7 compiler installation failed' }
-          $locations = @(
-            (Join-Path $env:LOCALAPPDATA 'Programs/Inno Setup 7/ISCC.exe'),
-            (Join-Path $env:ProgramFiles 'Inno Setup 7/ISCC.exe'),
-            (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 7/ISCC.exe')
-          )
-          $iscc = $locations | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-          if (-not $iscc) {
-            $iscc = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA 'Programs'),$env:ProgramFiles -Filter ISCC.exe -File -Recurse -ErrorAction SilentlyContinue |
-              Where-Object { $_.FullName -like '*Inno Setup 7*' } |
-              Select-Object -First 1 -ExpandProperty FullName
-          }
-          if (-not $iscc) { throw 'Inno Setup 7 compiler missing after installation' }
-          "INNO_ISCC=$iscc" >> $env:GITHUB_ENV
-      - name: Capture exact Windows dependency and compiler license evidence
-        id: license_evidence
-        continue-on-error: true
-        timeout-minutes: 5
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $evidence = Join-Path $env:RUNNER_TEMP 'computer-host-windows-license-evidence'
-          New-Item -ItemType Directory -Path $evidence | Out-Null
-          python scripts/ci/collect_license_evidence.py dotnet --assets windows-agent/ComputerHost.WindowsAgent/obj/project.assets.json --binary windows-agent/publish/win-x64/ComputerHost.WindowsAgent.exe --output "$evidence/agent"
-          if ($LASTEXITCODE -ne 0) { throw 'Agent dependency evidence failed' }
-          python scripts/ci/collect_license_evidence.py dotnet --assets windows-agent/HubDiscovery/obj/project.assets.json --binary windows-agent/publish/hub-discovery/ComputerHost.HubDiscovery.exe --output "$evidence/hub-discovery"
-          if ($LASTEXITCODE -ne 0) { throw 'Discovery dependency evidence failed' }
-          $inno = Split-Path -Parent $env:INNO_ISCC
-          $license = Join-Path $inno 'LICENSE.TXT'
-          if (-not (Test-Path -LiteralPath $license -PathType Leaf)) { throw 'Installed Inno Setup license missing' }
-          Copy-Item -LiteralPath $license -Destination "$evidence/Inno-LICENSE.TXT"
-          $compiler = Get-Item -LiteralPath $env:INNO_ISCC
-          [ordered]@{source_commit = "${{ github.sha }}"; compiler_version = $compiler.VersionInfo.ProductVersion; compiler_sha256 = (Get-FileHash -LiteralPath $env:INNO_ISCC -Algorithm SHA256).Hash.ToLowerInvariant(); license_sha256 = (Get-FileHash -LiteralPath $license -Algorithm SHA256).Hash.ToLowerInvariant(); review_status = 'not_signed_off'} | ConvertTo-Json | Set-Content -LiteralPath "$evidence/inno.json" -Encoding utf8
-          dotnet --info | Set-Content -LiteralPath "$evidence/dotnet-info.txt" -Encoding utf8
-      - name: Upload license review evidence (not a release asset)
-        if: steps.license_evidence.outcome == 'success'
-        continue-on-error: true
-        timeout-minutes: 5
-        uses: actions/upload-artifact@v7
-        with:
-          name: computer-host-windows-license-evidence
-          path: ${{ runner.temp }}/computer-host-windows-license-evidence/
-          if-no-files-found: error
-          retention-days: 7
-      - name: Compile version-matched unsigned Setup.exe
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $release = Get-Content release.json -Raw | ConvertFrom-Json
-          $iss = Get-Content windows-agent/installer/ComputerHostLAN.iss -Raw
-          if (-not $iss.Contains('#define IntegrationVersion "' + $release.integration + '"')) {
-            throw 'Inno Setup installer version differs from release.json'
-          }
-          if (-not $iss.Contains('#define WindowsAgentVersion "' + $release.windows_agent + '"')) {
-            throw 'Inno Setup expected Windows agent version differs from release.json'
-          }
-          Push-Location windows-agent/installer
-          try {
-            & $env:INNO_ISCC ComputerHostLAN.iss
-            if ($LASTEXITCODE -ne 0) { throw 'ISCC compilation failed' }
-          } finally { Pop-Location }
-          $setupName = "computer-host-lan-v$($release.integration)-windows-x64-unsigned-setup.exe"
-          $setup = Join-Path (Get-Location) "windows-agent/installer/output/$setupName"
-          if (-not (Test-Path -LiteralPath $setup)) { throw "Expected Setup.exe missing: $setupName" }
-          $out = Join-Path $env:RUNNER_TEMP 'computer-host-windows'
-          New-Item -ItemType Directory -Force -Path $out | Out-Null
-          Copy-Item -LiteralPath $setup -Destination (Join-Path $out $setupName)
-          $hash = (Get-FileHash -LiteralPath (Join-Path $out $setupName) -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  $setupName" | Set-Content -LiteralPath (Join-Path $out "$setupName.sha256") -Encoding ascii
-          Write-Host "PASS release-matched unsigned setup: $setupName, SHA256=$hash"
-      - name: Build and verify Windows x64 kit and SHA-256 manifest
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $out = Join-Path $env:RUNNER_TEMP 'computer-host-windows'
-          $published = Join-Path (Get-Location) 'windows-agent/publish/win-x64'
-          python scripts/ci/build_windows_kit.py --published-dir "$published" --output-dir "$out" --runtime win-x64 --source-commit "${{ github.sha }}"
-          if ($LASTEXITCODE -ne 0) { throw 'Windows kit packaging failed' }
-          $zip = Get-ChildItem -LiteralPath $out -Filter '*.zip' | Select-Object -First 1
-          if (-not $zip) { throw 'No Windows ZIP was produced' }
-          $sha = (Get-FileHash -LiteralPath $zip.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-          Get-ChildItem -LiteralPath $out -File | Select-Object Name,Length | Format-Table
-          $checksumFile = Get-Item -LiteralPath ($zip.FullName + '.sha256') -ErrorAction SilentlyContinue
-          if (-not $checksumFile) { throw 'Packaging step did not produce an external .sha256 file' }
-          $expected = (Get-Content -LiteralPath $checksumFile.FullName -Raw).Split(' ')[0].Trim()
-          if ($sha -ne $expected) { throw 'Outer Windows ZIP checksum mismatch' }
-          $unpack = Join-Path $env:RUNNER_TEMP 'computer-host-unpacked'
-          Expand-Archive -LiteralPath $zip.FullName -DestinationPath $unpack -Force
-          & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $unpack 'scripts/Verify-Package.ps1')
-          if ($LASTEXITCODE -ne 0) { throw 'Windows PowerShell 5.1 package verification failed' }
-          if (-not (Test-Path (Join-Path $unpack 'docs/RELEASE-NOTES.md'))) { throw 'Release notes missing' }
-          if (-not (Test-Path (Join-Path $unpack 'scripts/Collect-WindowsDiagnostics.ps1'))) { throw 'Diagnostics missing' }
-          if (-not (Test-Path (Join-Path $unpack 'publish/win-x64/ComputerHost.WindowsAgent.exe'))) { throw 'Executable missing' }
-          Write-Host 'PASS Windows x64 kit, internal checksums, unsigned binary and diagnostics'
-      - name: Upload unsigned Windows test kit
-        uses: actions/upload-artifact@v7
-        with:
-          name: computer-host-release-windows-x64
-          path: ${{ runner.temp }}/computer-host-windows/
-          if-no-files-found: error
-          retention-days: 7
-      - name: Build non-distributable post-copy failure fixture
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $src = 'windows-agent/installer/ComputerHostLAN.iss'
-          $fixture = 'windows-agent/installer/rollback-fixture.iss'
-          $text = Get-Content -LiteralPath $src -Raw
-          $needle = '-UseExistingFiles -ExpectedVersion "{#WindowsAgentVersion}"'
-          if ([regex]::Matches($text, [regex]::Escape($needle)).Count -ne 1) { throw 'Fault fixture location changed' }
-          $text = $text.Replace($needle, '-UseExistingFiles -ExpectedVersion "9.9.9"')
-          [IO.File]::WriteAllText((Join-Path (Get-Location) $fixture), $text, [Text.UTF8Encoding]::new($false))
-          $out = Join-Path $env:RUNNER_TEMP 'rollback-fixture'
-          New-Item -ItemType Directory -Path $out | Out-Null
-          Push-Location windows-agent/installer
-          try {
-            & $env:INNO_ISCC "/O$out" '/Frollback-fixture' rollback-fixture.iss
-            if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $out 'rollback-fixture.exe'))) { throw 'Fault fixture build failed' }
-          } finally { Pop-Location; Remove-Item -LiteralPath $fixture -Force }
-      - name: Upload rollback-only fixture (never a release asset)
-        uses: actions/upload-artifact@v7
-        with:
-          name: computer-host-rollback-fixture-NOT-FOR-RELEASE
-          path: ${{ runner.temp }}/rollback-fixture/rollback-fixture.exe
-          if-no-files-found: error
-          retention-days: 1
-  assemble:
-    name: Validate release asset set (no publication)
-    needs: [linux-source, linux-installer-compare, windows-x64]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Download release candidate components
-        uses: actions/download-artifact@v8
-        with:
-          pattern: computer-host-release-*
-          path: ${{ runner.temp }}/computer-host-release/
-          merge-multiple: true
-      - name: Check source, Windows and Linux assets and write unified SHA256SUMS
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP/computer-host-release"
-          test "$(find . -maxdepth 1 -name '*.zip' | wc -l)" -eq 3
-          test "$(find . -maxdepth 1 -name '*setup.exe' | wc -l)" -eq 1
-          sha256sum -c ./*.zip.sha256
-          sha256sum -c ./*.exe.sha256
-          sha256sum -c ./computer-host-lan-v*-SHA256SUMS.txt
-          sha256sum -c ./*-linux-x64-unsigned-installer.sha256
-          sha256sum -- *.zip *setup.exe *-linux-x64-unsigned-installer \
-            *-linux-x64-unsigned-installer.sha256 *-linux-x64-unsigned-installer.build-info.json \
-            *-linux-x64-third-party-notices.txt > SHA256SUMS.txt
-          sha256sum -c SHA256SUMS.txt
-          python3 "$GITHUB_WORKSPACE/computer-host-lan/scripts/ci/verify_release_bundle.py" \
-            --directory "$PWD" \
-            --manifest "$GITHUB_WORKSPACE/computer-host-lan/release.json" \
-            --source-commit "$GITHUB_SHA"
-          printf '%s\n' \
-            "Computer Host LAN unsigned development candidate" \
-            "Commit: $GITHUB_SHA" \
-            "Unsigned build candidate, not a published GitHub release; channel remains unchanged." \
-            "Source ZIP is source only, not a Linux installation package." \
-            "Linux executable is unsigned, reproduced independently, and not attested." \
-            "Real Linux and Windows hub/mDNS/WOL, lifecycle and Windows first-paint tests remain pending." \
-            > RELEASE-CANDIDATE-NOTICE.txt
-          ls -lh *.zip *setup.exe *-linux-x64-unsigned-installer* *-linux-x64-third-party-notices.txt SHA256SUMS.txt
-      - name: Upload one complete unsigned candidate set
-        uses: actions/upload-artifact@v7
-        with:
-          name: computer-host-lan-complete-unsigned-candidate
-          path: ${{ runner.temp }}/computer-host-release/
-          if-no-files-found: error
-          retention-days: 7
-
-  published-linux-upgrade:
-    name: Published rc.3 -> candidate Linux lifecycle
-    needs: assemble
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          name: computer-host-lan-complete-unsigned-candidate
-          path: ${{ runner.temp }}/qualified-candidate
       - name: Prepare disposable systemd VM
+        shell: bash
         run: |
+          set -euo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(uname -m)" = x86_64
+          test -d /run/systemd/system
+          test "$(id -u)" -ne 0
+          . /etc/os-release
+          test "$ID" = ubuntu
+          test "$VERSION_ID" = 24.04
+          test -d /opt
+          test ! -L /opt
+          test "$(stat -c %u /opt)" = 0
+          test ! -e /opt/linux-host-agent
+          test ! -e /var/lib/linux-host-agent
+          test ! -e /usr/libexec/computer-host-lan
+          stat -c '%n: type=%F uid=%u gid=%g mode=%a' /opt
+          # Identical safe parent layout in both disposable test lanes.
+          sudo -n chmod 0755 /opt
+          test "$(stat -c %a /opt)" = 755
           sudo -n apt-get update
           sudo -n apt-get install -y avahi-daemon ethtool
           sudo -n systemctl start avahi-daemon
-      - name: Install published release, upgrade, restore and re-upgrade
+      - name: Download and verify immutable published binary
         shell: bash
         run: |
           set -euo pipefail
-          read -r integration agent < <(python3 -c 'import json; d=json.load(open("computer-host-lan/release.json")); print(d["integration"], d["agent"])')
-          bash computer-host-lan/scripts/ci/test_published_upgrade_linux.sh "$integration" "$agent"
-  published-windows-upgrade:
-    name: Published rc.3 -> candidate Windows upgrade and rollback
-    needs: assemble
-    runs-on: windows-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          name: computer-host-lan-complete-unsigned-candidate
-          path: ${{ runner.temp }}/qualified-candidate
-      - uses: actions/download-artifact@v8
-        with:
-          name: computer-host-rollback-fixture-NOT-FOR-RELEASE
-          path: ${{ runner.temp }}/rollback-fixture
-      - name: Install published Setup, exercise rollback, upgrade exact candidate
-        shell: pwsh
+          cd "$RUNNER_TEMP"
+          name="computer-host-lan-v$RELEASE_VERSION-linux-x64-unsigned-installer"
+          curl --fail --location --retry 3 --silent --show-error \
+            "https://github.com/ldeora/SmartThingsEdgeDrivers/releases/download/computer-host-lan-v$RELEASE_VERSION/$name" -o "$name"
+          printf '%s  %s\n' "$INSTALLER_SHA256" "$name" | sha256sum -c -
+          chmod u+x "$name"
+      - name: Exact published installer fresh install and runtime verification
+        shell: bash
         run: |
-          $ErrorActionPreference = 'Stop'
-          $release = Get-Content computer-host-lan/release.json -Raw | ConvertFrom-Json
-          & ./computer-host-lan/scripts/ci/Test-PublishedUpgradeWindows.ps1 -Integration $release.integration -AgentVersion $release.windows_agent
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          candidate="$RUNNER_TEMP/computer-host-lan-v$RELEASE_VERSION-linux-x64-unsigned-installer"
+          started="$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+          diagnostics() {
+            rc=$?
+            if [ "$rc" -ne 0 ]; then
+              set +e
+              echo '=== Fixed-path metadata and sudo diagnostics (failure only) ==='
+              for path in /opt /opt/linux-host-agent /opt/linux-host-agent/linux_host_agent.py \
+                /usr/libexec /usr/libexec/computer-host-lan /usr/libexec/computer-host-lan.previous \
+                /usr/libexec/computer-host-lan.next /run/computer-host-installer; do
+                sudo -n stat -c '%n: type=%F uid=%u gid=%g mode=%a links=%h' -- "$path" 2>/dev/null || true
+              done
+              sudo -n journalctl -t sudo --since "$started" --no-pager -o cat | \
+                sed -E 's/COMMAND=.*/COMMAND=[redacted]/' || true
+              systemctl is-active linux-host-agent.service linux-host-agent-power.socket || true
+              "$candidate" cli status --elevation sudo | \
+                python3 -c 'import json,sys; d=json.load(sys.stdin); print({k:d.get(k) for k in ("status","error_code","privileged_transaction_state")})' || true
+            fi
+            return "$rc"
+          }
+          trap diagnostics EXIT
+          "$candidate" cli install --confirm INSTALL --power enable --wol leave --elevation sudo
+          systemctl is-active --quiet linux-host-agent.service
+          systemctl is-enabled --quiet linux-host-agent.service
+          systemctl is-active --quiet linux-host-agent-power.socket
+          systemctl is-enabled --quiet linux-host-agent-power.socket
+          python3 - <<'PY'
+          import json, os, time, urllib.request
+          for _ in range(25):
+              try:
+                  def get(path):
+                      with urllib.request.urlopen("http://127.0.0.1:8765/v2/" + path, timeout=2) as reply:
+                          return json.load(reply)
+                  info, health, metrics = get("info"), get("health"), get("metrics")
+                  assert info["protocol"] == "computer-host-agent" and info["api_version"] == 2
+                  assert info["agent_version"] == os.environ["AGENT_VERSION"] and info["platform"] == "linux"
+                  assert health["status"] == "running" and health["id"] == info["id"] == metrics["id"]
+                  assert metrics["memory_total_bytes"] > 0 and metrics["disk_root_total_bytes"] > 0
+                  assert set(info["power_actions"]) == {"shutdown", "reboot", "suspend"}
+                  assert get("challenge")["nonce"]
+                  break
+              except (OSError, ValueError, AssertionError, KeyError):
+                  time.sleep(1)
+          else:
+              raise SystemExit("Expected runtime unavailable")
+          print("PASS exact published installer fresh install and runtime: " + os.environ["AGENT_VERSION"])
+          PY
+          "$candidate" cli status --elevation sudo > status.json
+          python3 -c 'import json; d=json.load(open("status.json")); assert d["status"] == "passed" and d["privileged_transaction_state"] == "none"'
+          echo 'PASS no pending privileged transaction; no electrical power action invoked'
