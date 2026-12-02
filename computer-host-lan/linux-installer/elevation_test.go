@@ -281,7 +281,6 @@ func testPythonInterpreter(t *testing.T) string {
 
 func runProtectedHandoffFixture(t *testing.T, snapshot executableSnapshot, tamper, fifo bool) ([]byte, error, string) {
 	t.Helper()
-	python := testPythonInterpreter(t)
 	if tamper && fifo {
 		t.Fatal("fixture cannot tamper and replace the snapshot with a FIFO simultaneously")
 	}
@@ -300,6 +299,12 @@ func runProtectedHandoffFixture(t *testing.T, snapshot executableSnapshot, tampe
 		}
 	}
 	parent := t.TempDir()
+	return runProtectedHandoffWithParent(t, snapshot, parent)
+}
+
+func runProtectedHandoffWithParent(t *testing.T, snapshot executableSnapshot, parent string) ([]byte, error, string) {
+	t.Helper()
+	python := testPythonInterpreter(t)
 	if err := os.Chmod(parent, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -613,5 +618,73 @@ func TestHandoffRootMustBeExactlyPrivate(t *testing.T) {
 	}
 	if err := validateProtectedHandoffExecutablePath(executable, root, os.Getuid()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestProtectedHandoffLeavesPreviousPrivateCopiesInert(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("non-root fixture")
+	}
+	snapshot, err := snapshotRunningExecutable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer snapshot.cleanup()
+	parent := t.TempDir()
+	root := filepath.Join(parent, protectedHandoffName)
+	orphan := filepath.Join(root, "handoff-"+strings.Repeat("c", 32))
+	if err := os.MkdirAll(orphan, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := filepath.Join(orphan, "installer")
+	sentinel := []byte("#!/bin/sh\nexit 99\n")
+	if err := os.WriteFile(old, sentinel, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	output, runErr, _ := runProtectedHandoffWithParent(t, snapshot, parent)
+	if runErr != nil || !bytes.Contains(output, []byte("TestProtectedHandoffChild")) {
+		t.Fatalf("old private staging prevented a fresh handoff: %v %q", runErr, output)
+	}
+	got, err := os.ReadFile(old)
+	if err != nil || !bytes.Equal(got, sentinel) {
+		t.Fatal("previous staging file was modified or removed")
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil || len(entries) != 1 || entries[0].Name() != filepath.Base(orphan) {
+		t.Fatalf("fresh copy was not cleaned independently: %v %v", entries, err)
+	}
+}
+
+func TestProtectedHandoffRefusesUnsafeStagingRoot(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("non-root fixture")
+	}
+	snapshot, err := snapshotRunningExecutable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer snapshot.cleanup()
+	for _, kind := range []string{"nonprivate", "symlink"} {
+		t.Run(kind, func(t *testing.T) {
+			parent := t.TempDir()
+			root := filepath.Join(parent, protectedHandoffName)
+			if kind == "symlink" {
+				if err := os.Symlink(t.TempDir(), root); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.Mkdir(root, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			output, runErr, _ := runProtectedHandoffWithParent(t, snapshot, parent)
+			if runErr == nil || !bytes.Contains(output, []byte("\"error_code\":\"handoff_unavailable\"")) ||
+				bytes.Contains(output, []byte("TestProtectedHandoffChild")) {
+				t.Fatalf("unsafe staging did not fail before exec: %v %q", runErr, output)
+			}
+			info, err := os.Lstat(root)
+			if err != nil || (kind == "symlink" && info.Mode()&os.ModeSymlink == 0) ||
+				(kind == "nonprivate" && info.Mode().Perm() != 0o755) {
+				t.Fatal("unsafe staging was silently replaced or normalized")
+			}
+		})
 	}
 }

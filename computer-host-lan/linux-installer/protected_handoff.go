@@ -31,8 +31,8 @@ var (
 
 // The elevation provider executes this fixed system interpreter, not the
 // user-owned Go executable. It snapshots the running executable into a
-// root-only executable staging directory, checks the digest computed by the still-running
-// parent, and only then starts the protected copy. stdin/stdout/stderr are
+// root-only executable staging directory, checks the digest computed by the
+// still-running parent, and only then starts the protected copy. stdin/stdout/stderr are
 // inherited so sudo/doas/run0 keep the bounded JSON pipe and su keeps its TTY.
 const protectedHandoffScript = `import errno, hashlib, json, os, secrets, stat, subprocess, sys
 
@@ -47,6 +47,13 @@ def stable(a, b):
 
 def sync(fd):
     os.fsync(fd)
+
+def close_quietly(fd):
+    if fd is not None:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
 
 class NoExecStaging(Exception):
     pass
@@ -268,15 +275,9 @@ except BaseException:
     sys.stderr.write("protected installer handoff failed\n")
     raise SystemExit(126)
 finally:
-    if dest_fd is not None:
-        try:
-            os.close(dest_fd)
-        except OSError:
-            pass
-    if source_fd is not None:
-        os.close(source_fd)
-    if source_dir_fd is not None:
-        os.close(source_dir_fd)
+    close_quietly(dest_fd)
+    close_quietly(source_fd)
+    close_quietly(source_dir_fd)
     if handoff_fd is not None:
         if safe_cleanup and handoff_stat is not None:
             try:
@@ -299,11 +300,9 @@ finally:
                 # Leave an inert private orphan; never reclaim unknown
                 # entries or convert a committed result into failure.
                 pass
-        os.close(handoff_fd)
-    if base_fd is not None:
-        os.close(base_fd)
-    if parent_fd is not None:
-        os.close(parent_fd)
+        close_quietly(handoff_fd)
+    close_quietly(base_fd)
+    close_quietly(parent_fd)
 `
 
 type executableSnapshot struct {

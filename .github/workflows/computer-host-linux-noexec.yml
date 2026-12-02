@@ -5,6 +5,7 @@ on:
     paths:
       - 'computer-host-lan/linux-installer/**'
       - 'computer-host-lan/scripts/ci/test_published_noexec.sh'
+      - 'computer-host-lan/scripts/ci/test_candidate_handoff_noexec.sh'
       - 'computer-host-lan/docs/reference/rc5-filesystem-design.md'
       - '.github/workflows/computer-host-linux-noexec.yml'
   workflow_dispatch:
@@ -49,3 +50,45 @@ jobs:
           set -euo pipefail
           bash computer-host-lan/scripts/ci/test_published_noexec.sh \
             "$RUNNER_TEMP/computer-host-lan-v1.0.0-rc.4-linux-x64-unsigned-installer"
+
+  candidate-handoff-smoke:
+    name: Native handoff smoke (combined noexec and staging refusal)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.25.14'
+          cache: false
+      - name: Build native test-only installer
+        working-directory: computer-host-lan/linux-installer
+        run: |
+          set -euo pipefail
+          python3 -B sync_bundle.py --check
+          go mod verify
+          CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/chl-handoff-test-only" .
+          chmod 0700 "$RUNNER_TEMP/chl-handoff-test-only"
+      - name: Prepare disposable systemd VM
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(uname -m)" = x86_64
+          test "$(id -u)" -ne 0
+          test -d /run/systemd/system
+          test -d /opt
+          test ! -L /opt
+          test "$(stat -c %u /opt)" = 0
+          test ! -e /opt/linux-host-agent
+          test ! -e /var/lib/linux-host-agent
+          test ! -e /usr/libexec/computer-host-lan
+          test ! -e /usr/libexec/computer-host-lan-handoff
+          sudo -n chmod 0755 /opt
+          sudo -n apt-get update
+          sudo -n apt-get install -y avahi-daemon ethtool
+          sudo -n systemctl start avahi-daemon
+      - name: Verify combined noexec and staging refusal without managed mutation
+        run: |
+          bash computer-host-lan/scripts/ci/test_candidate_handoff_noexec.sh \
+            "$RUNNER_TEMP/chl-handoff-test-only"

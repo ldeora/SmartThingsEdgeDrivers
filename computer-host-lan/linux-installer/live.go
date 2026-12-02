@@ -121,7 +121,7 @@ func (b *cappedBuffer) Write(p []byte) (int, error) {
 }
 
 type apiClient struct {
-	executable string
+	executable   string
 	bundledShell bool
 }
 
