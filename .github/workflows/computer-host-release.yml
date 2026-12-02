@@ -383,6 +383,60 @@ jobs:
           set -euo pipefail
           read -r integration agent < <(python3 -c 'import json; d=json.load(open("computer-host-lan/release.json")); print(d["integration"], d["agent"])')
           bash computer-host-lan/scripts/ci/test_published_upgrade_linux.sh "$integration" "$agent"
+  candidate-noexec-lifecycle:
+    name: Assembled Linux AMD64 lifecycle (${{ matrix.policy })
+    needs: assemble
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        policy: [run, tmp, both]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: computer-host-lan-complete-unsigned-candidate
+          path: ${{ runner.temp }}/qualified-candidate
+      - name: Prepare disposable systemd VM
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(uname -m)" = x86_64
+          test "$(id -u)" -ne 0
+          test -d /run/systemd/system
+          test -d /opt
+          test ! -L /opt
+          test "$(stat -c %u /opt)" = 0
+          for path in /opt/linux-host-agent /var/lib/linux-host-agent \
+              /var/lib/linux-host-agent-installer /var/lib/computer-host-installer \
+              /var/backups/linux-host-agent /usr/libexec/computer-host-lan \
+              /usr/libexec/computer-host-lan.next /usr/libexec/computer-host-lan.previous \
+              /usr/libexec/computer-host-lan-handoff \
+              /etc/systemd/system/linux-host-agent.service; do
+            test ! -e "$path"
+            test ! -L "$path"
+          done
+          # Normalize only the explicitly disposable hosted VM, never in product.
+          stat -c '%n: type=%F uid=%u gid=%g mode=%a' /opt
+          sudo -n chmod 0755 /opt
+          test "$(stat -c %a /opt)" = 755
+          sudo -n apt-get update
+          sudo -n apt-get install -y avahi-daemon ethtool
+          sudo -n systemctl start avahi-daemon
+      - name: Verify assembled asset and exercise complete native lifecycle
+        shell: bash
+        env:
+          MOUNT_POLICY: ${{ matrix.policy }}
+        run: |
+          set -euo pipefail
+          read -r integration agent < <(python3 -c 'import json; d=json.load(open("computer-host-lan/release.json")); print(d["integration"], d["agent"])')
+          (cd "$RUNNER_TEMP/qualified-candidate"; sha256sum -c SHA256SUMS.txt)
+          candidate="$RUNNER_TEMP/qualified-candidate/computer-host-lan-v$integration-linux-x64-unsigned-installer"
+          chmod 0700 "$candidate"
+          bash computer-host-lan/scripts/ci/test_noexec_lifecycle.sh "$candidate" "$agent" "$MOUNT_POLICY"
   published-windows-upgrade:
     name: Published rc.3 -> candidate Windows upgrade and rollback
     needs: assemble
