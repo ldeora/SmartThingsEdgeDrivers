@@ -94,6 +94,39 @@ fi
 # Install cleanup before the first remount; on a failed hosted test
 # restore the mount flags as well as recording the lifecycle failure.
 original_run_vfs="$(findmnt -T /run -no VFS-OPTIONS)"
+original_tmp_vfs="$(findmnt -T /tmp -no VFS-OPTIONS)"
+mount_exec_policy() {
+  case ",$1," in
+    *,noexec,*) printf '%s\n' noexec ;;
+    *) printf '%s\n' exec ;;
+  esac
+}
+original_run_policy="$(mount_exec_policy "$original_run_vfs")"
+original_tmp_policy="$(mount_exec_policy "$original_tmp_vfs")"
+probe_execution() {
+python3 -I -S -B - "$1" "$2" <<'PY'
+import errno, os, shutil, subprocess, sys, tempfile
+for mount, policy in zip(("/run", "/tmp"), sys.argv[1:]):
+    noexec = bool(os.statvfs(mount).f_flag & os.ST_NOEXEC)
+    assert noexec == (policy == "noexec")
+    with tempfile.TemporaryDirectory(prefix="chl-lifecycle-probe-", dir=mount) as root:
+        path = os.path.join(root, "probe")
+        shutil.copyfile("/bin/true", path)
+        os.chmod(path, 0o700)
+        try:
+            subprocess.run([path], check=True)
+        except OSError as exc:
+            assert noexec and exc.errno == errno.EACCES
+        else:
+            assert not noexec
+    print("PASS actual root execution policy: " + mount + " " + policy)
+PY
+
+}
+if [ "$scope" = host ]; then
+  echo 'Verify actual execution before changing disposable host policy'
+  probe_execution "$original_run_policy" "$original_tmp_policy"
+fi
 run_changed=0
 tmp_bound=0
 probe=
@@ -135,24 +168,7 @@ mount -o "remount,bind,nosuid,nodev,$tmp_policy" /tmp
 for path in /run /tmp; do
   findmnt -T "$path" -no TARGET,FSTYPE,OPTIONS
 done
-python3 -I -S -B - "$run_policy" "$tmp_policy" <<'PY'
-import errno, os, shutil, subprocess, sys, tempfile
-for mount, policy in zip(("/run", "/tmp"), sys.argv[1:]):
-    noexec = bool(os.statvfs(mount).f_flag & os.ST_NOEXEC)
-    assert noexec == (policy == "noexec")
-    with tempfile.TemporaryDirectory(prefix="chl-lifecycle-probe-", dir=mount) as root:
-        path = os.path.join(root, "probe")
-        shutil.copyfile("/bin/true", path)
-        os.chmod(path, 0o700)
-        try:
-            subprocess.run([path], check=True)
-        except OSError as exc:
-            assert noexec and exc.errno == errno.EACCES
-        else:
-            assert not noexec
-    print("PASS actual root execution policy: " + mount + " " + policy)
-PY
-
+probe_execution "$run_policy" "$tmp_policy"
 probe="$(mktemp -d /run/chl-native-lifecycle.XXXXXXXX)"
 staging=/usr/libexec/computer-host-lan-handoff
 identity=/var/lib/linux-host-agent/installation-id
@@ -183,7 +199,12 @@ cleanup() {
   rm -f -- "$probe/reply.json" "$probe/preview.txt" || result=1
   rmdir -- "$probe" || result=1
   restore_mounts || result=1
-  return "$result"
+  if [ "$scope" = host ] && [ "$result" = 0 ]; then
+    echo 'Verify actual execution after restoring disposable host policy'
+    probe_execution "$original_run_policy" "$original_tmp_policy" || result=1
+  fi
+  trap - EXIT
+  exit "$result"
 }
 trap cleanup EXIT
 as_user() {
