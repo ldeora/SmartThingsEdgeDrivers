@@ -1,5 +1,5 @@
 #!/bin/bash
-# Immutable published rc.4 negative control only. NOT candidate qualification.
+# Immutable published rc.4 paired control only. NOT candidate qualification.
 # The remount is confined to a private mount namespace on a disposable VM.
 set -euo pipefail
 test "$GITHUB_ACTIONS" = true
@@ -18,11 +18,14 @@ before="$(findmnt -T /run -no OPTIONS)"
 caller="$(id -u)"
 namespace="$(readlink /proc/self/ns/mnt)"
 
-sudo -n unshare --mount --propagation private -- /bin/bash -s -- "$candidate" "$caller" "$namespace" <<'ROOT'
+for policy in exec noexec; do
+sudo -n unshare --mount --propagation private -- /bin/bash -s -- "$candidate" "$caller" "$namespace" "$policy" <<'ROOT'
 set -euo pipefail
 candidate="$1"
 caller="$2"
 outside_namespace="$3"
+policy="$4"
+case "$policy" in exec|noexec) ;; *) exit 2 ;; esac
 test "$(id -u)" = 0
 test "$SUDO_UID" = "$caller"
 test "$caller" != 0
@@ -32,23 +35,30 @@ test "$(stat -c %u /run)" = 0
 test ! -L /run
 # MS_REMOUNT|MS_BIND updates VFS mount flags, not the underlying filesystem.
 # unshare --propagation private prevents propagation to the hosted VM.
-mount -o remount,bind,nosuid,nodev,noexec /run
+mount -o "remount,bind,nosuid,nodev,$policy" /run
 findmnt -T /run -no TARGET,FSTYPE,OPTIONS
-python3 -I -S -B -c 'import os; assert os.statvfs("/run").f_flag & os.ST_NOEXEC; print("ST_NOEXEC: True")'
+python3 -I -S -B - "$policy" <<'PY'
+import os, sys
+noexec = bool(os.statvfs("/run").f_flag & os.ST_NOEXEC)
+assert noexec == (sys.argv[1] == "noexec")
+print("ST_NOEXEC:", noexec)
+PY
 
 probe="$(mktemp -d /run/chl-regression.XXXXXXXX)"
 trap 'rm -f -- "$probe/installer" "$probe/status.json" "$probe/install.json"; rmdir -- "$probe"' EXIT
 install -m 0700 /bin/true "$probe/installer"
-python3 -I -S -B - "$probe/installer" <<'PY'
+python3 -I -S -B - "$probe/installer" "$policy" <<'PY'
 import errno, subprocess, sys
 try:
     subprocess.run([sys.argv[1]], check=True)
 except OSError as exc:
-    if exc.errno != errno.EACCES:
+    if sys.argv[2] != "noexec" or exc.errno != errno.EACCES:
         raise
     print("PASS root exec probe refused with EACCES")
 else:
-    raise SystemExit("Unexpected executable /run")
+    if sys.argv[2] != "exec":
+        raise SystemExit("Unexpected executable /run")
+    print("PASS root exec probe succeeded")
 PY
 
 assert_clean() {
@@ -68,6 +78,20 @@ assert_clean() {
   fi
 }
 assert_clean
+if [ "$policy" = exec ]; then
+  sudo -n -H -u "#$caller" -- "$candidate" cli status --elevation sudo </dev/null > "$probe/status.json"
+  python3 -I -S -B - "$probe/status.json" <<'PY'
+import json, sys
+with open(sys.argv[1]) as f:
+    d = json.load(f)
+assert d["schema_version"] == 1 and d["operation"] == "status"
+assert d["status"] == "passed" and d["privileged_transaction_state"] == "none"
+assert not d.get("error_code") and d["secrets_included"] is False
+print("PASS published rc.4 positive control: privileged status on exec /run")
+PY
+  assert_clean
+  exit 0
+fi
 for action in status install; do
   args=(cli "$action" --elevation sudo)
   if [ "$action" = install ]; then
@@ -89,6 +113,6 @@ PY
   assert_clean
 done
 ROOT
-
 test "$(findmnt -T /run -no OPTIONS)" = "$before"
-echo 'PASS reproduced published defect without changing outer mount flags or managed state'
+done
+echo 'PASS paired exec/noexec control isolated mount policy without changing outer mount flags or managed state'

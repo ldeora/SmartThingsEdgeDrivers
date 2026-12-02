@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   published-negative-control:
-    name: Published rc.4 noexec regression control (expected refusal)
+    name: Published rc.4 paired exec/noexec control (expected noexec refusal)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -34,7 +34,6 @@ jobs:
           test ! -e /opt/linux-host-agent
           test ! -e /var/lib/linux-host-agent
           test ! -e /usr/libexec/computer-host-lan
-          sudo -n chmod 0755 /opt
           sudo -n apt-get update
           sudo -n apt-get install -y avahi-daemon ethtool
           sudo -n systemctl start avahi-daemon
@@ -44,7 +43,7 @@ jobs:
             "https://github.com/ldeora/SmartThingsEdgeDrivers/releases/download/computer-host-lan-v1.0.0-rc.4/$name" -o "$name"
           printf '%s  %s\n' 7ca83d7c66c4fdc44bbeb80289f28807553c53910f76cba1eacefd1acbf6965a "$name" | sha256sum -c -
           chmod 0700 "$name"
-      - name: Reproduce published defect in private mount namespace
+      - name: Compare published status and refusal in private mount namespaces
         shell: bash
         run: |
           set -euo pipefail
