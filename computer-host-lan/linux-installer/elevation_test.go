@@ -178,7 +178,7 @@ func TestSuPassesRequestAsQuotedArgumentAndKeepsStdinForPassword(t *testing.T) {
 		fields[2] != "-B" || fields[3] != "-c" ||
 		fields[4] != protectedHandoffScript || fields[5] != sourceDir ||
 		fields[6] != strings.Repeat("d", 64) || fields[7] != "1000" ||
-		fields[8] != "/run" || fields[9] != "computer-host-lan" || fields[10] != "0" {
+		fields[8] != protectedHandoffParent || fields[9] != protectedHandoffName || fields[10] != "0" {
 		t.Fatalf("su did not preserve the exact protected launcher arguments: %q", fields)
 	}
 	var childArgs []string
@@ -311,7 +311,7 @@ func runProtectedHandoffFixture(t *testing.T, snapshot executableSnapshot, tampe
 	args := []string{
 		"-I", "-S", "-B", "-c", protectedHandoffScript,
 		snapshot.directory, snapshot.digest, uid, parent,
-		"computer-host-lan", uid, string(childArgs),
+		protectedHandoffName, uid, string(childArgs),
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
@@ -322,7 +322,7 @@ func runProtectedHandoffFixture(t *testing.T, snapshot executableSnapshot, tampe
 	if ctx.Err() != nil {
 		runErr = ctx.Err()
 	}
-	return output, runErr, filepath.Join(parent, "computer-host-lan")
+	return output, runErr, filepath.Join(parent, protectedHandoffName)
 }
 
 func TestProtectedHandoffScriptExecutesTheDigestMatchedCopy(t *testing.T) {
@@ -564,3 +564,54 @@ func TestElevationProcessDistinguishesStartFailureFromExitFailure(t *testing.T) 
 // This test is executed only by the protected handoff script, from the
 // root-private copy of the current Go test executable.
 func TestProtectedHandoffChild(t *testing.T) {}
+
+func TestLauncherOnlyHandoffFailureEnvelope(t *testing.T) {
+	for _, code := range []string{"handoff_noexec", "handoff_unavailable"} {
+		raw := []byte("{\"schema_version\":1,\"status\":\"error\",\"error_code\":\"" + code + "\",\"secrets_included\":false}")
+		reply, err := interpretPrivilegedExecution(raw, errors.New("exit status 126"), "install")
+		if err == nil || reply.ErrorCode != code || !strings.Contains(err.Error(), "/usr/libexec/computer-host-lan-handoff") {
+			t.Fatalf("lost staging refusal: %+v %v", reply, err)
+		}
+		for _, invalid := range [][]byte{
+			append(append([]byte(nil), raw[:len(raw)-1]...), []byte(",\"privileged_transaction_state\":\"none\"}")...),
+			append(append([]byte(nil), raw[:len(raw)-1]...), []byte(",\"schema_version\":1}")...),
+			append(append([]byte(nil), raw...), []byte("\nextra child output")...),
+		} {
+			got, _ := interpretPrivilegedExecution(invalid, errors.New("exit status 126"), "install")
+			if got.SchemaVersion != 0 {
+				t.Fatalf("ambiguous launcher reply accepted: %+v", got)
+			}
+		}
+		got, _ := interpretPrivilegedExecution(raw, nil, "install")
+		if got.SchemaVersion != 0 {
+			t.Fatal("success exit authenticated a launcher-only failure")
+		}
+	}
+}
+
+func TestHandoffRootMustBeExactlyPrivate(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("non-root fixture")
+	}
+	root := filepath.Join(t.TempDir(), protectedHandoffName)
+	if err := os.Mkdir(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, "handoff-"+strings.Repeat("b", 32))
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	executable := filepath.Join(dir, "installer")
+	if err := os.WriteFile(executable, []byte("fixture"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateProtectedHandoffExecutablePath(executable, root, os.Getuid()); err == nil {
+		t.Fatal("non-private staging root accepted")
+	}
+	if err := os.Chmod(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateProtectedHandoffExecutablePath(executable, root, os.Getuid()); err != nil {
+		t.Fatal(err)
+	}
+}

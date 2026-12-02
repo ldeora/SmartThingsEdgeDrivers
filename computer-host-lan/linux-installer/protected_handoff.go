@@ -18,7 +18,9 @@ import (
 
 const (
 	maxHandoffExecutableBytes = 128 << 20
-	protectedHandoffRoot      = "/run/computer-host-lan"
+	protectedHandoffParent    = "/usr/libexec"
+	protectedHandoffName      = "computer-host-lan-handoff"
+	protectedHandoffRoot      = protectedHandoffParent + "/" + protectedHandoffName
 )
 
 var (
@@ -29,10 +31,10 @@ var (
 
 // The elevation provider executes this fixed system interpreter, not the
 // user-owned Go executable. It snapshots the running executable into a
-// root-only /run directory, checks the digest computed by the still-running
+// root-only executable staging directory, checks the digest computed by the still-running
 // parent, and only then starts the protected copy. stdin/stdout/stderr are
 // inherited so sudo/doas/run0 keep the bounded JSON pipe and su keeps its TTY.
-const protectedHandoffScript = `import hashlib, json, os, secrets, shutil, stat, subprocess, sys
+const protectedHandoffScript = `import errno, hashlib, json, os, secrets, stat, subprocess, sys
 
 def fail():
     raise RuntimeError("protected handoff rejected")
@@ -46,7 +48,67 @@ def stable(a, b):
 def sync(fd):
     os.fsync(fd)
 
+class NoExecStaging(Exception):
+    pass
+
+def check_exec(fd):
+    if os.fstatvfs(fd).f_flag & os.ST_NOEXEC:
+        raise NoExecStaging()
+
+def same_inode(a, b):
+    return (a.st_dev, a.st_ino) == (b.st_dev, b.st_ino)
+
+def check_directory(fd, uid, mode=None):
+    info = os.fstat(fd)
+    if (not stat.S_ISDIR(info.st_mode) or info.st_uid != uid or
+            info.st_mode & 0o022 or
+            (mode is not None and stat.S_IMODE(info.st_mode) != mode)):
+        fail()
+    return info
+
+directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+
+def open_protected_parent():
+    # Only the fixed root-owned /usr/libexec chain may be created/walked.
+    fd = os.open("/", directory_flags)
+    try:
+        check_directory(fd, 0)
+        for name in ("usr", "libexec"):
+            if name == "libexec":
+                try:
+                    os.mkdir(name, 0o755, dir_fd=fd)
+                    sync(fd)
+                except FileExistsError:
+                    pass
+            child = os.open(name, directory_flags, dir_fd=fd)
+            try:
+                info = check_directory(child, 0)
+                if not same_inode(info, os.stat(name, dir_fd=fd, follow_symlinks=False)):
+                    fail()
+            except BaseException:
+                os.close(child)
+                raise
+            os.close(fd)
+            fd = child
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+def staging_error(code):
+    # Fixed launcher-only wire format; no transaction state or exception data.
+    sys.stdout.write('{"schema_version":1,"status":"error","error_code":"' + code +
+                     '","secrets_included":false}\n')
+    sys.stdout.flush()
+    raise SystemExit(126)
+
 handoff = None
+handoff_name = None
+handoff_fd = None
+handoff_stat = None
+dest_stat = None
+staging = False
+safe_cleanup = True
 base_fd = None
 source_fd = None
 source_dir_fd = None
@@ -62,9 +124,9 @@ try:
             not expected_digest or len(expected_digest) != 64 or
             any(c not in "0123456789abcdef" for c in expected_digest) or
             not os.path.isabs(source_dir) or not os.path.isabs(base_parent) or
-            base_name != "computer-host-lan"):
+            base_name != "computer-host-lan-handoff"):
         fail()
-    if base_uid == 0 and base_parent != "/run":
+    if base_uid == 0 and base_parent != "/usr/libexec":
         fail()
 
     child_args = json.loads(child_args_text)
@@ -101,13 +163,12 @@ try:
             (source_visible.st_dev, source_visible.st_ino)):
         fail()
 
-    # /run is a fixed, root-owned parent. The child directory is private and
-    # is also used by the Go bootstrap lifetime lock.
-    parent_fd = os.open(base_parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
-    parent_stat = os.fstat(parent_fd)
-    if (not stat.S_ISDIR(parent_stat.st_mode) or parent_stat.st_uid != base_uid or
-            parent_stat.st_mode & 0o022):
-        fail()
+    # The executable staging root is separate from the runtime lock and
+    # from the installed helper's promotion directories.
+    staging = True
+    parent_fd = (open_protected_parent() if base_uid == 0 else
+                 os.open(base_parent, directory_flags))
+    check_directory(parent_fd, base_uid)
     try:
         os.mkdir(base_name, 0o700, dir_fd=parent_fd)
         sync(parent_fd)
@@ -121,13 +182,19 @@ try:
             (base_stat.st_dev, base_stat.st_ino) != (base_visible.st_dev, base_visible.st_ino)):
         fail()
 
+    check_exec(base_fd)
     handoff_name = "handoff-" + secrets.token_hex(16)
     os.mkdir(handoff_name, 0o700, dir_fd=base_fd)
     handoff = os.path.join(base_parent, base_name, handoff_name)
-    handoff_fd = os.open(handoff_name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=base_fd)
+    handoff_fd = os.open(handoff_name, directory_flags, dir_fd=base_fd)
+    handoff_stat = check_directory(handoff_fd, base_uid, 0o700)
+    if not same_inode(handoff_stat, os.stat(handoff_name, dir_fd=base_fd, follow_symlinks=False)):
+        fail()
+    check_exec(handoff_fd)
     try:
         dest_fd = os.open("installer", os.O_WRONLY | os.O_CREAT | os.O_EXCL |
                           os.O_NOFOLLOW | os.O_CLOEXEC, 0o700, dir_fd=handoff_fd)
+        dest_stat = os.fstat(dest_fd)
         digest = hashlib.sha256()
         total = 0
         while True:
@@ -160,9 +227,11 @@ try:
         if dest_fd is not None:
             os.close(dest_fd)
             dest_fd = None
-        os.close(handoff_fd)
-
     executable = os.path.join(handoff, "installer")
+    if not same_inode(dest_stat, os.stat(executable, follow_symlinks=False)):
+        fail()
+    check_exec(handoff_fd)
+    staging = False
     env = {
         "PATH": "/usr/sbin:/usr/bin:/sbin:/bin",
         "HOME": "/root" if base_uid == 0 else os.environ.get("HOME", "/tmp"),
@@ -170,11 +239,31 @@ try:
         "LC_ALL": "C",
         "TERM": "dumb",
     }
-    result = subprocess.run([executable] + child_args, stdin=sys.stdin.buffer,
-                            cwd="/", env=env, check=False)
-    raise SystemExit(result.returncode)
+    # Only a definite exec failure can be reported as a pre-bootstrap
+    # refusal. Once Popen succeeds, any lost result is outcome_unknown.
+    safe_cleanup = False
+    try:
+        child = subprocess.Popen([executable] + child_args, stdin=sys.stdin.buffer,
+                                 cwd="/", env=env)
+    except OSError as exc:
+        if exc.errno in (errno.EACCES, errno.ENOEXEC, errno.ENOENT):
+            safe_cleanup = True
+            if os.fstatvfs(handoff_fd).f_flag & os.ST_NOEXEC:
+                staging_error("handoff_noexec")
+            staging_error("handoff_unavailable")
+        raise
+    result = child.wait()
+    safe_cleanup = True
+    raise SystemExit(result)
 except SystemExit:
     raise
+except NoExecStaging:
+    staging_error("handoff_noexec")
+except Exception:
+    if staging:
+        staging_error("handoff_unavailable")
+    sys.stderr.write("protected installer handoff failed\n")
+    raise SystemExit(126)
 except BaseException:
     sys.stderr.write("protected installer handoff failed\n")
     raise SystemExit(126)
@@ -188,16 +277,30 @@ finally:
         os.close(source_fd)
     if source_dir_fd is not None:
         os.close(source_dir_fd)
-    if base_fd is not None:
-        if handoff is not None:
+    if handoff_fd is not None:
+        if safe_cleanup and handoff_stat is not None:
             try:
-                shutil.rmtree(handoff)
+                visible = os.stat(handoff_name, dir_fd=base_fd, follow_symlinks=False)
+                if not same_inode(handoff_stat, visible):
+                    fail()
+                try:
+                    visible_file = os.stat("installer", dir_fd=handoff_fd, follow_symlinks=False)
+                except FileNotFoundError:
+                    visible_file = None
+                if visible_file is not None:
+                    if (dest_stat is None or not same_inode(dest_stat, visible_file) or
+                            not stat.S_ISREG(visible_file.st_mode)):
+                        fail()
+                    os.unlink("installer", dir_fd=handoff_fd)
+                    sync(handoff_fd)
+                os.rmdir(handoff_name, dir_fd=base_fd)
                 sync(base_fd)
-            except OSError:
-                # /run is volatile; a root-only orphan is harmless and is
-                # removed on reboot. Never turn a committed operation into
-                # failure solely because this best-effort cleanup failed.
+            except (OSError, RuntimeError):
+                # Leave an inert private orphan; never reclaim unknown
+                # entries or convert a committed result into failure.
                 pass
+        os.close(handoff_fd)
+    if base_fd is not None:
         os.close(base_fd)
     if parent_fd is not None:
         os.close(parent_fd)
@@ -211,7 +314,7 @@ type executableSnapshot struct {
 
 // snapshotRunningExecutable copies the inode the kernel actually started,
 // not os.Executable()'s mutable pathname. The root launcher independently
-// checks this snapshot against the digest before copying it into /run.
+// checks this snapshot against the digest before copying it into protected executable storage.
 func snapshotRunningExecutable() (executableSnapshot, error) {
 	if os.Geteuid() == 0 || os.Geteuid() != os.Getuid() {
 		return executableSnapshot{}, errors.New("run the installer as an ordinary user")
@@ -345,7 +448,7 @@ func protectedHandoffArguments(python, sourceDir, digest string, callerUID int, 
 	return []string{
 		"-I", "-S", "-B", "-c", protectedHandoffScript,
 		sourceDir, digest, strconv.Itoa(callerUID),
-		"/run", "computer-host-lan", "0", string(encoded),
+		protectedHandoffParent, protectedHandoffName, "0", string(encoded),
 	}, nil
 }
 
@@ -433,7 +536,7 @@ func chooseElevationCommand(python, sourceDir, digest string, callerUID int, int
 }
 
 // validateProtectedHandoffExecutablePath is separately testable with an
-// isolated root. The production caller always supplies /run/computer-host-lan
+// isolated root. The production caller always supplies protectedHandoffRoot
 // and uid 0; no user-controlled path can satisfy that boundary.
 func validateProtectedHandoffExecutablePath(executable, root string, ownerUID int) error {
 	if !filepath.IsAbs(executable) || !filepath.IsAbs(root) || ownerUID < 0 {
@@ -457,19 +560,23 @@ func validateProtectedHandoffExecutablePath(executable, root string, ownerUID in
 		// Non-root owner overrides are used only by isolated fixture tests.
 		return errUntrustedRootHandoff
 	}
+	rootInfo, err := os.Lstat(root)
+	if err != nil || !privateHandoffMode(rootInfo) {
+		return errUntrustedRootHandoff
+	}
 	directory := filepath.Join(root, parts[0])
 	if err := protectedPath(directory, ownerUID, true); err != nil {
 		return errUntrustedRootHandoff
 	}
 	dirInfo, err := os.Lstat(directory)
-	if err != nil || dirInfo.Mode().Perm() != 0o700 {
+	if err != nil || !privateHandoffMode(dirInfo) {
 		return errUntrustedRootHandoff
 	}
 	if err := protectedPath(executable, ownerUID, false); err != nil {
 		return errUntrustedRootHandoff
 	}
 	fileInfo, err := os.Lstat(executable)
-	if err != nil || fileInfo.Mode().Perm() != 0o700 {
+	if err != nil || !privateHandoffMode(fileInfo) {
 		return errUntrustedRootHandoff
 	}
 	visible, err := os.Stat(executable)
@@ -479,10 +586,26 @@ func validateProtectedHandoffExecutablePath(executable, root string, ownerUID in
 	return nil
 }
 
+func privateHandoffMode(info os.FileInfo) bool {
+	return info.Mode().Perm() == 0o700 &&
+		info.Mode()&(os.ModeSetuid|os.ModeSetgid|os.ModeSticky) == 0
+}
+
 func requireProtectedHandoffExecutable() error {
 	executable, err := filepath.EvalSymlinks("/proc/self/exe")
 	if err != nil {
 		return errUntrustedRootHandoff
 	}
-	return validateProtectedHandoffExecutablePath(executable, protectedHandoffRoot, 0)
+	if err := validateProtectedHandoffExecutablePath(executable, protectedHandoffRoot, 0); err != nil {
+		return err
+	}
+	running, err := os.Stat("/proc/self/exe")
+	if err != nil {
+		return errUntrustedRootHandoff
+	}
+	visible, err := os.Lstat(executable)
+	if err != nil || !os.SameFile(running, visible) {
+		return errUntrustedRootHandoff
+	}
+	return nil
 }

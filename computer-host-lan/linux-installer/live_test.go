@@ -478,3 +478,29 @@ esac
 		})
 	}
 }
+
+func TestBundledAPIUsesShellButExternalAPIKeepsDirectExecution(t *testing.T) {
+	// Deliberately invalid shebang: direct execution fails, while the
+	// known POSIX script body can be read by /bin/sh. Native noexec
+	// filesystem testing is a separate qualification gate.
+	path := filepath.Join(t.TempDir(), "bundled script.sh")
+	source := "#!/nonexistent/interpreter\nprintf '%s' 'ok'\n"
+	if err := os.WriteFile(path, []byte(source), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	external, err := newAPIClient(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := external.call("inspect"); err == nil {
+		t.Fatal("external backend unexpectedly executed through a shell")
+	}
+	bundled, err := newReadOnlyAPIClient(path, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := bundled.call("inspect")
+	if err != nil || string(got) != "ok" {
+		t.Fatalf("bundled shell backend failed: %q, %v", got, err)
+	}
+}

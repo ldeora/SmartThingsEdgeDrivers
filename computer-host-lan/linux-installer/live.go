@@ -120,7 +120,10 @@ func (b *cappedBuffer) Write(p []byte) (int, error) {
 	return b.Buffer.Write(p)
 }
 
-type apiClient struct{ executable string }
+type apiClient struct {
+	executable string
+	bundledShell bool
+}
 
 func newAPIClient(path string) (apiClient, error) {
 	if path == "" {
@@ -142,6 +145,14 @@ func newAPIClient(path string) (apiClient, error) {
 	return apiClient{executable: abs}, nil
 }
 
+// Only callers that extracted the embedded shell launcher may select
+// interpreter mode. An explicit -api retains its direct executable contract.
+func newReadOnlyAPIClient(path string, bundled bool) (apiClient, error) {
+	client, err := newAPIClient(path)
+	client.bundledShell = bundled
+	return client, err
+}
+
 func (c apiClient) call(operation string, args ...string) ([]byte, error) {
 	if operation != "inspect" && operation != "plan" {
 		return nil, apiError{"invalid_argument"}
@@ -150,7 +161,13 @@ func (c apiClient) call(operation string, args ...string) ([]byte, error) {
 	// legitimately exceed 12 seconds in series on a slow Linux host.
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
-	command := exec.CommandContext(ctx, c.executable, append([]string{operation}, args...)...)
+	argv := append([]string{operation}, args...)
+	executable := c.executable
+	if c.bundledShell {
+		argv = append([]string{executable}, argv...)
+		executable = "/bin/sh"
+	}
+	command := exec.CommandContext(ctx, executable, argv...)
 	// Prevent orphaned grandchildren holding stdout/stderr open indefinitely.
 	command.WaitDelay = 2 * time.Second
 	// Avoid Python import bytecode caches in the source tree during inspection.
@@ -1038,7 +1055,8 @@ func runLive(preview, accessible bool, apiPath string, r io.Reader, w io.Writer)
 	if !preview && !accessible && !stdinIsTerminal() {
 		return errors.New("The interactive setup requires a terminal. Try -live -accessible.")
 	}
-	if apiPath == "" {
+	bundled := apiPath == ""
+	if bundled {
 		var cleanup func()
 		var err error
 		apiPath, cleanup, err = makeEmbeddedReadOnlyAPI()
@@ -1047,7 +1065,7 @@ func runLive(preview, accessible bool, apiPath string, r io.Reader, w io.Writer)
 		}
 		defer cleanup()
 	}
-	client, err := newAPIClient(apiPath)
+	client, err := newReadOnlyAPIClient(apiPath, bundled)
 	if err != nil {
 		return err
 	}
