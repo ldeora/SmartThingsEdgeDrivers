@@ -362,6 +362,11 @@ func TestProtectedHandoffScriptRefusesTamperedSnapshot(t *testing.T) {
 	if runErr == nil || bytes.Contains(output, []byte("TestProtectedHandoffChild")) {
 		t.Fatalf("tampered executable was run: err=%v output=%q", runErr, output)
 	}
+	reply, refusal := interpretPrivilegedExecution(output, runErr, "install")
+	if refusal == nil || reply.ErrorCode != "untrusted_root_launcher" ||
+		!strings.Contains(refusal.Error(), "verified installer") {
+		t.Fatalf("tampering was not classified as an integrity refusal: %+v %v", reply, refusal)
+	}
 	entries, err := os.ReadDir(root)
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("failed handoff left a protected executable: entries=%v err=%v", entries, err)
@@ -571,10 +576,14 @@ func TestElevationProcessDistinguishesStartFailureFromExitFailure(t *testing.T) 
 func TestProtectedHandoffChild(t *testing.T) {}
 
 func TestLauncherOnlyHandoffFailureEnvelope(t *testing.T) {
-	for _, code := range []string{"handoff_noexec", "handoff_unavailable"} {
+	for _, code := range []string{"handoff_noexec", "handoff_unavailable", "untrusted_root_launcher"} {
 		raw := []byte("{\"schema_version\":1,\"status\":\"error\",\"error_code\":\"" + code + "\",\"secrets_included\":false}")
 		reply, err := interpretPrivilegedExecution(raw, errors.New("exit status 126"), "install")
-		if err == nil || reply.ErrorCode != code || !strings.Contains(err.Error(), "/usr/libexec/computer-host-lan-handoff") {
+		wantMessage := "/usr/libexec/computer-host-lan-handoff"
+		if code == "untrusted_root_launcher" {
+			wantMessage = "verified installer"
+		}
+		if err == nil || reply.ErrorCode != code || !strings.Contains(err.Error(), wantMessage) {
 			t.Fatalf("lost staging refusal: %+v %v", reply, err)
 		}
 		for _, invalid := range [][]byte{
@@ -686,5 +695,38 @@ func TestProtectedHandoffRefusesUnsafeStagingRoot(t *testing.T) {
 				t.Fatal("unsafe staging was silently replaced or normalized")
 			}
 		})
+	}
+}
+
+func TestUntrustedBootstrapEnvelopeRemainsSupported(t *testing.T) {
+	var out bytes.Buffer
+	runErr := relayBootstrapFailure(&out, "install", errUntrustedRootHandoff)
+	reply, err := interpretPrivilegedExecution(out.Bytes(), runErr, "install")
+	if err == nil || reply.ErrorCode != "untrusted_root_launcher" || reply.Operation != "install" {
+		t.Fatalf("lost existing bootstrap integrity refusal: %+v %v", reply, err)
+	}
+}
+
+func TestProtectedParentFreshModeIgnoresRestrictiveUmask(t *testing.T) {
+	// Execute only the launcher's function definitions on disposable
+	// fixtures, not the production root path or child exec.
+	preamble, _, ok := strings.Cut(protectedHandoffScript, "\nhandoff = None\n")
+	if !ok {
+		t.Fatal("protected launcher definition boundary missing")
+	}
+	source := preamble + "\n" +
+		"parent = os.open(sys.argv[1], directory_flags)\n" +
+		"os.umask(0o077)\n" +
+		"child = open_parent_component(parent, 'libexec', os.geteuid(), True)\n" +
+		"assert stat.S_IMODE(os.fstat(child).st_mode) == 0o755\n" +
+		"os.close(child)\n" +
+		"os.mkdir('existing', 0o700, dir_fd=parent)\n" +
+		"child = open_parent_component(parent, 'existing', os.geteuid(), True)\n" +
+		"assert stat.S_IMODE(os.fstat(child).st_mode) == 0o700\n" +
+		"os.close(child)\n" +
+		"os.close(parent)\n"
+	cmd := exec.Command(testPythonInterpreter(t), "-I", "-S", "-B", "-c", source, t.TempDir())
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("fresh protected parent mode or existing-mode preservation failed: %v %q", err, out)
 	}
 }

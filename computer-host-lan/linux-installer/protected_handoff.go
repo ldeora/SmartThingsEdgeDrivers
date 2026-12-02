@@ -36,8 +36,14 @@ var (
 // inherited so sudo/doas/run0 keep the bounded JSON pipe and su keeps its TTY.
 const protectedHandoffScript = `import errno, hashlib, json, os, secrets, stat, subprocess, sys
 
+class IntegrityFailure(RuntimeError):
+    pass
+
+class UnsafeStaging(RuntimeError):
+    pass
+
 def fail():
-    raise RuntimeError("protected handoff rejected")
+    raise IntegrityFailure("protected handoff rejected")
 
 def stable(a, b):
     return (a.st_dev, a.st_ino, a.st_mode, a.st_uid, a.st_gid, a.st_size,
@@ -70,10 +76,35 @@ def check_directory(fd, uid, mode=None):
     if (not stat.S_ISDIR(info.st_mode) or info.st_uid != uid or
             info.st_mode & 0o022 or
             (mode is not None and stat.S_IMODE(info.st_mode) != mode)):
-        fail()
+        raise UnsafeStaging()
     return info
 
 directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+
+def open_parent_component(fd, name, uid, create=False):
+    created = False
+    if create:
+        try:
+            os.mkdir(name, 0o755, dir_fd=fd)
+            created = True
+        except FileExistsError:
+            pass
+    child = os.open(name, directory_flags, dir_fd=fd)
+    try:
+        info = check_directory(child, uid)
+        if not same_inode(info, os.stat(name, dir_fd=fd, follow_symlinks=False)):
+            raise UnsafeStaging()
+        if created:
+            # mkdir honours umask. Correct only the freshly created
+            # component, never an existing administrator directory.
+            os.fchmod(child, 0o755)
+            check_directory(child, uid, 0o755)
+            sync(child)
+            sync(fd)
+        return child
+    except BaseException:
+        close_quietly(child)
+        raise
 
 def open_protected_parent():
     # Only the fixed root-owned /usr/libexec chain may be created/walked.
@@ -81,25 +112,12 @@ def open_protected_parent():
     try:
         check_directory(fd, 0)
         for name in ("usr", "libexec"):
-            if name == "libexec":
-                try:
-                    os.mkdir(name, 0o755, dir_fd=fd)
-                    sync(fd)
-                except FileExistsError:
-                    pass
-            child = os.open(name, directory_flags, dir_fd=fd)
-            try:
-                info = check_directory(child, 0)
-                if not same_inode(info, os.stat(name, dir_fd=fd, follow_symlinks=False)):
-                    fail()
-            except BaseException:
-                os.close(child)
-                raise
-            os.close(fd)
+            child = open_parent_component(fd, name, 0, name == "libexec")
+            close_quietly(fd)
             fd = child
         return fd
     except BaseException:
-        os.close(fd)
+        close_quietly(fd)
         raise
 
 def staging_error(code):
@@ -187,7 +205,7 @@ try:
     if (not stat.S_ISDIR(base_stat.st_mode) or base_stat.st_uid != base_uid or
             stat.S_IMODE(base_stat.st_mode) != 0o700 or
             (base_stat.st_dev, base_stat.st_ino) != (base_visible.st_dev, base_visible.st_ino)):
-        fail()
+        raise UnsafeStaging()
 
     check_exec(base_fd)
     handoff_name = "handoff-" + secrets.token_hex(16)
@@ -196,7 +214,7 @@ try:
     handoff_fd = os.open(handoff_name, directory_flags, dir_fd=base_fd)
     handoff_stat = check_directory(handoff_fd, base_uid, 0o700)
     if not same_inode(handoff_stat, os.stat(handoff_name, dir_fd=base_fd, follow_symlinks=False)):
-        fail()
+        raise UnsafeStaging()
     check_exec(handoff_fd)
     try:
         dest_fd = os.open("installer", os.O_WRONLY | os.O_CREAT | os.O_EXCL |
@@ -205,7 +223,10 @@ try:
         digest = hashlib.sha256()
         total = 0
         while True:
-            block = os.read(source_fd, 1024 * 1024)
+            try:
+                block = os.read(source_fd, 1024 * 1024)
+            except OSError:
+                fail()
             if not block:
                 break
             total += len(block)
@@ -216,7 +237,10 @@ try:
             while view:
                 written = os.write(dest_fd, view)
                 view = view[written:]
-        source_after = os.fstat(source_fd)
+        try:
+            source_after = os.fstat(source_fd)
+        except OSError:
+            fail()
         if not stable(source_before, source_after) or total != source_before.st_size:
             fail()
         if digest.hexdigest() != expected_digest:
@@ -235,7 +259,11 @@ try:
             os.close(dest_fd)
             dest_fd = None
     executable = os.path.join(handoff, "installer")
-    if not same_inode(dest_stat, os.stat(executable, follow_symlinks=False)):
+    try:
+        visible_executable = os.stat(executable, follow_symlinks=False)
+    except OSError:
+        fail()
+    if not same_inode(dest_stat, visible_executable):
         fail()
     check_exec(handoff_fd)
     staging = False
@@ -266,9 +294,19 @@ except SystemExit:
     raise
 except NoExecStaging:
     staging_error("handoff_noexec")
-except Exception:
+except IntegrityFailure:
+    if safe_cleanup:
+        staging_error("untrusted_root_launcher")
+    sys.stderr.write("protected installer handoff failed\n")
+    raise SystemExit(126)
+except (UnsafeStaging, OSError):
     if staging:
         staging_error("handoff_unavailable")
+    if safe_cleanup:
+        staging_error("untrusted_root_launcher")
+    sys.stderr.write("protected installer handoff failed\n")
+    raise SystemExit(126)
+except Exception:
     sys.stderr.write("protected installer handoff failed\n")
     raise SystemExit(126)
 except BaseException:

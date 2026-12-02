@@ -450,12 +450,22 @@ func userFacingPrivilegeFailure(reply privilegedResult) error {
 func interpretPrivilegedExecution(stdout []byte, runErr error, action string) (privilegedResult, error) {
 	reply, decodeErr := validatedPrivilegedReply(stdout, action)
 	if decodeErr == nil {
-		if reply.ErrorCode == "handoff_noexec" || reply.ErrorCode == "handoff_unavailable" {
+		if reply.ErrorCode == "handoff_noexec" || reply.ErrorCode == "handoff_unavailable" || reply.ErrorCode == "untrusted_root_launcher" {
 			// The launcher emits exactly this fixed envelope, before a
 			// successful exec. No extra fields, duplicate keys, child
 			// result or success exit can authenticate a staging refusal.
 			wire := fmt.Sprintf("{\"schema_version\":1,\"status\":\"error\",\"error_code\":\"%s\",\"secrets_included\":false}", reply.ErrorCode)
-			if runErr == nil || !bytes.Equal(bytes.TrimSpace(stdout), []byte(wire)) {
+			matched := bytes.Equal(bytes.TrimSpace(stdout), []byte(wire))
+			if reply.ErrorCode == "untrusted_root_launcher" {
+				// The Go bootstrap can also reject its own path before
+				// taking locks. Preserve only its canonical error wire
+				// format (explicit action, empty result fields).
+				bootstrapWire, marshalErr := json.Marshal(privilegedResult{
+					SchemaVersion: 1, Status: "error", Operation: action, ErrorCode: reply.ErrorCode,
+				})
+				matched = matched || (marshalErr == nil && bytes.Equal(bytes.TrimSpace(stdout), bootstrapWire))
+			}
+			if runErr == nil || !matched {
 				return privilegedResult{}, errors.New("invalid or incomplete protected handoff result")
 			}
 		}
