@@ -28,6 +28,7 @@ var (
 	errInstallerBusy            = errors.New("another installer is running")
 	errNotInstalled             = errors.New("no installed Linux agent")
 	errUnsafeInstallerLock      = errors.New("unsafe installer lock")
+	errUnsafeManagedParent      = errors.New("unsafe managed parent directory")
 	errInstallerRecoveryPending = errors.New("recover previous installer transaction before changing the trusted helper")
 	errUnavailablePython        = errors.New("installed helper could not select a compatible system Python")
 	errInvalidHelperResponse    = errors.New("invalid privileged helper response")
@@ -459,6 +460,10 @@ func checkUninstallTarget(root, agent string, uid int, status func() (string, er
 }
 
 func prepareTrustedVersionForAction(root, lock string, uid int, status func() (string, error), uninstallAgent string) (bool, error) {
+	return prepareTrustedVersionForManagedAction(root, lock, uid, status, uninstallAgent, "")
+}
+
+func prepareTrustedVersionForManagedAction(root, lock string, uid int, status func() (string, error), uninstallAgent, action string) (bool, error) {
 	if err := validateEmbeddedBundle(); err != nil {
 		return false, err
 	}
@@ -482,6 +487,16 @@ func prepareTrustedVersionForAction(root, lock string, uid int, status func() (s
 	defer guard.Close()
 	if err := guardMissingRecoveryHelper(root, uid); err != nil {
 		return false, err
+	}
+	// Refuse before promotion (including reconciliation of previous/next).
+	// The Python backend independently repeats this check under its lock.
+	if managedParentAction(action) {
+		if root != trustedDir || uid != 0 {
+			return false, errUnsafeManagedParent
+		}
+		if err := verifyManagedParents("/", uid); err != nil {
+			return false, err
+		}
 	}
 	if uninstallAgent != "" {
 		if err := checkUninstallTarget(root, uninstallAgent, uid, status); err != nil {
@@ -707,6 +722,8 @@ func relayBootstrapFailure(writer io.Writer, action string, failure error) error
 		code = "installation_busy"
 	} else if errors.Is(failure, errUnsafeInstallerLock) {
 		code = "unsafe_lock"
+	} else if errors.Is(failure, errUnsafeManagedParent) {
+		code = "unsafe_managed_parent"
 	} else if errors.Is(failure, errUnsupportedUninstall) {
 		code = "unsupported_environment"
 	} else if errors.Is(failure, errNotInstalled) {
@@ -800,10 +817,10 @@ func rootBootstrap(reader io.Reader, writer io.Writer) error {
 	if request.Action == "uninstall" {
 		uninstallAgent = "/opt/linux-host-agent/linux_host_agent.py"
 	}
-	old, err := prepareTrustedVersionForAction(trustedDir, trustedLock, 0, func() (string, error) {
+	old, err := prepareTrustedVersionForManagedAction(trustedDir, trustedLock, 0, func() (string, error) {
 		response, err := runInstalledHelper(trustedDir, privilegedRequest{SchemaVersion: 1, Action: "status"})
 		return response.PrivilegedTransactionState, err
-	}, uninstallAgent)
+	}, uninstallAgent, request.Action)
 	if err != nil {
 		return relayBootstrapFailure(writer, request.Action, err)
 	}

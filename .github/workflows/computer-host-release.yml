@@ -346,7 +346,9 @@ jobs:
   published-linux-upgrade:
     name: Published rc.3 -> candidate Linux lifecycle
     needs: assemble
-    runs-on: ubuntu-latest
+    # Preserve the exec-capable historical baseline; deterministic noexec
+    # cross-version coverage is a separate rc.5 qualification increment.
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -356,6 +358,22 @@ jobs:
           path: ${{ runner.temp }}/qualified-candidate
       - name: Prepare disposable systemd VM
         run: |
+          set -euo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(uname -m)" = x86_64
+          test "$(id -u)" -ne 0
+          test -d /run/systemd/system
+          test -d /opt
+          test ! -L /opt
+          test "$(stat -c %u /opt)" = 0
+          test ! -e /opt/linux-host-agent
+          test ! -e /var/lib/linux-host-agent
+          stat -c '%n: type=%F uid=%u gid=%g mode=%a' /opt
+          # Hosted VMs may ship /opt mode 0777. Prepare a supported layout
+          # on this disposable CI VM only; the installer never changes it.
+          sudo -n chmod 0755 /opt
+          test "$(stat -c %a /opt)" = 755
           sudo -n apt-get update
           sudo -n apt-get install -y avahi-daemon ethtool
           sudo -n systemctl start avahi-daemon

@@ -974,3 +974,165 @@ func TestUninstallMissingAgentDiagnostic(t *testing.T) {
 		t.Fatal("Missing actionable absent-agent diagnostic")
 	}
 }
+
+func TestManagedParentsRequireProtectedExistingComponents(t *testing.T) {
+	uid := os.Geteuid()
+	for _, relative := range []string{"opt", "opt/linux-host-agent", "etc", "etc/systemd", "etc/systemd/system", "etc/systemd/system/linux-host-agent.service.d", "etc/avahi", "etc/avahi/services"} {
+		for _, kind := range []string{"world", "group", "symlink", "file"} {
+			t.Run(relative+"/"+kind, func(t *testing.T) {
+				root := t.TempDir()
+				path := filepath.Join(root, relative)
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				switch kind {
+				case "world", "group":
+					mode := os.FileMode(0o777)
+					if kind == "group" {
+						mode = 0o775
+					}
+					if err := os.Mkdir(path, 0o700); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Chmod(path, mode); err != nil {
+						t.Fatal(err)
+					}
+				case "symlink":
+					if err := os.Symlink(filepath.Join(root, "absent"), path); err != nil {
+						t.Fatal(err)
+					}
+				case "file":
+					if err := os.WriteFile(path, []byte("sentinel"), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				before, err := os.Lstat(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := verifyManagedParents(root, uid); !errors.Is(err, errUnsafeManagedParent) {
+					t.Fatalf("unsafe parent accepted: %v", err)
+				}
+				after, err := os.Lstat(path)
+				if err != nil || !os.SameFile(before, after) || before.Mode() != after.Mode() {
+					t.Fatal("unsafe parent was changed")
+				}
+			})
+		}
+	}
+}
+
+func TestManagedParentsAllowMissingProtectedDescendants(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "opt"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyManagedParents(root, os.Geteuid()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(root, "opt/linux-host-agent")); !os.IsNotExist(err) {
+		t.Fatal("read-only guard created a directory")
+	}
+	if err := verifyManagedParents(root, os.Geteuid()+1); !errors.Is(err, errUnsafeManagedParent) {
+		t.Fatal("foreign owner accepted")
+	}
+	for _, action := range []string{"status", "recover", "backups", "wol-check", "wol-remove"} {
+		if managedParentAction(action) {
+			t.Fatalf("unrelated action gated: %s", action)
+		}
+	}
+	for _, action := range []string{"install", "upgrade", "repair", "uninstall", "restore"} {
+		if !managedParentAction(action) {
+			t.Fatalf("managed mutation not gated: %s", action)
+		}
+	}
+	var out bytes.Buffer
+	runErr := relayBootstrapFailure(&out, "install", errUnsafeManagedParent)
+	reply, err := interpretPrivilegedExecution(out.Bytes(), runErr, "install")
+	if err == nil || reply.ErrorCode != "unsafe_managed_parent" {
+		t.Fatalf("unsafe parent diagnostic lost: %+v %v", reply, err)
+	}
+}
+
+func TestManagedParentSetMatchesEmbeddedPythonAllowlist(t *testing.T) {
+	// Evaluate only top-level constant assignments via Python's AST.
+	// No imports or execution of the embedded installer's code.
+	source, err := bundleRead("scripts/install_core.py")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := "import ast, json, pathlib, sys\n" +
+		"tree = ast.parse(sys.stdin.read())\n" +
+		"wanted = {'SYSTEMD_PATHS', 'POWER_DROPIN', 'WOL_DROPIN', 'APP_FILES', 'AVAHI_PATH', 'MANAGED_PATHS'}\n" +
+		"nodes = {}\n" +
+		"for node in tree.body:\n" +
+		"    if isinstance(node, ast.Assign):\n" +
+		"        for target in node.targets:\n" +
+		"            if isinstance(target, ast.Name) and target.id in wanted:\n" +
+		"                assert target.id not in nodes\n" +
+		"                nodes[target.id] = node.value\n" +
+		"assert set(nodes) == wanted\n" +
+		"def expand(node):\n" +
+		"    if isinstance(node, ast.Name):\n" +
+		"        return expand(nodes[node.id])\n" +
+		"    if isinstance(node, ast.Constant) and type(node.value) is str:\n" +
+		"        return [node.value]\n" +
+		"    if isinstance(node, (ast.Tuple, ast.List, ast.Set)):\n" +
+		"        return [p for item in node.elts for p in expand(item.value if isinstance(item, ast.Starred) else item)]\n" +
+		"    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == 'frozenset' and len(node.args) == 1 and not node.keywords:\n" +
+		"        return expand(node.args[0])\n" +
+		"    raise ValueError('unsupported managed path declaration')\n" +
+		"paths = expand(nodes['MANAGED_PATHS'])\n" +
+		"assert paths and all(p.startswith('/') and '..' not in pathlib.PurePosixPath(p).parts for p in paths)\n" +
+		"print(json.dumps(sorted({str(pathlib.PurePosixPath(p).parent).lstrip('/') for p in paths})))\n"
+	cmd := exec.Command(testPythonInterpreter(t), "-I", "-S", "-B", "-c", script)
+	cmd.Stdin = bytes.NewReader(source)
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("embedded Python managed path declaration could not be checked: %v", err)
+	}
+	var parents []string
+	if err := json.Unmarshal(out, &parents); err != nil {
+		t.Fatal(err)
+	}
+	want := make(map[string]bool)
+	for _, parent := range parents {
+		want[parent] = true
+	}
+	if len(want) != len(managedFileParents) {
+		t.Fatalf("Go/Python managed parent sets differ: %v vs %v", managedFileParents, parents)
+	}
+	for _, parent := range managedFileParents {
+		if !want[parent] {
+			t.Fatalf("Go managed parent %q missing from Python allowlist: %v", parent, parents)
+		}
+		delete(want, parent)
+	}
+}
+
+func TestUnsafeManagedParentRecoveryReply(t *testing.T) {
+	reply := privilegedResult{
+		SchemaVersion: 1, Status: "error", Operation: "recover",
+		ErrorCode: "unsafe_managed_parent", PrivilegedTransactionState: "recovery_required",
+	}
+	var out bytes.Buffer
+	runErr := errors.New("blocked recovery")
+	if err := relayHelperResponse(&out, "recover", reply, runErr); err == nil {
+		t.Fatal("blocked recovery reported success")
+	}
+	got, err := interpretPrivilegedExecution(out.Bytes(), runErr, "recover")
+	if err == nil || got.ErrorCode != reply.ErrorCode || got.PrivilegedTransactionState != "recovery_required" ||
+		!strings.Contains(err.Error(), "/opt/linux-host-agent") ||
+		!strings.Contains(err.Error(), "Preserve the journal and backups") ||
+		!strings.Contains(err.Error(), "then run -recover again") {
+		t.Fatalf("blocked recovery diagnosis lost: %+v %v", got, err)
+	}
+	for _, state := range []string{"", "none", "in_progress", "incomplete"} {
+		bad := reply
+		bad.PrivilegedTransactionState = state
+		wire, _ := json.Marshal(bad)
+		if _, err := validatedPrivilegedReply(wire, "recover"); err == nil {
+			t.Fatalf("inconsistent blocked recovery state accepted: %q", state)
+		}
+	}
+}

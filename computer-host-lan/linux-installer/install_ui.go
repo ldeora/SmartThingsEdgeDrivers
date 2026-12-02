@@ -312,6 +312,15 @@ func validatedPrivilegedReply(data []byte, action string) (privilegedResult, err
 	default:
 		return privilegedResult{}, errors.New("invalid transaction state")
 	}
+	if reply.ErrorCode == "unsafe_managed_parent" {
+		if action == "recover" {
+			if reply.PrivilegedTransactionState != "recovery_required" || reply.RecoveryStatus != "" {
+				return privilegedResult{}, errors.New("invalid blocked recovery outcome")
+			}
+		} else if !managedParentAction(action) || reply.PrivilegedTransactionState != "" {
+			return privilegedResult{}, errors.New("invalid managed parent refusal")
+		}
+	}
 	switch reply.RecoveryStatus {
 	case "", "aborted", "rolled_back", "cleaned", "nothing_to_recover":
 	default:
@@ -364,7 +373,7 @@ func knownPrivilegedError(code string) bool {
 		"recovery_required", "unsupported_environment", "adoption_required",
 		"unsupported_python", "untrusted_root_launcher", "handoff_noexec", "handoff_unavailable",
 		"invalid_trusted_manifest", "duplicate_key", "bootstrap_failed",
-		"unsafe_lock", "not_installed", "recovery_helper_missing", "wol_review_required", "invalid_backup":
+		"unsafe_lock", "not_installed", "recovery_helper_missing", "wol_review_required", "invalid_backup", "unsafe_managed_parent":
 		return true
 	}
 	return false
@@ -384,6 +393,12 @@ func userFacingPrivilegeFailure(reply privilegedResult) error {
 		return errors.New("Wake-on-LAN ownership or network policy needs review. Open Configure (-configure) to check or remove the installer setting; existing administrator configuration is not overwritten")
 	case "installation_busy":
 		return errors.New("another installation or recovery is in progress. Finish that operation before retrying")
+	case "unsafe_managed_parent":
+		message := "a managed parent directory is unsafe. Ask an administrator to check ownership, permissions and real-directory layout of /opt/linux-host-agent, /etc/systemd/system, /etc/systemd/system/linux-host-agent.service.d, /etc/avahi/services and their existing parents. Do not change permissions indiscriminately"
+		if reply.Operation == "recover" {
+			return errors.New(message + ". Preserve the journal and backups; correct the unsafe directory, then run -recover again")
+		}
+		return errors.New(message + ". Preserve existing files, credentials and recovery evidence; correct the unsafe directory before retrying")
 	case "unsafe_lock":
 		return errors.New("an installer lock is unsafe. After confirming no installation or recovery is running, ask an administrator to inspect /run/lock/linux-host-agent-install.lock and /run/computer-host-lan/bootstrap.lock; do not delete lock files during an active installation")
 	case "rolled_back":

@@ -374,6 +374,10 @@ def main(argv=None) -> int:
             if exc.code == 'aborted' and exc.failure_stage is not None:
                 envelope['failure_stage'] = exc.failure_stage
             if request['action'] == 'recover':
+                if exc.code == 'unsafe_managed_parent':
+                    # Applied recovery was blocked before restoring files.
+                    # The durable nonterminal journal is still required.
+                    envelope['privileged_transaction_state'] = 'recovery_required'
                 from credential_continuity import Result
                 envelope.update(Result(reason=
                     'continuity_unverified_after_interruption').public())
