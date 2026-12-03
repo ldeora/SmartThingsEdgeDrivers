@@ -23,6 +23,10 @@ case "$baseline" in
 esac
 integration=$(python3 -c 'import json; print(json.load(open("computer-host-lan/release.json"))["integration"])')
 version=$(python3 -c 'import json; print(json.load(open("computer-host-lan/release.json"))["agent"])')
+if [ "$version" = "$old_version" ]; then
+  echo 'Candidate agent version must differ from the historical baseline' >&2
+  exit 1
+fi
 candidate="$RUNNER_TEMP/qualified-candidate/computer-host-lan-v$integration-linux-x64-unsigned-installer"
 old_name="computer-host-lan-v1.0.0-$baseline-linux-x64-unsigned-installer"
 old="$RUNNER_TEMP/$old_name"
@@ -169,7 +173,6 @@ check_continuity() {
   test "$(fingerprint "$key")" = "$key_hash"
 }
 check_candidate_payload() {
-  # Candidate versions can equal the old rc.4 version until the bump.
   # Require both the corrected installed helper and exact agent bytes.
   cmp -s "$helper/installer_transaction.py" "$checkout/computer-host-lan/linux-installer/bundle/scripts/installer_transaction.py"
   cmp -s "$helper/installer_root.py" "$checkout/computer-host-lan/linux-installer/bundle/scripts/installer_root.py"
@@ -327,8 +330,7 @@ esac
 case "$start" in
   *'--enable-power-control'*) echo 'Legacy power flag remains' >&2; exit 1 ;;
 esac
-# Select the historical snapshot before re-upgrading; this is also
-# unambiguous when the baseline and candidate share a version string.
+# Select the historical snapshot by its distinct baseline version.
 check_reply "$candidate" backups passed
 python3 -I -S -B - "$probe/reply.json" "$old_version" > "$probe/selection.txt" <<'PY'
 import json, sys
