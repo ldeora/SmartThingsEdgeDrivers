@@ -312,8 +312,14 @@ Physical Raspberry Pi evidence is separate and remains mandatory.
 
 For the physical pilot, use only a separately versioned, reviewed beta
 package, delivered directly by the maintainer after exact-build CI and
-checksum verification. Testers must not elevate anything other than the
-qualified, checksum-verified beta supplied by the maintainer. The public
+checksum verification. Build the distributable package only from a
+successful push or workflow_dispatch release run on the frozen qualification
+branch head. Pull request merge-ref builds are review evidence only, even
+when their file tree matches the approved head. Before handoff, verify the
+actual source SHA in the assembled build-info, the complete checksum
+manifest and the ARM64 executable digest; record the source SHA, run ID and
+verified digest in issue #216. Testers must not elevate anything other than
+the qualified, checksum-verified beta supplied by the maintainer. The public
 rc.5 Edge driver (0.4.9-rc.5) remains the Stage A driver during the soak;
 the candidate 0.5.0-beta.1 driver is not deployed. Record actual mixed-version
 hub compatibility from the pilot. See the [pilot guide](raspberry-pi-pilot.md).

@@ -89,8 +89,8 @@ See [Windows uptime and Fast Startup](troubleshooting.md#uptime-looks-too-long-w
 
 ## PowerShell fallback
 
-Prefer graphical Setup on Windows x64. If it cannot be used, download the
-matching Windows ZIP from the [release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.1), verify the ZIP checksum,
+Prefer graphical Setup on Windows x64. When public downloads are available,
+if Setup cannot be used, download the matching Windows ZIP from the [reserved release page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.1), verify the ZIP checksum,
 extract it and open Windows PowerShell as Administrator in its directory:
 
 ```powershell

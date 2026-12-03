@@ -52,7 +52,7 @@ name=computer-host-lan-v1.1.0-beta.1-linux-arm64-unsigned-installer
 )
 ~~~
 
-Do not proceed unless all four ARM64 files are present, each reports OK in the unified manifest check, and the installer digest and build-info match the maintainer's approved record (integration 1.1.0-beta.1, Linux agent 0.5.0-beta.1, runtime linux-arm64, exact candidate commit). A missing or mismatched file is a stop condition. Do not run any rc.5-labelled ARM64 build, source script or unqualified CI artifact.
+Do not proceed unless the four ARM64 files and SHA256SUMS.txt are present, all four ARM64 files report OK in the unified manifest check, and the installer digest and build-info match the maintainer's approved record (integration 1.1.0-beta.1, Linux agent 0.5.0-beta.1, runtime linux-arm64, exact candidate commit). A missing or mismatched file is a stop condition. Do not run any rc.5-labelled ARM64 build, source script or unqualified CI artifact.
 
 ## 3. Install with power disabled and WOL Keep
 
