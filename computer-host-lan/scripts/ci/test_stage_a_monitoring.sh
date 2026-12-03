@@ -53,7 +53,8 @@ PY
 # Ownership inspection is distinct from the actual runtime WOL setting.
 # No raw installer replies, MACs, profiles, or configuration digests in logs.
 check_wol_ownership() {
-  local nic
+  local nic count=0
+  local phase="$1"
   while IFS= read -r nic; do
     "$candidate" cli wol-check --wol-interface "$nic" --elevation sudo > "$probe/wol.json"
     python3 -I -S -B - "$probe/wol.json" <<'PY'
@@ -64,7 +65,13 @@ assert d["schema_version"] == 1 and d["operation"] == "wol-check"
 assert d["status"] == "passed" and d["wol_status"] == "not_managed"
 assert d["secrets_included"] is False
 PY
+    count=$((count + 1))
   done < "$probe/nics"
+  if [ "$count" -eq 0 ]; then
+    printf 'NOT QUALIFIED: %s wol-check not exercised (0 eligible wired adapters)\n' "$phase"
+  else
+    printf 'PASS %s wol-check: %s eligible wired adapters, all not_managed\n' "$phase" "$count"
+  fi
 }
 # Compare all persistent systemd-network and NetworkManager configuration,
 # including symlink targets, without printing file names or bytes. Observe
@@ -112,7 +119,7 @@ print(json.dumps({"runtime":runtime, "persistent": {
         "/var/lib/linux-host-agent-installer/wol")}}, sort_keys=True))
 PY
 }
-check_wol_ownership
+check_wol_ownership before
 snapshot_wol > "$probe/before.json"
 # A read-only ownership check must not create retained agent state.
 test ! -e /var/lib/linux-host-agent
@@ -141,6 +148,12 @@ systemctl is-enabled --quiet "$agent"
 test "$(systemctl show "$socket" -p ActiveState --value)" = inactive
 test "$(systemctl is-enabled "$socket" || true)" = disabled
 echo 'PASS fresh monitoring-only install; power socket inactive and disabled'
+for p in /etc/systemd/system/linux-host-agent.service.d/90-wol-interface.conf \
+    /etc/systemd/system/linux-host-agent.service.d/enable-power.conf; do
+  test ! -e "$p"
+  test ! -L "$p"
+done
+echo 'PASS WOL interface and power opt-in drop-ins absent'
 
 # Verify healthy protocol v2 monitoring before exercising refusal. Requests
 # deliberately omit credentials/signatures and never obtain a valid nonce.
@@ -182,7 +195,7 @@ for action in ("shutdown", "reboot", "suspend"):
     refused("power/" + action, "POST")
 assert get("health")["status"] == "running"
 PY
-check_wol_ownership
+check_wol_ownership after
 snapshot_wol > "$probe/after.json"
 python3 -I -S -B - "$probe/before.json" "$probe/after.json" <<'PY'
 import json, sys
@@ -191,9 +204,14 @@ with open(sys.argv[1]) as f:
 with open(sys.argv[2]) as f:
     after = json.load(f)
 assert before == after, "Observed WOL or persistent network configuration changed"
-print("PASS persistent network configuration and WOL ownership unchanged")
-if not before["runtime"] or any(v is None for v in before["runtime"].values()):
-    print("NOT QUALIFIED: complete hardware WOL observation unavailable; physical Pi check required")
+print("PASS persistent network configuration and installer WOL ownership files unchanged")
+eligible = len(before["runtime"])
+observed = sum(v is not None for v in before["runtime"].values())
+print(f"WOL runtime observation: {observed}/{eligible} eligible wired adapters")
+if not eligible:
+    print("NOT QUALIFIED: no eligible wired adapter; hardware WOL observation not exercised")
+elif observed != eligible:
+    print("NOT QUALIFIED: incomplete hardware WOL observation; physical Pi check required")
 else:
     print("PASS observed hosted NIC WOL modes unchanged (not physical Pi evidence)")
 PY
