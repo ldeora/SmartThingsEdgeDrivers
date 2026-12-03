@@ -516,6 +516,26 @@ jobs:
           candidate="$RUNNER_TEMP/qualified-candidate/computer-host-lan-v$integration-linux-arm64-unsigned-installer"
           chmod 0700 "$candidate"
           bash computer-host-lan/scripts/ci/test_noexec_lifecycle.sh "$candidate" "$agent" both
+  candidate-arm64-stage-a:
+    name: Exact ARM64 fresh monitoring-only and WOL Keep
+    needs: assemble
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: computer-host-lan-complete-unsigned-candidate
+          path: ${{ runner.temp }}/qualified-candidate
+      - name: Prepare disposable systemd VM
+        shell: bash
+        run: bash computer-host-lan/scripts/ci/prepare_disposable_vm.sh aarch64
+      - name: Qualify fresh Stage A monitoring-only installation
+        shell: bash
+        run: |
+          set -euo pipefail
+          read -r integration agent < <(python3 -c 'import json; d=json.load(open("computer-host-lan/release.json")); print(d["integration"], d["agent"])')
+          bash computer-host-lan/scripts/ci/test_stage_a_monitoring.sh "$integration" "$agent"
   published-windows-upgrade:
     name: Published ${{ matrix.baseline }} -> candidate Windows upgrade and rollback
     needs: assemble

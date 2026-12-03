@@ -293,6 +293,36 @@ versioned beta candidate and independent review are required after stable
 v1.0.0 publication. No public release or SmartThings channel change is
 part of this qualification checkpoint.
 
+### Raspberry Pi Stage A — monitoring-only qualification
+
+The Stage A release job uses a checksum-verified assembled ARM64 installer
+on a fresh disposable hosted VM. It explicitly selects disabled power and
+WOL Keep, verifies an inactive and disabled power socket, protocol-v2
+telemetry and HTTP 403 responses from the challenge and all three power
+endpoints without supplying valid credentials or sending a magic packet.
+It compares installer WOL ownership, observed runtime WOL modes where
+available, and persistent network configuration before and after the install.
+Absent or unobservable hardware modes are explicitly not qualified.
+Physical Raspberry Pi evidence is separate and remains mandatory.
+
+For the future physical pilot, use only a separately versioned, reviewed
+beta package after stable v1.0.0 publication. Run the installer as an
+ordinary user: in the wizard select disabled power and **Keep** at the WOL
+step (a fresh wired NIC otherwise defaults to Configure), or use
+`./installer cli install --confirm INSTALL --power disable --wol keep`
+with the actual verified versioned installer filename. Disable the
+SmartThings power-command preference; do not use On or Wake, set a WOL
+MAC override, or create routines invoking them. The existing public Edge
+driver can still send a magic packet and display Starting even with
+power commands disabled. Stage A must not exercise that path.
+
+Record model, OS, kernel/userspace architecture, network transport, and
+`findmnt -T /run` and `findmnt -T /tmp` mount options, together with
+managed-parent modes and before/after WOL ownership and available hardware
+WOL observation. Do not change mount flags, NIC settings, or power
+policy to make a test pass. Never publish MAC addresses, control tokens,
+raw configuration, or identity hashes.
+
 ## Stable qualification
 
 The living stable decision is tracked in issue #119; preserve exact version,
