@@ -83,7 +83,7 @@ class ReleaseVersionTests(unittest.TestCase):
         )
         asset_names = re.compile(
             r"computer-host-lan-v([\w.-]+?)-"
-            r"(?:linux-x64-unsigned-installer|windows-x64-unsigned-setup\.exe)"
+            r"(?:linux-(?:x64|arm64)-unsigned-installer|windows-x64-unsigned-setup\.exe)"
         )
         for name in ("README.md", *USER_DOCS):
             if not name.endswith(".md"):

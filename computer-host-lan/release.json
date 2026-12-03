@@ -33,10 +33,27 @@
   ],
   "release_candidate_tag": "computer-host-lan-v1.0.0-rc.5",
   "linux_installer": {
-    "runtime": "linux-amd64",
     "go_version": "1.25.14",
     "unsigned": true,
-    "reproducible_build_required": true
+    "reproducible_build_required": true,
+    "targets": [
+      {
+        "runtime": "linux-amd64",
+        "goarch": "amd64",
+        "goarch_level_key": "GOAMD64",
+        "goarch_level_value": "v1",
+        "asset_arch": "x64",
+        "runner": "ubuntu-24.04"
+      },
+      {
+        "runtime": "linux-arm64",
+        "goarch": "arm64",
+        "goarch_level_key": "GOARM64",
+        "goarch_level_value": "v8.0",
+        "asset_arch": "arm64",
+        "runner": "ubuntu-24.04-arm"
+      }
+    ]
   },
   "candidate_acceptance": "Exact rc.5 source and nine frozen assets verified, private Edge and physical Gentoo qualification complete, remaining physical coverage disposition accepted for prerelease only, GitHub publication and public assignment separately authorized and verified. https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217#issuecomment-7365269886, https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217#issuecomment-7365328569. Public Edge package 2026-12-03T01:26:23.283399092 assigned 2026-12-03T02:18:01.381986012Z; renewed seven-day soak earliest completion 2026-12-10T02:18:01.381986012Z, conditional on remaining stable gates. rc.4 version-only promotion NO-GO. Historical stable gates: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119. No stable approval. Main's publication metadata is not the source of the immutable rc.5 binaries.",
   "last_published": {

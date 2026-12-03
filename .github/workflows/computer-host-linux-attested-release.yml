@@ -1,5 +1,8 @@
 name: Computer Host LAN authenticated Linux installer
 
+# This workflow currently attests one linux-amd64 installer. The eligibility
+# gate refuses a multi-target manifest until build, verification and draft
+# upload are generalized to cover every configured target (planned v1.2).
 # Dispatch explicitly on an already approved, protected lightweight tag.
 # No PR, branch push, or tag push can automatically sign or publish.
 on:

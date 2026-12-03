@@ -2,7 +2,7 @@
 """Validate that versioned release artifacts describe one immutable release.
 
 SHA-256 integrity is checked separately by the release workflow. This verifier
-prevents passing checksums for the *wrong* version or source commit.
+prevents passing checksums for the wrong version, target or source commit.
 """
 from __future__ import annotations
 
@@ -13,9 +13,11 @@ import re
 from zipfile import ZipFile
 
 if __package__:
-    from .linux_release_metadata import notices_name, validate_metadata
+    from .linux_release_metadata import asset_name, target_notices_name, validate_metadata
+    from .linux_targets import load_targets
 else:
-    from linux_release_metadata import notices_name, validate_metadata
+    from linux_release_metadata import asset_name, target_notices_name, validate_metadata
+    from linux_targets import load_targets
 
 
 def validate_bundle(directory: Path, manifest: dict, commit: str) -> None:
@@ -60,14 +62,24 @@ def validate_bundle(directory: Path, manifest: dict, commit: str) -> None:
             embedded = json.loads(archive.read(member))
             if embedded != manifest:
                 raise ValueError(f"version/release manifest mismatch inside {filename}")
+
+    published = expected_zips | {setups[0]}
     if "linux_installer" in manifest:
-        validate_metadata(directory, manifest, commit)
+        targets = load_targets(manifest)
+        runtimes = {target["runtime"] for target in targets}
+        if "linux-amd64" not in runtimes:
+            raise ValueError("Linux release must retain the linux-amd64 upgrade baseline")
+        for target in targets:
+            runtime = target["runtime"]
+            validate_metadata(directory, manifest, commit, runtime)
+            installer = asset_name(manifest, runtime)
+            published.update({
+                installer,
+                installer + ".sha256",
+                installer + ".build-info.json",
+                target_notices_name(manifest, runtime),
+            })
         from hashlib import sha256
-        installer = f"{name}-linux-x64-unsigned-installer"
-        published = expected_zips | {setups[0], installer,
-                                     installer + ".sha256",
-                                     installer + ".build-info.json",
-                                     notices_name(manifest)}
         sums = directory / "SHA256SUMS.txt"
         entries = {}
         for line in sums.read_text(encoding="ascii").splitlines():
@@ -76,7 +88,9 @@ def validate_bundle(directory: Path, manifest: dict, commit: str) -> None:
                 raise ValueError("invalid or duplicate unified checksum entry")
             entries[match[2]] = match[1]
         if set(entries) != published:
-            raise ValueError("unified checksum manifest does not cover exact release asset set")
+            missing = sorted(published - set(entries))
+            extra = sorted(set(entries) - published)
+            raise ValueError(f"unified checksum manifest does not cover exact release asset set; missing={missing}, extra={extra}")
         for filename, digest in entries.items():
             path = directory / filename
             if path.is_symlink() or not path.is_file() or sha256(path.read_bytes()).hexdigest() != digest:

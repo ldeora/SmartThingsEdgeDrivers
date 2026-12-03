@@ -36,8 +36,19 @@ go mod verify
 go test ./...
 go test -race ./...
 go vet ./...
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o computer-host-linux-installer-test .
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOAMD64=v1 go build -trimpath -o computer-host-linux-installer-amd64 .
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 GOARM64=v8.0 go build -trimpath -o computer-host-linux-installer-arm64 .
 ```
+
+The reviewed release targets are listed in `release.json` and validated by
+`scripts/ci/linux_targets.py`. Release CI builds two independent replicas
+on each target's native hosted runner and verifies byte identity, target
+metadata and target-specific third-party notices. A local cross-build is
+useful for compile checks, but is not a reproducible release artifact or
+physical Raspberry Pi qualification. Build-info JSON now includes `goarch`
+and `goarch_level` for each architecture, including AMD64. This is a
+v1.1 release-tooling change; the published v1.0 assets stay unchanged.
+
 
 Only demo/preview or unprivileged test workflows are appropriate for a
 development build. When an authoritative agent/script/unit changes,
@@ -79,10 +90,11 @@ implementation remains in scripts and retains its own tests.
 | Workflow under repository .github/workflows | Responsibility |
 | --- | --- |
 | computer-host-linux.yml | Python 3.10–3.14, Lua, distro smoke, native cosock, NetworkManager, source archive and separate research-fixture matrix |
-| computer-host-linux-installer.yml | Go, embedded parity, PTY/terminal stress, integration and license evidence |
+| computer-host-linux-installer.yml | Shared native AMD64/ARM64 Go, embedded parity, PTY/terminal stress, integration and license evidence |
+| computer-host-linux-arm64.yml | Native ARM64 Python/Edge, transport and Debian container qualification |
 | computer-host-windows.yml | .NET contract/service/power tests and ARM64 build |
 | computer-host-inno.yml | Native Setup GUI and lifecycle/upgrade/uninstall |
-| computer-host-release.yml | Exact-source unsigned candidate, reproducible Linux binary, Windows installer, archive checks, native AMD64 fresh/upgrade/restore and interrupted-handoff qualification |
+| computer-host-release.yml | Exact-source unsigned candidate, independently reproducible AMD64/ARM64 binaries, Windows installer, archive checks, native AMD64 fresh/upgrade/restore and interrupted-handoff qualification, exact ARM64 lifecycle and combined noexec installer-namespace qualification |
 | computer-host-linux-noexec.yml | Immutable published rc.4 paired exec/noexec control, native handoff/staging refusal smoke and native ARM64 test-only lifecycle |
 | computer-host-docs.yml | Strict tracked links/anchors, generated user/Windows ZIP links and independent pinned actionlint for all workflows |
 | computer-host-linux-attested-release.yml | Separate optional protected attestation workflow, not ordinary release publication |
@@ -106,8 +118,12 @@ negative control is narrowly path-triggered/manual; its green result
 reproduces the old defect rather than qualifying the old installer. Both
 published rc.3 and rc.4 historical upgrade lanes must pass on the exact
 assembled versioned candidate, including the distinguishable rc.4 → rc.5
-→ rc.4 restore → rc.5 sequence. ARM64 is native source/test-only, never an
-rc.5 release asset. Record actual physical Debian/Ubuntu and Gentoo
+→ rc.4 restore → rc.5 sequence. Published rc.5 ARM64 evidence is native
+source/test-only, never a published rc.5 asset. On the isolated v1.1
+qualification branch, the assembled ARM64 binary also runs a combined
+noexec lifecycle in a private installer mount namespace; the AMD64
+host-wide lane and the independent ARM64 source-only lane are retained.
+Record actual physical Debian/Ubuntu and Gentoo
 acceptance separately; never change mount policy or inject failure on a
 working user's host. See the [filesystem qualification record](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/229) and [release gate](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217).
 
@@ -263,9 +279,19 @@ separate. No public assignment or account mutation without explicit approval.
    in the qualification issue; never infer public assignment from GitHub.
 
 Ordinary candidate assets include documentation/source ZIP, Windows x64
-ZIP and Setup.exe, Linux x64 installer, its checksum/build-info/notices
-and unified SHA256SUMS.txt. Verify the precise workflow contract, not this
+ZIP and Setup.exe, and a Linux installer with checksum/build-info/notices
+for each enabled target, plus unified SHA256SUMS.txt. The two-target v1.1
+prototype requires twelve checksummed assets plus the checksum manifest
+(thirteen publication assets; intermediate CI evidence is separate). Verify the precise workflow contract, not this
 summary alone. For redistribution see [notices](THIRD-PARTY-NOTICES.md).
+
+The isolated Raspberry Pi qualification branch combines the rc.5 safety
+baseline and reviewed ARM64 prototype. Its initial CI checkpoint retains
+rc.5 version constants and historical publication metadata; its binaries
+are not the published rc.5 assets and must not be distributed. A separately
+versioned beta candidate and independent review are required after stable
+v1.0.0 publication. No public release or SmartThings channel change is
+part of this qualification checkpoint.
 
 ## Stable qualification
 

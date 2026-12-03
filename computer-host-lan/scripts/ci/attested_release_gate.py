@@ -6,9 +6,16 @@ import subprocess
 import sys
 from pathlib import Path
 
+if __package__:
+    from .linux_targets import load_targets
+else:
+    from linux_targets import load_targets
+
 REPO = "ldeora/SmartThingsEdgeDrivers"
 REPO_ID = 895807249
 PREFIX = "computer-host-lan-v"
+# Legacy job policy; must be requalified with the complete multi-target
+# build/attestation workflow before enabling authenticated v1.1+ releases.
 WORKFLOWS = {
     "computer-host-linux.yml": {"python-tests": 5, "distro-source-smoke": 6,
                                 "Reproducible source archives and checksums": 1},
@@ -38,6 +45,16 @@ def release_identity(env, manifest):
     require(tag == PREFIX + version and env["GITHUB_REF"] == "refs/tags/" + tag, "release tag mismatch")
     require(manifest["release_candidate_tag"] == tag and manifest["release_stage"] == "attestation-ready-v" + version, "manifest is not approved for attestation")
     return sha, tag
+
+
+
+def check_attested_targets(manifest):
+    """Refuse the legacy single-asset attestation path for a multi-target release."""
+    targets = load_targets(manifest)
+    runtimes = {target["runtime"] for target in targets}
+    require(runtimes == {"linux-amd64"},
+            "attested release workflow currently supports linux-amd64 only; "
+            "generalize its build, verification and draft asset matrix before enabling multi-target attestation")
 
 
 def check_ref(ref, sha):
@@ -102,6 +119,7 @@ def gate(phase):
         environments.append(DRAFT)
     require(phase != "draft" or DRAFT in environments, "invalid phase")
     manifest = json.loads(Path("computer-host-lan/release.json").read_text())
+    check_attested_targets(manifest)
     sha, tag = release_identity(env, manifest)
     check_ref(api("git/ref/heads/main"), sha)
     check_ref(api("git/ref/tags/" + tag), sha)

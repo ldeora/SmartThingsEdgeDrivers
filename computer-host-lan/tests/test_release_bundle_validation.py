@@ -75,8 +75,13 @@ class LinuxReleaseTests(unittest.TestCase):
             "edge_driver": "0.4.7-rc.3", "windows_agent": "0.2.8-rc.3",
             "agent_protocol": 2,
             "linux_installer": {
-                "runtime": "linux-amd64", "go_version": "1.25.14",
-                "unsigned": True, "reproducible_build_required": True,
+                "targets": [{
+                    "runtime": "linux-amd64", "goarch": "amd64",
+                    "goarch_level_key": "GOAMD64", "goarch_level_value": "v1",
+                    "asset_arch": "x64", "runner": "ubuntu-24.04",
+                }],
+                "go_version": "1.25.14", "unsigned": True,
+                "reproducible_build_required": True,
             },
         }
         self.name = asset_name(self.manifest)
@@ -108,6 +113,129 @@ class LinuxReleaseTests(unittest.TestCase):
         validate_metadata(self.out, self.manifest, self.commit)
         self.assertEqual((self.out / self.name).read_bytes(),
                          (self.a / self.name).read_bytes())
+
+    def test_arm64_target_build_and_metadata_are_validated(self):
+        import hashlib
+        from scripts.ci.linux_release_metadata import (
+            asset_name, assemble, target_notices_name, validate_metadata,
+        )
+
+        manifest = dict(self.manifest)
+        manifest["linux_installer"] = {
+            **self.manifest["linux_installer"],
+            "targets": [{
+                "runtime": "linux-arm64", "goarch": "arm64",
+                "goarch_level_key": "GOARM64", "goarch_level_value": "v8.0",
+                "asset_arch": "arm64", "runner": "ubuntu-24.04-arm",
+            }],
+        }
+        name = asset_name(manifest, "linux-arm64")
+        a, b, out = (self.root / p for p in ("arm-a", "arm-b", "arm-out"))
+        data = b"arm64 fixture not an executable"
+        digest = hashlib.sha256(data).hexdigest()
+        info = "installer: go1.25.14\n" + "".join(
+            f"\tbuild\t{k}={v}\n" for k, v in (
+                ("GOOS", "linux"), ("GOARCH", "arm64"), ("GOARM64", "v8.0"),
+                ("CGO_ENABLED", "0"), ("-trimpath", "true"), ("vcs", "git"),
+                ("vcs.revision", self.commit), ("vcs.modified", "false"))) + (
+            "\tdep\texample.com/mod\tv1.0.0\th1:fixture=\n")
+        notices = self.root / "THIRD-PARTY-NOTICES-arm64.txt"
+        notices.write_text("Go standard library and runtime\n"
+                           "Module: example.com/mod v1.0.0\n")
+        for folder in (a, b):
+            folder.mkdir()
+            (folder / name).write_bytes(data)
+            (folder / f"{name}.sha256").write_text(f"{digest}  {name}\n")
+            (folder / "go-build-info.txt").write_text(info)
+
+        assemble(a, b, out, manifest, self.commit, notices, "linux-arm64")
+        validate_metadata(out, manifest, self.commit, "linux-arm64")
+        self.assertTrue((out / name).is_file())
+        self.assertTrue((out / target_notices_name(manifest, "linux-arm64")).is_file())
+
+
+    def test_complete_two_target_bundle_and_rejections(self):
+        import hashlib
+        from scripts.ci.linux_release_metadata import assemble, asset_name, target_notices_name
+        from scripts.ci.linux_targets import SUPPORTED_TARGETS
+
+        manifest = {**self.manifest, "linux_installer": {
+            **self.manifest["linux_installer"], "targets": [
+                {"runtime": runtime, **target}
+                for runtime, target in SUPPORTED_TARGETS.items()
+            ],
+        }}
+        name = f"computer-host-lan-v{manifest['integration']}"
+        bundle = self.root / "complete"
+        for runtime, target in SUPPORTED_TARGETS.items():
+            filename = asset_name(manifest, runtime)
+            a, b = (self.root / f"{runtime}-{replica}" for replica in ("a", "b"))
+            data = runtime.encode()
+            digest = hashlib.sha256(data).hexdigest()
+            info = "installer: go1.25.14\n" + "".join(
+                f"\tbuild\t{k}={v}\n" for k, v in (
+                    ("GOOS", "linux"), ("GOARCH", target["goarch"]),
+                    (target["goarch_level_key"], target["goarch_level_value"]),
+                    ("CGO_ENABLED", "0"), ("-trimpath", "true"), ("vcs", "git"),
+                    ("vcs.revision", self.commit), ("vcs.modified", "false"))) + (
+                "\tdep\texample.com/mod\tv1.0.0\th1:fixture=\n")
+            for folder in (a, b):
+                folder.mkdir()
+                (folder / filename).write_bytes(data)
+                (folder / f"{filename}.sha256").write_text(f"{digest}  {filename}\n")
+                (folder / "go-build-info.txt").write_text(info)
+            out = self.root / f"{runtime}-output"
+            assemble(a, b, out, manifest, self.commit, self.notices, runtime)
+            bundle.mkdir(exist_ok=True)
+            for asset in out.iterdir():
+                asset.rename(bundle / asset.name)
+
+        with ZipFile(bundle / f"{name}-source.zip", "w") as archive:
+            archive.writestr(f"{name}/release.json", json.dumps(manifest))
+        with ZipFile(bundle / f"{name}-documentation.zip", "w") as archive:
+            archive.writestr(f"computer-host-lan-docs-v{manifest['integration']}/release.json",
+                             json.dumps(manifest))
+        with ZipFile(bundle / f"{name}-windows-x64-unsigned.zip", "w") as archive:
+            archive.writestr("BUILD-INFO.json", json.dumps({
+                "integration": manifest["integration"], "windows_agent": manifest["windows_agent"],
+                "runtime": "win-x64", "source_commit": self.commit, "unsigned": True,
+            }))
+        (bundle / f"{name}-windows-x64-unsigned-setup.exe").write_bytes(b"fixture")
+        sums = bundle / "SHA256SUMS.txt"
+
+        def refresh_sums():
+            entries = sorted(p for p in bundle.iterdir() if p != sums)
+            sums.write_text("".join(
+                f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in entries))
+
+        refresh_sums()
+        self.assertEqual(len(sums.read_text().splitlines()), 12)
+        self.assertEqual(len(list(bundle.iterdir())), 13)
+        validate_bundle(bundle, manifest, self.commit)
+
+        # A checksum-valid bundle with an incorrect ARM instruction baseline
+        # must fail; a missing ARM asset and an extra checksum entry must fail.
+        arm = asset_name(manifest, "linux-arm64")
+        metadata = bundle / (arm + ".build-info.json")
+        original = metadata.read_text()
+        wrong = json.loads(original)
+        wrong["go_build_info"] = wrong["go_build_info"].replace("GOARM64=v8.0", "GOARM64=v9.0")
+        metadata.write_text(json.dumps(wrong))
+        refresh_sums()
+        with self.assertRaisesRegex(ValueError, "GOARM64"):
+            validate_bundle(bundle, manifest, self.commit)
+        metadata.write_text(original)
+        arm_notices = bundle / target_notices_name(manifest, "linux-arm64")
+        original_notices = arm_notices.read_bytes()
+        arm_notices.unlink()
+        refresh_sums()
+        with self.assertRaisesRegex(ValueError, "missing Linux third-party notices"):
+            validate_bundle(bundle, manifest, self.commit)
+        arm_notices.write_bytes(original_notices)
+        (bundle / "unexpected.txt").write_bytes(b"extra")
+        refresh_sums()
+        with self.assertRaisesRegex(ValueError, "exact release asset set"):
+            validate_bundle(bundle, manifest, self.commit)
 
     def test_notices_asset_matches_linked_modules(self):
         from scripts.ci.linux_release_metadata import notices_name, validate_metadata

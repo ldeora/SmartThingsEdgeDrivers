@@ -1,6 +1,7 @@
 #!/bin/bash
 # Real native systemd lifecycle, only on disposable hosted CI VMs.
-# AMD64: assembled checksum-verified asset. ARM64: native test-only build.
+# AMD64 and ARM64: assembled checksum-verified assets; ARM64 also retains
+# the independent native test-only source build lane.
 # No actual shutdown, reboot, suspend or Wake-on-LAN command is sent.
 set -euo pipefail
 test "$GITHUB_ACTIONS" = true
@@ -18,8 +19,12 @@ case "$(uname -m)" in
     (cd "$RUNNER_TEMP/qualified-candidate"; sha256sum -c SHA256SUMS.txt)
     ;;
   aarch64)
-    test "$candidate" = "$RUNNER_TEMP/chl-arm64-NOT-FOR-RELEASE"
     test "$policy" = both
+    if [ "$candidate" != "$RUNNER_TEMP/chl-arm64-NOT-FOR-RELEASE" ]; then
+      integration=$(python3 -c 'import json; print(json.load(open("computer-host-lan/release.json"))["integration"])')
+      test "$candidate" = "$RUNNER_TEMP/qualified-candidate/computer-host-lan-v$integration-linux-arm64-unsigned-installer"
+      (cd "$RUNNER_TEMP/qualified-candidate"; sha256sum -c SHA256SUMS.txt)
+    fi
     ;;
   *) exit 2 ;;
 esac
