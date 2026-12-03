@@ -1,14 +1,20 @@
 # Disposable Windows runner only; no physical power action.
-param([Parameter(Mandatory)][string]$Integration,[Parameter(Mandatory)][string]$AgentVersion)
+param([Parameter(Mandatory)][string]$Integration,[Parameter(Mandatory)][string]$AgentVersion,[Parameter(Mandatory)][ValidateSet('rc.3','rc.4')][string]$Baseline)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Disposable hosted runner required' }
 $programs = Join-Path $env:ProgramFiles 'Computer Host Agent'
 $state = Join-Path $env:ProgramData 'ComputerHostAgent'
 $snapshot = "$programs.upgrade-rollback"
 if ((Get-Service ComputerHostAgent -ErrorAction SilentlyContinue) -or (Test-Path $programs) -or (Test-Path $state) -or (Test-Path $snapshot)) { throw 'Runner is not clean' }
-$old = Join-Path $env:RUNNER_TEMP 'computer-host-lan-v1.0.0-rc.3-windows-x64-unsigned-setup.exe'
-Invoke-WebRequest -Uri 'https://github.com/ldeora/SmartThingsEdgeDrivers/releases/download/computer-host-lan-v1.0.0-rc.3/computer-host-lan-v1.0.0-rc.3-windows-x64-unsigned-setup.exe' -OutFile $old
-if ((Get-FileHash -LiteralPath $old).Hash -ine 'fdc7e183f12750a91b44fe80b7d14ac9bcb2344b8fccd5ecbfafddce0759c4e6') { throw 'Published rc.3 checksum mismatch' }
+switch ($Baseline) {
+  'rc.3' { $oldVersion = '0.2.8-rc.3'; $oldDigest = 'fdc7e183f12750a91b44fe80b7d14ac9bcb2344b8fccd5ecbfafddce0759c4e6' }
+  'rc.4' { $oldVersion = '0.2.9-rc.4'; $oldDigest = '636b6d9e213866d9af9663c3fd9bcfbee9376a4baeb4c700ae96083362e06c16' }
+  default { throw 'Unsupported historical baseline' }
+}
+$oldName = "computer-host-lan-v1.0.0-$Baseline-windows-x64-unsigned-setup.exe"
+$old = Join-Path $env:RUNNER_TEMP $oldName
+Invoke-WebRequest -Uri "https://github.com/ldeora/SmartThingsEdgeDrivers/releases/download/computer-host-lan-v1.0.0-$Baseline/$oldName" -OutFile $old
+if ((Get-FileHash -LiteralPath $old).Hash -ine $oldDigest) { throw "Published $Baseline checksum mismatch" }
 $dir = Join-Path $env:RUNNER_TEMP 'qualified-candidate'
 $entries = @(Get-Content -LiteralPath (Join-Path $dir 'SHA256SUMS.txt'))
 if ($entries.Count -ne 8) { throw 'Unexpected release manifest count' }
@@ -61,9 +67,9 @@ function AssertContinuity {
   if (Test-Path -LiteralPath $snapshot) { throw 'Rollback snapshot left behind' }
   AssertFirewall $port
 }
-RunSetup $old "/HUBIP=$hub /ENABLEPOWER=1" 0 'published-rc3'
-$null = AssertRuntime '0.2.8-rc.3' 8765
-# Setup has no custom port switch. Customize the installed rc.3 configuration
+RunSetup $old "/HUBIP=$hub /ENABLEPOWER=1" 0 "published-$Baseline"
+$null = AssertRuntime $oldVersion 8765
+# Setup has no custom port switch. Customize the installed historical configuration
 # and its actual firewall rule, then prove it is working before the upgrade.
 Stop-Service ComputerHostAgent
 $cfg = Get-Content -LiteralPath $config -Raw | ConvertFrom-Json
@@ -71,8 +77,8 @@ $cfg.HostAgent.Port = $port
 [IO.File]::WriteAllText($config, ($cfg | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
 Get-NetFirewallRule -PolicyStore PersistentStore -Name 'ComputerHostAgent-TCP8765' | Get-NetFirewallPortFilter | Set-NetFirewallPortFilter -LocalPort $port | Out-Null
 Start-Service ComputerHostAgent
-$baselineActions = AssertRuntime '0.2.8-rc.3' $port
-if ($baselineActions -notin @('','reboot,shutdown,suspend')) { throw 'Unexpected rc.3 power actions' }
+$baselineActions = AssertRuntime $oldVersion $port
+if ($baselineActions -notin @('','reboot,shutdown,suspend')) { throw "Unexpected $Baseline power actions" }
 if (-not $baselineActions) { Write-Warning 'Runner cannot advertise power; only opt-in preservation is qualified here' }
 $idHash = (Get-FileHash -LiteralPath $id).Hash
 $keyHash = (Get-FileHash -LiteralPath $key).Hash
@@ -82,10 +88,10 @@ AssertContinuity
 # The separately built fixture changes only the expected version passed by
 # Setup to the real post-copy health gate. It cannot be released.
 RunSetup $fixture '' 17 'fault-only-setup'
-if ((AssertRuntime '0.2.8-rc.3' $port) -cne $baselineActions) { throw 'Setup rollback lost power availability' }
+if ((AssertRuntime $oldVersion $port) -cne $baselineActions) { throw 'Setup rollback lost power availability' }
 AssertContinuity
 if ((Get-FileHash -LiteralPath $exe).Hash -cne $exeHash -or (Get-FileHash -LiteralPath $config).Hash -cne $configHash) { throw 'Setup rollback did not restore original binary/config bytes' }
-Write-Host 'PASS post-copy Setup failure restored published rc.3'
+Write-Host "PASS post-copy Setup failure restored published $Baseline"
 # Also exercise the actual candidate ZIP rollback path with its supported
 # ExpectedVersion parameter; no mutation of the downloaded candidate.
 $unpack = Join-Path $env:RUNNER_TEMP 'cross-version-zip'
@@ -98,11 +104,11 @@ if ($LASTEXITCODE -eq 0) { throw 'ZIP fault unexpectedly succeeded' }
 # The expected native failure has been consumed; Start-Process does not reset LASTEXITCODE.
 $global:LASTEXITCODE = 0
 if ((Get-Content -LiteralPath $diag -Raw) -notmatch 'Agent health, version, or identity could not be confirmed' -or (Get-Content -LiteralPath $diag -Raw) -notmatch 'Previous application files, supported firewall configuration and service restored') { throw 'Expected ZIP health-gate rollback missing' }
-if ((AssertRuntime '0.2.8-rc.3' $port) -cne $baselineActions) { throw 'ZIP rollback lost power availability' }
+if ((AssertRuntime $oldVersion $port) -cne $baselineActions) { throw 'ZIP rollback lost power availability' }
 AssertContinuity
 if ((Get-FileHash -LiteralPath $exe).Hash -cne $exeHash -or (Get-FileHash -LiteralPath $config).Hash -cne $configHash) { throw 'ZIP rollback did not restore original binary/config bytes' }
-Write-Host 'PASS candidate ZIP failure restored published rc.3'
+Write-Host "PASS candidate ZIP failure restored published $Baseline"
 RunSetup $setup '' 0 'exact-candidate-setup'
 if ((AssertRuntime $AgentVersion $port) -cne $baselineActions) { throw 'Upgrade changed power availability' }
 AssertContinuity
-Write-Host 'PASS published rc.3 -> exact candidate Setup, preserved custom port, firewall, identity, key and power preference'
+Write-Host "PASS published $Baseline -> exact candidate Setup, preserved custom port, firewall, identity, key and power preference"
