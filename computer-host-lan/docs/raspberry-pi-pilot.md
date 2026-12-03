@@ -43,7 +43,8 @@ name=computer-host-lan-v1.1.0-beta.1-linux-arm64-unsigned-installer
     for f in "$name" "$name.sha256" "$name.build-info.json" \
         computer-host-lan-v1.1.0-beta.1-linux-arm64-third-party-notices.txt \
         SHA256SUMS.txt; do
-        test -f "$f" && test ! -L "$f"
+        test -f "$f"
+        test ! -L "$f"
     done
     sha256sum --check "$name.sha256"
     sha256sum --check --ignore-missing SHA256SUMS.txt
