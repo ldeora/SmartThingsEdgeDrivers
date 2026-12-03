@@ -5,11 +5,11 @@ local Edge driver and lightweight host agent. No additional broker, cloud
 account or Home Assistant installation is required; SmartThings itself
 uses its platform services.
 
-**Release documentation: [v1.0.0-rc.5](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.5).**
-For public availability, see the versioned release page and [release history](CHANGELOG.md).
-Use matching trusted release packages; if the rc.5 page is unavailable,
-use v1.0.0-rc.4 and its [matching release documentation](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0-rc.4/computer-host-lan/README.md). GitHub release
-availability and SmartThings driver assignment are separate.
+**Current published release: [v1.0.0-rc.5](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.5).**
+Published on GitHub and assigned to the public SmartThings Edge channel on
+2026-12-03 UTC. Use matching trusted release packages; see the
+[release history](CHANGELOG.md). GitHub release availability and
+SmartThings driver assignment are separate.
 
 ## Get started
 
@@ -36,7 +36,7 @@ the port to the Internet. See [security](SECURITY.md).
 
 | Platform | Requirements and qualification |
 | --- | --- |
-| Linux | x86-64, systemd, Python 3.10+, Avahi for discovery. The exact rc.4 candidate passed Gentoo physical upgrade, monitoring, power, CPU load/resume, maintenance and fresh-identity onboarding with a real hub. The rc.5 installer supports non-executable /run and temporary storage with protected writable, executable /usr/libexec staging. Native CI includes historical rc.3/rc.4 upgrade and restore coverage; see the qualification record for exact version and physical scope. |
+| Linux | x86-64, systemd, Python 3.10+, Avahi for discovery. The exact rc.5 installer passed physical Gentoo upgrade, monitoring, power, five suspend/wake cycles, repair, historical restore and retained-state reinstall with a real hub. Native Ubuntu CI verifies non-executable /run and temporary storage and historical rc.3/rc.4 upgrade and restore; protected /usr/libexec staging must be writable and executable. Physical Gentoo used executable /run and /tmp; naturally occurring noexec Debian/Ubuntu hardware coverage remains outstanding. |
 | Windows | Windows 11 x64 target; self-contained .NET runtime. Automated Windows Server CI includes installer, service, protocol and published rc.3 and rc.4 upgrade/rollback checks. Earlier volunteer hardware tests are positive; version-specific physical Windows acceptance remains unverified unless recorded in the qualification tracker. |
 | Windows ARM64 | Cross-build only, no qualified ARM64 graphical installer. |
 

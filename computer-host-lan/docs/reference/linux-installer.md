@@ -367,7 +367,7 @@ requests. Fault-injection fixtures are not proof of arbitrary physical
 power-loss durability. Real Gentoo results establish only the exact
 reported build/platform; second Linux and Windows acceptance remain
 separately tracked in [issue #119](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119).
-See [development and release process](../development.md) and the [rc.5 qualification record](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/229). Hosted mount tests establish only their measured mount/process scope; native ARM64 source testing is not a shipping ARM64 artifact. The native interrupted-handoff fixture covers post-exec loss before the request is supplied, not arbitrary interruption during copy or an applied transaction. Separate journal recovery tests establish their own fixture-specific behavior. Physical Debian/Ubuntu and Gentoo rc.5 acceptance is still required.
+See [development and release process](../development.md) and the [rc.5 qualification record](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/229). Hosted mount tests establish only their measured mount/process scope; native ARM64 source testing is not a shipping ARM64 artifact. The native interrupted-handoff fixture covers post-exec loss before the request is supplied, not arbitrary interruption during copy or an applied transaction. Separate journal recovery tests establish their own fixture-specific behavior. See the exact versioned publication and physical evidence below; naturally occurring noexec Debian/Ubuntu hardware coverage remains outstanding.
 
 ### rc.5 pre-version-bump qualification record
 
@@ -389,8 +389,8 @@ establish mount policy. No version-only stable promotion of rc.4.
 
 All applicable PR-head workflows succeeded on the listed heads. The final
 interruption increment had 14 successful release jobs. These are separate
-historical qualification runs, not a claim that the future versioned
-rc.5 asset has passed. Preserve the immutable rc.4 publication record.
+historical qualification runs, not evidence for the final versioned
+rc.5 asset. Preserve the immutable rc.4 publication record.
 
 - The rc.3 historical lane demonstrates distinct restored agent, unit,
   drop-in and runtime version. The rc.4 lane demonstrates refusal,
@@ -433,3 +433,34 @@ Require explicit disposition of any missing physical coverage, independent
 review and separate GitHub publication and public driver assignment
 approval. Start a new soak after actual public distribution; the rc.4
 soak cannot qualify a functionally changed rc.5 candidate.
+
+## Published rc.5 qualification
+
+The exact published source `e543e59735151ad785f3bff8111453810b3da089` passed all seven applicable
+workflows, including the [15-job release run](https://github.com/ldeora/SmartThingsEdgeDrivers/actions/runs/47008192618),
+[installer integration](https://github.com/ldeora/SmartThingsEdgeDrivers/actions/runs/47010205349)
+and [native noexec regression](https://github.com/ldeora/SmartThingsEdgeDrivers/actions/runs/47010210677).
+Both pinned historical noexec upgrade lanes passed with distinct agent
+versions, including rc.4 → rc.5 → rc.4 → rc.5. Windows rc.3/rc.4
+upgrade and rollback passed in native hosted CI. The Linux AMD64 installer
+was independently reproduced; native Linux ARM64 remains source/test-only.
+
+[Physical Gentoo A–G acceptance](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217#issuecomment-7364939100) used the frozen
+installer and exact Edge package. `/run` and `/tmp` were executable tmpfs;
+protected handoff storage was a separate writable executable `/usr` Btrfs
+subvolume. Upgrade, repair, historical restore/re-upgrade, retained-state
+uninstall/reinstall, credential continuity and clean recovery passed.
+Five suspend/wake cycles passed (22–24 s to Suspended, 6–7 s to Running),
+and shutdown/WOL after reboot and retained-state reinstall passed.
+This does not establish physical noexec, fresh-identity-specific rc.5
+coverage or additional physical Windows behavior. The [review disposition](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217#issuecomment-7364992194)
+accepts native Linux CI plus Gentoo for this prerelease only; the remaining
+physical coverage is explicitly outstanding.
+
+[GitHub publication](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217#issuecomment-7365269886) completed 2026-12-03T02:14:14Z;
+all nine published asset digests and separately downloaded checksums match
+the frozen set. [Public Edge assignment](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217#issuecomment-7365328569) of exact package
+`2026-12-03T01:26:23.283399092` completed 2026-12-03T02:18:01.381986012Z.
+Renewed seven-day soak starts at that timestamp; earliest completion
+2026-12-10T02:18:01.381986012Z subject to remaining stable gates.
+No stable approval, rebuild, repackage or tag/asset change.
