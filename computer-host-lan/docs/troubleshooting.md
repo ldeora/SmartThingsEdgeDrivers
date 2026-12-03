@@ -140,6 +140,85 @@ The agent reports the time since Windows last really started, the same value as 
 
 Stop and preserve installation identity, credentials, rollback material and journals. Follow [upgrade and recovery](upgrade.md); do not purge state or delete a pending protected journal to bypass refusal. After rc.2 uninstall, use menu option 1 and REUSE before attempting historical restore. If reuse cannot be validated, seek support; a deliberate [completely fresh installation](upgrade.md#start-completely-fresh) creates a different SmartThings device and requires rebuilding routines. Never use that path simply to repair an upgrade.
 
+### Linux installer filesystem refusal
+
+The published rc.3 and rc.4 installers can report `outcome_unknown`
+before installing anything when `/run` is mounted `noexec`. On an affected
+host, use the corrected rc.5 release when available; do not make `/run`
+or temporary storage executable as a workaround. Keep the existing agent,
+identity, credentials and recovery material. A version-matched installer
+must be obtained from the trusted release page, not an ordinary CI build.
+
+The rc.5 installer supports `noexec` on `/run` and its bundled temporary
+storage, but the fixed protected executable handoff location under
+`/usr/libexec/computer-host-lan-handoff` must be writable and executable.
+The following refusal codes distinguish problems:
+
+| Code | What to check |
+| --- | --- |
+| `handoff_noexec` | Actual mount policy at the protected staging directory (or its existing parent) |
+| `handoff_unavailable` | Root ownership, real directories, permissions, free/writable storage and executable mount policy |
+| `untrusted_root_launcher` | Obtain a verified installer, run as an ordinary user; do not call internal bootstrap modes |
+| `unsafe_managed_parent` | Root ownership, directory type and no group/other write permission on managed parents and their ancestors |
+
+Have an administrator inspect the reported layout. Read-only inspection
+commands include `findmnt -T /run`, `findmnt -T /tmp`,
+`findmnt -T /usr/libexec` (or the nearest existing parent), and
+`namei -l /opt/linux-host-agent`, `namei -l /etc/systemd/system`,
+`namei -l /etc/systemd/system/linux-host-agent.service.d` and
+`namei -l /etc/avahi/services`. A missing managed leaf is not itself
+an unsafe parent. For staging also inspect
+`namei -l /usr/libexec/computer-host-lan-handoff` if present.
+Do not recursively change permissions or ownership, follow unexpected
+links, disable mount restrictions or delete installer state. Correct only
+a verified unsafe layout in accordance with the administrator's policy;
+if the protected executable storage cannot be provided, the installer
+cannot perform privileged operations on that layout.
+
+A definite pre-bootstrap refusal does not establish that an earlier
+transaction is clean. For an unknown result, check status first and do
+not retry a modifying operation blindly. If recovery reports an unsafe
+managed parent and a pending transaction, retain the evidence, correct
+the verified path and retry **Recover**, not Upgrade or Install.
+
+### Abandoned Linux installer handoffs
+
+In rc.5 and later, the installer creates a root-owned 0700 directory
+`/usr/libexec/computer-host-lan-handoff`. It normally contains no files
+after an operation. Abrupt termination or shutdown may leave a
+`handoff-<32 lowercase hexadecimal digits>/installer` entry (a full or
+partial installer copy). These copies persist across reboot and uninstall,
+are not reused by the installer, and are not automatically reclaimed.
+There is no need to remove an empty staging root.
+
+An administrator may inspect it locally, for example:
+
+```sh
+sudo ls -ld -- /usr/libexec/computer-host-lan-handoff
+sudo ls -la -- /usr/libexec/computer-host-lan-handoff
+```
+
+Use the following limited cleanup procedure only during an exclusive
+maintenance window when **all** installer, elevation and bootstrap
+processes are known to have exited, no transaction is active or pending,
+and no new installer can start. Status alone or an available bootstrap
+lock is not proof of this: staging precedes that lock. If any process,
+transaction, entry or ownership is uncertain, leave it in place and seek
+support.
+
+Inspect the exact entry using `ls -ld` and `stat` without following
+links; confirm the staging root and its parent chain are protected real
+directories. Confirm the selected child is a root-owned 0700 real
+directory with the expected name and contains only the expected
+root-owned regular single-link `installer` file (or is empty).
+Remove only that verified inactive file, then remove its now-empty
+directory with `rmdir`. Do not execute a retained copy, use recursive
+deletion, wildcard deletion or an automated sweep, or remove unknown
+entries. The installed helper `/usr/libexec/computer-host-lan`, its
+promotion siblings, `/var/lib/computer-host-installer`, private state,
+backups and journals are **not** abandoned handoff copies and must not be
+removed as part of this procedure.
+
 ### Windows state or configuration refusal
 
 If Setup or the ZIP installer reports unusual state ownership or permissions,

@@ -45,9 +45,52 @@ supported already-authorized elevation, never waits for a password.
 Interactive sudo/doas/run0/terminal su support is explicit; do not retry
 another provider after denial.
 
-The protected handoff snapshots the running executable, binds its digest and
-copies/checks it in root-private storage before root execution; never run
-a caller-writable extracted Python tree as root. The root bootstrap validates
+The rc.5 protected handoff snapshots the running executable as data in a
+caller-private directory, binds its SHA-256 digest and copies/checks it in
+a fresh root-private executable directory under
+`/usr/libexec/computer-host-lan-handoff`. The published rc.3 and rc.4
+installers used executable storage under `/run/computer-host-lan` instead;
+the old executable path is not accepted by the corrected root bootstrap.
+
+The isolated system Python launcher walks the fixed root-owned parent
+chain with pinned directory descriptors, no-follow opens and inode checks.
+Existing directories must not be group/world writable; missing
+`/usr/libexec` may be created under verified `/usr`. Never normalize
+existing administrator directories. The handoff root and random
+`handoff-<32 lowercase hexadecimal digits>` subdirectory have mode 0700,
+as does the root-owned single-link regular executable named `installer`.
+Validate the caller-owned snapshot directory (0700) and regular snapshot
+(0600, one link, bounded size), source metadata stability, complete copy
+and digest; sync the file and directory publication. Check destination
+`fstatvfs` for `ST_NOEXEC` before execution. The Go bootstrap independently
+checks the fixed path, directory/file metadata and the running executable's
+inode. No fallback path, environment-selected staging, memfd, mount
+policy change, or caller-owned root execution. Writable, executable,
+protected storage at the fixed location is required even for privileged
+status and recovery.
+
+Bundled read-only inspection and planning invoke the known extracted
+shell launcher through absolute `/bin/sh` with separate arguments, as the
+ordinary user. Neither the temporary executable snapshot nor the bundled
+read-only shell script needs an executable temporary filesystem.
+An explicit external `-api` launcher retains direct-execution validation;
+it is not silently interpreted as a shell script. Runtime coordination
+locks remain under `/run`, which need not allow execution.
+
+The launcher deletes only its own verified staging entry after a known
+completed child or definite pre-exec failure, using descriptor-relative
+identity checks. Unknown or interrupted entries remain private and inert.
+A crash, abrupt termination or shutdown may leave a complete or partial
+copy of the installer on persistent storage; reboot and normal uninstall
+do not reclaim it. Each complete copy occupies approximately the size of
+the standalone installer. The root directory itself is retained even when
+empty. No automated sweep or reuse in rc.5; lifetime-lock-based reclamation
+is deferred to a separate design. See [safe administrator guidance](../troubleshooting.md#abandoned-linux-installer-handoffs).
+Cleanup failure must not convert a committed result into a failed
+transaction. Never confuse these executable copies with the installed
+helper or durable journal/payload stage.
+
+Never run a caller-writable extracted Python tree as root. The root bootstrap validates
 the embedded allowlist, prepares the installed helper under
 /usr/libexec/computer-host-lan and uses only fixed system interpreter
 locations (Python 3.10+, isolated -I -S -B). No elevated custom Python,
@@ -79,8 +122,16 @@ secrets_included=false and optional WOL outcome. Never echo exceptions,
 UUID, key, credential metadata, MAC, IP, interface/profile identifiers or
 private journal content. Validate runtime version before reporting it.
 CLI exit status: 0 completed, 1 failure/unknown, 2 invalid invocation,
-3 outstanding recovery/cleanup. Lost reply after authorization is not proof
-of no mutation. Status is not permission to recover an active transaction.
+3 outstanding recovery/cleanup. A definite launcher refusal before successful child execution is reported
+with the fixed sanitized schema-1 envelope: `handoff_noexec` for
+non-executable staging storage, `handoff_unavailable` for unavailable or
+unsafe staging, and `untrusted_root_launcher` for snapshot/copy integrity
+or bootstrap-path rejection. The outer decoder validates the complete
+allowed envelope, not arbitrary stderr or a partial error code.
+After possible child execution, a lost or invalid result remains
+`outcome_unknown`; never classify it as a definite pre-bootstrap failure.
+A missing transaction-state field is not evidence that an earlier journal
+is clean. Status is not permission to recover an active transaction.
 
 ## Exclusive ownership and durability
 
@@ -92,6 +143,7 @@ of no mutation. Status is not permission to recover an active transaction.
 | /var/lib/computer-host-installer/staging/stage.lock | Staging coordination |
 | /var/backups/linux-host-agent/snapshot-* | Private managed-file snapshots |
 | /usr/libexec/computer-host-lan and controlled siblings | Installed helper and bounded promotion/rollback |
+| /usr/libexec/computer-host-lan-handoff | Independent executable handoff root; not journal or payload staging |
 
 Respect the lock ordering and hold ownership across each transition. Do not
 drop/reacquire exclusion between eligibility and mutation; do not unlock an
@@ -133,7 +185,21 @@ Unknown schema and unsafe ownership fail closed.
 The managed file allowlist is defined by MANAGED_PATHS in install_core.py;
 see the [installation inventory](../install-linux.md#whats-installed-and-what-stays-on-uninstall).
 It does not authorize entire directory deletion or arbitrary system unit
-changes. Supported stable service state (active/enabled versus stopped/
+changes. The rc.5 Go bootstrap checks the protected managed-parent chains
+before helper promotion for install, upgrade, repair, uninstall and
+historical restore, while holding the existing shared lifecycle exclusion.
+The Python backend enforces the same policy before mutation and before
+applied rollback. Check `/`, every existing ancestor and the fixed parent
+paths `/opt/linux-host-agent`, `/etc/systemd/system`,
+`/etc/systemd/system/linux-host-agent.service.d` and `/etc/avahi/services`
+for real root-owned directories with no group/other write permission.
+Missing managed parents may be created beneath a verified ancestor;
+symlinks, non-directories, unsafe modes and owners are refused. No automatic
+chmod/chown or remount. A refusal is `unsafe_managed_parent`; status and
+pre-apply/terminal recovery remain available where other prerequisites pass.
+If an applied rollback requires an unsafe parent, retain recovery evidence,
+report `recovery_required` transaction state with `unsafe_managed_parent`,
+and require administrator correction before retrying recovery. Supported stable service state (active/enabled versus stopped/
 disabled) and managed file content/modes are rollback scope; transitional
 or unsafe service states are refused/normalized rather than promised exact
 reconstruction. Inspect/plan do not install. The engine does not change
@@ -301,4 +367,4 @@ requests. Fault-injection fixtures are not proof of arbitrary physical
 power-loss durability. Real Gentoo results establish only the exact
 reported build/platform; second Linux and Windows acceptance remain
 separately tracked in [issue #119](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119).
-See [development and release process](../development.md).
+See [development and release process](../development.md) and the [rc.5 qualification record](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/229). Hosted mount tests establish only their measured mount/process scope; native ARM64 source testing is not a shipping ARM64 artifact. The native interrupted-handoff fixture covers post-exec loss before the request is supplied, not arbitrary interruption during copy or an applied transaction. Separate journal recovery tests establish their own fixture-specific behavior. Physical Debian/Ubuntu and Gentoo rc.5 acceptance is still required.
