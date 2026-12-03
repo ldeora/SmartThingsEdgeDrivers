@@ -1,12 +1,14 @@
 # Computer Host LAN — release history
 
-## v1.0.0-rc.5
+## v1.0.0-rc.5 — published 2026-12-03 UTC
 
-[Release notes](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.5) · [Qualification record](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/229)
+[Published release notes](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.5) · [Qualification record](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/229)
 
 - Linux installer: protected executable handoff uses a dedicated root-private directory under /usr/libexec; bundled read-only inspection and planning support noexec temporary storage. Keep /run and temporary mount protections in place (#229).
 - Linux installer: consistent managed parent-directory validation before helper promotion and managed mutation, including historical restore and applied rollback; precise refusal without automatic permission changes (#227).
 - Linux installer: distinguish definite pre-bootstrap staging failure from uncertain outcomes; retain interrupted executable copies privately without reuse or automatic reclamation. Protocol v2, agent behavior, SmartThings capabilities and Windows installer behavior remain unchanged apart from version identifiers.
+
+- Qualification: exact versioned native CI and physical Gentoo lifecycle passed; remaining physical Debian/Ubuntu and Windows coverage is explicitly documented and accepted for this prerelease. Public Edge assignment and renewed seven-day soak began 2026-12-03 UTC; see the [release qualification record](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217).
 
 ## v1.0.0-rc.4 — published 2026-12-02 UTC
 
