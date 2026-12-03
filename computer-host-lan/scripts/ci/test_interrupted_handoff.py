@@ -309,10 +309,6 @@ def main():
     literal = launcher_literal(checkout, image)
     for path in (*MANAGED, ROOT):
         assert not path.exists() and not path.is_symlink()
-    # Linux subreaper: when the fixture kills the launcher, its exact
-    # child is reparented to this supervisor rather than PID 1.
-    libc = ctypes.CDLL(None, use_errno=True)
-    assert libc.prctl(36, 1, 0, 0, 0) == 0, "PR_SET_CHILD_SUBREAPER failed"
     probe_noexec()
     cli(candidate, caller, "install", "installed",
         "--confirm", "INSTALL", "--power", "enable", "--wol", "leave")
@@ -320,9 +316,17 @@ def main():
     cli(candidate, caller, "status", "passed")
     assert staged_paths() == set()
     before = tree_fingerprint(MANAGED)
-    orphan, orphan_fingerprint = run_handoff(
-        literal, image, expected_digest, caller, set(), True
-    )
+    # Adopt only the interrupted launcher's child, not descendants of
+    # ordinary CLI operations. run_handoff reaps that child before return.
+    libc = ctypes.CDLL(None, use_errno=True)
+    pr_set_child_subreaper = 36
+    assert libc.prctl(pr_set_child_subreaper, 1, 0, 0, 0) == 0, "PR_SET_CHILD_SUBREAPER failed"
+    try:
+        orphan, orphan_fingerprint = run_handoff(
+            literal, image, expected_digest, caller, set(), True
+        )
+    finally:
+        assert libc.prctl(pr_set_child_subreaper, 0, 0, 0, 0) == 0, "Clearing child subreaper failed"
     assert tree_fingerprint(MANAGED) == before
     assert runtime(release["agent"]) == pid
     fresh, _ = run_handoff(
