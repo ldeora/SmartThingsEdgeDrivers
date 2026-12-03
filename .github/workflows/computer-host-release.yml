@@ -419,6 +419,25 @@ jobs:
         run: |
           set -euo pipefail
           bash computer-host-lan/scripts/ci/test_published_noexec_upgrade.sh "$BASELINE"
+  candidate-interrupted-handoff:
+    name: Assembled Linux AMD64 interrupted protected handoff
+    needs: assemble
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: computer-host-lan-complete-unsigned-candidate
+          path: ${{ runner.temp }}/qualified-candidate
+      - name: Prepare disposable systemd VM
+        shell: bash
+        run: bash computer-host-lan/scripts/ci/prepare_disposable_vm.sh x86_64
+      - name: Interrupt the exact assembled installer handoff and verify fresh retry
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash computer-host-lan/scripts/ci/test_interrupted_handoff.sh
   published-windows-upgrade:
     name: Published rc.3 -> candidate Windows upgrade and rollback
     needs: assemble
