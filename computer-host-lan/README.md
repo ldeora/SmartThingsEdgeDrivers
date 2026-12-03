@@ -51,7 +51,7 @@ publication establishes every computer's power-state compatibility.
 
 ## Release and source
 
-Integration 1.1.0-beta.1; Linux agent/ candidate Edge 0.5.0-beta.1; Windows agent 0.3.0-beta.1;
+Integration 1.1.0-beta.1; Linux agent/candidate Edge 0.5.0-beta.1; Windows agent 0.3.0-beta.1;
 protocol v2. See [release history](CHANGELOG.md) and the [release qualification record](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217) and [historical stable gates](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119).
 The packages are unsigned: verify SHA-256 against the trusted versioned
 release; checksums do not authenticate the publisher. The source ZIP is

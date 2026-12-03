@@ -38,12 +38,17 @@ In a private download directory, run as your ordinary user:
 
 ~~~sh
 name=computer-host-lan-v1.1.0-beta.1-linux-arm64-unsigned-installer
-test -f "$name" && test -f "$name.sha256"
-test -f "$name.build-info.json"
-test -f computer-host-lan-v1.1.0-beta.1-linux-arm64-third-party-notices.txt
-sha256sum --check "$name.sha256"
-sha256sum --check --ignore-missing SHA256SUMS.txt
-python3 -m json.tool "$name.build-info.json"
+(
+    set -eu
+    for f in "$name" "$name.sha256" "$name.build-info.json" \
+        computer-host-lan-v1.1.0-beta.1-linux-arm64-third-party-notices.txt \
+        SHA256SUMS.txt; do
+        test -f "$f" && test ! -L "$f"
+    done
+    sha256sum --check "$name.sha256"
+    sha256sum --check --ignore-missing SHA256SUMS.txt
+    python3 -m json.tool "$name.build-info.json"
+)
 ~~~
 
 Do not proceed unless all four ARM64 files are present, each reports OK in the unified manifest check, and the installer digest and build-info match the maintainer's approved record (integration 1.1.0-beta.1, Linux agent 0.5.0-beta.1, runtime linux-arm64, exact candidate commit). A missing or mismatched file is a stop condition. Do not run any rc.5-labelled ARM64 build, source script or unqualified CI artifact.
