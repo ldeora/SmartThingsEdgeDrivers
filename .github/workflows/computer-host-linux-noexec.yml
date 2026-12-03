@@ -8,7 +8,6 @@ on:
       - 'computer-host-lan/scripts/ci/test_candidate_handoff_noexec.sh'
       - 'computer-host-lan/scripts/ci/test_noexec_lifecycle.sh'
       - 'computer-host-lan/scripts/ci/prepare_disposable_vm.sh'
-      - 'computer-host-lan/docs/reference/rc5-filesystem-design.md'
       - '.github/workflows/computer-host-linux-noexec.yml'
   workflow_dispatch:
 

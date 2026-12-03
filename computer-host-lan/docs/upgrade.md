@@ -46,7 +46,12 @@ not interrupted-transaction recovery. If a transaction is pending, choose
 **5 — Recover** (or `-recover`), review and type RECOVER. Recovery rolls back
 interrupted work or finishes terminal cleanup; it does not resume a historical
 operation. If the protected helper/journal cannot be verified, stop and retain
-all evidence; never delete journal, staging or backup files to force progress.
+all evidence; never delete journal, transaction staging or backup files to force progress.
+For rc.5 filesystem-specific refusal or abandoned executable handoff copies,
+see [Linux filesystem troubleshooting](troubleshooting.md#linux-installer-filesystem-refusal).
+An abandoned handoff is not a pending transaction; it must not be used to
+resume an operation. Do not retry a modifying action until the previous
+outcome is understood.
 Windows: Setup and ZIP upgrades share the pre-copy recovery snapshot.
 If the new agent fails to start or pass local health, version and identity
 verification, the installer attempts to restore the previous application

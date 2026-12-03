@@ -82,15 +82,34 @@ implementation remains in scripts and retains its own tests.
 | computer-host-linux-installer.yml | Go, embedded parity, PTY/terminal stress, integration and license evidence |
 | computer-host-windows.yml | .NET contract/service/power tests and ARM64 build |
 | computer-host-inno.yml | Native Setup GUI and lifecycle/upgrade/uninstall |
-| computer-host-release.yml | Exact-source unsigned candidate, reproducible Linux binary, Windows installer and archive checks |
-| computer-host-docs.yml | Strict tracked links/anchors, generated user/Windows ZIP links |
+| computer-host-release.yml | Exact-source unsigned candidate, reproducible Linux binary, Windows installer, archive checks, native AMD64 fresh/upgrade/restore and interrupted-handoff qualification |
+| computer-host-linux-noexec.yml | Immutable published rc.4 paired exec/noexec control, native handoff/staging refusal smoke and native ARM64 test-only lifecycle |
+| computer-host-docs.yml | Strict tracked links/anchors, generated user/Windows ZIP links and independent pinned actionlint for all workflows |
 | computer-host-linux-attested-release.yml | Separate optional protected attestation workflow, not ordinary release publication |
 
 Run applicable CI on PR head and final merged commit. Explicitly dispatch
 any path-filtered workflow missing on the final candidate. Do not merge
 a runtime regression because documentation changed. Preserve tests of
 state inference, identity, ACLs, protocol, journal recovery, terminal
-handoff, WOL policy and secret redaction.
+handoff, WOL policy and secret redaction. Verify that expected workflows
+and jobs actually exist and passed on the exact head; a malformed workflow
+can create no PR check. The independent all-PR syntax gate must pass.
+The runner-label exception for the already-qualified Ubuntu 26.04 label is
+narrow; do not suppress syntax or expression diagnostics.
+
+For rc.5 filesystem qualification, use disposable hosted systemd VMs with
+explicit mount flags and actual root execution probes. Private mount
+namespaces constrain installer processes, not the agent started by PID 1.
+The combined AMD64 host-wide lane measures PID 1 and agent mount flags,
+restores original policy and re-probes it. The paired immutable rc.4
+negative control is narrowly path-triggered/manual; its green result
+reproduces the old defect rather than qualifying the old installer. Both
+published rc.3 and rc.4 historical upgrade lanes must pass on the exact
+assembled versioned candidate, including the distinguishable rc.4 → rc.5
+→ rc.4 restore → rc.5 sequence. ARM64 is native source/test-only, never an
+rc.5 release asset. Record actual physical Debian/Ubuntu and Gentoo
+acceptance separately; never change mount policy or inject failure on a
+working user's host. See the [filesystem qualification record](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/229) and [release gate](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217).
 
 User guide packaging is selected by scripts/ci/user_docs.py, consumed by
 build_release.py and build_windows_kit.py. Keep relative paths valid in
