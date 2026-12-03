@@ -368,3 +368,68 @@ power-loss durability. Real Gentoo results establish only the exact
 reported build/platform; second Linux and Windows acceptance remain
 separately tracked in [issue #119](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119).
 See [development and release process](../development.md) and the [rc.5 qualification record](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/229). Hosted mount tests establish only their measured mount/process scope; native ARM64 source testing is not a shipping ARM64 artifact. The native interrupted-handoff fixture covers post-exec loss before the request is supplied, not arbitrary interruption during copy or an applied transaction. Separate journal recovery tests establish their own fixture-specific behavior. Physical Debian/Ubuntu and Gentoo rc.5 acceptance is still required.
+
+### rc.5 pre-version-bump qualification record
+
+This records implementation and qualification evidence, not release acceptance.
+The immutable published rc.4 installer fails its privileged handoff on a
+noexec /run; both exec-capable and non-executable Ubuntu 24.04 AMD64
+runner variants were observed. See [investigation run 46964530113](https://github.com/ldeora/SmartThingsEdgeDrivers/actions/runs/46964530113)
+and [scope approval](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217#issuecomment-7358329543).
+The same handoff design was used by rc.3. The runner label alone does not
+establish mount policy. No version-only stable promotion of rc.4.
+
+| Reviewed implementation | Exact PR head and successful runs | Scope |
+| --- | --- | --- |
+| [#231](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/231) | fdf75bd; [paired control and smoke](https://github.com/ldeora/SmartThingsEdgeDrivers/actions/runs/46978180524), [release](https://github.com/ldeora/SmartThingsEdgeDrivers/actions/runs/46978180480) | Protected handoff, bundled read-only plan/preview, definite noexec staging refusal; published rc.4 negative control |
+| [#232](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/232) | 3d32287; [reference](https://github.com/ldeora/SmartThingsEdgeDrivers/actions/runs/46984251949), [native refusal](https://github.com/ldeora/SmartThingsEdgeDrivers/actions/runs/46984252149), [release](https://github.com/ldeora/SmartThingsEdgeDrivers/actions/runs/46984251977) | Managed parent validation before mutation, applied recovery refusal/retry fixtures |
+| [#233](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/233) | 9d3db3b; [release](https://github.com/ldeora/SmartThingsEdgeDrivers/actions/runs/46991908985), [native ARM64 and control](https://github.com/ldeora/SmartThingsEdgeDrivers/actions/runs/46991908924) | Assembled AMD64 fresh lifecycle under separate and combined noexec; combined host-wide runtime and mount restoration; native ARM64 test-only lifecycle |
+| [#234](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/234) | 624d608; [release](https://github.com/ldeora/SmartThingsEdgeDrivers/actions/runs/46994222044) | Pinned rc.3 and rc.4 upgrade, restore/re-upgrade under private combined noexec, actual rc.4 on 0777 /opt refusal and unchanged running state |
+| [#235](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/235) | 42726426; [release](https://github.com/ldeora/SmartThingsEdgeDrivers/actions/runs/47000230588) | Actual post-exec, pre-request handoff interruption, inert orphan, independently observed fresh copy, status/recover/uninstall and credential continuity |
+
+All applicable PR-head workflows succeeded on the listed heads. The final
+interruption increment had 14 successful release jobs. These are separate
+historical qualification runs, not a claim that the future versioned
+rc.5 asset has passed. Preserve the immutable rc.4 publication record.
+
+- The rc.3 historical lane demonstrates distinct restored agent, unit,
+  drop-in and runtime version. The rc.4 lane demonstrates refusal,
+  corrected-helper promotion and restore/re-upgrade mechanics; the
+  pre-bump candidate has identical rc.4 agent/unit/drop-in bytes and
+  version. Equality checks alone cannot prove restoration of distinct
+  content. The actual versioned rc.5 lane must demonstrate the distinct
+  rc.4 → rc.5 → rc.4 → rc.5 sequence. Do not require rewriting identical
+  files solely to prove an implementation detail.
+- Fresh AMD64 run/tmp lanes and historical/interruption lanes constrain
+  the installer namespace; only the combined AMD64 host-wide lane
+  establishes PID 1 and agent runtime noexec flags. Native ARM64 is
+  source/test-only. Power checks verify configured actions, service/socket
+  state and challenge; they do not execute electrical power transitions.
+- Interruption is demonstrated only after exec before a request is
+  supplied. No native interruption during copying, arbitrary child
+  execution or applied transaction is claimed. Separate unit/transaction
+  recovery fixtures do not establish arbitrary physical power-loss
+  durability. Existing recovery behavior and test coverage are retained.
+  No native full-screen privileged wizard lifecycle is claimed by the
+  CLI/preview lanes; PTY/terminal tests and physical interactive
+  acceptance are separate evidence.
+- The previous rc.4 Gentoo report established one rc.4 suspend/resume and
+  CPU-window recovery; four further F6 repetitions were waived for rc.4.
+  No rc.4 command-to-status timing or repeatability result was supplied.
+  Final fresh-identity WOL persistence after reboot (J6 record gap),
+  recreated routine, presentation/duplicate/error checks, and D2
+  app CPU full-load observation were not separately reported.
+  See [physical evidence #217](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217#issuecomment-7328597185)
+  and [final observations](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217#issuecomment-7329652235).
+  These are residual limitations, not failures demonstrated on hardware.
+  Windows hardware and broader platform scope remain unverified.
+
+Before release, rerun exact versioned candidate CI, including any
+path-filtered native source/paired control and Windows workflows absent
+on the candidate head; verify expected jobs, checksums and reproducible
+AMD64 assets. Record actual physical Debian/Ubuntu mount flags and
+verified candidate installation/maintenance on that host and Gentoo.
+Require explicit disposition of any missing physical coverage, independent
+review and separate GitHub publication and public driver assignment
+approval. Start a new soak after actual public distribution; the rc.4
+soak cannot qualify a functionally changed rc.5 candidate.
