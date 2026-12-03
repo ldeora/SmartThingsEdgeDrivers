@@ -2,7 +2,7 @@
 
 ## v1.0.0-rc.5
 
-[Release notes](docs/release-notes/v1.0.0-rc.5.md) · [Qualification record](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/229)
+[Release notes](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.5) · [Qualification record](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/229)
 
 - Linux installer: protected executable handoff uses a dedicated root-private directory under /usr/libexec; bundled read-only inspection and planning support noexec temporary storage. Keep /run and temporary mount protections in place (#229).
 - Linux installer: consistent managed parent-directory validation before helper promotion and managed mutation, including historical restore and applied rollback; precise refusal without automatic permission changes (#227).
