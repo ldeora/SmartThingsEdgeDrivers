@@ -289,9 +289,48 @@ The isolated Raspberry Pi qualification branch combines the rc.5 safety
 baseline and reviewed ARM64 prototype. Its initial CI checkpoint retains
 rc.5 version constants and historical publication metadata; its binaries
 are not the published rc.5 assets and must not be distributed. A separately
-versioned beta candidate and independent review are required after stable
-v1.0.0 publication. No public release or SmartThings channel change is
-part of this qualification checkpoint.
+versioned beta candidate, exact-build qualification and independent review
+are required for controlled direct distribution to selected pilot testers.
+The pilot may run during the rc.5 soak, before stable v1.0.0 publication.
+No public v1.1 release, tag or SmartThings channel change is part of the
+pilot; public release remains gated on stable v1.0.0 publication.
+
+### Raspberry Pi Stage A — monitoring-only qualification
+
+The Stage A release job uses a checksum-verified assembled ARM64 installer
+on a fresh disposable hosted VM. It explicitly selects disabled power and
+WOL Keep, verifies an inactive and disabled power socket, protocol-v2
+telemetry and HTTP 403 responses from the challenge and all three power
+endpoints without supplying valid credentials or sending a magic packet.
+It compares installer WOL ownership, observed runtime WOL modes where
+available, and persistent network configuration before and after the install.
+It verifies that both power-opt-in and WOL-interface drop-ins are absent.
+The log distinguishes no eligible wired adapter from incomplete runtime
+observation, reporting counts only; unexercised checks are not qualified.
+Physical Raspberry Pi evidence is separate and remains mandatory.
+
+For the physical pilot, use only a separately versioned, reviewed beta
+package, delivered directly by the maintainer after exact-build CI and
+checksum verification. Do not distribute rc.5-labelled qualification
+artifacts or ask testers to elevate source or ordinary CI artifacts.
+The public rc.5 Edge driver remains the Stage A driver during the soak;
+record the actual deployed version separately from the candidate versions.
+Run the installer as an ordinary user: in the wizard select disabled power
+and **Keep** at the WOL
+step (a fresh wired NIC otherwise defaults to Configure), or use
+`./installer cli install --confirm INSTALL --power disable --wol keep`
+with the actual verified versioned installer filename. Disable the
+SmartThings power-command preference; do not use On or Wake, set a WOL
+MAC override, or create routines invoking them. The existing public Edge
+driver can still send a magic packet and display Starting even with
+power commands disabled. Stage A must not exercise that path.
+
+Record model, OS, kernel/userspace architecture, network transport, and
+`findmnt -T /run` and `findmnt -T /tmp` mount options, together with
+managed-parent modes and before/after WOL ownership and available hardware
+WOL observation. Do not change mount flags, NIC settings, or power
+policy to make a test pass. Never publish MAC addresses, control tokens,
+raw configuration, or identity hashes.
 
 ## Stable qualification
 
