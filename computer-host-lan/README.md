@@ -5,9 +5,11 @@ local Edge driver and lightweight host agent. No additional broker, cloud
 account or Home Assistant installation is required; SmartThings itself
 uses its platform services.
 
-**Current published release: [v1.0.0-rc.4](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.4).**
-Use the matching versioned release packages and [release history](CHANGELOG.md).
-The matching Edge driver is assigned to the public channel.
+**Release documentation: [v1.0.0-rc.5](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.5).**
+For public availability, see the versioned release page and [release history](CHANGELOG.md).
+Use matching trusted release packages; if the rc.5 page is unavailable,
+use the last published release and its own documentation. GitHub release
+availability and SmartThings driver assignment are separate.
 
 ## Get started
 
@@ -20,7 +22,7 @@ The matching Edge driver is assigned to the public channel.
 | [Troubleshooting](docs/troubleshooting.md) | Network, power, metrics, diagnostics and support |
 | [Volunteer testing](docs/testing.md) | Practical acceptance checklist |
 | [Security and privacy](SECURITY.md) | Trust model, credentials, limitations, security reporting |
-| [Release notes](docs/release-notes/v1.0.0-rc.4.md) | Current changes and limitations |
+| [Release notes](docs/release-notes/v1.0.0-rc.5.md) | Current changes and limitations |
 
 **Upgrading?** Run the new installer over the existing installation. Keep
 identity, key, settings, routines and the same SmartThings device; refresh
@@ -34,8 +36,8 @@ the port to the Internet. See [security](SECURITY.md).
 
 | Platform | Requirements and qualification |
 | --- | --- |
-| Linux | x86-64, systemd, Python 3.10+, Avahi for discovery. The exact rc.4 candidate passed Gentoo physical upgrade, monitoring, power, CPU load/resume, maintenance and fresh-identity onboarding with a real hub. Ubuntu native CI includes published rc.3 upgrade and recovery; other automated distro coverage is not physical hardware certification. |
-| Windows | Windows 11 x64 target; self-contained .NET runtime. Automated Windows Server CI includes installer, service, protocol and published rc.3 upgrade/rollback checks. Earlier volunteer hardware tests are positive; rc.4 physical Windows acceptance remains unverified. |
+| Linux | x86-64, systemd, Python 3.10+, Avahi for discovery. The exact rc.4 candidate passed Gentoo physical upgrade, monitoring, power, CPU load/resume, maintenance and fresh-identity onboarding with a real hub. The rc.5 installer supports non-executable /run and temporary storage with protected writable, executable /usr/libexec staging. Native CI includes historical rc.3/rc.4 upgrade and restore coverage; see the qualification record for exact version and physical scope. |
+| Windows | Windows 11 x64 target; self-contained .NET runtime. Automated Windows Server CI includes installer, service, protocol and published rc.3 upgrade/rollback checks. Earlier volunteer hardware tests are positive; version-specific physical Windows acceptance remains unverified unless recorded in the qualification tracker. |
 | Windows ARM64 | Cross-build only, no qualified ARM64 graphical installer. |
 
 WOL depends on Ethernet adapter, firmware, network and OS power state;
@@ -44,8 +46,8 @@ publication establishes every computer's power-state compatibility.
 
 ## Release and source
 
-Integration 1.0.0-rc.4; Linux agent/Edge 0.4.8-rc.4; Windows agent 0.2.9-rc.4;
-protocol v2. See [release history](CHANGELOG.md) and the [rc.4 qualification record](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217) and [historical stable gates](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119).
+Integration 1.0.0-rc.5; Linux agent/Edge 0.4.9-rc.5; Windows agent 0.2.10-rc.5;
+protocol v2. See [release history](CHANGELOG.md) and the [release qualification record](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217) and [historical stable gates](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119).
 The packages are unsigned: verify SHA-256 against the trusted versioned
 release; checksums do not authenticate the publisher. The source ZIP is
 source only, not a Linux installer. Do not mix protocol-v1 Linux Host LAN

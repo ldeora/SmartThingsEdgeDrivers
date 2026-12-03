@@ -4,7 +4,7 @@ Use the instructions matching the package you downloaded. Use only a trusted ver
 
 For public installations, use the versioned release page below. If unavailable, use the last published release and its matching guide.
 
-The published rc.3 and rc.4 installers require executable `/run` for the privileged handoff. The rc.5 installer changes this requirement as described below; rc.5 behavior does not apply to the currently published rc.4 binary. See [filesystem troubleshooting](troubleshooting.md#linux-installer-filesystem-refusal).
+The rc.3 and rc.4 installers require executable `/run` for the privileged handoff. The rc.5 installer changes this requirement as described below; rc.5 behavior does not apply to older binaries. See [filesystem troubleshooting](troubleshooting.md#linux-installer-filesystem-refusal).
 
 ## 1. Prepare your computer
 
@@ -28,8 +28,8 @@ flags to bypass the check.
 
 ## 2. Download and verify the installer
 
-Download `computer-host-lan-v1.0.0-rc.4-linux-x64-unsigned-installer`
-and `SHA256SUMS.txt` from the [v1.0.0-rc.4 release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.4)
+Download `computer-host-lan-v1.0.0-rc.5-linux-x64-unsigned-installer`
+and `SHA256SUMS.txt` from the [v1.0.0-rc.5 release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.5)
 into a private download directory. From that directory run:
 
 ```sh
