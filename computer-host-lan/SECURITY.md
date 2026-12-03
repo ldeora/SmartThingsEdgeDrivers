@@ -2,7 +2,7 @@
 
 Computer Host LAN is designed for a trusted private LAN, not an Internet-facing
 service. These are the current protocol-v2 guarantees and limitations. Use the
-[versioned release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.5) and its matching instructions.
+[reserved versioned release page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.1) only when public downloads are available; until then ordinary users should use the existing published release and matching guide. Selected Raspberry Pi participants use only the directly delivered, qualified checksum-verified beta as described in the [pilot guide](docs/raspberry-pi-pilot.md).
 
 ## Network and data
 

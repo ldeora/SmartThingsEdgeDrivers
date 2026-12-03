@@ -1,5 +1,11 @@
 # Computer Host LAN — release history
 
+## v1.1.0-beta.1 — controlled pilot candidate
+
+- Native Linux ARM64 installer builds, architecture-specific notices and build metadata, and exact assembled lifecycle/noexec and fresh monitoring-only qualification. AMD64/Windows release coverage remains in place.
+- Stage A: Raspberry Pi OS Lite 64-bit monitoring-only, explicit WOL Keep, existing public rc.5 Edge driver; physical acceptance pending. See [pilot guide](docs/raspberry-pi-pilot.md) and the matching v1.1.0-beta.1 candidate notes included in the documentation and Windows archives.
+- Version identifiers only in the agent/driver/Windows runtime. No public release or channel assignment for the pilot.
+
 ## v1.0.0-rc.5 — published 2026-12-03 UTC
 
 [Published release notes](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.5) · [Qualification record](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/229)

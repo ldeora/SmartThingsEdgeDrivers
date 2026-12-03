@@ -2,14 +2,14 @@
 
 Use the instructions matching the version of the package you downloaded.
 
-For public installations, use the versioned release page below. If unavailable, use the last published release and its matching guide.
+This candidate is for controlled ARM64 pilot delivery only; Windows packages are built for CI regression coverage. For public Windows installations, use the last published release and matching guide until the reserved page below is available.
 
 ## 1. Prepare and download
 
-Use Windows 11 x64 and a SmartThings hub on the same trusted private LAN. Download `computer-host-lan-v1.0.0-rc.5-windows-x64-unsigned-setup.exe` and SHA256SUMS.txt from the [v1.0.0-rc.5 release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.5). Do not substitute ordinary CI artifacts. In PowerShell in the download directory:
+Use Windows 11 x64 and a SmartThings hub on the same trusted private LAN. When public downloads are available, download `computer-host-lan-v1.1.0-beta.1-windows-x64-unsigned-setup.exe` and SHA256SUMS.txt from the [reserved v1.1.0-beta.1 release page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.1). Do not substitute ordinary CI artifacts. In PowerShell in the download directory:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath '.\computer-host-lan-v1.0.0-rc.5-windows-x64-unsigned-setup.exe'
+Get-FileHash -Algorithm SHA256 -LiteralPath '.\computer-host-lan-v1.1.0-beta.1-windows-x64-unsigned-setup.exe'
 ```
 
 Compare the full hash with the corresponding manifest entry. Stop on mismatch. Windows packages are unsigned; unknown publisher, SmartScreen and Smart App Control may warn or block. A matching checksum is not publisher authentication or a code signature. Do not disable protections to run an untrusted file.
@@ -89,8 +89,8 @@ See [Windows uptime and Fast Startup](troubleshooting.md#uptime-looks-too-long-w
 
 ## PowerShell fallback
 
-Prefer graphical Setup on Windows x64. If it cannot be used, download the
-matching Windows ZIP from the [release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.5), verify the ZIP checksum,
+Prefer graphical Setup on Windows x64. When public downloads are available,
+if Setup cannot be used, download the matching Windows ZIP from the [reserved release page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.1), verify the ZIP checksum,
 extract it and open Windows PowerShell as Administrator in its directory:
 
 ```powershell

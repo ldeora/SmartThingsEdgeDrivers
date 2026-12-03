@@ -364,7 +364,7 @@ jobs:
             "Computer Host LAN unsigned development candidate" \
             "Commit: $GITHUB_SHA" \
             "Unsigned build candidate, not a published GitHub release; channel remains unchanged." \
-            "Qualification branch builds using rc.5 version labels are internal test evidence, not the published rc.5 release assets; do not distribute." \
+            "CI output is qualification evidence; only the separately versioned exact-build reviewed and checksum-verified beta approved by the maintainer may be delivered directly to selected pilot testers." \
             "Source ZIP is source only, not a Linux installation package." \
             "Linux executables are unsigned, independently reproduced per target, and not attested." \
             "Real Linux and Windows hub/mDNS/WOL, lifecycle and Windows first-paint tests remain pending." \
