@@ -2,7 +2,7 @@
 
 Use the instructions matching the package you downloaded. Use only a trusted version-matched release installer, not a development source archive or ordinary CI artifact.
 
-For public installations, use the versioned release page below. If unavailable, use the last published release and its matching guide.
+For public installations, use the last published release and matching guide until the reserved release page below is available. The ARM64 Raspberry Pi pilot uses the separate [pilot guide](raspberry-pi-pilot.md) and directly delivered qualified package; do not follow the general PC power-control instructions for Stage A.
 
 The rc.3 and rc.4 installers require executable `/run` for the privileged handoff. The rc.5 installer changes this requirement as described below; rc.5 behavior does not apply to older binaries. See [filesystem troubleshooting](troubleshooting.md#linux-installer-filesystem-refusal).
 
@@ -28,8 +28,8 @@ flags to bypass the check.
 
 ## 2. Download and verify the installer
 
-Download `computer-host-lan-v1.0.0-rc.5-linux-x64-unsigned-installer`
-and `SHA256SUMS.txt` from the [v1.0.0-rc.5 release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.5)
+When public downloads are available, obtain `computer-host-lan-v1.1.0-beta.1-linux-x64-unsigned-installer`
+and `SHA256SUMS.txt` from the [reserved v1.1.0-beta.1 release page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.1)
 into a private download directory. From that directory run:
 
 ```sh

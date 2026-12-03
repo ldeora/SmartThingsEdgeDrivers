@@ -9,7 +9,8 @@ license texts.
 ## Linux installer
 
 The Linux installer is a statically linked Go program. Every release ships
-`computer-host-lan-v<version>-linux-x64-third-party-notices.txt`, covered by
+target-specific `computer-host-lan-v<version>-linux-x64-third-party-notices.txt`
+and (when enabled) `computer-host-lan-v<version>-linux-arm64-third-party-notices.txt`, covered by
 `SHA256SUMS.txt`, with the full licence text of each component compiled into
 it; the same file is `linux-installer/THIRD-PARTY-NOTICES.txt` in the source
 and documentation archives. It is generated from the module graph of the

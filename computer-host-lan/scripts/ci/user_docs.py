@@ -13,6 +13,7 @@ USER_DOCS = (
     "docs/upgrade.md",
     "docs/troubleshooting.md",
     "docs/testing.md",
+    "docs/raspberry-pi-pilot.md",
     "docs/THIRD-PARTY-NOTICES.md",
     "docs/images/windows-setup/01-welcome.png",
     "docs/images/windows-setup/02-upgrade.png",

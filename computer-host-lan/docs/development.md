@@ -286,11 +286,12 @@ prototype requires twelve checksummed assets plus the checksum manifest
 summary alone. For redistribution see [notices](THIRD-PARTY-NOTICES.md).
 
 The isolated Raspberry Pi qualification branch combines the rc.5 safety
-baseline and reviewed ARM64 prototype. Its initial CI checkpoint retains
-rc.5 version constants and historical publication metadata; its binaries
-are not the published rc.5 assets and must not be distributed. A separately
-versioned beta candidate, exact-build qualification and independent review
-are required for controlled direct distribution to selected pilot testers.
+baseline and reviewed ARM64 prototype. The historical rc.5-labelled
+qualification builds remain internal evidence and must not be distributed.
+The 1.1.0-beta.1 candidate uses distinct integration and component versions;
+the last published rc.5 metadata remains historical. Exact-build CI,
+independent review and maintainer checksum verification/approval are
+required for controlled direct distribution to selected pilot testers.
 The pilot may run during the rc.5 soak, before stable v1.0.0 publication.
 No public v1.1 release, tag or SmartThings channel change is part of the
 pilot; public release remains gated on stable v1.0.0 publication.
@@ -311,10 +312,14 @@ Physical Raspberry Pi evidence is separate and remains mandatory.
 
 For the physical pilot, use only a separately versioned, reviewed beta
 package, delivered directly by the maintainer after exact-build CI and
-checksum verification. Do not distribute rc.5-labelled qualification
-artifacts or ask testers to elevate source or ordinary CI artifacts.
-The public rc.5 Edge driver remains the Stage A driver during the soak;
-record the actual deployed version separately from the candidate versions.
+checksum verification. Testers must not elevate anything other than the
+qualified, checksum-verified beta supplied by the maintainer. The public
+rc.5 Edge driver (0.4.9-rc.5) remains the Stage A driver during the soak;
+the candidate 0.5.0-beta.1 driver is not deployed. Record actual mixed-version
+hub compatibility from the pilot. See the [pilot guide](raspberry-pi-pilot.md).
+If the candidate bytes change after pilot distribution, use a new beta
+version for further distribution; do not reuse the version for different
+bytes or imply that pilot evidence qualifies a changed public release.
 Run the installer as an ordinary user: in the wizard select disabled power
 and **Keep** at the WOL
 step (a fresh wired NIC otherwise defaults to Configure), or use

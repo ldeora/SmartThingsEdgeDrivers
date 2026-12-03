@@ -1,6 +1,6 @@
 local M = {}
 M.DRIVER_NAME = "Computer Host LAN"
-M.DRIVER_VERSION = "0.4.9-rc.5"
+M.DRIVER_VERSION = "0.5.0-beta.1"
 M.PROFILE_NAME = "computer-host-linux"
 M.WINDOWS_PROFILE_NAME = "computer-host-windows"
 M.BASIC_PROFILE_NAME = "computer-host"
