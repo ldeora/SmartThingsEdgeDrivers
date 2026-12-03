@@ -1,21 +1,23 @@
 {
-  "integration": "1.0.0-rc.4",
-  "agent": "0.4.8-rc.4",
-  "edge_driver": "0.4.8-rc.4",
+  "integration": "1.0.0-rc.5",
+  "agent": "0.4.9-rc.5",
+  "edge_driver": "0.4.9-rc.5",
   "agent_protocol": 2,
-  "release_stage": "rc-published-v1.0.0-rc.4",
+  "release_stage": "rc-candidate-v1.0.0-rc.5",
   "hardware_validated": [
-    "Exact rc.4 Gentoo physical acceptance: upgrade from rc.3, identity/key continuity, systemd migration, CPU load and suspend recovery, reboot/shutdown/WOL, repair/restore/re-upgrade, uninstall and fresh-identity discovery/monitoring/power opt-in. F6: one observed rc.4 suspend/resume and CPU-window recovery; four further cycles explicitly waived for rc.4, no rc.4 command-to-status timings or five-cycle repeatability established. D2 app full-load observation and final J observations (including fresh-identity post-reboot WOL persistence (J6 record gap), recreated routine and final presentation/duplicate/error checks) not separately reported. Physical Windows and broader platform scope remain unverified. https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217. Historical rc.3 evidence: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119#issuecomment-7228856669."
+    "Exact rc.4 Gentoo physical acceptance: upgrade from rc.3, identity/key continuity, systemd migration, CPU load and suspend recovery, reboot/shutdown/WOL, repair/restore/re-upgrade, uninstall and fresh-identity discovery/monitoring/power opt-in. F6: one observed rc.4 suspend/resume and CPU-window recovery; four further cycles explicitly waived for rc.4, no rc.4 command-to-status timings or five-cycle repeatability established. D2 app full-load observation and final J observations (including fresh-identity post-reboot WOL persistence (J6 record gap), recreated routine and final presentation/duplicate/error checks) not separately reported. Physical Windows and broader platform scope remain unverified. https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217. Historical rc.3 evidence: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119#issuecomment-7228856669.",
+    "Historical evidence above is for rc.4, not rc.5. Exact rc.5 physical Gentoo and Debian/Ubuntu acceptance and reviewed disposition of remaining platform coverage are pending: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217."
   ],
   "ci_validated": [
-    "Exact published source ad2e15e65033529291a55593f6feb74229669a9e: six successful workflows (46732848497, 46732848159, 46732848357, 46732848130, 46732848259, 46737066345), including reproducible Linux installer and native published rc.3 to assembled rc.4 Linux/Windows lifecycle qualification. Windows hosted-runner tests do not establish physical power operation. https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217."
+    "Exact published source ad2e15e65033529291a55593f6feb74229669a9e: six successful workflows (46732848497, 46732848159, 46732848357, 46732848130, 46732848259, 46737066345), including reproducible Linux installer and native published rc.3 to assembled rc.4 Linux/Windows lifecycle qualification. Windows hosted-runner tests do not establish physical power operation. https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217.",
+    "Pre-version-bump reviewed implementation #231–#235: all applicable exact-head workflows passed (release runs 46978180480, 46984251977, 46991908985, 46994222044, 47000230588); scope and limits in docs/reference/linux-installer.md and https://github.com/ldeora/SmartThingsEdgeDrivers/issues/229. Exact versioned rc.5 qualification pending."
   ],
   "managed_state": "/var/lib/linux-host-agent",
   "windows_managed_state": "%ProgramData%/ComputerHostAgent",
   "power_control_default": "disabled",
   "redistribution_license": "Apache-2.0",
   "linux_reference_baseline": "Gentoo physical rc.4 scope in https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217; historical rc.3 evidence in https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119#issuecomment-7228856669",
-  "windows_agent": "0.2.9-rc.4",
+  "windows_agent": "0.2.10-rc.5",
   "windows_power_control": "Opt-in best effort; WOL hardware dependent; see qualification record for version-specific physical results.",
   "smartthings_beta_channel": {
     "name": "ARoedl SmartThings Edge Drivers",
@@ -28,14 +30,14 @@
   "field_reports": [
     "Historical field reports and stable gates: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119. rc.4 field reports: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217."
   ],
-  "release_candidate_tag": "computer-host-lan-v1.0.0-rc.4",
+  "release_candidate_tag": "computer-host-lan-v1.0.0-rc.5",
   "linux_installer": {
     "runtime": "linux-amd64",
     "go_version": "1.25.14",
     "unsigned": true,
     "reproducible_build_required": true
   },
-  "candidate_acceptance": "Exact rc.4 source, frozen asset verification, physical qualification and separate GitHub/public Edge distribution recorded in https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217#issuecomment-7330293379. Public Edge package 2026-12-01T20:43:01.133431076 assigned 2026-12-02T00:11:38.928357400Z. rc.4 version-only promotion is NO-GO following #229; rc.5 corrections require exact versioned candidate qualification, physical Debian/Ubuntu and Gentoo acceptance, separate publication/assignment approvals and renewed soak. Historical rc.4 distribution record only; historical stable gates: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119. No stable approval. Main's publication metadata is not the source of the immutable rc.4 binaries.",
+  "candidate_acceptance": "rc.5 candidate: require exact versioned source and assembled assets, full applicable workflows, reproducibility, distinct rc.4 historical restore/re-upgrade, supervised Debian/Ubuntu and Gentoo physical acceptance and reviewed remaining coverage, independent review, separate GitHub publication and public driver assignment approvals, renewed soak. Last published remains rc.4; its public Edge package 2026-12-01T20:43:01.133431076 assigned 2026-12-02T00:11:38.928357400Z. rc.4 version-only promotion NO-GO. Records: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217, https://github.com/ldeora/SmartThingsEdgeDrivers/issues/229. Historical stable gates: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119. No stable approval.",
   "last_published": {
     "tag": "computer-host-lan-v1.0.0-rc.4",
     "source_commit": "ad2e15e65033529291a55593f6feb74229669a9e",

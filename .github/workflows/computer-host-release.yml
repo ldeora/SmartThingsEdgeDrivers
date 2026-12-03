@@ -439,10 +439,14 @@ jobs:
           set -euo pipefail
           bash computer-host-lan/scripts/ci/test_interrupted_handoff.sh
   published-windows-upgrade:
-    name: Published rc.3 -> candidate Windows upgrade and rollback
+    name: Published ${{ matrix.baseline }} -> candidate Windows upgrade and rollback
     needs: assemble
     runs-on: windows-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        baseline: [rc.3, rc.4]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -455,7 +459,9 @@ jobs:
           path: ${{ runner.temp }}/rollback-fixture
       - name: Install published Setup, exercise rollback, upgrade exact candidate
         shell: pwsh
+        env:
+          BASELINE: ${{ matrix.baseline }}
         run: |
           $ErrorActionPreference = 'Stop'
           $release = Get-Content computer-host-lan/release.json -Raw | ConvertFrom-Json
-          & ./computer-host-lan/scripts/ci/Test-PublishedUpgradeWindows.ps1 -Integration $release.integration -AgentVersion $release.windows_agent
+          & ./computer-host-lan/scripts/ci/Test-PublishedUpgradeWindows.ps1 -Integration $release.integration -AgentVersion $release.windows_agent -Baseline $env:BASELINE
