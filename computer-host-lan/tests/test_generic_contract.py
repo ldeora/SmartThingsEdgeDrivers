@@ -51,6 +51,11 @@ class AgentV2ContractTests(unittest.TestCase):
         info = json.load(urlopen(self.base + '/v2/info', timeout=3))
         self.assertEqual(info['power_actions'], [])
         self.assertNotIn('power-control', info['features'])
+        self.assertIn('hardware-capabilities-v1', info['features'])
+        self.assertEqual(info['hardware'], {'architecture_state': 'unknown',
+                                            'wake_on_lan': 'unknown', 'suspend': 'unknown'})
+        self.assertNotIn('wol-metadata', info['features'])
+        self.assertFalse(any(key.startswith('wol_') for key in info))
 
     def test_payload_cannot_override_response_envelope(self):
         for field in ('protocol', 'api_version', 'platform', 'id'):
@@ -149,7 +154,10 @@ class DiscoveryV2ContractTests(unittest.TestCase):
             local windows_id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
             package.loaded['computerhost.api']={fetch_info=function(host)
               if host=='192.0.2.10' then
-                return {id=linux_id,platform='linux',hostname='linuxbox',power_actions={'shutdown'}}
+                return {id=linux_id,platform='linux',hostname='linuxbox',power_actions={'shutdown'},
+                        features={'health','metrics','hardware-capabilities-v1'},
+                        hardware={architecture='arm64',architecture_state='supported',userspace_bits=64,
+                                  wake_on_lan='unsupported',suspend='unsupported'}}
               elseif host=='192.0.2.11' then
                 return {id=windows_id,platform='windows',hostname='winbox',power_actions={'suspend'}}
               end
@@ -173,6 +181,29 @@ class DiscoveryV2ContractTests(unittest.TestCase):
             assert(created[1].model=='Linux Computer')
             assert(created[2].model=='Windows Computer')
             assert(created[2].label=='Windows winbox')
+            -- Current legacy discovery ignores the extension. It still stores
+            -- only advertised action tokens and retains verified cached MACs.
+            -- It does NOT enforce the new WOL denial; D6/D8 must do that.
+            local fields={[C.FIELD_MAC]='02:42:ac:11:00:05',
+                          [C.FIELD_BROADCAST]='192.0.2.255'}
+            local device={preferences={}}
+            function device:get_field(key) return fields[key] end
+            function device:set_field(key,value,opts) fields[key]=value end
+            D.save_fields(device,'192.0.2.10',8765,linux_id,'linuxbox',
+              {id=linux_id,platform='linux',power_actions={'reboot','shutdown'},
+               features={'health','metrics','power-control','hardware-capabilities-v1'},
+               hardware={architecture='arm64',wake_on_lan='unsupported',suspend='unsupported'}})
+            assert(fields[C.FIELD_UUID]==linux_id)
+            assert(fields[C.FIELD_POWER_ACTIONS]=='reboot,shutdown')
+            assert(fields[C.FIELD_MAC]=='02:42:ac:11:00:05')
+            assert(fields[C.FIELD_BROADCAST]=='192.0.2.255')
+            D.save_fields(device,'192.0.2.10',8765,linux_id,'linuxbox',
+              {id=linux_id,platform='linux',power_actions={'reboot','shutdown','suspend'},
+               wol_mac='02:42:ac:11:00:06',wol_broadcast='192.0.2.255',
+               features={'health','metrics','power-control','wol-metadata','hardware-capabilities-v1'},
+               hardware={architecture='amd64',wake_on_lan='unknown',suspend='supported'}})
+            assert(fields[C.FIELD_POWER_ACTIONS]=='reboot,shutdown,suspend')
+            assert(fields[C.FIELD_MAC]=='02:42:ac:11:00:06')
         ''' % (repr(path), repr(path))
         vm = lib.luaL_newstate()
         try:

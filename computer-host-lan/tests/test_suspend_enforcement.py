@@ -271,10 +271,14 @@ class AgentCacheTests(unittest.TestCase):
             query.assert_not_called()
             state.suspend._sample()
             for _ in range(5):
-                self.assertEqual(state.info()["power_actions"], ["reboot", "shutdown", "suspend"])
+                info = state.info()
+                self.assertEqual(info["power_actions"], ["reboot", "shutdown", "suspend"])
+                self.assertEqual(info["hardware"]["suspend"], "supported")
             query.assert_called_once_with("/unused")
             clock.return_value += state.suspend.TTL_NS
-            self.assertEqual(state.info()["power_actions"], ["reboot", "shutdown"])
+            info = state.info()
+            self.assertEqual(info["power_actions"], ["reboot", "shutdown"])
+            self.assertEqual(info["hardware"]["suspend"], "unknown")
             query.assert_called_once_with("/unused")
 
     def test_inconclusive_refresh_retains_original_lease_without_renewal(self):

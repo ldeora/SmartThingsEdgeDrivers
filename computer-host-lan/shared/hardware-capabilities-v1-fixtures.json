@@ -1,0 +1,446 @@
+{
+  "description": "Synthetic protocol v2 compatibility vectors. Classification is a D6/D8 consumer expectation, not proof of implemented driver policy. All identifiers and model labels are fixtures.",
+  "cases": [
+    {
+      "name": "legacy-linux",
+      "classification": "legacy",
+      "info": {
+        "protocol": "computer-host-agent",
+        "api_version": 2,
+        "platform": "linux",
+        "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "agent_version": "0.4.9-rc.5",
+        "hostname": "fixture",
+        "os": "Linux",
+        "features": [
+          "health",
+          "metrics",
+          "wol-metadata",
+          "power-control"
+        ],
+        "power_actions": [
+          "reboot",
+          "shutdown",
+          "suspend"
+        ],
+        "wol_mac": "02:42:ac:11:00:05",
+        "wol_broadcast": "192.0.2.255",
+        "wol_interface": "eth0"
+      }
+    },
+    {
+      "name": "startup-unknown",
+      "classification": "valid",
+      "info": {
+        "protocol": "computer-host-agent",
+        "api_version": 2,
+        "platform": "linux",
+        "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "agent_version": "0.5.0-beta.1",
+        "hostname": "fixture",
+        "os": "Linux",
+        "features": [
+          "health",
+          "metrics",
+          "hardware-capabilities-v1"
+        ],
+        "power_actions": [],
+        "hardware": {
+          "architecture_state": "unknown",
+          "wake_on_lan": "unknown",
+          "suspend": "unknown"
+        }
+      }
+    },
+    {
+      "name": "pi-monitoring",
+      "classification": "valid",
+      "info": {
+        "protocol": "computer-host-agent",
+        "api_version": 2,
+        "platform": "linux",
+        "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "agent_version": "0.5.0-beta.1",
+        "hostname": "fixture",
+        "os": "Linux",
+        "features": [
+          "health",
+          "metrics",
+          "hardware-capabilities-v1"
+        ],
+        "power_actions": [],
+        "hardware": {
+          "architecture": "arm64",
+          "architecture_state": "supported",
+          "userspace_bits": 64,
+          "model": "Synthetic Pi",
+          "wake_on_lan": "unsupported",
+          "suspend": "unsupported"
+        }
+      }
+    },
+    {
+      "name": "pi-enabled",
+      "classification": "valid",
+      "info": {
+        "protocol": "computer-host-agent",
+        "api_version": 2,
+        "platform": "linux",
+        "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "agent_version": "0.5.0-beta.1",
+        "hostname": "fixture",
+        "os": "Linux",
+        "features": [
+          "health",
+          "metrics",
+          "hardware-capabilities-v1",
+          "power-control"
+        ],
+        "power_actions": [
+          "reboot",
+          "shutdown"
+        ],
+        "hardware": {
+          "architecture": "arm64",
+          "architecture_state": "supported",
+          "userspace_bits": 64,
+          "model": "Synthetic Pi",
+          "wake_on_lan": "unsupported",
+          "suspend": "unsupported"
+        }
+      }
+    },
+    {
+      "name": "pc-supported",
+      "classification": "valid",
+      "info": {
+        "protocol": "computer-host-agent",
+        "api_version": 2,
+        "platform": "linux",
+        "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "agent_version": "0.5.0-beta.1",
+        "hostname": "fixture",
+        "os": "Linux",
+        "features": [
+          "health",
+          "metrics",
+          "hardware-capabilities-v1",
+          "wol-metadata",
+          "power-control"
+        ],
+        "power_actions": [
+          "reboot",
+          "shutdown",
+          "suspend"
+        ],
+        "hardware": {
+          "architecture": "amd64",
+          "architecture_state": "supported",
+          "userspace_bits": 64,
+          "wake_on_lan": "unknown",
+          "suspend": "supported"
+        },
+        "wol_mac": "02:42:ac:11:00:05",
+        "wol_broadcast": "192.0.2.255",
+        "wol_interface": "eth0"
+      }
+    },
+    {
+      "name": "pc-monitoring",
+      "classification": "valid",
+      "info": {
+        "protocol": "computer-host-agent",
+        "api_version": 2,
+        "platform": "linux",
+        "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "agent_version": "0.5.0-beta.1",
+        "hostname": "fixture",
+        "os": "Linux",
+        "features": [
+          "health",
+          "metrics",
+          "hardware-capabilities-v1",
+          "wol-metadata"
+        ],
+        "power_actions": [],
+        "hardware": {
+          "architecture": "amd64",
+          "architecture_state": "supported",
+          "userspace_bits": 64,
+          "wake_on_lan": "unknown",
+          "suspend": "unknown"
+        },
+        "wol_mac": "02:42:ac:11:00:05",
+        "wol_broadcast": "192.0.2.255",
+        "wol_interface": "eth0"
+      }
+    },
+    {
+      "name": "arm64-32bit-userspace",
+      "classification": "valid",
+      "info": {
+        "protocol": "computer-host-agent",
+        "api_version": 2,
+        "platform": "linux",
+        "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "agent_version": "0.5.0-beta.1",
+        "hostname": "fixture",
+        "os": "Linux",
+        "features": [
+          "health",
+          "metrics",
+          "hardware-capabilities-v1",
+          "wol-metadata"
+        ],
+        "power_actions": [],
+        "hardware": {
+          "architecture": "arm64",
+          "architecture_state": "supported",
+          "userspace_bits": 32,
+          "wake_on_lan": "unknown",
+          "suspend": "unknown"
+        },
+        "wol_mac": "02:42:ac:11:00:05",
+        "wol_broadcast": "192.0.2.255",
+        "wol_interface": "eth0"
+      }
+    },
+    {
+      "name": "unsupported-target",
+      "classification": "valid",
+      "info": {
+        "protocol": "computer-host-agent",
+        "api_version": 2,
+        "platform": "linux",
+        "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "agent_version": "0.5.0-beta.1",
+        "hostname": "fixture",
+        "os": "Linux",
+        "features": [
+          "health",
+          "metrics",
+          "hardware-capabilities-v1",
+          "wol-metadata"
+        ],
+        "power_actions": [],
+        "hardware": {
+          "architecture_state": "unsupported",
+          "userspace_bits": 32,
+          "wake_on_lan": "unknown",
+          "suspend": "unknown"
+        },
+        "wol_mac": "02:42:ac:11:00:05",
+        "wol_broadcast": "192.0.2.255",
+        "wol_interface": "eth0"
+      }
+    },
+    {
+      "name": "optional-fields-omitted",
+      "classification": "valid",
+      "info": {
+        "protocol": "computer-host-agent",
+        "api_version": 2,
+        "platform": "linux",
+        "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "agent_version": "0.5.0-beta.1",
+        "hostname": "fixture",
+        "os": "Linux",
+        "features": [
+          "health",
+          "metrics",
+          "hardware-capabilities-v1"
+        ],
+        "power_actions": [],
+        "hardware": {
+          "wake_on_lan": "unknown",
+          "suspend": "unknown"
+        }
+      }
+    },
+    {
+      "name": "marker-missing-object",
+      "classification": "malformed-policy",
+      "info": {
+        "protocol": "computer-host-agent",
+        "api_version": 2,
+        "platform": "linux",
+        "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "agent_version": "0.5.0-beta.1",
+        "hostname": "fixture",
+        "os": "Linux",
+        "features": [
+          "health",
+          "metrics",
+          "hardware-capabilities-v1"
+        ],
+        "power_actions": []
+      }
+    },
+    {
+      "name": "marker-wrong-object-type",
+      "classification": "malformed-policy",
+      "info": {
+        "protocol": "computer-host-agent",
+        "api_version": 2,
+        "platform": "linux",
+        "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "agent_version": "0.5.0-beta.1",
+        "hostname": "fixture",
+        "os": "Linux",
+        "features": [
+          "health",
+          "metrics",
+          "hardware-capabilities-v1"
+        ],
+        "power_actions": [],
+        "hardware": "unsupported"
+      }
+    },
+    {
+      "name": "marker-missing-wol",
+      "classification": "malformed-policy",
+      "info": {
+        "protocol": "computer-host-agent",
+        "api_version": 2,
+        "platform": "linux",
+        "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "agent_version": "0.5.0-beta.1",
+        "hostname": "fixture",
+        "os": "Linux",
+        "features": [
+          "health",
+          "metrics",
+          "hardware-capabilities-v1"
+        ],
+        "power_actions": [],
+        "hardware": {
+          "suspend": "unsupported"
+        }
+      }
+    },
+    {
+      "name": "marker-wrong-policy-type",
+      "classification": "malformed-policy",
+      "info": {
+        "protocol": "computer-host-agent",
+        "api_version": 2,
+        "platform": "linux",
+        "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "agent_version": "0.5.0-beta.1",
+        "hostname": "fixture",
+        "os": "Linux",
+        "features": [
+          "health",
+          "metrics",
+          "hardware-capabilities-v1"
+        ],
+        "power_actions": [],
+        "hardware": {
+          "wake_on_lan": false,
+          "suspend": "unknown"
+        }
+      }
+    },
+    {
+      "name": "marker-unknown-policy-value",
+      "classification": "malformed-policy",
+      "info": {
+        "protocol": "computer-host-agent",
+        "api_version": 2,
+        "platform": "linux",
+        "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "agent_version": "0.5.0-beta.1",
+        "hostname": "fixture",
+        "os": "Linux",
+        "features": [
+          "health",
+          "metrics",
+          "hardware-capabilities-v1"
+        ],
+        "power_actions": [],
+        "hardware": {
+          "wake_on_lan": "unknown",
+          "suspend": "maybe"
+        }
+      }
+    },
+    {
+      "name": "valid-policy-invalid-target",
+      "classification": "invalid-update-target",
+      "info": {
+        "protocol": "computer-host-agent",
+        "api_version": 2,
+        "platform": "linux",
+        "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "agent_version": "0.5.0-beta.1",
+        "hostname": "fixture",
+        "os": "Linux",
+        "features": [
+          "health",
+          "metrics",
+          "hardware-capabilities-v1"
+        ],
+        "power_actions": [],
+        "hardware": {
+          "architecture_state": "supported",
+          "wake_on_lan": "unknown",
+          "suspend": "unknown",
+          "architecture": "mips",
+          "userspace_bits": "64"
+        }
+      }
+    },
+    {
+      "name": "valid-policy-conflicting-target",
+      "classification": "invalid-update-target",
+      "info": {
+        "protocol": "computer-host-agent",
+        "api_version": 2,
+        "platform": "linux",
+        "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "agent_version": "0.5.0-beta.1",
+        "hostname": "fixture",
+        "os": "Linux",
+        "features": [
+          "health",
+          "metrics",
+          "hardware-capabilities-v1"
+        ],
+        "power_actions": [],
+        "hardware": {
+          "architecture_state": "unsupported",
+          "wake_on_lan": "unknown",
+          "suspend": "unknown",
+          "architecture": "arm64",
+          "userspace_bits": 64
+        }
+      }
+    },
+    {
+      "name": "unmarked-hardware-is-legacy",
+      "classification": "legacy",
+      "info": {
+        "protocol": "computer-host-agent",
+        "api_version": 2,
+        "platform": "linux",
+        "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "agent_version": "0.5.0-beta.1",
+        "hostname": "fixture",
+        "os": "Linux",
+        "features": [
+          "health",
+          "metrics"
+        ],
+        "power_actions": [],
+        "hardware": {
+          "architecture": "arm64",
+          "architecture_state": "supported",
+          "userspace_bits": 64,
+          "model": "Synthetic Pi",
+          "wake_on_lan": "unsupported",
+          "suspend": "unsupported"
+        }
+      }
+    }
+  ]
+}
