@@ -49,6 +49,7 @@ MAX_PENDING_NONCES = 128
 
 
 
+# BEGIN SHARED READ-ONLY HARDWARE PROBE
 # D1 read-only hardware observations. No action authorization or wire fields
 # depend on these until the coordinated D2/D3 changes are reviewed.
 DT_ROOTS = ("/sys/firmware/devicetree/base", "/proc/device-tree")
@@ -307,6 +308,9 @@ def suspend_policy_observation(kernel, *, runner=None, resolver=None):
         assessment = "unknown"
     return {"virtualization": virtual, "logind": logind,
             "assessment": assessment}
+
+
+# END SHARED READ-ONLY HARDWARE PROBE
 
 
 def state_dir() -> Path:

@@ -1,5 +1,6 @@
 """Power-helper acknowledgement and systemctl resolution tests."""
 from pathlib import Path
+import json
 import os
 import socket
 import threading
@@ -176,6 +177,85 @@ class HelperAcknowledgementTests(unittest.TestCase):
             stderr=subprocess.DEVNULL,
             close_fds=True,
         )
+
+
+class SuspendStatusTests(unittest.TestCase):
+    def test_shared_probe_source_is_identical(self):
+        def region(path):
+            text = path.read_text(encoding="utf-8")
+            start = "# BEGIN SHARED READ-ONLY HARDWARE PROBE\n"
+            end = "# END SHARED READ-ONLY HARDWARE PROBE\n"
+            self.assertEqual(text.count(start), 1)
+            self.assertEqual(text.count(end), 1)
+            return text.split(start, 1)[1].split(end, 1)[0]
+        self.assertEqual(region(ROOT / "agent/linux_host_agent.py"),
+                         region(ROOT / "agent/power_helper.py"))
+
+    def test_root_policy_distinguishes_stable_and_transient_evidence(self):
+        for kernel, virtual, logind, eligibility, dispatch in (
+                ("supported", "none_detected", "yes", "supported", "candidate"),
+                ("supported", "none_detected", "inhibited", "supported", "blocked"),
+                ("supported", "none_detected", "inhibitor-blocked", "supported", "blocked"),
+                ("supported", "none_detected", "challenge-inhibitor-blocked", "supported", "blocked"),
+                ("supported", "none_detected", "no", "unknown", "unknown"),
+                ("supported", "none_detected", "challenge", "unknown", "unknown"),
+                ("supported", "none_detected", "na", "unsupported", "unknown"),
+                ("supported", "detected", "yes", "unknown", "unknown"),
+                ("supported", "unknown", "yes", "unknown", "unknown"),
+                ("unknown", "none_detected", "yes", "unknown", "unknown"),
+                ("unsupported", "not_checked", "not_checked", "unsupported", "unknown")):
+            with self.subTest(kernel=kernel, virtual=virtual, logind=logind):
+                result = power_helper.root_suspend_status(
+                    hardware_reader=lambda: {"suspend": kernel},
+                    policy_reader=lambda _: {"virtualization": virtual, "logind": logind})
+                self.assertEqual(result, {"kernel": kernel, "virtualization": virtual,
+                                          "logind": logind, "eligibility": eligibility,
+                                          "dispatch": dispatch})
+
+    def test_unexpected_or_invalid_probe_is_fixed_unknown(self):
+        for reader in (mock.Mock(side_effect=TypeError("private detail")),
+                       lambda: {"suspend": "private detail"}):
+            result = power_helper.root_suspend_status(hardware_reader=reader)
+            self.assertEqual(set(result.values()), {"unknown"})
+
+    def test_status_query_is_read_only_and_credential_checked(self):
+        status = {"kernel": "supported", "virtualization": "detected",
+                  "logind": "yes", "eligibility": "unknown", "dispatch": "unknown"}
+        for uid in (1001, 2002):
+            events = []
+            conn = FakeConnection(uid, power_helper.SUSPEND_STATUS_REQUEST, events)
+            executor = mock.Mock()
+            sleeper = mock.Mock()
+            with mock.patch.object(power_helper, "root_suspend_status", return_value=status) as probe:
+                self.assertEqual(power_helper.handle_connection(
+                    conn, 1001, "/unused/systemctl", executor, sleeper), uid == 1001)
+                if uid == 1001:
+                    probe.assert_called_once_with()
+                    reply = events[-1][1]
+                    self.assertLessEqual(len(reply), power_helper.SUSPEND_STATUS_MAX_REPLY)
+                    self.assertEqual(json.loads(reply), status)
+                else:
+                    probe.assert_not_called()
+                    self.assertEqual(events[-1], ("send", b"DENIED\n"))
+            executor.assert_not_called()
+            sleeper.assert_not_called()
+        self.assertIsNone(power_helper.authorize_and_parse(
+            1001, 1001, power_helper.SUSPEND_STATUS_REQUEST))
+        self.assertEqual(set(power_helper.ALLOWED), {"shutdown", "reboot", "suspend"})
+
+    def test_malformed_status_query_does_not_run_probe(self):
+        for payload in (b"suspend-status", b"suspend-status\nextra",
+                        b"suspend-status\n\n", b"suspend-status \n"):
+            events = []
+            conn = FakeConnection(1001, payload, events)
+            executor = mock.Mock()
+            with mock.patch.object(power_helper, "root_suspend_status") as probe:
+                self.assertFalse(power_helper.handle_connection(
+                    conn, 1001, "/unused/systemctl", executor))
+                probe.assert_not_called()
+            executor.assert_not_called()
+            self.assertEqual(events[-1], ("send", b"DENIED\n"))
+
 
 class SocketAcknowledgementTests(unittest.TestCase):
     def test_agent_receives_shutdown_ok_before_systemctl_is_invoked(self):

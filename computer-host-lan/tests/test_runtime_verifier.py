@@ -160,6 +160,36 @@ class RuntimeVerifierTests(unittest.TestCase):
             self.assertEqual(rv.verify_runtime(service_status='active',
                             fetch=fake_fetch(info, HEALTH))['status'], 'failed')
 
+    def test_enabled_power_requires_exact_mandatory_actions_and_optional_suspend(self):
+        for actions, expected in (
+                (["reboot", "shutdown"], "passed"),
+                (["reboot", "shutdown", "suspend"], "passed"),
+                ([], "failed"),
+                (["suspend"], "failed"),
+                (["reboot", "suspend"], "failed"),
+                (["shutdown", "suspend"], "failed"),
+                (["shutdown", "reboot"], "failed"),
+                (["reboot", "shutdown", "shutdown"], "failed"),
+                (["reboot", "shutdown", "wake"], "failed"),
+                (["reboot", "shutdown", None], "failed"),
+                ("reboot,shutdown", "failed")):
+            with self.subTest(actions=actions):
+                result = rv.verify_runtime(
+                    service_status="active", expected_power=True,
+                    expected_identity=UUID, expected_version=INFO["agent_version"],
+                    fetch=fake_fetch({**INFO, "power_actions": actions}, HEALTH))
+                self.assertEqual(result["status"], expected)
+                self.assertEqual(result["power_control"],
+                                 "enabled" if expected == "passed" else "unknown")
+        disabled = {**INFO, "features": ["health", "metrics"], "power_actions": []}
+        self.assertEqual(rv.verify_runtime(
+            service_status="active", expected_power=False,
+            fetch=fake_fetch(disabled, HEALTH))["status"], "passed")
+        self.assertEqual(rv.verify_runtime(
+            service_status="active", expected_power=False,
+            fetch=fake_fetch({**disabled, "power_actions": ["reboot", "shutdown"]}, HEALTH)
+        )["status"], "failed")
+
     def test_service_not_running_is_not_verified_as_success(self):
         for state in ('inactive', 'failed', 'activating'):
             result = rv.verify_runtime(service_status=state, fetch=fake_fetch())

@@ -92,6 +92,41 @@ print("PASS ARM64 installed agent read-only suspend policy evidence:", json.dump
 '
   rm -f hardware-outside.json
 }
+# Socket activation and actual root-side read-only policy query. The only
+# bytes sent are the dedicated status request; never send a power action.
+check_root_suspend_status() {
+  sudo -n -u linuxhost /usr/bin/python3 - <<'PY'
+import json, socket
+with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+    conn.settimeout(8)
+    conn.connect("/run/linux-host-agent/power.sock")
+    conn.sendall(b"suspend-status\n")
+    data = b""
+    while len(data) < 256 and not data.endswith(b"\n"):
+        chunk = conn.recv(256 - len(data))
+        if not chunk:
+            break
+        data += chunk
+assert data.endswith(b"\n")
+status = json.loads(data)
+assert set(status) == {"kernel", "virtualization", "logind", "eligibility", "dispatch"}
+assert status["kernel"] in ("supported", "unsupported", "unknown")
+assert status["eligibility"] in ("unsupported", "unknown")
+assert status["dispatch"] in ("blocked", "unknown")
+if status["kernel"] == "unsupported":
+    assert status["virtualization"] == "not_checked" and status["logind"] == "not_checked"
+else:
+    assert status["virtualization"] == "detected"
+    assert status["logind"] in ("yes", "no", "challenge", "na", "inhibited",
+                                "inhibitor-blocked", "challenge-inhibitor-blocked")
+print("PASS ARM64 socket-activated root suspend status:", json.dumps(status, sort_keys=True))
+PY
+  systemctl is-active --quiet linux-host-agent-power.service
+  test "$(systemctl show -p User --value linux-host-agent-power.service)" = root
+  test "$(systemctl show -p ProtectKernelTunables --value linux-host-agent-power.service)" = yes
+  test "$(systemctl show -p NoNewPrivileges --value linux-host-agent-power.service)" = yes
+  test "$(systemctl show -p ProtectSystem --value linux-host-agent-power.service)" = strict
+}
 check_runtime() {
   systemctl is-active --quiet linux-host-agent.service
   systemctl is-enabled --quiet linux-host-agent.service
@@ -128,6 +163,9 @@ else:
 print("PASS ARM64 runtime, telemetry and power policy: " + sys.argv[2])
 PY
   check_hardware_probe
+  if [ "$2" = enabled ]; then
+    check_root_suspend_status
+  fi
 }
 "$candidate" cli install --confirm INSTALL --power enable --wol leave --elevation sudo
 check_runtime "$2" enabled
