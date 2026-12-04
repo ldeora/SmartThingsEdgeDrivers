@@ -61,6 +61,7 @@ class HardwarePolicyTests(unittest.TestCase):
             "pc-supported": "reported", "pc-monitoring": "reported",
             "arm64-32bit-userspace": "out-of-scope", "unsupported-target": "unsupported",
             "optional-fields-omitted": "unknown",
+            "architecture-without-state": "unknown",
             "marker-missing-object": "invalid", "marker-wrong-object-type": "invalid",
             "marker-missing-wol": "invalid", "marker-wrong-policy-type": "invalid",
             "marker-unknown-policy-value": "invalid", "valid-policy-invalid-target": "invalid",
@@ -82,7 +83,9 @@ class HardwarePolicyTests(unittest.TestCase):
                     "assert(r.wake_on_lan==" + lua_value(hw.get("wake_on_lan")) + ")\n" +
                     "assert(r.suspend==" + lua_value(hw.get("suspend")) + ")\n" +
                     ("assert(r.architecture==nil and r.userspace_bits==nil)\n"
-                     if case["classification"] == "invalid-update-target" else ""))
+                     if case["classification"] == "invalid-update-target" else "") +
+                    ("assert(r.architecture==nil and r.architecture_state=='unknown' and r.userspace_bits==64)\n"
+                     if case["name"] == "architecture-without-state" else ""))
 
     def test_exact_marker_and_untrusted_shapes(self):
         self.run_lua(r"""
@@ -102,6 +105,8 @@ class HardwarePolicyTests(unittest.TestCase):
           check({[1]=marker,[3]='metrics'},hw,'malformed-policy')
           check({[marker]=true},hw,'malformed-policy')
           check({marker,false},hw,'malformed-policy')
+          check({'health',false},hw,'malformed-policy')
+          check({[1]='health',[3]='metrics'},hw,'malformed-policy')
           check({marker},{wake_on_lan='unsupported',suspend='unsupported',[1]=true},'malformed-policy')
           check({marker},{wake_on_lan='Unsupported',suspend='unsupported'},'malformed-policy')
           check({marker},{wake_on_lan='unsupported',suspend={}},'malformed-policy')
@@ -129,9 +134,17 @@ class HardwarePolicyTests(unittest.TestCase):
             assert(r.classification=='invalid-update-target' and r.target_state=='invalid')
             assert(r.architecture==nil and r.userspace_bits==nil)
           end
-          local reported=parse({architecture='amd64'})
-          assert(reported.target_state=='reported' and reported.architecture_state=='unknown')
-          assert(reported.userspace_bits==nil)
+          for _,arch in ipairs({'amd64','arm64'}) do
+            local unknown=parse({architecture=arch})
+            assert(unknown.policy_valid and unknown.wake_on_lan=='unsupported')
+            assert(unknown.target_state=='unknown' and unknown.architecture_state=='unknown')
+            assert(unknown.architecture==nil and unknown.userspace_bits==nil)
+            local narrow=parse({architecture=arch,userspace_bits=32})
+            assert(narrow.target_state=='out-of-scope' and narrow.architecture==nil)
+            local reported=parse({architecture=arch,architecture_state='supported',userspace_bits=64})
+            assert(reported.target_state=='reported' and reported.architecture==arch)
+            assert(reported.architecture_state=='supported' and reported.userspace_bits==64)
+          end
           assert(parse({userspace_bits=32}).target_state=='out-of-scope')
           assert(parse({architecture_state='unsupported'}).target_state=='unsupported')
           assert(parse({architecture_state='unknown'}).target_state=='unknown')

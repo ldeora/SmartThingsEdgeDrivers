@@ -548,6 +548,41 @@
         "wol_broadcast": "192.0.2.255",
         "wol_interface": "eth0"
       }
+    },
+    {
+      "name": "architecture-without-state",
+      "classification": "valid",
+      "info": {
+        "protocol": "computer-host-agent",
+        "api_version": 2,
+        "platform": "linux",
+        "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "agent_version": "0.5.0-beta.1",
+        "hostname": "fixture",
+        "os": "Linux",
+        "features": [
+          "health",
+          "metrics",
+          "hardware-capabilities-v1",
+          "wol-metadata",
+          "power-control"
+        ],
+        "power_actions": [
+          "reboot",
+          "shutdown",
+          "suspend"
+        ],
+        "hardware": {
+          "architecture": "amd64",
+          "userspace_bits": 64,
+          "wake_on_lan": "unknown",
+          "suspend": "supported"
+        },
+        "wol_mac": "02:42:ac:11:00:05",
+        "wol_broadcast": "192.0.2.255",
+        "wol_interface": "eth0"
+      },
+      "consumer_expectation": "Missing architecture_state means unknown target even with canonical architecture. Preserve valid hardware policy and bitness; do not expose architecture-specific eligibility. Only the separately approved unknown-Linux complete-target manual notice rule may apply if otherwise in scope."
     }
   ]
 }

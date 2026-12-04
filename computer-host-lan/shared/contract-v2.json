@@ -67,7 +67,8 @@
             "unsupported",
             "unknown"
           ],
-          "meaning": "installer execution target recognition, not OS qualification"
+          "meaning": "installer execution target recognition, not OS qualification",
+          "consumer_recognition": "Missing state is unknown even with a canonical architecture; only explicit supported state establishes recognised architecture evidence. Known unsupported architecture or 32-bit userspace remains ineligible."
         },
         "userspace_bits": {
           "values": [

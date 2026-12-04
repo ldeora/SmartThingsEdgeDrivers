@@ -65,7 +65,9 @@ function M.parse(info)
     result.target_state="invalid"
     return result
   end
-  result.architecture=arch
+  -- An architecture without explicit recognition is not a recognised
+  -- installer target. Do not expose an unrecognised hint to D8.
+  if state=="supported" then result.architecture=arch end
   result.architecture_state=state or "unknown"
   result.userspace_bits=bits
   -- This is eligibility evidence only, not a package/track decision.
@@ -75,7 +77,7 @@ function M.parse(info)
     result.target_state="unsupported"
   elseif bits==32 then
     result.target_state="out-of-scope"
-  elseif arch~=nil then
+  elseif state=="supported" then
     result.target_state="reported"
   end
   return result

@@ -96,6 +96,7 @@ class MetadataCadenceTests(unittest.TestCase):
             {name='Pi contradictory invalid MAC',response=marked('unsupported','bad'),warn=0},
             {name='Wi-Fi-only marked',response=marked('unknown'),warn=1},
             {name='legacy missing',response={id=id,platform='linux'},warn=1},
+            {name='malformed unmarked features',response={id=id,platform='linux',features={'health',false}},warn=0},
             {name='malformed marked policy',response={id=id,features={'hardware-capabilities-v1'},hardware={wake_on_lan='unknown'}},warn=0},
             {name='valid cached target',response={id=id},cached=mac,warn=0},
             {name='valid override',response={id=id},override=mac,warn=0},
