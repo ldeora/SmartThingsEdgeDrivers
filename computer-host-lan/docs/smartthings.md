@@ -35,9 +35,11 @@ indication means the driver is waiting for manual installation. Follow the
 device, identity and settings; do not scan again.
 
 The driver clears the notification when a valid metadata response reports a
-version at least as recent as the applicable target. Refresh the device after
-installation to request fresh metadata; otherwise detection follows normal
-polling. A powered-off computer retains its last observed version. If manual
+version at least as recent as the applicable target. While an update request
+is pending, each successful health poll checks the agent version. Refresh the
+device during this period to check sooner. Otherwise version detection follows
+normal metadata polling or the native Check for update command, if exposed
+by the app. A powered-off computer retains its last observed version. If manual
 installation is abandoned, the waiting indication expires after 30 minutes
 (plus a health poll interval), without declaring success or failure; an older
 version remains eligible for a notification. A newer agent is never offered
