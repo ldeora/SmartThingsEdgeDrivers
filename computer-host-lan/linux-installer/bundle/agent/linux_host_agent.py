@@ -1107,6 +1107,7 @@ class SuspendCapabilitySampler:
             # queries. A definite local denial revokes the lease in the
             # same atomic assignment; otherwise preserve its original expiry.
             if kernel == "unsupported":
+                decision = "unsupported"
                 self._snapshot = CapabilitySnapshot("unsupported", 0, observed)
             elif not self.enabled and previous.eligibility == "supported":
                 self._snapshot = CapabilitySnapshot("unknown", 0, observed)
@@ -1117,8 +1118,6 @@ class SuspendCapabilitySampler:
             if first:
                 summary = {key: value for key, value in raw.items() if key != "model"}
                 print("Computer Host hardware probe: " + json.dumps(summary, sort_keys=True), flush=True)
-            if kernel == "unsupported":
-                decision = "unsupported"
             policy = suspend_policy_observation(kernel)
             if first:
                 print("Computer Host suspend policy probe: " + json.dumps(policy, sort_keys=True), flush=True)

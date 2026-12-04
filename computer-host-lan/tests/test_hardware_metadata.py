@@ -243,6 +243,20 @@ class HardwareMetadataTests(unittest.TestCase):
             root.assert_not_called()
         self.assertFalse(state.suspend.available())
 
+    def test_kernel_denial_survives_startup_diagnostic_failure(self):
+        state = self.state(True)
+        self.observe(state, root="supported")
+        raw = {"pi": "absent", "suspend": "unsupported",
+               "architecture": "amd64", "architecture_state": "supported"}
+        with mock.patch.object(agent, "probe_hardware", return_value=raw), \
+             mock.patch.object(agent, "suspend_policy_observation") as policy, \
+             mock.patch("builtins.print", side_effect=[OSError(), None]):
+            state.suspend._sample(first=True)
+            policy.assert_not_called()
+        info = self.wire(state)
+        self.assertEqual(info["hardware"]["suspend"], "unsupported")
+        self.assertNotIn("suspend", info["power_actions"])
+
     def test_vm_unknown_and_explicit_os_negative_are_distinct(self):
         state = self.state(True)
         query = self.observe(state, policy={"virtualization":"detected","logind":"yes"})
