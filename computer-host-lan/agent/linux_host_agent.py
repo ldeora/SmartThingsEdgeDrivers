@@ -1020,7 +1020,12 @@ def main(argv=None) -> int:
                        opts.temperature_path)
     server = BoundedHTTPServer((opts.bind, opts.port), make_handler(state))
     print(f"Linux Host Agent {VERSION} ID={identifier} listening on {opts.bind}:{opts.port}", flush=True)
-    print("Computer Host hardware probe: " + json.dumps(hardware_probe_summary(), sort_keys=True), flush=True)
+    try:
+        print("Computer Host hardware probe: " + json.dumps(hardware_probe_summary(), sort_keys=True), flush=True)
+    except Exception:
+        # Diagnostic only: a probe bug must never prevent monitoring.
+        # Do not log exception details or raw kernel values.
+        print("Computer Host hardware probe failed", flush=True)
     try:
         state.metrics.start()
         server.serve_forever(poll_interval=0.5)

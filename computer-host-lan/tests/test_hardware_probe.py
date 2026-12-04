@@ -155,6 +155,27 @@ class HardwareProbeTests(unittest.TestCase):
             self.assertEqual(agent._probe_read(agent.read_hardware_bytes, str(path), 8),
                              ("invalid", None))
 
+    def test_unexpected_probe_reader_failure_does_not_prevent_monitoring(self):
+        reader = mock.Mock(side_effect=ValueError("private diagnostic detail"))
+        original_probe = agent.probe_hardware
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            mock.patch.object(agent, "probe_hardware",
+                              side_effect=lambda: original_probe(reader)),
+            mock.patch.object(agent, "BoundedHTTPServer") as server,
+            mock.patch.object(agent, "AgentState") as state,
+            mock.patch("builtins.print") as output,
+        ):
+            self.assertEqual(agent.main(["--state-dir", directory]), 0)
+            reader.assert_called_once_with(agent.DT_ROOTS[0] + "/compatible",
+                                           agent.PROBE_LIMIT)
+            state.return_value.metrics.start.assert_called_once_with()
+            server.return_value.serve_forever.assert_called_once_with(poll_interval=0.5)
+            state.return_value.metrics.close.assert_called_once_with()
+            server.return_value.server_close.assert_called_once_with()
+            output.assert_any_call("Computer Host hardware probe failed", flush=True)
+            self.assertNotIn("private diagnostic detail", repr(output.call_args_list))
+
     def test_summary_never_contains_model_or_raw_kernel_values(self):
         r = self.probe(files={agent.DT_ROOTS[0] + "/model": b"private-label\0"})
         with mock.patch.object(agent, "probe_hardware", return_value=r):
