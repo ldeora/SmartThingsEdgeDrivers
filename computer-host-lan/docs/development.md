@@ -208,6 +208,26 @@ temperatureMeasurement/momentary are not ours to overwrite. Verify
 actual app English/German labels and routines; registry synchronization
 may need propagation or supervised hub restart, not device deletion.
 
+After every component version change, regenerate the native agent-update targets:
+
+```sh
+python3 scripts/generate_agent_update_targets.py
+python3 scripts/generate_agent_update_targets.py --check
+```
+
+The version consistency tests enforce Linux and Windows targets separately.
+A candidate Edge package advertises its matching candidate agent versions
+in private qualification only. Do not assign it to the public channel before
+independent verification that the corresponding agent installers are public.
+The exact tested package can then be assigned without repackaging. Version
+reporting uses the existing verified /v2/info responses, not GitHub or the
+Edge package version. No update command may install, download, or power-cycle
+a host. Hardware qualification must include migrating an existing device
+without losing its ID/preferences/routines, native update notification,
+manual update acknowledgement, metadata polling clearing the update UI
+without restarting the driver, and waiting-state expiry. Test both platform
+version targets; an unavailable SDK capability must not disrupt monitoring.
+
 Package from the exact reviewed candidate checkout:
 
 ```sh
