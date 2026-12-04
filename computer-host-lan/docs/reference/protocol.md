@@ -56,9 +56,10 @@ See [driver state model](architecture.md#state-and-power-transitions).
 An exact `hardware-capabilities-v1` token in `features` identifies the
 additive `hardware` object. Protocol remains v2; agents without the
 marker are legacy. Linux v1.1 development emits the marker even before
-the first sample, with unknown evidence. Windows D4b development producer uses the same marker; its provisional
-S0-only policy must not merge or publish before the physical qualification
-gate. Older Windows/Linux agents do not need to change.
+the first sample, with unknown evidence. The Windows D4b development
+producer uses the same marker; its provisional S3-only policy must
+not merge or publish before both physical qualification gates.
+Older Windows/Linux agents do not need to change.
 
 | Field | Wire contract |
 | --- | --- |

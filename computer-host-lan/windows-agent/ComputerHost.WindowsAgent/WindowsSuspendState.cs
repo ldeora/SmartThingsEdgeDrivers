@@ -40,10 +40,14 @@ public sealed class WindowsSuspendState
 
     // One observation in flight across worker and authenticated requests.
     // Contention or a failed probe is inconclusive, never positive, and
-    // cannot renew the cached lease. Never wait behind a stalled native read.
-    public WindowsSuspendObservation ProbeFresh()
+    // cannot renew the cached lease. Dispatch waits at most 250 ms for the gate.
+    public const int DispatchProbeWaitMilliseconds = 250;
+
+    public WindowsSuspendObservation ProbeFresh(bool dispatch = false)
     {
-        if (!Monitor.TryEnter(_probeGate))
+        // Only authenticated dispatch may wait briefly for another probe.
+        // This bounds gate acquisition, not the synchronous native call.
+        if (!Monitor.TryEnter(_probeGate, dispatch ? DispatchProbeWaitMilliseconds : 0))
             return Unknown;
         try
         {

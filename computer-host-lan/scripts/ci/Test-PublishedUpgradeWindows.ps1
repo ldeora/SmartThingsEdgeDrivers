@@ -86,7 +86,7 @@ function AssertRuntime([string]$Version,[int]$Port) {
     }
     if ($info.agent_version -cne $Version -or $info.features -cnotcontains 'hardware-capabilities-v1' -or
         $info.hardware.architecture -cne 'amd64' -or $info.hardware.suspend -cne 'unsupported') {
-      throw 'Exact candidate hardware policy not observed'
+      throw 'Hosted Hyper-V runner assumption or exact candidate hardware policy changed'
     }
   }
   $actions = @($info.power_actions | Sort-Object)

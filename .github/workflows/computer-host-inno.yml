@@ -194,7 +194,7 @@ jobs:
           }
           if ($old.features -cnotcontains 'hardware-capabilities-v1' -or
               $old.hardware.architecture -cne 'amd64' -or $old.hardware.suspend -cne 'unsupported') {
-            throw 'Initial candidate ZIP native capability not observed'
+            throw 'Hosted Hyper-V runner assumption or candidate ZIP native capability changed'
           }
           $originalPowerActions = @($old.power_actions)
           if ((@($originalPowerActions | Sort-Object) -join ',') -cnotin @('','reboot,shutdown')) { throw 'Unexpected candidate Windows power action set' }

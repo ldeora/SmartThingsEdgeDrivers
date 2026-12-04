@@ -206,7 +206,7 @@ jobs:
                 $infoPower.hardware.architecture -cne 'amd64' -or $infoPower.hardware.userspace_bits -ne 64 -or
                 $infoPower.hardware.suspend -cne 'unsupported' -or
                 (@($infoPower.power_actions | Sort-Object) -join ',') -cnotin @('','reboot,shutdown')) {
-              throw 'Invalid installed LocalService hardware/power observation'
+              throw 'Hosted Hyper-V runner assumption (S3=false, AoAc=false) or installed LocalService metadata/action policy changed'
             }
             Write-Host 'PASS installed LocalService native suspend observation, no physical power requested'
             if (@($infoPower.power_actions).Count -eq 0) {

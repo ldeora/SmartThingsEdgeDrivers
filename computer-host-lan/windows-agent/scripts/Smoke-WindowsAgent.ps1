@@ -168,7 +168,7 @@ try {
     # Qualified hosted Hyper-V observation has neither S3 nor AoAc.
     if ($info.hardware.suspend -cne 'unsupported' -or
         (@($info.power_actions | Sort-Object) -join ',') -cne 'reboot,shutdown') {
-      throw 'Hosted runner did not report expected native suspend exclusion'
+      throw 'Hosted Hyper-V runner assumption (S3=false, AoAc=false) or candidate action policy changed'
     }
     $challenge = Invoke-RestMethod -Uri "$base/v2/challenge" -TimeoutSec 3
     Assert-V2Envelope $challenge $info.id

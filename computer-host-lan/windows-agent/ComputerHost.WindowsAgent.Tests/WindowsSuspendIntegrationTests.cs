@@ -26,6 +26,7 @@ public static class WindowsSuspendIntegrationTests
         CacheAndWire();
         AuthAndPrequeue();
         await Contention();
+        await DispatchContention();
         await DelayedRefusal("confirmed negative", () => Negative);
         await DelayedRefusal("unknown", () => Unknown);
         await DelayedRefusal("unexpected exception", () => throw new TypeLoadException());
@@ -153,7 +154,7 @@ public static class WindowsSuspendIntegrationTests
         }, () => 1);
         state.ProbeFresh();
         blocking = true;
-        var task = Task.Run(state.ProbeFresh);
+        var task = Task.Run(() => state.ProbeFresh());
         try
         {
             Assert(entered.Wait(TimeSpan.FromSeconds(5)), "worker holds native observation gate");
@@ -161,6 +162,43 @@ public static class WindowsSuspendIntegrationTests
             Assert(state.ProbeFresh() == Unknown, "concurrent observation fails closed without waiting");
         }
         finally { release.Set(); await task.WaitAsync(TimeSpan.FromSeconds(5)); }
+    }
+
+    private static async Task DispatchContention()
+    {
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        int reads = 0;
+        var state = new WindowsSuspendState(() =>
+        {
+            if (Interlocked.Increment(ref reads) == 2)
+            {
+                entered.Set();
+                if (!release.Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException();
+            }
+            return Positive;
+        }, () => 1);
+        state.ProbeFresh();
+        var worker = Task.Run(() => state.ProbeFresh());
+        try
+        {
+            Assert(entered.Wait(TimeSpan.FromSeconds(5)), "contended dispatch fixture holds gate");
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            Assert(state.ProbeFresh(dispatch: true) == Unknown && reads == 2,
+                "dispatch refuses when gate remains occupied");
+            Assert(watch.ElapsedMilliseconds >= 200 && watch.Elapsed < TimeSpan.FromSeconds(3),
+                "dispatch gate wait is bounded and not immediate");
+            // Release from a dedicated thread, not a queued pool continuation.
+            var releaser = new Thread(() => { Thread.Sleep(30); release.Set(); });
+            releaser.Start();
+            try
+            {
+                Assert(state.ProbeFresh(dispatch: true) == Positive && reads == 3,
+                    "short contention permits independent fresh dispatch observation");
+            }
+            finally { releaser.Join(); }
+        }
+        finally { release.Set(); await worker.WaitAsync(TimeSpan.FromSeconds(5)); }
     }
 
     private static async Task DelayedRefusal(string label, Func<WindowsSuspendObservation> recheck, bool stop = false)

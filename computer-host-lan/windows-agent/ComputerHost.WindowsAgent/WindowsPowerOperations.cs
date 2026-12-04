@@ -161,7 +161,8 @@ public sealed class PowerDispatcher
         // operation slot while independently sampling before queueing.
         if (_stopping.IsCancellationRequested ||
             _suspend.Read() != SuspendCapability.Supported ||
-            _suspend.ProbeFresh().Capability != SuspendCapability.Supported)
+            _suspend.ProbeFresh(dispatch: true).Capability != SuspendCapability.Supported ||
+            _stopping.IsCancellationRequested)
         {
             Interlocked.Exchange(ref _busy, 0);
             return PowerDispatchResult.SuspendUnavailable;
@@ -180,7 +181,7 @@ public sealed class PowerDispatcher
                     // A queued 202 is not native acceptance. Fail closed if
                     // capability changes or the service is stopping.
                     if (_stopping.IsCancellationRequested ||
-                        _suspend.ProbeFresh().Capability != SuspendCapability.Supported ||
+                        _suspend.ProbeFresh(dispatch: true).Capability != SuspendCapability.Supported ||
                         _stopping.IsCancellationRequested)
                     {
                         _logger.LogWarning("Queued suspend not executed: current capability unavailable or service stopping");

@@ -583,7 +583,7 @@
         "wol_broadcast": "192.0.2.255",
         "wol_interface": "eth0"
       },
-      "consumer_expectation": "Synthetic Windows producer vector. Guest-visible capability is not proof of actual sleep; unsupported target must not receive incompatible installer."
+      "consumer_expectation": "Offer advertised suspend only on an applicable profile; guest-visible evidence is not proof of actual sleep."
     },
     {
       "name": "windows-hyperv-negative",
@@ -618,7 +618,7 @@
         "wol_broadcast": "192.0.2.255",
         "wol_interface": "eth0"
       },
-      "consumer_expectation": "Synthetic Windows producer vector. Guest-visible capability is not proof of actual sleep; unsupported target must not receive incompatible installer."
+      "consumer_expectation": "No advertised suspend; retain mandatory actions and existing WOL behavior."
     },
     {
       "name": "windows-inconclusive",
@@ -653,7 +653,7 @@
         "wol_broadcast": "192.0.2.255",
         "wol_interface": "eth0"
       },
-      "consumer_expectation": "Synthetic Windows producer vector. Guest-visible capability is not proof of actual sleep; unsupported target must not receive incompatible installer."
+      "consumer_expectation": "No advertised suspend; unknown is not a permanent physical denial."
     },
     {
       "name": "windows-monitoring-s3",
@@ -684,7 +684,7 @@
         "wol_broadcast": "192.0.2.255",
         "wol_interface": "eth0"
       },
-      "consumer_expectation": "Synthetic Windows producer vector. Guest-visible capability is not proof of actual sleep; unsupported target must not receive incompatible installer."
+      "consumer_expectation": "Do not offer or dispatch Sleep; power_actions is empty. Never infer power opt-in from hardware.suspend supported."
     },
     {
       "name": "windows-unsupported-target",
@@ -714,7 +714,7 @@
         "wol_broadcast": "192.0.2.255",
         "wol_interface": "eth0"
       },
-      "consumer_expectation": "Synthetic Windows producer vector. Guest-visible capability is not proof of actual sleep; unsupported target must not receive incompatible installer."
+      "consumer_expectation": "Do not offer an incompatible installer; no architecture fallback for a known unsupported marked target."
     }
   ]
 }
