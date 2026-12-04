@@ -60,7 +60,11 @@ class FirmwareTests(unittest.TestCase):
               return d
             end
             assert(F.available())
-            assert(F.compare('0.4.9-rc.5','0.4.10-rc.6')==-1)
+            assert(F.compare('0.4.9-rc.5','0.4.10')==-1)
+            assert(F.compare('0.4.0-dev.1','0.4.0-beta.1')==-1)
+            assert(F.compare('0.2.0-alpha.1','0.2.0-beta.1')==-1)
+            assert(F.compare('0.4.0','0.4.1-dev.1')==nil)
+            assert(F.compare('0.2.0','0.2.1-alpha.1')==nil)
             assert(F.compare('0.2.9','0.2.10')==-1)
             assert(F.compare('1.0.0-rc.2','1.0.0-rc.10')==-1)
             assert(F.compare('1.0.0-beta.9','1.0.0-rc.1')==-1)
@@ -69,7 +73,7 @@ class FirmwareTests(unittest.TestCase):
             assert(F.compare('2.0.0','1.99.99')==1)
             assert(F.compare('99999999999999999.0.0','99999999999999998.0.0')==1)
             for _,v in ipairs({'','0.4','0.04.1','0.4.1-rc.01','v1.0.0',
-                               '0.4.1-dev.1','1.0.0+build',string.rep('9',65)}) do
+                               '0.4.1-dev.01','0.2.0-alpha.01','1.0.0+build',string.rep('9',65)}) do
               assert(F.compare(v,'1.0.0')==nil,v)
             end
             assert(F.compare({},'1.0.0')==nil)
@@ -137,6 +141,17 @@ class FirmwareTests(unittest.TestCase):
             targets.linux='0.4.11'
             F.publish(d)
             assert(d.status.updateAvailable==true)
+            -- Historical agent releases get notifications too.
+            local legacy=device()
+            F.observe(legacy,{platform='linux',agent_version='0.4.0-dev.1'})
+            F.publish(legacy,true)
+            assert(legacy.status.currentVersion=='0.4.0-dev.1')
+            assert(legacy.status.updateAvailable==true)
+            F.observe(legacy,{platform='windows',agent_version='0.2.0-alpha.1'})
+            F.publish(legacy)
+            assert(legacy.status.currentVersion=='0.2.0-alpha.1')
+            assert(legacy.status.availableVersion==targets.windows)
+            assert(legacy.status.updateAvailable==true)
             -- Independent Windows target and device state.
             local w=device()
             F.observe(w,{platform='windows',agent_version='0.2.9-rc.4'})
@@ -171,9 +186,14 @@ class FirmwareTests(unittest.TestCase):
             local id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
             local info_version='0.4.10-rc.6'
             local metadata_ok=true
+            local health_ok=true
             local reads=0
             package.loaded['computerhost.api']={
-              fetch_health=function() return {id=id,status='running',uptime_seconds=42} end}
+              fetch_health=function()
+                if not health_ok then return nil,'HTTP transport failed: connection refused' end
+                return {id=id,status='running',uptime_seconds=42}
+              end,
+              fetch_metrics=function() return {id=id} end}
             package.loaded['computerhost.discovery']={
               handle_discovery=function() end,apply_pending=function() end,
               save_fields=function() end,
@@ -182,7 +202,7 @@ class FirmwareTests(unittest.TestCase):
                 if not metadata_ok then return nil,'installation ID mismatch in /v2/info' end
                 return {platform='linux',agent_version=info_version}
               end}
-            package.loaded['computerhost.telemetry']={status=function() return true end}
+            package.loaded['computerhost.telemetry']={status=function() return true end,metrics=function() end}
             package.loaded['computerhost.power']={}
             require 'init'
             local live=device()
@@ -191,8 +211,10 @@ class FirmwareTests(unittest.TestCase):
               return component=='main' and (capability=='oceancircle09600.computerHostStatus'
                 or (capability=='firmwareUpdate' and self.supported))
             end
-            local migration
-            function live:try_update_metadata(data) migration=data.profile; return true end
+            local migration,migrations=nil,0
+            function live:try_update_metadata(data)
+              migration=data.profile; migrations=migrations+1; return true
+            end
             function live:online() end
             local timers={}
             live.thread={}
@@ -200,13 +222,31 @@ class FirmwareTests(unittest.TestCase):
             function live.thread:cancel_timer() end
             live.device_network_id='computer-host:'..id
             live.label='test'
-            live.preferences={pollInterval=20}
+            live.preferences={pollInterval=300}
             live.fields.computerhost_host='127.0.0.1'
             live.fields.computerhost_mac='00:11:22:33:44:55'
             live.fields.computerhost_platform='linux'
             template.lifecycle_handlers.init({},live)
-            assert(migration=='computer-host-linux')
+            assert(migration=='computer-host-linux' and migrations==1)
             assert(live.status.currentVersion==nil)
+            -- Repeated metadata/preference notifications cannot loop.
+            for i=1,5 do template.lifecycle_handlers.infoChanged({},live) end
+            assert(migrations==1)
+            -- A restart loses the transient guard, but not the attempt.
+            live.fields.computerhost_advanced_profile_update_sent=nil
+            local attempt='computerhost_profile_migration_attempt_computer-host-linux'
+            assert(live.persisted[attempt]~=nil)
+            template.lifecycle_handlers.init({},live)
+            assert(migrations==1)
+            -- A genuinely new driver version is allowed one fresh attempt.
+            local C=require 'computerhost.constants'
+            local original_version=C.DRIVER_VERSION
+            C.DRIVER_VERSION='test-next-version'
+            template.lifecycle_handlers.infoChanged({},live)
+            assert(migrations==2)
+            template.lifecycle_handlers.infoChanged({},live)
+            assert(migrations==2)
+            C.DRIVER_VERSION=original_version
             live.supported=true
             template.lifecycle_handlers.infoChanged({},live)
             assert(live.status.currentVersion==nil)
@@ -215,19 +255,55 @@ class FirmwareTests(unittest.TestCase):
             assert(live.status.updateAvailable==true)
             assert(live.status.state=='normalOperation')
             local registered=template.capability_handlers.firmwareUpdate
+            -- Do not couple ordinary refresh/recovery metadata to firmware SDK.
+            template.capability_handlers.refresh.refresh({},live,{})
+            assert(reads==1)
+            health_ok=false
+            timers['Computer Host health']()
+            health_ok=true
+            timers['Computer Host health']()
+            assert(reads==1)
+            registered.checkForFirmwareUpdate({},live,{})
+            assert(reads==2)
             registered.updateFirmware({},live,{})
-            assert(reads==1 and live.status.state=='updateInProgress')
+            assert(reads==2 and live.status.state=='updateInProgress')
             -- An unverified response never completes the manual update.
             info_version=targets.linux
             metadata_ok=false
-            registered.checkForFirmwareUpdate({},live,{})
-            assert(reads==2 and live.status.state=='updateInProgress')
+            now=now+300
+            timers['Computer Host health']()
+            assert(reads==3 and live.status.state=='updateInProgress')
             assert(live.status.currentVersion=='0.4.10-rc.6')
             metadata_ok=true
-            registered.checkForFirmwareUpdate({},live,{})
-            assert(reads==3 and live.status.state=='normalOperation')
+            now=now+300
+            -- At the maximum polling interval the next scheduled health poll
+            -- must detect installation, without refresh/restart or a failure.
+            timers['Computer Host health']()
+            assert(reads==4 and live.status.state=='normalOperation')
             assert(live.status.currentVersion==targets.linux)
             assert(live.status.updateAvailable==false)
+            -- Expiry with an offline computer must not assert success.
+            info_version='0.4.10-rc.6'
+            registered.checkForFirmwareUpdate({},live,{})
+            registered.updateFirmware({},live,{})
+            assert(reads==5 and live.status.state=='updateInProgress')
+            health_ok=false
+            now=now+F.REQUEST_TIMEOUT
+            timers['Computer Host health']()
+            assert(reads==5 and live.status.state=='normalOperation')
+            assert(live.status.updateAvailable==true)
+            assert(live.status.currentVersion==info_version)
+            -- At the expiry boundary, read metadata before expiring a request.
+            health_ok=true
+            registered.updateFirmware({},live,{})
+            info_version=targets.linux
+            now=now+F.REQUEST_TIMEOUT
+            timers['Computer Host health']()
+            assert(reads==6 and live.status.state=='normalOperation')
+            assert(live.status.updateAvailable==false)
+            -- No extra metadata reads on later ordinary polls.
+            timers['Computer Host health']()
+            assert(reads==6)
             assert(#errors==1) -- only the earlier deliberately injected emission error
             -- Missing SDK capability must not disrupt existing driver.
             package.loaded['st.capabilities']={}
@@ -238,6 +314,24 @@ class FirmwareTests(unittest.TestCase):
             local empty={}
             missing.register_handlers(empty,function() error('unexpected') end)
             assert(next(empty)==nil)
+            assert(not missing.needs_metadata(live,'firmware check'))
+            -- Re-load the actual driver without firmware SDK and compare the
+            -- same ordinary refresh/recovery metadata cadence.
+            capabilities.firmwareUpdate=nil
+            package.loaded['st.capabilities']=capabilities
+            package.loaded['init']=nil
+            require 'init'
+            assert(template.capability_handlers.firmwareUpdate==nil)
+            template.lifecycle_handlers.infoChanged({},live)
+            timers['Computer Host health']()
+            assert(reads==7)
+            template.capability_handlers.refresh.refresh({},live,{})
+            assert(reads==7)
+            health_ok=false
+            timers['Computer Host health']()
+            health_ok=true
+            timers['Computer Host health']()
+            assert(reads==7)
         ''' % repr(str(ROOT))
         vm = lib.luaL_newstate()
         try:
