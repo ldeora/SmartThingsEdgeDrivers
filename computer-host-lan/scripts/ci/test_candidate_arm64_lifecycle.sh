@@ -52,6 +52,33 @@ check_continuity() {
   test "$(fingerprint "$identity")" = "$id_hash"
   test "$(fingerprint "$key")" = "$key_hash"
 }
+# Observe the actual installed agent invocation, with its normal unit
+# restrictions. Compare the fixed-enum diagnostic to the same installed
+# probe outside the unit as linuxhost; never print raw journal or state.
+check_hardware_probe() {
+  invocation=$(systemctl show -p InvocationID --value linux-host-agent.service)
+  test -n "$invocation"
+  test "$(systemctl show -p ProtectKernelTunables --value linux-host-agent.service)" = yes
+  test "$(systemctl show -p PrivateDevices --value linux-host-agent.service)" = yes
+  sudo -n -u linuxhost /usr/bin/python3 -B -c 'import sys,json; sys.path.insert(0,"/opt/linux-host-agent"); import linux_host_agent as a; print(json.dumps(a.hardware_probe_summary(),sort_keys=True))' > hardware-outside.json
+  sudo -n journalctl --sync
+  sudo -n journalctl -b "_SYSTEMD_INVOCATION_ID=$invocation" --no-pager -o cat | python3 -c '
+import json, sys
+prefix = "Computer Host hardware probe: "
+rows = [json.loads(line[len(prefix):]) for line in sys.stdin if line.startswith(prefix)]
+assert len(rows) == 1, "expected exactly one diagnostic for current agent invocation"
+actual = rows[0]
+with open("hardware-outside.json") as f:
+    outside = json.load(f)
+assert actual == outside, "service sandbox probe differs from unprivileged host probe"
+assert actual["architecture"] == "arm64" and actual["architecture_state"] == "supported"
+assert actual["userspace_bits"] == 64
+assert actual["access"]["power_state"] == "read", "kernel power state unreadable"
+assert all(v in ("read", "absent", "unreadable", "invalid") for v in actual["access"].values())
+print("PASS ARM64 installed agent hardware probe under service sandbox:", json.dumps(actual, sort_keys=True))
+'
+  rm -f hardware-outside.json
+}
 check_runtime() {
   systemctl is-active --quiet linux-host-agent.service
   systemctl is-enabled --quiet linux-host-agent.service
@@ -87,6 +114,7 @@ else:
     raise SystemExit("Expected ARM64 runtime unavailable")
 print("PASS ARM64 runtime, telemetry and power policy: " + sys.argv[2])
 PY
+  check_hardware_probe
 }
 "$candidate" cli install --confirm INSTALL --power enable --wol leave --elevation sudo
 check_runtime "$2" enabled
