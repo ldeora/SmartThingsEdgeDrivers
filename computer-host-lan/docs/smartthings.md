@@ -22,6 +22,29 @@ installation state between machines. Different protocol-v2 agent versions
 are intended to coexist on one hub; older versions may lack some optional
 metrics. Upgrade agents individually and retain existing devices.
 
+## Agent software updates
+
+The native Software version entry in the device Information screen reports
+the last known agent version (not the Edge driver version). When the installed
+Edge package advertises a newer agent release for that operating system,
+SmartThings can show its update notification. **Install the agent manually on
+the computer.** The app's Update button only acknowledges the notification;
+it does not download, install, restart or wake the computer. An Updating
+indication means the driver is waiting for manual installation. Follow the
+ [upgrade instructions](upgrade.md) for your platform. Preserve the existing
+device, identity and settings; do not scan again.
+
+The driver clears the notification when a valid metadata response reports a
+version at least as recent as the applicable target. Refresh the device after
+installation to request fresh metadata; otherwise detection follows normal
+polling. A powered-off computer retains its last observed version. If manual
+installation is abandoned, the waiting indication expires after 30 minutes
+ (plus a health poll interval), without declaring success or failure; an older
+version remains eligible for a notification. A newer agent is never offered
+ a downgrade, and stable agents are not offered prereleases. The driver has no
+runtime architecture information; verify the correct installer for your host.
+The target follows the installed Edge package, not a live GitHub query.
+
 ## What is measured?
 
 | Metric | Linux | Windows |
