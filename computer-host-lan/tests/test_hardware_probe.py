@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -48,7 +49,7 @@ class HardwareProbeTests(unittest.TestCase):
 
     def test_non_pi_and_absent_dt(self):
         for raw in (b"vendor,raspberrypi,4-model-b\0",
-                    b"vendor,arm-board\0", b"raspberrypi,\0"):
+                    b"vendor,arm-board\0"):
             with self.subTest(raw=raw):
                 r = self.probe(files={agent.DT_ROOTS[0] + "/compatible": raw})
                 self.assertEqual(r["pi"], "non_pi")
@@ -75,7 +76,7 @@ class HardwareProbeTests(unittest.TestCase):
     def test_truncated_invalid_and_oversized_dt(self):
         path = agent.DT_ROOTS[0] + "/compatible"
         for raw in (b"raspberrypi,new", b"", b"bad token\0", b"x" * 4097,
-                    b"\xff\0", b"vendor,a\0\0"):
+                    b"\xff\0", b"vendor,a\0\0", b"raspberrypi,\0"):
             with self.subTest(raw=raw[:30]):
                 r = self.probe(files={path: raw})
                 self.assertEqual(r["pi"], "unknown")
@@ -93,9 +94,10 @@ class HardwareProbeTests(unittest.TestCase):
             self.assertIsNone(self.probe(files={first: raw})["model"])
         r = self.probe(files={first: b"Raspberry Pi\0", second: b"Other\0"})
         self.assertIsNone(r["model"])
-        self.assertEqual(r["pi"], "absent")
+        self.assertEqual(r["pi"], "unknown")
         r = self.probe(files={first: b"Raspberry Pi\0"})
-        self.assertEqual(r["pi"], "absent")
+        self.assertEqual(r["pi"], "unknown")
+        self.assertEqual(r["suspend"], "unknown")
 
     def test_sleep_observations(self):
         for state, modes, expected in (
@@ -143,6 +145,15 @@ class HardwareProbeTests(unittest.TestCase):
             r = agent.probe_hardware(lambda path, limit: b"disk\n")
         self.assertEqual(r["architecture_state"], "unknown")
         self.assertIsNone(r["userspace_bits"])
+
+    def test_real_reader_is_bounded_and_read_only(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "fixture"
+            path.write_bytes(b"x" * 100)
+            self.assertEqual(agent.read_hardware_bytes(str(path), 8), b"x" * 9)
+            self.assertEqual(path.read_bytes(), b"x" * 100)
+            self.assertEqual(agent._probe_read(agent.read_hardware_bytes, str(path), 8),
+                             ("invalid", None))
 
     def test_summary_never_contains_model_or_raw_kernel_values(self):
         r = self.probe(files={agent.DT_ROOTS[0] + "/model": b"private-label\0"})

@@ -82,7 +82,7 @@ def _compatible_tokens(raw):
     for token in complete:
         if (token and len(token) <= 256 and
                 all(c in b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789,._+/-" for c in token) and
-                token[:1].isalnum()):
+                token[:1].isalnum() and token != b"raspberrypi,"):
             valid.append(token)
     well_formed = (pieces[-1] == b"" and bool(complete) and
                    len(valid) == len(complete))
@@ -107,7 +107,7 @@ def _sleep_tokens(raw):
     except UnicodeError:
         return []
     # Reject control characters other than normal kernel whitespace.
-    if any(ord(c) < 32 and c not in " \t\r\n" or ord(c) > 126 for c in text):
+    if any((ord(c) < 32 and c not in " \t\r\n") or ord(c) > 126 for c in text):
         return []
     return text.split()
 
@@ -179,7 +179,8 @@ def probe_hardware(reader=read_hardware_bytes, *, machine_reader=None,
     dt_status = [access["compatible_0"], access["compatible_1"]]
     if pi_seen:
         pi = "pi"
-    elif all(s == "absent" for s in dt_status):
+    elif (all(s == "absent" for s in dt_status) and
+          all(access[f"model_{i}"] == "absent" for i in range(len(DT_ROOTS)))):
         pi = "absent"
     elif (any(s in ("invalid", "unreadable") for s in dt_status) or
           not compatibles or any(t != compatibles[0] for t in compatibles)):
