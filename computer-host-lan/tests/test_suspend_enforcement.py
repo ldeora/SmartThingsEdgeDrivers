@@ -1,0 +1,271 @@
+"""D2b2 tests: native suspend is always injected, never invoked on CI."""
+import json
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import threading
+import unittest
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "agent"))
+import linux_host_agent as agent
+import power_helper as helper
+
+
+class RootDispatchTests(unittest.TestCase):
+    def setUp(self):
+        self.now = 10_000_000_000
+        self.clock = mock.patch.object(helper, "suspend_clock_ns",
+                                       side_effect=lambda: self.now)
+        self.clock.start()
+        self.addCleanup(self.clock.stop)
+
+    def frame(self, delta=3_000_000_000):
+        return helper.SUSPEND_REQUEST_PREFIX + str(self.now + delta).encode() + b"\n"
+
+    def test_expired_short_or_excessive_lifetime_never_probes_or_executes(self):
+        for delta in (-1, 0, 700_000_000, 3_300_000_000):
+            with self.subTest(delta=delta):
+                conn, policy, native = mock.Mock(), mock.Mock(), mock.Mock()
+                self.assertFalse(helper.handle_suspend(
+                    conn, self.frame(delta), policy=policy, native=native,
+                    liveness=lambda _: True))
+                conn.sendall.assert_called_once_with(b"REFUSED\n")
+                policy.assert_not_called()
+                native.assert_not_called()
+
+    def test_malformed_frames_never_execute(self):
+        for raw in (b"suspend\n", b"suspend-v1 01\n", b"suspend-v1 -1\n",
+                    b"suspend-v1 123", b"suspend-v1 123\nextra\n",
+                    b"suspend-v1 12345678901234567890\n"):
+            conn, policy, native = mock.Mock(), mock.Mock(), mock.Mock()
+            self.assertFalse(helper.handle_suspend(
+                conn, raw, policy=policy, native=native, liveness=lambda _: True))
+            policy.assert_not_called()
+            native.assert_not_called()
+
+    def test_expiry_during_probe_and_disconnect_never_execute(self):
+        def slow_policy(_):
+            self.now += 3_000_000_000
+            return True
+        for policy, live in ((slow_policy, lambda _: True),
+                             (lambda _: True, mock.Mock(side_effect=[True, False])),
+                             (lambda _: False, lambda _: True)):
+            conn, native = mock.Mock(), mock.Mock()
+            self.assertFalse(helper.handle_suspend(
+                conn, self.frame(), policy=policy, native=native, liveness=live))
+            conn.sendall.assert_called_once_with(b"REFUSED\n")
+            native.assert_not_called()
+
+    def test_actual_serial_queue_rejects_stale_request(self):
+        # Real Unix socketpairs; the first connection simulates a status
+        # request occupying the single helper thread. No physical executor.
+        queued_client, queued_server = socket.socketpair()
+        status_client, status_server = socket.socketpair()
+        entered, release = threading.Event(), threading.Event()
+        replies = []
+        uid = helper.os.getuid()
+        with queued_client, queued_server, status_client, status_server:
+            queued_client.settimeout(2)
+            status_client.settimeout(2)
+            def status():
+                entered.set()
+                if not release.wait(2):
+                    raise AssertionError("queue test did not release status")
+                return {"kernel": "supported", "virtualization": "detected",
+                        "logind": "yes", "eligibility": "unknown",
+                        "inhibitor_observation": "not_checked"}
+            def worker():
+                replies.append(helper.handle_connection(status_server, uid, "/unused"))
+                replies.append(helper.handle_connection(queued_server, uid, "/unused"))
+            with mock.patch.object(helper, "root_suspend_status", side_effect=status), \
+                 mock.patch.object(helper, "fresh_suspend_allowed") as policy, \
+                 mock.patch.object(helper, "native_suspend") as native:
+                status_client.sendall(b"suspend-status\n")
+                task = threading.Thread(target=worker, daemon=True)
+                task.start()
+                try:
+                    self.assertTrue(entered.wait(2))
+                    queued_client.sendall(self.frame())
+                    self.now += 3_500_000_000
+                    release.set()
+                    self.assertIn(b"eligibility", status_client.recv(256))
+                    self.assertEqual(queued_client.recv(32), b"REFUSED\n")
+                finally:
+                    release.set()
+                    task.join(2)
+                self.assertFalse(task.is_alive())
+                self.assertEqual(replies, [True, False])
+                policy.assert_not_called()
+                native.assert_not_called()
+
+    def test_peer_liveness_real_socket(self):
+        client, server = socket.socketpair()
+        with client, server:
+            server.settimeout(3)
+            self.assertTrue(helper.peer_waiting(server))
+            client.sendall(b"x")
+            self.assertFalse(helper.peer_waiting(server))
+            self.assertEqual(server.recv(1), b"x")
+            client.close()
+            self.assertFalse(helper.peer_waiting(server))
+
+    def test_native_success_and_indeterminate_failure(self):
+        for error, reply in ((None, b"OK\n"),
+                             (subprocess.TimeoutExpired("busctl", 0.75), b"UNKNOWN\n"),
+                             (subprocess.CalledProcessError(1, "busctl"), b"UNKNOWN\n")):
+            with self.subTest(error=error):
+                conn = mock.Mock()
+                native = mock.Mock(side_effect=error)
+                result = helper.handle_suspend(conn, self.frame(),
+                    policy=lambda _: True, native=native, liveness=lambda _: True)
+                self.assertEqual(result, error is None)
+                native.assert_called_once_with(helper.SUSPEND_NATIVE_CAP)
+                conn.sendall.assert_called_once_with(reply)
+
+    def test_native_fixed_call_no_fallback(self):
+        with mock.patch.object(helper.shutil, "which", return_value="/usr/bin/busctl"), \
+             mock.patch.object(helper.subprocess, "run",
+                               side_effect=subprocess.CalledProcessError(1, "busctl")) as run:
+            with self.assertRaises(subprocess.CalledProcessError):
+                helper.native_suspend(0.75)
+            run.assert_called_once_with(
+                ["/usr/bin/busctl", *helper.BUS_OPTIONS, "call", *helper.LOGIN_MANAGER,
+                 "SuspendWithFlags", "t", "1"],
+                check=True, timeout=0.75, stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True,
+                cwd="/", env=helper.SYSTEM_PROBE_ENV)
+
+    def test_peer_credentials_precede_new_suspend_dispatch(self):
+        from test_power_helper import FakeConnection
+        conn = FakeConnection(2002, self.frame(), [])
+        with mock.patch.object(helper, "handle_suspend") as dispatch:
+            self.assertFalse(helper.handle_connection(conn, 1001, "/unused"))
+            dispatch.assert_not_called()
+        self.assertEqual(conn.events[-1], ("send", b"DENIED\n"))
+
+    def test_blocking_property_policy(self):
+        for inputs, expected in (
+                (["255.4-1ubuntu", ""], "clear"),
+                (["255", "idle:sleep"], "blocked"),
+                (["259", "idle", "sleep"], "blocked"),
+                (["259", "handle-suspend-key", ""], "clear"),
+                (["259", "", None], "unknown"),
+                (["259", None], "unknown"),
+                (["259", "sleep:sleep"], "unknown"),
+                (["259", "idle::sleep"], "unknown"),
+                (["259", "not a token"], "unknown"),
+                (["unknown"], "unknown"),
+                (["251"], "unknown")):
+            with self.subTest(inputs=inputs), mock.patch.object(
+                    helper, "_property", side_effect=inputs) as read:
+                self.assertEqual(helper.blocking_sleep_state(mock.Mock()), expected)
+                self.assertEqual(read.call_count, len(inputs))
+
+    def test_property_parser_rejects_failed_and_malformed_bus_responses(self):
+        for response, expected in (((0, b's "idle:sleep"'), "idle:sleep"),
+                                   ((0, b's ""'), ""),
+                                   ((1, b's ""'), None),
+                                   ((0, b's "sleep" trailing'), None),
+                                   ((0, b's "sleep\\n"'), None),
+                                   (None, None)):
+            with mock.patch.object(helper, "_system_probe", return_value=response):
+                self.assertEqual(helper._property(helper.LOGIN_MANAGER,
+                                                  "BlockInhibited", mock.Mock()), expected)
+
+    def test_fresh_independent_gate(self):
+        for kernel, virt, logind, locks, expected in (
+                ("supported", "none_detected", "yes", "clear", True),
+                ("supported", "none_detected", "yes", "blocked", False),
+                ("supported", "none_detected", "yes", "unknown", False),
+                ("supported", "none_detected", "inhibitor-blocked", "clear", False),
+                ("supported", "none_detected", "challenge", "clear", False),
+                ("supported", "detected", "yes", "clear", False),
+                ("unsupported", "none_detected", "yes", "clear", False),
+                ("unknown", "none_detected", "yes", "clear", False)):
+            with self.subTest(kernel=kernel, virt=virt, logind=logind, locks=locks), \
+                 mock.patch.object(helper, "probe_hardware", return_value={"suspend": kernel}), \
+                 mock.patch.object(helper, "virtualization_observation", return_value=virt), \
+                 mock.patch.object(helper, "logind_suspend_observation", return_value=logind), \
+                 mock.patch.object(helper, "blocking_sleep_state", return_value=locks) as check:
+                self.assertEqual(helper.fresh_suspend_allowed(self.now + 3_000_000_000), expected)
+                if kernel != "supported" or virt != "none_detected" or logind != "yes":
+                    check.assert_not_called()
+
+    def test_probe_runner_preserves_remaining_budget(self):
+        deadline = self.now + 2_000_000_000
+        run = helper.bounded_probe_runner(deadline)
+        with mock.patch.object(helper.subprocess, "run") as process:
+            run(["fixed"], timeout=1.5)
+            self.assertEqual(process.call_args.kwargs["timeout"], helper.SUSPEND_PROBE_CAP)
+            self.now += 1_000_000_000
+            run(["fixed"], timeout=1.5)
+            self.assertAlmostEqual(process.call_args.kwargs["timeout"], 0.2)
+            self.now += 300_000_000
+            with self.assertRaises(subprocess.TimeoutExpired):
+                run(["fixed"], timeout=1.5)
+            self.assertEqual(process.call_count, 2)
+
+
+class AgentCacheTests(unittest.TestCase):
+    def test_background_result_and_expiry_info_has_no_probe(self):
+        state = agent.AgentState("id", "01"*32, True, "/unused", None, None)
+        with mock.patch.object(agent, "suspend_clock_ns", return_value=10) as clock, \
+             mock.patch.object(agent, "hardware_probe_summary", return_value={"suspend": "supported"}), \
+             mock.patch.object(agent, "suspend_policy_observation",
+                               return_value={"virtualization": "none_detected", "logind": "challenge"}), \
+             mock.patch.object(agent, "query_suspend_eligibility", return_value=True) as query:
+            self.assertEqual(state.info()["power_actions"], ["reboot", "shutdown"])
+            query.assert_not_called()
+            state.suspend._sample()
+            for _ in range(5):
+                self.assertEqual(state.info()["power_actions"], ["reboot", "shutdown", "suspend"])
+            query.assert_called_once_with("/unused")
+            clock.return_value += state.suspend.TTL_NS
+            self.assertEqual(state.info()["power_actions"], ["reboot", "shutdown"])
+            query.assert_called_once_with("/unused")
+
+    def test_monitoring_pi_vm_and_failed_evidence_never_query_root(self):
+        for enabled, kernel, virtual, logind in (
+                (False, "supported", "none_detected", "yes"),
+                (True, "unsupported", "not_checked", "not_checked"),
+                (True, "supported", "detected", "yes"),
+                (True, "unknown", "none_detected", "yes"),
+                (True, "supported", "none_detected", "na")):
+            with self.subTest(enabled=enabled, kernel=kernel, virtual=virtual), \
+                 mock.patch.object(agent, "hardware_probe_summary", return_value={"suspend": kernel}), \
+                 mock.patch.object(agent, "suspend_policy_observation",
+                                   return_value={"virtualization": virtual, "logind": logind}), \
+                 mock.patch.object(agent, "query_suspend_eligibility") as query:
+                cache = agent.SuspendCapabilitySampler("/unused", enabled)
+                cache._sample()
+                self.assertFalse(cache.available())
+                query.assert_not_called()
+
+    def test_status_parser_preserves_temporary_inhibitors_and_rejects_legacy(self):
+        status = {"kernel": "supported", "virtualization": "none_detected",
+                  "eligibility": "supported", "logind": "yes",
+                  "inhibitor_observation": "not_checked"}
+        for value, expected in ((status, True),
+                                ({**status, "logind": "inhibitor-blocked",
+                                  "inhibitor_observation": "blocked_reported"}, True),
+                                ({**status, "eligibility": "unknown"}, False),
+                                ({**status, "virtualization": "detected"}, False),
+                                ({**status, "dispatch": "candidate"}, False)):
+            with mock.patch.object(agent, "_bounded_helper_exchange",
+                                   return_value=json.dumps(value).encode()+b"\n"):
+                self.assertEqual(agent.query_suspend_eligibility("/unused"), expected)
+
+    def test_explicit_refusal_and_unknown_native_outcomes(self):
+        for reply, error in ((b"REFUSED\n", agent.SuspendRefused),
+                             (b"UNKNOWN\n", agent.SuspendOutcomeUnknown),
+                             (b"DENIED\n", agent.SuspendOutcomeUnknown),
+                             (b"", agent.SuspendOutcomeUnknown)):
+            with mock.patch.object(agent, "_bounded_helper_exchange", return_value=reply):
+                with self.assertRaises(error):
+                    agent.request_suspend("/unused")
+
+
+if __name__ == "__main__":
+    unittest.main()

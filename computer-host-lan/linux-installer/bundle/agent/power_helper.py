@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Restricted root-side power helper, socket-activated via systemd.
 
-Accepts only three hard-coded Linux power actions over a local Unix socket.
+Accepts only three hard-coded Linux power operations over a local Unix socket.
+Suspend requires a versioned, expiring request; legacy suspend is refused.
 Also accepts one fixed read-only suspend-status query. Caller must be the
 configured Linux user (checked with SO_PEERCRED). No shell.
 """
@@ -9,6 +10,7 @@ import json
 import os
 import pwd
 import re
+import select
 import socket
 import struct
 import subprocess
@@ -427,12 +429,10 @@ def peer_waiting(conn):
     # The agent never half-closes. EOF, extra bytes or errors are not an
     # eligible requester. This is supplementary to the absolute deadline.
     try:
-        conn.recv(1, socket.MSG_PEEK | socket.MSG_DONTWAIT)
-    except BlockingIOError:
-        return True
-    except OSError:
-        pass
-    return False
+        readable, _, exceptional = select.select([conn], [], [conn], 0)
+        return not readable and not exceptional
+    except (OSError, ValueError):
+        return False
 
 
 def native_suspend(timeout):
@@ -457,7 +457,8 @@ def handle_suspend(conn, data, *, policy=None, native=None, liveness=None):
         liveness = peer_waiting
     try:
         raw = data[len(SUSPEND_REQUEST_PREFIX):-1]
-        if (not data.endswith(b"\n") or not 1 <= len(raw) <= 19 or
+        if (not data.startswith(SUSPEND_REQUEST_PREFIX) or
+                not data.endswith(b"\n") or not 1 <= len(raw) <= 19 or
                 not raw.isdigit() or raw.startswith(b"0")):
             conn.sendall(b"REFUSED\n")
             return False
@@ -520,6 +521,22 @@ def authorize_and_parse(peer_uid: int, allowed_uid: int, data: bytes) -> str | N
     return action if action in ALLOWED else None
 
 
+def read_request(conn):
+    deadline = time.monotonic() + 3.0
+    data = bytearray()
+    while len(data) < 33 and b"\n" not in data:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("local request deadline")
+        conn.settimeout(remaining)
+        chunk = conn.recv(33 - len(data))
+        if not chunk:
+            break
+        data.extend(chunk)
+    conn.settimeout(3.0)
+    return bytes(data)
+
+
 def handle_connection(conn, allowed_uid, systemctl_path, executor=None, sleeper=None):
     if executor is None:
         executor = run_systemctl
@@ -529,7 +546,7 @@ def handle_connection(conn, allowed_uid, systemctl_path, executor=None, sleeper=
         conn.settimeout(3.0)  # unprivileged peer must not stall this root helper
         peer = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
         _, uid, _ = struct.unpack("3i", peer)
-        data = conn.recv(33)
+        data = read_request(conn)
         # A separate, non-mutating local observation; never part of ALLOWED.
         # Apply the same kernel peer-credential boundary before any probe.
         if data == SUSPEND_STATUS_REQUEST:

@@ -33,8 +33,9 @@ class FakeConnection:
         return struct.pack("3i", 1234, self.uid, self.uid)
 
     def recv(self, size):
-        assert size == 33
-        return self.payload
+        assert 0 < size <= 33
+        result, self.payload = self.payload[:size], self.payload[size:]
+        return result
 
     def sendall(self, payload):
         self.events.append(("send", payload))
@@ -203,7 +204,7 @@ class SuspendStatusTests(unittest.TestCase):
                 ("supported", "detected", "yes", "unknown", "not_checked"),
                 ("supported", "unknown", "yes", "unknown", "not_checked"),
                 ("unknown", "none_detected", "yes", "unknown", "not_checked"),
-                ("unsupported", "not_checked", "not_checked", "unsupported", "unknown")):
+                ("unsupported", "not_checked", "not_checked", "unsupported", "not_checked")):
             with self.subTest(kernel=kernel, virtual=virtual, logind=logind):
                 result = power_helper.root_suspend_status(
                     hardware_reader=lambda: {"suspend": kernel},

@@ -926,7 +926,10 @@ def _bounded_helper_exchange(sockpath, payload, deadline, limit):
 
 
 def request_suspend(sockpath, timeout=3.5):
-    now = suspend_clock_ns()
+    try:
+        now = suspend_clock_ns()
+    except (OSError, ValueError) as exc:
+        raise SuspendRefused("suspend clock unavailable") from exc
     # Reserve time for returning the helper's response. A caller-supplied
     # shorter timeout must not extend the native dispatch lifetime.
     budget = min(SUSPEND_CLIENT_BUDGET, timeout)
@@ -981,7 +984,10 @@ class SuspendCapabilitySampler:
 
     def available(self):
         supported, expires = self._snapshot
-        return self.enabled and supported and suspend_clock_ns() < expires
+        try:
+            return self.enabled and supported and suspend_clock_ns() < expires
+        except (OSError, ValueError):
+            return False
 
     def _sample(self, first=False):
         supported = False
@@ -1003,7 +1009,10 @@ class SuspendCapabilitySampler:
         except Exception:
             if first:
                 print("Computer Host hardware probe failed", flush=True)
-        self._snapshot = (supported, suspend_clock_ns() + self.TTL_NS)
+        try:
+            self._snapshot = (supported, suspend_clock_ns() + self.TTL_NS)
+        except (OSError, ValueError):
+            self._snapshot = (False, 0)
 
     def _run(self):
         self._sample(first=True)

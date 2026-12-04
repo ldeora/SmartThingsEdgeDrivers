@@ -433,6 +433,35 @@ class HTTPTests(unittest.TestCase):
         with mock.patch.object(self.state.suspend, "available", return_value=True):
             self.assertEqual(self.http("/v2/power/suspend", "POST", headers)[0], 503)
 
+    def test_suspend_authentication_precedes_cache_gate_and_consumes_nonce(self):
+        path = "/v2/power/suspend"
+        _, challenge = self.http("/v2/challenge")
+        nonce = challenge["nonce"]
+        headers = {"X-ComputerHost-Nonce": nonce,
+                   "X-ComputerHost-Signature": agent.signature(self.state.secret, path, nonce)}
+        with mock.patch.object(self.state.suspend, "available", return_value=False) as cache, \
+             mock.patch.object(agent, "request_power") as request:
+            self.assertEqual(self.http(path, "POST", {**headers,
+                             "X-ComputerHost-Signature": "0"*64})[0], 401)
+            cache.assert_not_called()
+            self.assertEqual(self.http(path, "POST", headers)[0], 409)
+            cache.assert_called_once_with()
+            request.assert_not_called()
+            self.assertEqual(self.http(path, "POST", headers)[0], 401)
+
+    def test_suspend_helper_refusal_and_unknown_outcome(self):
+        path = "/v2/power/suspend"
+        for error, status, message in (
+                (agent.SuspendRefused(), 409, "suspend unavailable"),
+                (agent.SuspendOutcomeUnknown(), 503, "suspend outcome unknown")):
+            _, challenge = self.http("/v2/challenge")
+            nonce = challenge["nonce"]
+            headers = {"X-ComputerHost-Nonce": nonce,
+                       "X-ComputerHost-Signature": agent.signature(self.state.secret, path, nonce)}
+            with mock.patch.object(self.state.suspend, "available", return_value=True), \
+                 mock.patch.object(agent, "request_power", side_effect=error):
+                self.assertEqual(self.http(path, "POST", headers), (status, {"error": message}))
+
     def test_disabled_control(self):
         disabled = agent.AgentState(self.state.identifier, self.state.secret, False, "", None, None)
         with ThreadingHTTPServer(("127.0.0.1", 0), agent.make_handler(disabled)) as server:
