@@ -65,8 +65,12 @@ check_hardware_probe() {
   sudo -n journalctl -b "_SYSTEMD_INVOCATION_ID=$invocation" --no-pager -o cat | python3 -c '
 import json, sys
 prefix = "Computer Host hardware probe: "
-rows = [json.loads(line[len(prefix):]) for line in sys.stdin if line.startswith(prefix)]
+lines = list(sys.stdin)
+rows = [json.loads(line[len(prefix):]) for line in lines if line.startswith(prefix)]
 assert len(rows) == 1, "expected exactly one diagnostic for current agent invocation"
+policy_prefix = "Computer Host suspend policy probe: "
+policies = [json.loads(line[len(policy_prefix):]) for line in lines if line.startswith(policy_prefix)]
+assert len(policies) == 1, "expected one read-only policy diagnostic for current invocation"
 actual = rows[0]
 with open("hardware-outside.json") as f:
     outside = json.load(f)
@@ -74,8 +78,17 @@ assert actual == outside, "service sandbox probe differs from unprivileged host 
 assert actual["architecture"] == "arm64" and actual["architecture_state"] == "supported"
 assert actual["userspace_bits"] == 64
 assert actual["access"]["power_state"] == "read", "kernel power state unreadable"
-assert all(v in ("read", "absent", "unreadable", "invalid") for v in actual["access"].values())
+assert all(v in ("read", "absent", "unreadable", "invalid", "not_read") for v in actual["access"].values())
 print("PASS ARM64 installed agent hardware probe under service sandbox:", json.dumps(actual, sort_keys=True))
+policy = policies[0]
+assert set(policy) == {"virtualization", "logind", "assessment"}
+assert policy["assessment"] in ("unknown", "unavailable"), "hosted VM must not be a suspend candidate"
+if actual["suspend"] == "unsupported":
+    assert policy == {"virtualization": "not_checked", "logind": "not_checked", "assessment": "unavailable"}
+else:
+    assert policy["virtualization"] == "detected", "expected positive hosted virtualization detection in actual service"
+    assert policy["logind"] in ("yes", "no", "challenge", "na", "inhibited", "inhibitor-blocked", "challenge-inhibitor-blocked", "unknown")
+print("PASS ARM64 installed agent read-only suspend policy evidence:", json.dumps(policy, sort_keys=True))
 '
   rm -f hardware-outside.json
 }

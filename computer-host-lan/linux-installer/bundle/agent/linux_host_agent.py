@@ -22,9 +22,11 @@ import os
 from pathlib import Path
 import platform
 import secrets
+import shutil
 import socket
 import socketserver
 import struct
+import subprocess
 import sys
 import threading
 import time
@@ -148,46 +150,45 @@ def probe_hardware(reader=read_hardware_bytes, *, machine_reader=None,
                    pointer_size_reader=None):
     """Return bounded observations; injectable readers perform no real power.
 
-    DT absence is normal on PCs; unreadable/malformed/conflicting evidence
-    is distinct. A complete valid Pi token wins even if other DT evidence
-    is inconsistent. Model never authorizes or qualifies a board.
+    DT absence is normal on PCs; unreadable/malformed evidence is
+    distinct. Use /proc only if primary compatible is absent. A complete
+    valid Pi token wins within the selected source even if the remaining
+    bytes are malformed. Model never authorizes or qualifies a board.
     """
-    access = {}
-    compatibles = []
-    models = []
-    pi_seen = False
+    access = {f"{field}_{i}": "not_read" for i in range(len(DT_ROOTS))
+              for field in ("compatible", "model")}
+    pi = "unknown"
+    model = None
+    model_evidence = False
     for index, root in enumerate(DT_ROOTS):
         status, raw = _probe_read(reader, root + "/compatible")
         if raw is not None:
             tokens, complete = _compatible_tokens(raw)
-            pi_seen |= any(t.startswith(b"raspberrypi,") and
-                           len(t) > len(b"raspberrypi,") for t in tokens)
-            if complete:
-                compatibles.append(tokens)
-            else:
+            pi_seen = any(t.startswith(b"raspberrypi,") and
+                          len(t) > len(b"raspberrypi,") for t in tokens)
+            if not complete:
                 status = "invalid"
+            if pi_seen:
+                pi = "pi"
+            elif complete:
+                pi = "non_pi"
         access[f"compatible_{index}"] = status
-        status, raw = _probe_read(reader, root + "/model", MODEL_LIMIT)
-        label = _model_label(raw)
-        if raw is not None:
-            if label is None:
-                status = "invalid"
-            else:
-                models.append(label)
-        access[f"model_{index}"] = status
-
-    dt_status = [access["compatible_0"], access["compatible_1"]]
-    if pi_seen:
-        pi = "pi"
-    elif (all(s == "absent" for s in dt_status) and
-          all(access[f"model_{i}"] == "absent" for i in range(len(DT_ROOTS)))):
-        pi = "absent"
-    elif (any(s in ("invalid", "unreadable") for s in dt_status) or
-          not compatibles or any(t != compatibles[0] for t in compatibles)):
-        pi = "unknown"
+        model_status, model_raw = _probe_read(reader, root + "/model", MODEL_LIMIT)
+        label = _model_label(model_raw)
+        if model_raw is not None and label is None:
+            model_status = "invalid"
+        access[f"model_{index}"] = model_status
+        model_evidence |= model_status != "absent"
+        # /proc/device-tree normally aliases sysfs. Consult it only when
+        # primary compatible is absent, not after malformed/denied evidence.
+        if status != "absent":
+            model = label
+            break
     else:
-        pi = "non_pi"
-    model = models[0] if models and all(m == models[0] for m in models) else None
+        if not model_evidence:
+            pi = "absent"
+    # A model-only observation cannot identify the hardware. Never use a
+    # label from a different DT root to classify a compatible token.
 
     access["power_state"], state = _probe_read(reader, "/sys/power/state")
     access["mem_sleep"], mem_sleep = _probe_read(reader, "/sys/power/mem_sleep")
@@ -220,6 +221,92 @@ def hardware_probe_summary():
     """Fixed-enum startup diagnostic; no model, raw kernel strings or IDs."""
     result = probe_hardware()
     return {key: value for key, value in result.items() if key != "model"}
+
+
+# D2a: read-only system policy observations. This is intentionally not an
+# authorization gate. CanSuspend includes the caller's polkit permissions;
+# the installed unprivileged agent is not the eventual root executor.
+SYSTEM_PROBE_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
+SYSTEM_PROBE_TIMEOUT = 1.5
+SYSTEM_PROBE_ENV = {"PATH": SYSTEM_PROBE_PATH, "LC_ALL": "C"}
+LOGIND_SUSPEND_ARGS = (
+    "--system", "--auto-start=no", "--allow-interactive-authorization=no",
+    "--timeout=1s", "--no-pager", "call", "org.freedesktop.login1",
+    "/org/freedesktop/login1", "org.freedesktop.login1.Manager", "CanSuspend",
+)
+LOGIND_RESULTS = frozenset((
+    "na", "yes", "no", "challenge", "inhibited", "inhibitor-blocked",
+    "challenge-inhibitor-blocked",
+))
+
+
+def _system_probe(name, args, *, runner=None, resolver=None):
+    """Fixed system utilities only; no shell, user PATH, prompt or raw logs."""
+    if runner is None:
+        runner = subprocess.run
+    if resolver is None:
+        resolver = shutil.which
+    try:
+        executable = resolver(name, path=SYSTEM_PROBE_PATH)
+        if not executable or not os.path.isabs(executable):
+            return None
+        result = runner([executable, *args], stdin=subprocess.DEVNULL,
+                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                        timeout=SYSTEM_PROBE_TIMEOUT, check=False,
+                        close_fds=True, cwd="/", env=dict(SYSTEM_PROBE_ENV))
+        # Fixed, trusted local tools produce a short identifier or D-Bus
+        # string. Validate the output before interpreting it.
+        if not isinstance(result.stdout, bytes) or len(result.stdout) > 128:
+            return None
+        return result.returncode, result.stdout.strip()
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def virtualization_observation(*, runner=None, resolver=None):
+    result = _system_probe("systemd-detect-virt", (),
+                           runner=runner, resolver=resolver)
+    if result == (1, b"none"):
+        return "none_detected"
+    if result is not None:
+        status, output = result
+        if (status == 0 and output and output != b"none" and
+                all(c in b"abcdefghijklmnopqrstuvwxyz0123456789_-" for c in output)):
+            return "detected"
+    return "unknown"
+
+
+def logind_suspend_observation(*, runner=None, resolver=None):
+    result = _system_probe("busctl", LOGIND_SUSPEND_ARGS,
+                           runner=runner, resolver=resolver)
+    if result is not None and result[0] == 0:
+        for value in LOGIND_RESULTS:
+            if result[1] == ('s "' + value + '"').encode("ascii"):
+                return value
+    return "unknown"
+
+
+def suspend_policy_observation(kernel, *, runner=None, resolver=None):
+    """Separate kernel, virtualization and caller-sensitive policy evidence.
+
+    No result authorizes execution in D2a. A positive non-root observation
+    still requires independent root-side policy and dispatch checks.
+    """
+    if kernel == "unsupported":
+        return {"virtualization": "not_checked", "logind": "not_checked",
+                "assessment": "unavailable"}
+    virtual = virtualization_observation(runner=runner, resolver=resolver)
+    logind = logind_suspend_observation(runner=runner, resolver=resolver)
+    if logind in ("na", "inhibited", "inhibitor-blocked",
+                  "challenge-inhibitor-blocked"):
+        assessment = "unavailable"
+    elif (kernel == "supported" and virtual == "none_detected" and
+          logind in ("yes", "no", "challenge")):
+        assessment = "root_check_required"
+    else:
+        assessment = "unknown"
+    return {"virtualization": virtual, "logind": logind,
+            "assessment": assessment}
 
 
 def state_dir() -> Path:
@@ -1021,7 +1108,10 @@ def main(argv=None) -> int:
     server = BoundedHTTPServer((opts.bind, opts.port), make_handler(state))
     print(f"Linux Host Agent {VERSION} ID={identifier} listening on {opts.bind}:{opts.port}", flush=True)
     try:
-        print("Computer Host hardware probe: " + json.dumps(hardware_probe_summary(), sort_keys=True), flush=True)
+        hardware = hardware_probe_summary()
+        print("Computer Host hardware probe: " + json.dumps(hardware, sort_keys=True), flush=True)
+        policy = suspend_policy_observation(hardware["suspend"])
+        print("Computer Host suspend policy probe: " + json.dumps(policy, sort_keys=True), flush=True)
     except Exception:
         # Diagnostic only: a probe bug must never prevent monitoring.
         # Do not log exception details or raw kernel values.

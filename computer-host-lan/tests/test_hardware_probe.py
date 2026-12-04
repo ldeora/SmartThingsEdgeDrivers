@@ -26,9 +26,11 @@ class HardwareProbeTests(unittest.TestCase):
 
         result = agent.probe_hardware(read, machine_reader=lambda: machine,
                                       pointer_size_reader=lambda: size)
-        self.assertEqual(len(calls), 6)
+        roots = agent.DT_ROOTS if isinstance(values.get(agent.DT_ROOTS[0] + "/compatible",
+                                                        FileNotFoundError()), FileNotFoundError) else agent.DT_ROOTS[:1]
+        self.assertEqual(len(calls), 2 * len(roots) + 2)
         self.assertEqual(set(p for p, _ in calls),
-                         {root + "/" + field for root in agent.DT_ROOTS
+                         {root + "/" + field for root in roots
                           for field in ("compatible", "model")} |
                          {"/sys/power/state", "/sys/power/mem_sleep"})
         self.assertTrue(all(limit <= agent.PROBE_LIMIT for _, limit in calls))
@@ -59,19 +61,22 @@ class HardwareProbeTests(unittest.TestCase):
         self.assertEqual(r["pi"], "absent")
         self.assertEqual(r["suspend"], "supported")
 
-    def test_missing_primary_fallback_and_conflict(self):
+    def test_primary_fallback_only_for_absence(self):
         first, second = (root + "/compatible" for root in agent.DT_ROOTS)
-        self.assertEqual(self.probe(files={second: b"raspberrypi,future\0"})["pi"], "pi")
-        for a, b in ((b"vendor,one\0", b"vendor,two\0"),
-                     (PermissionError(), b"vendor,two\0")):
-            r = self.probe(files={first: a, second: b})
+        r = self.probe(files={second: b"raspberrypi,future\0"})
+        self.assertEqual(r["pi"], "pi")
+        self.assertEqual(r["access"]["compatible_1"], "read")
+        r = self.probe(files={first: b"raspberrypi,new\0", second: PermissionError()})
+        self.assertEqual(r["pi"], "pi")
+        self.assertEqual(r["access"]["compatible_1"], "not_read")
+        r = self.probe(files={first: b"vendor,one\0", second: b"vendor,two\0"})
+        self.assertEqual(r["pi"], "non_pi")
+        self.assertEqual(r["access"]["compatible_1"], "not_read")
+        for bad in (PermissionError(), b"broken", b""):
+            r = self.probe(files={first: bad, second: b"raspberrypi,new\0"})
             self.assertEqual(r["pi"], "unknown")
             self.assertEqual(r["suspend"], "unknown")
-        r = self.probe(files={first: b"vendor,one\0", second: b"raspberrypi,new\0"})
-        self.assertEqual(r["pi"], "pi")
-        self.assertEqual(r["suspend"], "unsupported")
-        self.assertEqual(self.probe(files={first: b"vendor,one\0",
-                                          second: b"vendor,one\0"})["pi"], "non_pi")
+            self.assertEqual(r["access"]["compatible_1"], "not_read")
 
     def test_truncated_invalid_and_oversized_dt(self):
         path = agent.DT_ROOTS[0] + "/compatible"
