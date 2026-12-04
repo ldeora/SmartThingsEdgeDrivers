@@ -28,6 +28,14 @@ class StaticChecks(unittest.TestCase):
         self.assertTrue(prefs['assumeOffWhenUnreachable']['definition']['default'])
         self.assertEqual(prefs['failureThreshold']['definition']['default'],3)
 
+    def test_native_firmware_capability_in_all_profiles(self):
+        for name in ('computer-host', 'computer-host-linux', 'computer-host-windows'):
+            with self.subTest(profile=name):
+                profile = yaml.safe_load((ROOT/'edge-driver/profiles'/f'{name}.yaml').read_text())
+                main = next(c for c in profile['components'] if c['id'] == 'main')
+                self.assertEqual([c for c in main['capabilities'] if c['id'] == 'firmwareUpdate'],
+                                 [{'id': 'firmwareUpdate', 'version': 1}])
+
     def test_preference_titles_within_smartthings_limits(self):
         for path in [
             ROOT/'edge-driver/profiles/computer-host.yaml',
