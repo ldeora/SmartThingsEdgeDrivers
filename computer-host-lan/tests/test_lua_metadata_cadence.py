@@ -153,10 +153,12 @@ class MetadataCadenceTests(unittest.TestCase):
           info={id=other,wol_mac='02:ff:ff:ff:ff:ff'}; poll(1)
           assert(info_calls==3 and fields[C.FIELD_MAC]=='02:aa:bb:cc:dd:ee')
           assert(count_warning('metadata refresh failed')==1)
+          assert(fields[C.FIELD_IDENTITY_CONFLICT])
           -- Manual preference change keeps the existing first-poll refresh.
           dev.preferences.hostOverride=a..':8765'; info={id=id,wol_mac=mac}
           template.lifecycle_handlers.infoChanged(driver,dev); poll(1)
           assert(info_calls==4 and calls[4][1]==a and fields[C.FIELD_HOST]==b)
+          assert(not fields[C.FIELD_IDENTITY_CONFLICT])
           -- A refresh whose endpoint changes while yielding cannot promote
           -- its metadata or log a new diagnostic based on stale evidence.
           new_device({id=id,wol_mac=mac}); poll(1)

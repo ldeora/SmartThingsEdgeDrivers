@@ -8,6 +8,13 @@ function M.denied(device)
   return device:get_field(C.FIELD_WOL_POLICY)=="denied"
 end
 
+function M.clear_denied_pending_wake(device)
+  if M.denied(device) and device:get_field(C.FIELD_PENDING_ACTION)=="wake" then
+    device:set_field(C.FIELD_PENDING_ACTION,nil,{persist=true})
+    device:set_field(C.FIELD_PENDING_AT,nil,{persist=true})
+  end
+end
+
 function M.identity_matches(device,id,platform)
   local wanted=U.uuid_from_dni(device.device_network_id)
   local stored=device:get_field(C.FIELD_UUID)
@@ -68,11 +75,8 @@ function M.observe(device,info,parsed)
   if M.denied(device) or (parsed.policy_valid and parsed.wake_on_lan=="unsupported") then
     if previous~="denied" then
       device:set_field(C.FIELD_WOL_POLICY,"denied",{persist=true})
-      if device:get_field(C.FIELD_PENDING_ACTION)=="wake" then
-        device:set_field(C.FIELD_PENDING_ACTION,nil,{persist=true})
-        device:set_field(C.FIELD_PENDING_AT,nil,{persist=true})
-      end
     end
+    M.clear_denied_pending_wake(device)
     return false
   end
   local associated=M.associated(device)

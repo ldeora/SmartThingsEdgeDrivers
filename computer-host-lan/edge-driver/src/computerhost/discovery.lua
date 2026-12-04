@@ -121,9 +121,9 @@ function M.save_fields(device,host,port,id,name,info)
         device:set_field(C.FIELD_BROADCAST,info.wol_broadcast,{persist=true})
       end
     end
-    if info.power_actions~=nil then
-      -- Only a dense string array can advertise commands. Unknown exact
-      -- tokens are ignored; malformed advertisements fail closed.
+    do
+      -- Only a dense string array can advertise commands. Missing or Unknown exact
+      -- tokens are ignored; absent/malformed advertisements fail closed.
       local actions,count,max_index,valid={},0,0,type(info.power_actions)=="table"
       if valid then
         for key,value in pairs(info.power_actions) do

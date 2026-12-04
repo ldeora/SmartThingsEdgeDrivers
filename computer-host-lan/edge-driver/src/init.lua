@@ -286,6 +286,7 @@ local function init(driver,device)
   -- Windows and Linux advertise the same shared capabilities but differ in
   -- their OS-specific profile content.
   D.apply_pending(device)
+  Policy.clear_denied_pending_wake(device)
   ensure_profile(device)
   device:online()
   device:set_field(C.FIELD_SWITCH_PUBLISHED,false)

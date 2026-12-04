@@ -85,9 +85,16 @@ class MetadataRecoveryTests(unittest.TestCase):
             info={id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
               wol_mac='00:11:22:33:44:55',wol_broadcast='192.168.50.255'}
             local ok,err=Power.wake(dev)
-            assert(not ok and err:find('WOL MAC unavailable',1,true))
-            assert(fields[C.FIELD_MAC]==nil)
+            assert(not ok and err:find('identity',1,true))
+            assert(fields[C.FIELD_MAC]==nil and persisted[C.FIELD_IDENTITY_CONFLICT])
             assert(#sent==6)
+            -- Detected identity conflict blocks even a valid override.
+            dev.preferences.wolMacOverride='02:42:ac:11:00:05'
+            assert(not Power.wake(dev) and #sent==6)
+            -- Re-establish the original identity through confirmed info.
+            info={id=valid,power_actions={'shutdown'}}
+            assert(D.refresh_fields(dev,'192.168.50.123',8765))
+            assert(not fields[C.FIELD_IDENTITY_CONFLICT])
             -- Explicit override works while agent is offline.
             info=nil
             dev.preferences.wolMacOverride='02:42:ac:11:00:05'
@@ -120,7 +127,7 @@ class MetadataRecoveryTests(unittest.TestCase):
             end
             info={id=valid,power_actions={'reboot,shutdown','notshutdown',{},'suspend'}}
             assert(D.refresh_fields(dev,'192.168.50.123',8765))
-            assert(fields[C.FIELD_POWER_ACTIONS]=='suspend')
+            assert(fields[C.FIELD_POWER_ACTIONS]=='')
             ok,err=Power.action(dev,'shutdown')
             assert(not ok and control_calls==0)
             fields[C.FIELD_POWER_ACTIONS]='reboot,shutdown,suspend'
