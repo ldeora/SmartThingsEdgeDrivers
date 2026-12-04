@@ -53,6 +53,8 @@ public sealed class WindowsSuspendState
                 Volatile.Write(ref _snapshot, new Snapshot(SuspendCapability.Unsupported, 0));
                 return observed;
             }
+            if (observed.Capability == SuspendCapability.Unknown)
+                return observed;
             if (observed.Capability != SuspendCapability.Supported)
                 return Unknown;
             var now = _clock();
