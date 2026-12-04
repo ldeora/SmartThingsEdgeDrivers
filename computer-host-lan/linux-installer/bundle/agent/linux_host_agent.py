@@ -902,6 +902,10 @@ class SuspendOutcomeUnknown(RuntimeError):
     """Native submission may have occurred; never retry automatically."""
 
 
+class SuspendHelperUnavailable(OSError):
+    """Local request definitely not submitted or explicitly denied."""
+
+
 def _bounded_helper_exchange(sockpath, payload, deadline, limit):
     def remaining():
         left = (deadline - suspend_clock_ns()) / 1e9
@@ -910,18 +914,27 @@ def _bounded_helper_exchange(sockpath, payload, deadline, limit):
         return left
 
     response = bytearray()
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
-        conn.settimeout(remaining())
-        conn.connect(sockpath)
-        conn.settimeout(remaining())
-        conn.sendall(payload)
-        while len(response) < limit and b"\n" not in response:
+    sending = False
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
             conn.settimeout(remaining())
-            chunk = conn.recv(limit - len(response))
-            if not chunk:
-                break
-            response.extend(chunk)
-        remaining()
+            conn.connect(sockpath)
+            conn.settimeout(remaining())
+            # sendall can fail after a partial or complete write. From
+            # this point a transport error is not proof of non-submission.
+            sending = True
+            conn.sendall(payload)
+            while len(response) < limit and b"\n" not in response:
+                conn.settimeout(remaining())
+                chunk = conn.recv(limit - len(response))
+                if not chunk:
+                    break
+                response.extend(chunk)
+            remaining()
+    except OSError as exc:
+        if not sending:
+            raise SuspendHelperUnavailable("power helper unavailable") from exc
+        raise
     return bytes(response)
 
 
@@ -941,9 +954,13 @@ def request_suspend(sockpath, timeout=3.5):
     try:
         response = _bounded_helper_exchange(
             sockpath, frame, now + int(budget * 1e9), 32)
+    except SuspendHelperUnavailable:
+        raise
     except OSError as exc:
-        # A transport error cannot prove that native dispatch was not queued.
+        # Once writing begins, transport failure cannot prove non-submission.
         raise SuspendOutcomeUnknown("suspend outcome unknown") from exc
+    if response == b"DENIED\n":
+        raise SuspendHelperUnavailable("power helper unavailable")
     if response == b"REFUSED\n":
         raise SuspendRefused("suspend unavailable")
     if response != b"OK\n":
@@ -951,23 +968,37 @@ def request_suspend(sockpath, timeout=3.5):
 
 
 def query_suspend_eligibility(sockpath):
+    """True: positive; False: definite negative; None: inconclusive."""
     try:
         raw = _bounded_helper_exchange(sockpath, b"suspend-status\n",
                                        suspend_clock_ns() + 3_500_000_000, 256)
         if not raw.endswith(b"\n"):
-            return False
+            return None
         value = json.loads(raw)
-        return (type(value) is dict and
-                set(value) == {"kernel", "virtualization", "logind",
-                               "eligibility", "inhibitor_observation"} and
-                value["kernel"] == "supported" and
+        if (type(value) is not dict or
+                set(value) != {"kernel", "virtualization", "logind",
+                               "eligibility", "inhibitor_observation"} or
+                value["kernel"] not in ("supported", "unsupported", "unknown") or
+                value["virtualization"] not in ("none_detected", "detected", "unknown", "not_checked") or
+                value["eligibility"] not in ("supported", "unsupported", "unknown") or
+                value["logind"] not in ("yes", "no", "challenge", "na", "inhibited",
+                                        "inhibitor-blocked", "challenge-inhibitor-blocked",
+                                        "unknown", "not_checked") or
+                value["inhibitor_observation"] not in ("clear", "blocked", "unknown", "not_checked")):
+            return None
+        if (value["kernel"] == "unsupported" or value["virtualization"] == "detected" or
+                value["logind"] == "na" or value["eligibility"] == "unsupported"):
+            return False
+        if (value["kernel"] == "supported" and
                 value["virtualization"] == "none_detected" and
                 value["eligibility"] == "supported" and
                 value["logind"] in ("yes", "inhibited", "inhibitor-blocked",
                                     "challenge-inhibitor-blocked") and
-                value["inhibitor_observation"] in ("clear", "blocked"))
+                value["inhibitor_observation"] in ("clear", "blocked")):
+            return True
+        return None
     except (OSError, ValueError, TypeError, RecursionError):
-        return False
+        return None
 
 
 class SuspendCapabilitySampler:
@@ -990,7 +1021,8 @@ class SuspendCapabilitySampler:
             return False
 
     def _sample(self, first=False):
-        supported = False
+        # Inconclusive samples never renew a previous positive lease.
+        supported = None
         try:
             hardware = hardware_probe_summary()
             if first:
@@ -1000,19 +1032,27 @@ class SuspendCapabilitySampler:
                 print("Computer Host suspend policy probe: " + json.dumps(policy, sort_keys=True), flush=True)
             # Do not activate the root helper for monitoring-only, Pi, VM,
             # or inconclusive kernel/virtualization evidence.
-            if (self.enabled and not self._stop.is_set() and
-                    hardware["suspend"] == "supported" and
-                    policy["virtualization"] == "none_detected" and
-                    policy["logind"] in ("yes", "no", "challenge", "inhibited",
-                                         "inhibitor-blocked", "challenge-inhibitor-blocked")):
+            if (not self.enabled or self._stop.is_set() or
+                    hardware["suspend"] == "unsupported" or
+                    policy["virtualization"] == "detected" or policy["logind"] == "na"):
+                supported = False
+            elif (hardware["suspend"] == "supported" and
+                  policy["virtualization"] == "none_detected" and
+                  policy["logind"] in ("yes", "no", "challenge", "inhibited",
+                                       "inhibitor-blocked", "challenge-inhibitor-blocked")):
                 supported = query_suspend_eligibility(self.sockpath)
         except Exception:
             if first:
                 print("Computer Host hardware probe failed", flush=True)
-        try:
-            self._snapshot = (supported, suspend_clock_ns() + self.TTL_NS)
-        except (OSError, ValueError):
+        if not self.enabled or self._stop.is_set() or supported is False:
             self._snapshot = (False, 0)
+        elif supported is True:
+            try:
+                self._snapshot = (True, suspend_clock_ns() + self.TTL_NS)
+            except (OSError, ValueError):
+                self._snapshot = (False, 0)
+        # Unknown retains the original tuple and original absolute expiry,
+        # even after repeated failures. available() fails closed at expiry.
 
     def _run(self):
         self._sample(first=True)

@@ -224,6 +224,14 @@ class SuspendStatusTests(unittest.TestCase):
             self.assertEqual(result["eligibility"], eligibility)
             self.assertEqual(result["inhibitor_observation"], locks)
 
+    def test_confirmed_older_systemd_is_definite_negative(self):
+        result = power_helper.root_suspend_status(
+            hardware_reader=lambda: {"suspend": "supported"},
+            policy_reader=lambda _: {"virtualization": "none_detected", "logind": "yes"},
+            lock_reader=lambda _: "unsupported")
+        self.assertEqual(result["eligibility"], "unsupported")
+        self.assertEqual(result["inhibitor_observation"], "not_checked")
+
     def test_unexpected_or_invalid_probe_is_fixed_unknown(self):
         for reader in (mock.Mock(side_effect=TypeError("private detail")),
                        lambda: {"suspend": "private detail"}):

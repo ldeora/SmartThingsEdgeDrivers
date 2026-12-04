@@ -453,7 +453,8 @@ class HTTPTests(unittest.TestCase):
         path = "/v2/power/suspend"
         for error, status, message in (
                 (agent.SuspendRefused(), 409, "suspend unavailable"),
-                (agent.SuspendOutcomeUnknown(), 503, "suspend outcome unknown")):
+                (agent.SuspendOutcomeUnknown(), 503, "suspend outcome unknown"),
+                (agent.SuspendHelperUnavailable(), 503, "power helper unavailable")):
             _, challenge = self.http("/v2/challenge")
             nonce = challenge["nonce"]
             headers = {"X-ComputerHost-Nonce": nonce,

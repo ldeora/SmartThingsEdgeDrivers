@@ -190,7 +190,7 @@ class RootDispatchTests(unittest.TestCase):
                 (["259", "idle::sleep"], "unknown"),
                 (["259", "not a token"], "unknown"),
                 (["unknown"], "unknown"),
-                (["247"], "unknown"),
+                (["247"], "unsupported"),
                 (["248", ""], "clear")):
             with self.subTest(inputs=inputs), mock.patch.object(
                     helper, "_property", side_effect=inputs) as read:
@@ -208,11 +208,28 @@ class RootDispatchTests(unittest.TestCase):
                 self.assertEqual(helper._property(helper.LOGIN_MANAGER,
                                                   "BlockInhibited", mock.Mock()), expected)
 
+    def test_full_inhibitor_vocabulary_and_exact_output_limit(self):
+        tokens = b"shutdown:sleep:idle:handle-power-key:handle-suspend-key:handle-hibernate-key:handle-lid-switch:handle-reboot-key"
+        full = b's "' + tokens + b'"\n'
+        self.assertLessEqual(len(full), 128)
+        for raw, expected in ((full, tokens.decode("ascii")),
+                              (full + b" " * (128 - len(full)), tokens.decode("ascii")),
+                              (full + b" " * (129 - len(full)), None)):
+            runner = mock.Mock(return_value=subprocess.CompletedProcess(
+                [], 0, stdout=raw))
+            with mock.patch.object(helper.shutil, "which", return_value="/usr/bin/busctl"):
+                self.assertEqual(helper._property(helper.LOGIN_MANAGER,
+                                                  "BlockInhibited", runner), expected)
+        with mock.patch.object(helper, "_property",
+                               side_effect=["259", tokens.decode("ascii")]):
+            self.assertEqual(helper.blocking_sleep_state(mock.Mock()), "blocked")
+
     def test_fresh_independent_gate(self):
         for kernel, virt, logind, locks, expected in (
                 ("supported", "none_detected", "yes", "clear", True),
                 ("supported", "none_detected", "yes", "blocked", False),
                 ("supported", "none_detected", "yes", "unknown", False),
+                ("supported", "none_detected", "yes", "unsupported", False),
                 ("supported", "none_detected", "inhibitor-blocked", "clear", False),
                 ("supported", "none_detected", "challenge", "clear", False),
                 ("supported", "detected", "yes", "clear", False),
@@ -260,6 +277,63 @@ class AgentCacheTests(unittest.TestCase):
             self.assertEqual(state.info()["power_actions"], ["reboot", "shutdown"])
             query.assert_called_once_with("/unused")
 
+    def test_inconclusive_refresh_retains_original_lease_without_renewal(self):
+        cache = agent.SuspendCapabilitySampler("/unused", True)
+        with mock.patch.object(agent, "suspend_clock_ns", return_value=10) as clock, \
+             mock.patch.object(agent, "hardware_probe_summary", return_value={"suspend": "supported"}), \
+             mock.patch.object(agent, "suspend_policy_observation",
+                               return_value={"virtualization": "none_detected", "logind": "challenge"}), \
+             mock.patch.object(agent, "query_suspend_eligibility", side_effect=[True, None, None, True]):
+            cache._sample()
+            original = cache._snapshot
+            clock.return_value += 30_000_000_000
+            cache._sample()
+            self.assertEqual(cache._snapshot, original)
+            self.assertTrue(cache.available())
+            clock.return_value = original[1]
+            cache._sample()
+            self.assertEqual(cache._snapshot, original)
+            self.assertFalse(cache.available())
+            cache._sample()
+            self.assertTrue(cache.available())
+            self.assertGreater(cache._snapshot[1], original[1])
+
+    def test_definite_negative_invalidates_lease_and_unknown_cannot_restore_it(self):
+        for kernel, virtual, logind, root in (
+                ("unsupported", "not_checked", "not_checked", None),
+                ("supported", "detected", "yes", None),
+                ("supported", "none_detected", "na", None),
+                ("supported", "none_detected", "challenge", False)):
+            with self.subTest(kernel=kernel, virtual=virtual, logind=logind, root=root), \
+                 mock.patch.object(agent, "suspend_clock_ns", return_value=10), \
+                 mock.patch.object(agent, "hardware_probe_summary", return_value={"suspend": kernel}), \
+                 mock.patch.object(agent, "suspend_policy_observation",
+                                   return_value={"virtualization": virtual, "logind": logind}), \
+                 mock.patch.object(agent, "query_suspend_eligibility", return_value=root):
+                cache = agent.SuspendCapabilitySampler("/unused", True)
+                cache._snapshot = (True, 100)
+                cache._sample()
+                self.assertEqual(cache._snapshot, (False, 0))
+                with mock.patch.object(agent, "hardware_probe_summary", side_effect=OSError()):
+                    cache._sample()
+                self.assertFalse(cache.available())
+
+    def test_unknown_local_sample_does_not_activate_root_or_extend_lease(self):
+        cache = agent.SuspendCapabilitySampler("/unused", True)
+        cache._snapshot = (True, 100)
+        with mock.patch.object(agent, "suspend_clock_ns", return_value=10), \
+             mock.patch.object(agent, "hardware_probe_summary", return_value={"suspend": "unknown"}), \
+             mock.patch.object(agent, "suspend_policy_observation",
+                               return_value={"virtualization": "unknown", "logind": "unknown"}), \
+             mock.patch.object(agent, "query_suspend_eligibility") as query:
+            cache._sample()
+            self.assertTrue(cache.available())
+            self.assertEqual(cache._snapshot, (True, 100))
+            query.assert_not_called()
+            cache.enabled = False
+            cache._sample()
+            self.assertEqual(cache._snapshot, (False, 0))
+
     def test_worker_starts_without_waiting_for_probes_and_closes(self):
         cache = agent.SuspendCapabilitySampler("/unused", True)
         entered, release = threading.Event(), threading.Event()
@@ -304,17 +378,37 @@ class AgentCacheTests(unittest.TestCase):
         for value, expected in ((status, True),
                                 ({**status, "logind": "inhibitor-blocked",
                                   "inhibitor_observation": "blocked"}, True),
-                                ({**status, "eligibility": "unknown"}, False),
+                                ({**status, "eligibility": "unknown"}, None),
                                 ({**status, "virtualization": "detected"}, False),
-                                ({**status, "dispatch": "candidate"}, False)):
+                                ({**status, "eligibility": "unsupported",
+                                  "inhibitor_observation": "not_checked"}, False),
+                                ({**status, "kernel": "unsupported"}, False),
+                                ({**status, "logind": "na"}, False),
+                                ({**status, "inhibitor_observation": "unknown"}, None),
+                                ({**status, "dispatch": "candidate"}, None),
+                                ({**status, "logind": "invalid"}, None),
+                                ({**status, "eligibility": "unsupported",
+                                  "logind": "invalid"}, None)):
             with mock.patch.object(agent, "_bounded_helper_exchange",
                                    return_value=json.dumps(value).encode()+b"\n"):
                 self.assertEqual(agent.query_suspend_eligibility("/unused"), expected)
 
+    def test_transport_distinguishes_prewrite_from_ambiguous_failures(self):
+        for method, error in (("connect", agent.SuspendHelperUnavailable),
+                              ("sendall", agent.SuspendOutcomeUnknown),
+                              ("recv", agent.SuspendOutcomeUnknown)):
+            with self.subTest(method=method), mock.patch.object(agent.socket, "socket") as factory:
+                conn = factory.return_value.__enter__.return_value
+                getattr(conn, method).side_effect = OSError("private detail")
+                with self.assertRaises(error):
+                    agent.request_suspend("/unused")
+                if method == "connect":
+                    conn.sendall.assert_not_called()
+
     def test_explicit_refusal_and_unknown_native_outcomes(self):
         for reply, error in ((b"REFUSED\n", agent.SuspendRefused),
                              (b"UNKNOWN\n", agent.SuspendOutcomeUnknown),
-                             (b"DENIED\n", agent.SuspendOutcomeUnknown),
+                             (b"DENIED\n", agent.SuspendHelperUnavailable),
                              (b"", agent.SuspendOutcomeUnknown)):
             with mock.patch.object(agent, "_bounded_helper_exchange", return_value=reply):
                 with self.assertRaises(error):

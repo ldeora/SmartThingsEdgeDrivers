@@ -324,9 +324,9 @@ def root_suspend_status(*, hardware_reader=None, policy_reader=None, lock_reader
             raise ValueError("invalid system observation")
         inhibitor = ((lock_reader or blocking_sleep_state)(runner)
                      if kernel == "supported" else "not_checked")
-        if inhibitor not in ("clear", "blocked", "unknown", "not_checked"):
+        if inhibitor not in ("clear", "blocked", "unknown", "not_checked", "unsupported"):
             raise ValueError("invalid inhibitor observation")
-        if kernel == "unsupported" or logind == "na":
+        if kernel == "unsupported" or logind == "na" or inhibitor == "unsupported":
             eligibility = "unsupported"
         elif (kernel == "supported" and virtual == "none_detected" and
               logind in _BLOCKED_LOGIND | {"yes"} and inhibitor in ("clear", "blocked")):
@@ -335,7 +335,11 @@ def root_suspend_status(*, hardware_reader=None, policy_reader=None, lock_reader
             eligibility = "unknown"
         # Actual properties describe a momentary observation, not dispatch
         # readiness. A newer logind blocker response can only add denial.
-        if logind in _BLOCKED_LOGIND and inhibitor == "clear":
+        if inhibitor == "unsupported":
+            # A confirmed pre-v248 manager is a definite negative, not a
+            # transient read failure. No blocking properties were checked.
+            inhibitor = "not_checked"
+        elif logind in _BLOCKED_LOGIND and inhibitor == "clear":
             inhibitor = "blocked"
         return {"kernel": kernel, "virtualization": virtual, "logind": logind,
                 "eligibility": eligibility, "inhibitor_observation": inhibitor}
@@ -401,7 +405,7 @@ def blocking_sleep_state(runner):
     # Tagged v247 lacks the flagged method; v248 adds it and the root
     # inhibitor check. No legacy method fallback.
     if major < 248:
-        return "unknown"
+        return "unsupported"
     names = ("BlockInhibited", "BlockWeakInhibited") if major >= 257 else ("BlockInhibited",)
     for name in names:
         value = _property(LOGIN_MANAGER, name, runner)
