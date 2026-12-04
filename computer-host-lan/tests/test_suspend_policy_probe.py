@@ -90,7 +90,7 @@ class SystemSuspendProbeTests(unittest.TestCase):
     def test_unexpected_policy_probe_failure_does_not_prevent_monitoring(self):
         with (
             tempfile.TemporaryDirectory() as directory,
-            mock.patch.object(agent, "hardware_probe_summary",
+            mock.patch.object(agent, "probe_hardware",
                               return_value={"suspend": "supported"}),
             mock.patch.object(agent, "suspend_policy_observation",
                               side_effect=TypeError("private policy detail")),

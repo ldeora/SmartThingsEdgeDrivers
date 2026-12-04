@@ -30,6 +30,7 @@ import subprocess
 import sys
 import threading
 import time
+from typing import NamedTuple
 import uuid
 
 PROTOCOL = "computer-host-agent"
@@ -968,12 +969,12 @@ def request_suspend(sockpath, timeout=3.5):
 
 
 def query_suspend_eligibility(sockpath):
-    """True: positive; False: definite negative; None: inconclusive."""
+    """Supported, unsupported, ineligible (VM), or inconclusive unknown."""
     try:
         raw = _bounded_helper_exchange(sockpath, b"suspend-status\n",
                                        suspend_clock_ns() + 3_500_000_000, 256)
         if not raw.endswith(b"\n"):
-            return None
+            return "unknown"
         value = json.loads(raw)
         if (type(value) is not dict or
                 set(value) != {"kernel", "virtualization", "logind",
@@ -985,20 +986,79 @@ def query_suspend_eligibility(sockpath):
                                         "inhibitor-blocked", "challenge-inhibitor-blocked",
                                         "unknown", "not_checked") or
                 value["inhibitor_observation"] not in ("clear", "blocked", "unknown", "not_checked")):
-            return None
-        if (value["kernel"] == "unsupported" or value["virtualization"] == "detected" or
-                value["logind"] == "na" or value["eligibility"] == "unsupported"):
-            return False
+            return "unknown"
+        if (value["kernel"] == "unsupported" or value["logind"] == "na" or
+                value["eligibility"] == "unsupported"):
+            return "unsupported"
+        if value["virtualization"] == "detected":
+            return "ineligible"
         if (value["kernel"] == "supported" and
                 value["virtualization"] == "none_detected" and
                 value["eligibility"] == "supported" and
                 value["logind"] in ("yes", "inhibited", "inhibitor-blocked",
                                     "challenge-inhibitor-blocked") and
                 value["inhibitor_observation"] in ("clear", "blocked")):
-            return True
-        return None
+            return "supported"
+        return "unknown"
     except (OSError, ValueError, TypeError, RecursionError):
-        return None
+        return "unknown"
+
+
+HARDWARE_FEATURE = "hardware-capabilities-v1"
+
+
+class HardwareObservation(NamedTuple):
+    # Process-local observations; no arbitrary kernel strings on the wire.
+    pi: str = "unknown"
+    architecture: str | None = None
+    architecture_state: str = "unknown"
+    userspace_bits: int | None = None
+    model: str | None = None
+
+
+def hardware_observation(raw, previous):
+    pi = raw.get("pi")
+    # Positive Pi identification is sticky within this agent process;
+    # neither missing evidence nor a later label can restore WOL.
+    if previous.pi == "pi" or pi == "pi":
+        pi = "pi"
+    elif pi not in ("absent", "non_pi"):
+        pi = previous.pi
+    architecture = raw.get("architecture")
+    target_state = raw.get("architecture_state")
+    if target_state not in ("supported", "unsupported", "unknown"):
+        target_state = "unknown"
+    if target_state != "supported" or architecture not in ("amd64", "arm64"):
+        architecture = None
+        if target_state == "supported":
+            target_state = "unknown"
+    bits = raw.get("userspace_bits")
+    if type(bits) is not int or bits not in (32, 64):
+        bits = None
+    model = raw.get("model")
+    if (type(model) is not str or not 1 <= len(model) < MODEL_LIMIT or
+            not all(32 <= ord(c) <= 126 for c in model) or model.strip() != model):
+        model = None
+    return HardwareObservation(pi, architecture, target_state, bits, model)
+
+
+class CapabilitySnapshot(NamedTuple):
+    eligibility: str = "unknown"
+    expires: int = 0
+    hardware: HardwareObservation = HardwareObservation()
+
+
+def effective_suspend(snapshot):
+    if snapshot.hardware.pi == "pi":
+        return "unsupported"
+    if snapshot.eligibility != "supported":
+        return snapshot.eligibility
+    try:
+        if suspend_clock_ns() < snapshot.expires:
+            return "supported"
+    except (OSError, ValueError):
+        pass
+    return "unknown"
 
 
 class SuspendCapabilitySampler:
@@ -1011,48 +1071,73 @@ class SuspendCapabilitySampler:
         self.enabled = enabled
         self._stop = threading.Event()
         self._worker = None
-        self._snapshot = (False, 0)
+        self._snapshot = CapabilitySnapshot()
 
     def available(self):
-        supported, expires = self._snapshot
-        try:
-            return self.enabled and supported and suspend_clock_ns() < expires
-        except (OSError, ValueError):
-            return False
+        return self.enabled and effective_suspend(self._snapshot) == "supported"
+
+    def info_view(self):
+        # One immutable snapshot and one expiry evaluation for both the
+        # presentation field and the action list; no probes in HTTP.
+        snapshot = self._snapshot
+        observed = snapshot.hardware
+        suspend = effective_suspend(snapshot)
+        fields = {"architecture_state": observed.architecture_state,
+                  "wake_on_lan": "unsupported" if observed.pi == "pi" else "unknown",
+                  "suspend": suspend}
+        if observed.architecture is not None:
+            fields["architecture"] = observed.architecture
+        if observed.userspace_bits is not None:
+            fields["userspace_bits"] = observed.userspace_bits
+        if observed.model is not None:
+            fields["model"] = observed.model
+        # Until a compatible/non-Pi observation exists, withhold network
+        # targets rather than accidentally publishing a Pi MAC at startup.
+        return fields, observed.pi in ("absent", "non_pi"), self.enabled and suspend == "supported"
 
     def _sample(self, first=False):
-        # Inconclusive samples never renew a previous positive lease.
-        supported = None
+        previous = self._snapshot
+        observed = previous.hardware
+        decision = "unknown"
         try:
-            hardware = hardware_probe_summary()
+            raw = probe_hardware()
+            observed = hardware_observation(raw, observed)
             if first:
-                print("Computer Host hardware probe: " + json.dumps(hardware, sort_keys=True), flush=True)
-            policy = suspend_policy_observation(hardware["suspend"])
+                summary = {key: value for key, value in raw.items() if key != "model"}
+                print("Computer Host hardware probe: " + json.dumps(summary, sort_keys=True), flush=True)
+            kernel = "unsupported" if observed.pi == "pi" else raw["suspend"]
+            if kernel == "unsupported":
+                decision = "unsupported"
+            policy = suspend_policy_observation(kernel)
             if first:
                 print("Computer Host suspend policy probe: " + json.dumps(policy, sort_keys=True), flush=True)
-            # Do not activate the root helper for monitoring-only, Pi, VM,
-            # or inconclusive kernel/virtualization evidence.
-            if (not self.enabled or self._stop.is_set() or
-                    hardware["suspend"] == "unsupported" or
-                    policy["virtualization"] == "detected" or policy["logind"] == "na"):
-                supported = False
-            elif (hardware["suspend"] == "supported" and
+            if kernel == "unsupported" or policy["logind"] == "na":
+                decision = "unsupported"
+            elif policy["virtualization"] == "detected":
+                decision = "ineligible"
+            elif (self.enabled and not self._stop.is_set() and kernel == "supported" and
                   policy["virtualization"] == "none_detected" and
                   policy["logind"] in ("yes", "no", "challenge", "inhibited",
                                        "inhibitor-blocked", "challenge-inhibitor-blocked")):
-                supported = query_suspend_eligibility(self.sockpath)
+                decision = query_suspend_eligibility(self.sockpath)
         except Exception:
             if first:
                 print("Computer Host hardware probe failed", flush=True)
-        if not self.enabled or self._stop.is_set() or supported is False:
-            self._snapshot = (False, 0)
-        elif supported is True:
+        if observed.pi == "pi" or decision == "unsupported":
+            self._snapshot = CapabilitySnapshot("unsupported", 0, observed)
+        elif not self.enabled or self._stop.is_set() or decision == "ineligible":
+            # Opt-out and VM policy do not assert physical incapability.
+            self._snapshot = CapabilitySnapshot("unknown", 0, observed)
+        elif decision == "supported":
             try:
-                self._snapshot = (True, suspend_clock_ns() + self.TTL_NS)
+                self._snapshot = CapabilitySnapshot(
+                    "supported", suspend_clock_ns() + self.TTL_NS, observed)
             except (OSError, ValueError):
-                self._snapshot = (False, 0)
-        # Unknown retains the original tuple and original absolute expiry,
-        # even after repeated failures. available() fails closed at expiry.
+                self._snapshot = CapabilitySnapshot("unknown", 0, observed)
+        else:
+            # Unknown cannot renew or resurrect a positive lease. Keep
+            # the original expiry, even if static metadata is refreshed.
+            self._snapshot = previous._replace(hardware=observed)
 
     def _run(self):
         self._sample(first=True)
@@ -1114,14 +1199,21 @@ class AgentState:
         self.suspend = SuspendCapabilitySampler(helper_socket, enable_power)
 
     def info(self) -> dict:
+        hardware, advertise_wol, can_suspend = self.suspend.info_view()
         actions = ["reboot", "shutdown"] if self.enable_power else []
-        if self.enable_power and self.suspend.available():
+        if self.enable_power and can_suspend:
             actions.append("suspend")
+        features = ["health", "metrics", HARDWARE_FEATURE]
+        network = {}
+        if advertise_wol:
+            features.append("wol-metadata")
+            network = network_details(self.interface or default_interface())
+        if actions:
+            features.append("power-control")
         return envelope(self.identifier, agent_version=VERSION,
                         hostname=socket.gethostname(), os=os_label(),
-                        features=["health", "metrics", "wol-metadata"] + (["power-control"] if actions else []),
-                        power_actions=actions,
-                        **network_details(self.interface or default_interface()))
+                        features=features, power_actions=actions,
+                        hardware=hardware, **network)
 
 
 def make_handler(state: AgentState):

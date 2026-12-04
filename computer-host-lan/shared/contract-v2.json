@@ -41,5 +41,55 @@
     "load_1m",
     "load_5m",
     "load_15m"
-  ]
+  ],
+  "info_extensions": {
+    "hardware-capabilities-v1": {
+      "field": "hardware",
+      "required_fields": [
+        "wake_on_lan",
+        "suspend"
+      ],
+      "capability_values": [
+        "supported",
+        "unsupported",
+        "unknown"
+      ],
+      "optional_fields": {
+        "architecture": {
+          "values": [
+            "amd64",
+            "arm64"
+          ]
+        },
+        "architecture_state": {
+          "values": [
+            "supported",
+            "unsupported",
+            "unknown"
+          ],
+          "meaning": "installer execution target recognition, not OS qualification"
+        },
+        "userspace_bits": {
+          "values": [
+            32,
+            64
+          ]
+        },
+        "model": {
+          "max_ascii_characters": 255
+        }
+      },
+      "linux_producer_fields": [
+        "wake_on_lan",
+        "suspend",
+        "architecture_state"
+      ],
+      "no_wol_omits": [
+        "wol_mac",
+        "wol_broadcast",
+        "wol_interface"
+      ],
+      "no_wol_feature_omitted": "wol-metadata"
+    }
+  }
 }

@@ -157,6 +157,13 @@ for _ in range(25):
         metrics = get("metrics")
         assert info["protocol"] == "computer-host-agent" and info["api_version"] == 2
         assert info["platform"] == "linux" and info["agent_version"] == sys.argv[1]
+        assert "hardware-capabilities-v1" in info["features"]
+        hardware = info["hardware"]
+        assert hardware["architecture"] == "arm64"
+        assert hardware["architecture_state"] == "supported" and hardware["userspace_bits"] == 64
+        assert hardware["wake_on_lan"] == "unknown"
+        assert hardware["suspend"] in ("unknown", "unsupported")
+        assert "wol-metadata" in info["features"]
         assert health["status"] == "running" and health["id"] == info["id"]
         assert metrics["id"] == info["id"] and metrics["platform"] == "linux"
         assert metrics["memory_total_bytes"] > 0 and metrics["disk_root_total_bytes"] > 0
