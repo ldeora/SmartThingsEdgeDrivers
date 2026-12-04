@@ -31,7 +31,7 @@ SmartThings can show its update notification. **Install the agent manually on
 the computer.** The app's Update button only acknowledges the notification;
 it does not download, install, restart or wake the computer. An Updating
 indication means the driver is waiting for manual installation. Follow the
- [upgrade instructions](upgrade.md) for your platform. Preserve the existing
+[upgrade instructions](upgrade.md) for your platform. Preserve the existing
 device, identity and settings; do not scan again.
 
 The driver clears the notification when a valid metadata response reports a
@@ -39,9 +39,9 @@ version at least as recent as the applicable target. Refresh the device after
 installation to request fresh metadata; otherwise detection follows normal
 polling. A powered-off computer retains its last observed version. If manual
 installation is abandoned, the waiting indication expires after 30 minutes
- (plus a health poll interval), without declaring success or failure; an older
+(plus a health poll interval), without declaring success or failure; an older
 version remains eligible for a notification. A newer agent is never offered
- a downgrade, and stable agents are not offered prereleases. The driver has no
+a downgrade, and stable agents are not offered prereleases. The driver has no
 runtime architecture information; verify the correct installer for your host.
 The target follows the installed Edge package, not a live GitHub query.
 
