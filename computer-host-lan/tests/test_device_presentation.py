@@ -3,7 +3,9 @@
 An embedded deviceConfig replaces the presentation SmartThings would
 otherwise generate. A capability that is missing from detailView disappears
 from the device page, and one missing from automation disappears from
-routines. These tests keep both lists complete for every profile.
+routines. These tests keep both lists complete for ordinary presented capabilities.
+Native firmwareUpdate is rendered by the app outside deviceConfig, as
+confirmed by the local LAN driver experiment.
 """
 import json
 from pathlib import Path
@@ -16,7 +18,9 @@ PROFILES = ROOT / "edge-driver" / "profiles"
 CAPABILITIES = ROOT / "edge-driver" / "custom-capabilities"
 STATUS = "oceancircle09600.computerHostStatus"
 # Capabilities without any routine condition or action.
-NO_AUTOMATION = {"refresh"}
+NO_AUTOMATION = {"refresh", "firmwareUpdate"}
+# Native software information/update UI is independent of deviceConfig.
+NATIVE_UI = {"firmwareUpdate"}
 # Capabilities whose only routine use is a command.
 ACTION_ONLY = {"momentary"}
 
@@ -53,7 +57,9 @@ class EmbeddedPresentationTests(unittest.TestCase):
                 for listed in (detail, conditions, actions):
                     self.assertEqual(len(listed), len(set(listed)), "duplicate entry")
                     self.assertLessEqual(set(listed), set(capabilities), "unknown entry")
-                self.assertEqual(set(detail), set(capabilities))
+                self.assertEqual(set(detail), {item for item in capabilities
+                                               if item[1] not in NATIVE_UI})
+                self.assertIn(("main", "firmwareUpdate"), capabilities)
                 expected_conditions = {item for item in capabilities
                                        if item[1] not in NO_AUTOMATION | ACTION_ONLY}
                 self.assertEqual(set(conditions), expected_conditions)
