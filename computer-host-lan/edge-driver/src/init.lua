@@ -9,6 +9,7 @@ local Telemetry=require "computerhost.telemetry"
 local Power=require "computerhost.power"
 local Presence=require "computerhost.presence"
 local State=require "computerhost.state"
+local Firmware=require "computerhost.firmware"
 
 local template={}
 local poll,metrics_poll,schedule_poll,schedule_metrics
@@ -182,8 +183,10 @@ poll=function(driver,device,reason)
     local previous_successes=device:get_field("computerhost_success_count")
     local n=(tonumber(previous_successes) or 0)+1
     device:set_field("computerhost_success_count",n)
-    if migrated or n==1 or n%20==0 or not U.valid_wol_mac(device:get_field(C.FIELD_MAC)) then
+    if migrated or n==1 or n%20==0 or not U.valid_wol_mac(device:get_field(C.FIELD_MAC))
+        or (Firmware.available() and (failed_polls>0 or reason=="firmware check" or reason=="manual refresh")) then
       local info,info_err=D.refresh_fields(device,host,port)
+      if info then Firmware.observe(device,info) end
       if not info and (migrated or n==1 or n%20==0 or U.debug(device)) then
         log.warn("Computer Host metadata refresh failed: "..tostring(info_err))
       elseif info and not U.valid_wol_mac(device:get_field(C.FIELD_MAC)) then
@@ -200,6 +203,7 @@ poll=function(driver,device,reason)
   -- Lua/runtime defects are not evidence of host/network unavailability.
   -- HTTP failures are counted inside the protected polling body above.
   if not ok then log.error("Computer Host polling exception: "..tostring(err)) end
+  Firmware.publish(device,reason=="firmware check")
   return switch_emitted
 end
 
@@ -262,6 +266,8 @@ local function ensure_profile(device)
     local ok,result=pcall(device.supports_capability_by_id,device,required,"main")
     supported=ok and result==true
   end
+  -- Existing advanced profiles may predate native firmware reporting.
+  if Firmware.available() then supported=supported and Firmware.supported(device) end
   if supported or device:get_field(C.FIELD_PROFILE_UPDATE_SENT) then return end
   if type(device.try_update_metadata)~="function" then
     log.warn("Computer Host cannot request advanced profile migration on this hub runtime")
@@ -284,6 +290,7 @@ local function init(driver,device)
   -- their OS-specific profile content.
   D.apply_pending(device)
   ensure_profile(device)
+  Firmware.publish(device,true)
   device:online()
   device:set_field(C.FIELD_SWITCH_PUBLISHED,false)
   device:set_field(C.FIELD_STATUS_PUBLISHED,false)
@@ -301,6 +308,7 @@ local function info_changed(driver,device)
   device:set_field(C.FIELD_PROFILE_UPDATE_SENT,nil)
   device:set_field(C.FIELD_STATUS_PUBLISHED,false)
   ensure_profile(device)
+  Firmware.publish(device,true)
   -- Avoid secrets in logs; clear the transient metadata refresh counter.
   device:set_field("computerhost_success_count",0)
   schedule_poll(driver,device,1)
@@ -433,5 +441,12 @@ template.capability_handlers={
   [caps.refresh.ID]={ [caps.refresh.commands.refresh.NAME]=refresh },
   [caps.momentary.ID]={ [caps.momentary.commands.push.NAME]=momentary },
 }
+Firmware.register_handlers(template.capability_handlers,function(driver,device)
+  if device:get_field(C.FIELD_IN_PROGRESS) then
+    Firmware.publish(device,true)
+  else
+    poll(driver,device,"firmware check")
+  end
+end)
 log.info(string.format("Starting %s v%s",C.DRIVER_NAME,C.DRIVER_VERSION))
 Driver(C.DRIVER_NAME,template):run()
