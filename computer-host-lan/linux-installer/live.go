@@ -33,6 +33,7 @@ type apiCheck struct {
 	ID     string `json:"id"`
 	Status string `json:"status"`
 }
+
 // Optional for compatibility with explicitly selected older read-only APIs.
 // This is an observation, never authority for a privileged request.
 type installerHardware struct {
@@ -111,9 +112,9 @@ type apiInspect struct {
 		AgentServiceEnabled  string `json:"agent_service_enabled"`
 	} `json:"installation"`
 	Hardware                   *installerHardware `json:"hardware,omitempty"`
-	PrivilegedTransactionState string `json:"privileged_transaction_state"`
-	IdentityPreserved          string `json:"identity_preserved"`
-	SecretsIncluded            bool   `json:"secrets_included"`
+	PrivilegedTransactionState string             `json:"privileged_transaction_state"`
+	IdentityPreserved          string             `json:"identity_preserved"`
+	SecretsIncluded            bool               `json:"secrets_included"`
 }
 
 type apiChange struct {
