@@ -20,8 +20,10 @@ M.HTTP_TOTAL_DEADLINE = 8
 M.DEFAULT_POLL_INTERVAL = 20
 M.DEFAULT_TELEMETRY_INTERVAL = 60
 M.METADATA_REFRESH_EVERY_SUCCESSES = 20
--- Transient diagnostic state only; not a persisted hardware policy.
+-- Diagnostics are transient; policy and identity-conflict guards persist.
 M.FIELD_WOL_DIAGNOSTIC = "computerhost_wol_diagnostic"
+M.FIELD_WOL_POLICY = "computerhost_wol_policy"
+M.FIELD_IDENTITY_CONFLICT = "computerhost_identity_conflict"
 M.REDISCOVERY_EVERY_FAILURES = 5
 M.FIELD_HOST = "computerhost_host"
 M.FIELD_PORT = "computerhost_port"

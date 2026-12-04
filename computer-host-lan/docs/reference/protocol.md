@@ -135,8 +135,9 @@ existing approved legacy rules for architecture-unknown Linux and
 historical Windows are separate. Verify identity and endpoint before
 accepting metadata. No new mDNS keys, routes, or protocol version.
 The published legacy driver ignores the new fields; the D6a development
-parser feeds diagnostics only. D6b/D8 must implement durable command
-policy and profile/update behavior. The beta.1 pilot
+parser feeds diagnostics and the D6b durable wake policy. The latter
+retains explicit denial across agent rollback and rejects locally before
+wake transmission. D8 must implement profile/update behavior. The beta.1 pilot
 remains monitoring-only and no Pi power routine is authorized by D3.
 
 ### `/v2/health` example

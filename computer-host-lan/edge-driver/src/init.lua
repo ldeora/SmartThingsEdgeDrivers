@@ -9,6 +9,7 @@ local Telemetry=require "computerhost.telemetry"
 local Power=require "computerhost.power"
 local Presence=require "computerhost.presence"
 local State=require "computerhost.state"
+local Policy=require "computerhost.wake_policy"
 
 local template={}
 local poll,metrics_poll,schedule_poll,schedule_metrics
@@ -137,8 +138,9 @@ poll=function(driver,device,reason)
     local current,current_port=get_address(device)
     if current~=host or tonumber(current_port)~=tonumber(port) then return end
     if not health then failure(driver,device,health_err,publish_switch,true); return end
-    if health.id~=U.uuid_from_dni(device.device_network_id) then
-      failure(driver,device,"unexpected installation ID at known address",publish_switch,true)
+    if not Policy.identity_matches(device,health.id,health.platform) then
+      Policy.conflict(device)
+      failure(driver,device,"unexpected installation ID or platform at known address",publish_switch,true)
       return
     end
     local previous_boot=device:get_field(C.FIELD_LAST_BOOT)
@@ -277,11 +279,14 @@ end
 
 local function init(driver,device)
   local id=U.uuid_from_dni(device.device_network_id)
-  if id then device:set_field(C.FIELD_UUID,id,{persist=true}) end
+  local stored=device:get_field(C.FIELD_UUID)
+  if id and stored==nil then device:set_field(C.FIELD_UUID,id,{persist=true})
+  elseif stored~=id then Policy.conflict(device) end
   -- Apply the newly discovered platform BEFORE selecting a profile.
   -- Windows and Linux advertise the same shared capabilities but differ in
   -- their OS-specific profile content.
   D.apply_pending(device)
+  Policy.clear_denied_pending_wake(device)
   ensure_profile(device)
   device:online()
   device:set_field(C.FIELD_SWITCH_PUBLISHED,false)
@@ -310,6 +315,12 @@ local function refresh(driver,device)
   metrics_poll(driver,device,"manual refresh")
 end
 local function turn_on(driver,device)
+  if Policy.denied(device) then
+    log.error("Computer Host switch ON rejected: Wake-on-LAN unsupported by verified hardware policy")
+    local known=device:get_field(C.FIELD_LAST_SWITCH)
+    if known then switch_state(device,known,true) end
+    return
+  end
   local action,age=pending_age(device)
   if State.shutdown_in_progress(action,age) then
     -- Do not replace the persisted shutdown action with a Wake request while
@@ -397,6 +408,10 @@ local function momentary(driver,device,command)
     end
   end
   if component=="wake" then
+    if Policy.denied(device) then
+      log.error("Computer Host Wake rejected: Wake-on-LAN unsupported by verified hardware policy")
+      return
+    end
     if device:get_field(C.FIELD_LAST_OK) then
       -- Mirror switch ON: verify recent reachability instead of replacing
       -- a running/rebooting/suspending host with a spurious Wake transition.

@@ -181,12 +181,11 @@ class DiscoveryV2ContractTests(unittest.TestCase):
             assert(created[1].model=='Linux Computer')
             assert(created[2].model=='Windows Computer')
             assert(created[2].label=='Windows winbox')
-            -- Current legacy discovery ignores the extension. It still stores
-            -- only advertised action tokens and retains verified cached MACs.
-            -- It does NOT enforce the new WOL denial; D6/D8 must do that.
+            -- Current development discovery consumes the extension;
+            -- denial remains durable even when compatible-looking data follows.
             local fields={[C.FIELD_MAC]='02:42:ac:11:00:05',
                           [C.FIELD_BROADCAST]='192.0.2.255'}
-            local device={preferences={}}
+            local device={preferences={},device_network_id=C.DNI_PREFIX..linux_id}
             function device:get_field(key) return fields[key] end
             function device:set_field(key,value,opts) fields[key]=value end
             D.save_fields(device,'192.0.2.10',8765,linux_id,'linuxbox',
@@ -203,7 +202,17 @@ class DiscoveryV2ContractTests(unittest.TestCase):
                features={'health','metrics','power-control','wol-metadata','hardware-capabilities-v1'},
                hardware={architecture='amd64',wake_on_lan='unknown',suspend='supported'}})
             assert(fields[C.FIELD_POWER_ACTIONS]=='reboot,shutdown,suspend')
+            assert(fields[C.FIELD_MAC]=='02:42:ac:11:00:05')
+            assert(fields[C.FIELD_WOL_POLICY]=='denied')
+            -- An independent ordinary PC still acquires the valid target.
+            fields={}
+            D.save_fields(device,'192.0.2.10',8765,linux_id,'linuxbox',
+              {id=linux_id,platform='linux',power_actions={'reboot','shutdown','suspend'},
+               wol_mac='02:42:ac:11:00:06',wol_broadcast='192.0.2.255',
+               features={'health','metrics','power-control','wol-metadata','hardware-capabilities-v1'},
+               hardware={architecture='amd64',architecture_state='supported',wake_on_lan='unknown',suspend='supported'}})
             assert(fields[C.FIELD_MAC]=='02:42:ac:11:00:06')
+            assert(fields[C.FIELD_WOL_POLICY]=='compatible')
         ''' % (repr(path), repr(path))
         vm = lib.luaL_newstate()
         try:
