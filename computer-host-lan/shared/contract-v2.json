@@ -89,7 +89,10 @@
         "wol_broadcast",
         "wol_interface"
       ],
-      "no_wol_feature_omitted": "wol-metadata"
+      "no_wol_feature_omitted": "wol-metadata",
+      "unknown_hardware_keys": "ignore",
+      "explicit_wol_denial": "ignore contradictory wol_* targets and wol-metadata feature for wake authorization",
+      "http_action_authority": "validated power_actions; hardware.suspend advisory"
     }
   }
 }

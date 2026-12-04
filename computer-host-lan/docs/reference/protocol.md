@@ -77,7 +77,14 @@ unsupported, VM policy is unknown, and a monitoring-only compatible
 host may be unknown because no privileged suspend evidence is collected.
 Temporary inhibitors do not revoke a positive eligibility lease.
 A subsequent fresh root dispatch can still refuse a supported action.
-Neither capability nor an HTTP 202 proves physical success.
+Neither capability nor an HTTP 202 proves physical success. If a valid
+action list contains suspend while hardware.suspend is unsupported or
+unknown, the action list governs HTTP command gating; do not introduce
+a second hardware-based authorization check. On an applicable PC
+profile keep the advertised action available rather than presenting
+it as unavailable solely because of the conflicting advisory field.
+The agent still independently enforces the request. Pi-specific
+profile rules remain separate.
 
 Confirmed Raspberry Pi (any valid raspberrypi, compatible token) has
 explicit unsupported WOL and suspend, independent of opt-in, model,
@@ -89,6 +96,12 @@ metadata (including null values when unavailable). Until that evidence
 exists, omit the network metadata rather than publish a possible Pi
 target. Positive Pi classification is sticky for the agent process.
 Missing network fields alone are not a WOL denial or proof of support.
+If a marked valid response explicitly denies WOL but carries wol_*
+fields or the wol-metadata feature, ignore those targets and retain
+the explicit denial. Never use a contradictory target to clear it.
+Monitoring-only Linux retries unknown Pi classification in the existing
+background worker using local observations only, not repeated policy
+subprocesses or privileged queries.
 
 Example fragment, monitoring-only confirmed Pi (synthetic label):
 
@@ -110,7 +123,8 @@ Example fragment, monitoring-only confirmed Pi (synthetic label):
 Consumers must validate the marker, object and required policy values
 without coercion. Malformed marker-bearing policy is not legacy or a
 valid unknown; do not grant new policy or wake targets, or erase last
-verified explicit denial. Optional invalid target/bitness data cannot
+verified explicit denial. Unknown additional keys in an otherwise valid
+hardware object are ignored for forward-compatible additive extensions. Optional invalid target/bitness data cannot
 authorize an update. A missing architecture_state is unknown, not a
 known unsupported target; known unsupported architecture or 32-bit
 userspace must not receive an incompatible installer offer. The

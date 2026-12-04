@@ -1095,17 +1095,28 @@ class SuspendCapabilitySampler:
         # targets rather than accidentally publishing a Pi MAC at startup.
         return fields, observed.pi in ("absent", "non_pi"), self.enabled and suspend == "supported"
 
-    def _sample(self, first=False):
+    def _sample(self, first=False, hardware_only=False):
         previous = self._snapshot
         observed = previous.hardware
         decision = "unknown"
         try:
             raw = probe_hardware()
             observed = hardware_observation(raw, observed)
+            kernel = "unsupported" if observed.pi == "pi" else raw["suspend"]
+            # Publish static observations before potentially slow policy
+            # queries. A definite local denial revokes the lease in the
+            # same atomic assignment; otherwise preserve its original expiry.
+            if kernel == "unsupported":
+                self._snapshot = CapabilitySnapshot("unsupported", 0, observed)
+            elif not self.enabled and previous.eligibility == "supported":
+                self._snapshot = CapabilitySnapshot("unknown", 0, observed)
+            else:
+                self._snapshot = previous._replace(hardware=observed)
+            if hardware_only:
+                return
             if first:
                 summary = {key: value for key, value in raw.items() if key != "model"}
                 print("Computer Host hardware probe: " + json.dumps(summary, sort_keys=True), flush=True)
-            kernel = "unsupported" if observed.pi == "pi" else raw["suspend"]
             if kernel == "unsupported":
                 decision = "unsupported"
             policy = suspend_policy_observation(kernel)
@@ -1123,6 +1134,9 @@ class SuspendCapabilitySampler:
         except Exception:
             if first:
                 print("Computer Host hardware probe failed", flush=True)
+            if hardware_only:
+                # A failed local retry leaves the prior snapshot untouched.
+                return
         if observed.pi == "pi" or decision == "unsupported":
             self._snapshot = CapabilitySnapshot("unsupported", 0, observed)
         elif not self.enabled or self._stop.is_set() or decision == "ineligible":
@@ -1141,8 +1155,13 @@ class SuspendCapabilitySampler:
 
     def _run(self):
         self._sample(first=True)
-        while self.enabled and not self._stop.wait(self.REFRESH_SECONDS):
-            self._sample()
+        while self.enabled or self._snapshot.hardware.pi == "unknown":
+            if self._stop.wait(self.REFRESH_SECONDS):
+                break
+            # Monitoring-only retries resolve an inconclusive device-tree
+            # classification using bounded local observations only. No
+            # policy subprocess or privileged status request after startup.
+            self._sample(hardware_only=not self.enabled)
 
     def start(self):
         if self._worker is not None:

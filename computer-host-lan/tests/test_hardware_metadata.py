@@ -153,6 +153,96 @@ class HardwareMetadataTests(unittest.TestCase):
         self.observe(state, pi=b"vendor,board\0")
         self.assertIn("wol-metadata", self.wire(state)["features"])
 
+    def test_monitoring_only_worker_retries_unknown_until_classified(self):
+        for recovered in ("absent", "pi"):
+            with self.subTest(recovered=recovered):
+                state = self.state()
+                cache = state.suspend
+                raw = {"pi": recovered, "architecture": "amd64",
+                       "architecture_state": "supported", "userspace_bits": 64,
+                       "suspend": "unsupported" if recovered == "pi" else "supported"}
+                with mock.patch.object(agent, "probe_hardware",
+                                       side_effect=[OSError(), OSError(), raw]) as probe, \
+                     mock.patch.object(agent, "suspend_policy_observation") as policy, \
+                     mock.patch.object(agent, "query_suspend_eligibility") as root, \
+                     mock.patch.object(cache._stop, "wait", return_value=False) as wait, \
+                     mock.patch("builtins.print"):
+                    cache._run()
+                    self.assertEqual(probe.call_count, 3)
+                    self.assertEqual(wait.call_args_list, [mock.call(30), mock.call(30)])
+                    policy.assert_not_called()
+                    root.assert_not_called()
+                info = self.wire(state)
+                self.assertEqual(info["hardware"]["wake_on_lan"],
+                                 "unsupported" if recovered == "pi" else "unknown")
+                self.assertEqual("wol-metadata" in info["features"], recovered != "pi")
+                self.assertEqual(info["power_actions"], [])
+
+    def test_monitoring_only_inconclusive_startup_has_no_repeated_policy_queries(self):
+        state = self.state()
+        cache = state.suspend
+        unknown = {"pi": "unknown", "suspend": "unknown"}
+        recovered = {"pi": "non_pi", "suspend": "supported",
+                     "architecture": "arm64", "architecture_state": "supported",
+                     "userspace_bits": 64}
+        with mock.patch.object(agent, "probe_hardware",
+                               side_effect=[unknown, unknown, recovered]) as probe, \
+             mock.patch.object(agent, "suspend_policy_observation", return_value={
+                 "virtualization": "unknown", "logind": "unknown"}) as policy, \
+             mock.patch.object(agent, "query_suspend_eligibility") as root, \
+             mock.patch.object(cache._stop, "wait", return_value=False), \
+             mock.patch("builtins.print"):
+            cache._run()
+            self.assertEqual(probe.call_count, 3)
+            policy.assert_called_once_with("unknown")
+            root.assert_not_called()
+        self.assertIn("wol-metadata", self.wire(state)["features"])
+
+    def test_static_metadata_visible_before_policy_and_root_query(self):
+        state = self.state(True)
+        raw = {"pi": "absent", "suspend": "supported",
+               "architecture": "amd64", "architecture_state": "supported",
+               "userspace_bits": 64}
+        def assert_initial_view():
+            info = self.wire(state)
+            self.assertEqual(info["hardware"]["architecture"], "amd64")
+            self.assertIn("wol-metadata", info["features"])
+            self.assertEqual(info["hardware"]["suspend"], "unknown")
+            self.assertEqual(info["power_actions"], ["reboot", "shutdown"])
+        def policy(_):
+            assert_initial_view()
+            return {"virtualization": "none_detected", "logind": "challenge"}
+        def root(_):
+            assert_initial_view()
+            return "supported"
+        with mock.patch.object(agent, "probe_hardware", return_value=raw), \
+             mock.patch.object(agent, "suspend_policy_observation", side_effect=policy), \
+             mock.patch.object(agent, "query_suspend_eligibility", side_effect=root):
+            state.suspend._sample()
+        self.assertEqual(self.wire(state)["hardware"]["suspend"], "supported")
+        self.assertIn("suspend", self.wire(state)["power_actions"])
+
+    def test_local_pi_denial_revokes_positive_lease_before_policy_finishes(self):
+        state = self.state(True)
+        self.observe(state, root="supported")
+        raw = {"pi": "pi", "suspend": "unsupported",
+               "architecture": "arm64", "architecture_state": "supported"}
+        def policy(kernel):
+            self.assertEqual(kernel, "unsupported")
+            info = self.wire(state)
+            self.assertEqual(info["hardware"]["wake_on_lan"], "unsupported")
+            self.assertEqual(info["hardware"]["suspend"], "unsupported")
+            self.assertNotIn("suspend", info["power_actions"])
+            self.assertNotIn("wol-metadata", info["features"])
+            return {"virtualization": "not_checked", "logind": "not_checked"}
+        with mock.patch.object(agent, "probe_hardware", return_value=raw), \
+             mock.patch.object(agent, "suspend_policy_observation", side_effect=policy) as check, \
+             mock.patch.object(agent, "query_suspend_eligibility") as root:
+            state.suspend._sample()
+            check.assert_called_once_with("unsupported")
+            root.assert_not_called()
+        self.assertFalse(state.suspend.available())
+
     def test_vm_unknown_and_explicit_os_negative_are_distinct(self):
         state = self.state(True)
         query = self.observe(state, policy={"virtualization":"detected","logind":"yes"})

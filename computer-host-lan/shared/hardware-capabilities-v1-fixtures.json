@@ -441,6 +441,113 @@
           "suspend": "unsupported"
         }
       }
+    },
+    {
+      "name": "explicit-wol-denial-with-contradictory-target",
+      "classification": "valid",
+      "consumer_expectation": "Persist explicit WOL denial; ignore all wol_* fields and wol-metadata feature for wake authorization; no packet or Starting, even with cached target or override.",
+      "info": {
+        "protocol": "computer-host-agent",
+        "api_version": 2,
+        "platform": "linux",
+        "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "agent_version": "0.5.0-beta.1",
+        "hostname": "fixture",
+        "os": "Linux",
+        "features": [
+          "health",
+          "metrics",
+          "hardware-capabilities-v1",
+          "power-control",
+          "wol-metadata"
+        ],
+        "power_actions": [
+          "reboot",
+          "shutdown"
+        ],
+        "hardware": {
+          "architecture": "arm64",
+          "architecture_state": "supported",
+          "userspace_bits": 64,
+          "model": "Synthetic Pi",
+          "wake_on_lan": "unsupported",
+          "suspend": "unsupported"
+        },
+        "wol_mac": "02:42:ac:11:00:05",
+        "wol_broadcast": "192.0.2.255",
+        "wol_interface": "eth0"
+      }
+    },
+    {
+      "name": "pc-suspend-action-capability-conflict",
+      "classification": "valid",
+      "consumer_expectation": "Keep validated advertised suspend as HTTP gate and available action on applicable PC profile; hardware.suspend is advisory, never a second authorization gate; agent may refuse.",
+      "info": {
+        "protocol": "computer-host-agent",
+        "api_version": 2,
+        "platform": "linux",
+        "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "agent_version": "0.5.0-beta.1",
+        "hostname": "fixture",
+        "os": "Linux",
+        "features": [
+          "health",
+          "metrics",
+          "hardware-capabilities-v1",
+          "wol-metadata",
+          "power-control"
+        ],
+        "power_actions": [
+          "reboot",
+          "shutdown",
+          "suspend"
+        ],
+        "hardware": {
+          "architecture": "amd64",
+          "architecture_state": "supported",
+          "userspace_bits": 64,
+          "wake_on_lan": "unknown",
+          "suspend": "unsupported"
+        },
+        "wol_mac": "02:42:ac:11:00:05",
+        "wol_broadcast": "192.0.2.255",
+        "wol_interface": "eth0"
+      }
+    },
+    {
+      "name": "unknown-additive-hardware-key",
+      "classification": "valid",
+      "consumer_expectation": "Ignore unknown hardware key, preserve valid known policy and target fields.",
+      "info": {
+        "protocol": "computer-host-agent",
+        "api_version": 2,
+        "platform": "linux",
+        "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "agent_version": "0.5.0-beta.1",
+        "hostname": "fixture",
+        "os": "Linux",
+        "features": [
+          "health",
+          "metrics",
+          "hardware-capabilities-v1",
+          "wol-metadata"
+        ],
+        "power_actions": [],
+        "hardware": {
+          "architecture": "amd64",
+          "architecture_state": "supported",
+          "userspace_bits": 64,
+          "wake_on_lan": "unknown",
+          "suspend": "unknown",
+          "future_observation": {
+            "version": 2,
+            "enabled": true
+          }
+        },
+        "wol_mac": "02:42:ac:11:00:05",
+        "wol_broadcast": "192.0.2.255",
+        "wol_interface": "eth0"
+      }
     }
   ]
 }
