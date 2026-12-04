@@ -125,7 +125,7 @@ def runtime(version):
             assert info["agent_version"] == version and info["platform"] == "linux"
             assert health["status"] == "running" and health["id"] == info["id"]
             assert metrics["id"] == info["id"] and metrics["memory_total_bytes"] > 0
-            assert set(info["power_actions"]) == {"shutdown", "reboot", "suspend"}
+            assert set(info["power_actions"]) == {"shutdown", "reboot"}
             assert get("challenge")["nonce"]
             break
         except (OSError, ValueError, AssertionError, KeyError):

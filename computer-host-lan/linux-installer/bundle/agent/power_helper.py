@@ -443,10 +443,18 @@ def peer_waiting(conn):
         return False
 
 
-def native_suspend(timeout):
+class SuspendNotSubmitted(RuntimeError):
+    """Known refusal before starting the native client."""
+
+
+def native_suspend(deadline):
     executable = shutil.which("busctl", path=SYSTEM_PROBE_PATH)
     if not executable or not os.path.isabs(executable):
-        raise FileNotFoundError("native logind client unavailable")
+        raise SuspendNotSubmitted("native logind client unavailable")
+    left = remaining_suspend(deadline)
+    if left <= SUSPEND_NATIVE_RESERVE:
+        raise SuspendNotSubmitted("native dispatch lifetime exhausted")
+    timeout = min(SUSPEND_NATIVE_CAP, left - 0.05)
     # Exactly one operation; no shell, systemctl, legacy method, force,
     # auto-start, interactive authorization, or target fallback.
     subprocess.run([executable, *BUS_OPTIONS, "call", *LOGIN_MANAGER,
@@ -487,7 +495,10 @@ def handle_suspend(conn, data, *, policy=None, native=None, liveness=None):
             conn.sendall(b"REFUSED\n")
             return False
         try:
-            native(min(SUSPEND_NATIVE_CAP, left - 0.05))
+            native(deadline)
+        except SuspendNotSubmitted:
+            conn.sendall(b"REFUSED\n")
+            return False
         except (OSError, ValueError, subprocess.SubprocessError):
             conn.sendall(b"UNKNOWN\n")
             return False

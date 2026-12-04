@@ -114,14 +114,15 @@ class RootDispatchTests(unittest.TestCase):
     def test_native_success_and_indeterminate_failure(self):
         for error, reply in ((None, b"OK\n"),
                              (subprocess.TimeoutExpired("busctl", 0.75), b"UNKNOWN\n"),
-                             (subprocess.CalledProcessError(1, "busctl"), b"UNKNOWN\n")):
+                             (subprocess.CalledProcessError(1, "busctl"), b"UNKNOWN\n"),
+                             (helper.SuspendNotSubmitted(), b"REFUSED\n")):
             with self.subTest(error=error):
                 conn = mock.Mock()
                 native = mock.Mock(side_effect=error)
                 result = helper.handle_suspend(conn, self.frame(),
                     policy=lambda _: True, native=native, liveness=lambda _: True)
                 self.assertEqual(result, error is None)
-                native.assert_called_once_with(helper.SUSPEND_NATIVE_CAP)
+                native.assert_called_once_with(self.now + 3_000_000_000)
                 conn.sendall.assert_called_once_with(reply)
 
     def test_native_fixed_call_no_fallback(self):
@@ -129,13 +130,45 @@ class RootDispatchTests(unittest.TestCase):
              mock.patch.object(helper.subprocess, "run",
                                side_effect=subprocess.CalledProcessError(1, "busctl")) as run:
             with self.assertRaises(subprocess.CalledProcessError):
-                helper.native_suspend(0.75)
+                helper.native_suspend(self.now + 3_000_000_000)
             run.assert_called_once_with(
                 ["/usr/bin/busctl", *helper.BUS_OPTIONS, "call", *helper.LOGIN_MANAGER,
                  "SuspendWithFlags", "t", "1"],
                 check=True, timeout=0.75, stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True,
                 cwd="/", env=helper.SYSTEM_PROBE_ENV)
+
+    def test_native_client_resolution_must_not_consume_dispatch_deadline(self):
+        def slow_resolution(*_args, **_kwargs):
+            self.now += 3_000_000_000
+            return "/usr/bin/busctl"
+        deadline = self.now + 3_000_000_000
+        with mock.patch.object(helper.shutil, "which", side_effect=slow_resolution), \
+             mock.patch.object(helper.subprocess, "run") as native:
+            with self.assertRaises(helper.SuspendNotSubmitted):
+                helper.native_suspend(deadline)
+            native.assert_not_called()
+        with mock.patch.object(helper.shutil, "which", return_value=None), \
+             mock.patch.object(helper.subprocess, "run") as native:
+            with self.assertRaises(helper.SuspendNotSubmitted):
+                helper.native_suspend(self.now + 3_000_000_000)
+            native.assert_not_called()
+
+    def test_fragmented_suspend_frame_is_read_within_single_budget(self):
+        client, server = socket.socketpair()
+        with client, server:
+            frame = self.frame()
+            first = threading.Event()
+            def writer():
+                client.sendall(frame[:7])
+                first.set()
+                client.sendall(frame[7:])
+            thread = threading.Thread(target=writer, daemon=True)
+            thread.start()
+            self.assertTrue(first.wait(2))
+            self.assertEqual(helper.read_request(server), frame)
+            thread.join(2)
+            self.assertFalse(thread.is_alive())
 
     def test_peer_credentials_precede_new_suspend_dispatch(self):
         from test_power_helper import FakeConnection
@@ -226,6 +259,26 @@ class AgentCacheTests(unittest.TestCase):
             clock.return_value += state.suspend.TTL_NS
             self.assertEqual(state.info()["power_actions"], ["reboot", "shutdown"])
             query.assert_called_once_with("/unused")
+
+    def test_worker_starts_without_waiting_for_probes_and_closes(self):
+        cache = agent.SuspendCapabilitySampler("/unused", True)
+        entered, release = threading.Event(), threading.Event()
+
+        def slow_sample(*, first=False):
+            entered.set()
+            if not release.wait(2):
+                raise AssertionError("test did not release background sampler")
+        with mock.patch.object(cache, "_sample", side_effect=slow_sample) as sample:
+            cache.start()
+            try:
+                self.assertTrue(entered.wait(2))
+                self.assertFalse(cache.available())
+                self.assertTrue(cache._worker.is_alive())
+                sample.assert_called_once_with(first=True)
+            finally:
+                release.set()
+                cache.close()
+            self.assertFalse(cache._worker.is_alive())
 
     def test_monitoring_pi_vm_and_failed_evidence_never_query_root(self):
         for enabled, kernel, virtual, logind in (
