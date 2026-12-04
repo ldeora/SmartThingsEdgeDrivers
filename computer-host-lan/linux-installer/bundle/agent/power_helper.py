@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Restricted root-side power helper, socket-activated via systemd.
 
-Accepts only three hard-coded Linux power actions over a local Unix socket.
+Accepts only three hard-coded Linux power operations over a local Unix socket.
+Suspend requires a versioned, expiring request; legacy suspend is refused.
 Also accepts one fixed read-only suspend-status query. Caller must be the
 configured Linux user (checked with SO_PEERCRED). No shell.
 """
 import json
 import os
 import pwd
+import re
+import select
 import socket
 import struct
 import subprocess
@@ -16,7 +19,7 @@ import shutil
 import time
 from pathlib import Path
 
-ALLOWED = {"shutdown": "poweroff", "reboot": "reboot", "suspend": "suspend"}
+ALLOWED = {"shutdown": "poweroff", "reboot": "reboot"}
 SYSTEMCTL_SEARCH_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
 SYSTEMCTL_TIMEOUT_SECONDS = 2.5
 SHUTDOWN_ACK_GRACE_SECONDS = 1.0
@@ -285,6 +288,17 @@ def suspend_policy_observation(kernel, *, runner=None, resolver=None):
             "assessment": assessment}
 
 
+# Local suspend request lifetime is shared across processes on the same
+# host. CLOCK_BOOTTIME includes time spent asleep and in the socket queue.
+SUSPEND_LIFETIME_NS = 3_200_000_000
+SUSPEND_CLIENT_BUDGET = 3.5
+SUSPEND_REQUEST_PREFIX = b"suspend-v1 "
+
+
+def suspend_clock_ns():
+    return time.clock_gettime_ns(time.CLOCK_BOOTTIME)
+
+
 # END SHARED READ-ONLY HARDWARE PROBE
 
 
@@ -294,37 +308,45 @@ _BLOCKED_LOGIND = frozenset(("inhibited", "inhibitor-blocked",
                              "challenge-inhibitor-blocked"))
 
 
-def root_suspend_status(*, hardware_reader=None, policy_reader=None):
+def root_suspend_status(*, hardware_reader=None, policy_reader=None, lock_reader=None):
     """Fixed-enum read-only root evidence, not an execution authorization."""
     try:
         hardware = (hardware_reader or probe_hardware)()
         kernel = hardware["suspend"]
         if kernel not in ("supported", "unsupported", "unknown"):
             raise ValueError("invalid kernel observation")
-        evidence = (policy_reader or suspend_policy_observation)(kernel)
+        runner = bounded_probe_runner(suspend_clock_ns() + SUSPEND_LIFETIME_NS)
+        evidence = (policy_reader(kernel) if policy_reader is not None else
+                    suspend_policy_observation(kernel, runner=runner))
         virtual, logind = evidence["virtualization"], evidence["logind"]
         if (virtual not in ("detected", "none_detected", "unknown", "not_checked") or
                 logind not in LOGIND_RESULTS | {"unknown", "not_checked"}):
             raise ValueError("invalid system observation")
-        if kernel == "unsupported" or logind == "na":
+        inhibitor = ((lock_reader or blocking_sleep_state)(runner)
+                     if kernel == "supported" else "not_checked")
+        if inhibitor not in ("clear", "blocked", "unknown", "not_checked", "unsupported"):
+            raise ValueError("invalid inhibitor observation")
+        if kernel == "unsupported" or logind == "na" or inhibitor == "unsupported":
             eligibility = "unsupported"
         elif (kernel == "supported" and virtual == "none_detected" and
-              logind in _BLOCKED_LOGIND | {"yes"}):
+              logind in _BLOCKED_LOGIND | {"yes"} and inhibitor in ("clear", "blocked")):
             eligibility = "supported"
         else:
             eligibility = "unknown"
-        # Blocked is momentary, not a hardware classification. Even yes
-        # only describes a candidate: final dispatch/inhibitor enforcement
-        # will be implemented in the coordinated D2b2 change.
-        dispatch = ("blocked" if logind in _BLOCKED_LOGIND else
-                    "candidate" if eligibility == "supported" and logind == "yes"
-                    else "unknown")
+        # Actual properties describe a momentary observation, not dispatch
+        # readiness. A newer logind blocker response can only add denial.
+        if inhibitor == "unsupported":
+            # A confirmed pre-v248 manager is a definite negative, not a
+            # transient read failure. No blocking properties were checked.
+            inhibitor = "not_checked"
+        elif logind in _BLOCKED_LOGIND and inhibitor == "clear":
+            inhibitor = "blocked"
         return {"kernel": kernel, "virtualization": virtual, "logind": logind,
-                "eligibility": eligibility, "dispatch": dispatch}
+                "eligibility": eligibility, "inhibitor_observation": inhibitor}
     except Exception:
         return {"kernel": "unknown", "virtualization": "unknown",
                 "logind": "unknown", "eligibility": "unknown",
-                "dispatch": "unknown"}
+                "inhibitor_observation": "unknown"}
 
 
 def send_suspend_status(conn):
@@ -333,6 +355,161 @@ def send_suspend_status(conn):
     if len(payload) > SUSPEND_STATUS_MAX_REPLY:
         raise ValueError("unexpected status reply size")
     conn.sendall(payload)
+
+
+# Each fresh subprocess is bounded by the common deadline AND a small
+# per-call cap; preserve at least 0.8 s for the native operation.
+SUSPEND_PROBE_CAP = 0.45
+SUSPEND_NATIVE_RESERVE = 0.8
+SUSPEND_NATIVE_CAP = 0.75
+LOGIN_MANAGER = ("org.freedesktop.login1", "/org/freedesktop/login1",
+                 "org.freedesktop.login1.Manager")
+SYSTEM_MANAGER = ("org.freedesktop.systemd1", "/org/freedesktop/systemd1",
+                  "org.freedesktop.systemd1.Manager")
+BUS_OPTIONS = ("--system", "--auto-start=no", "--allow-interactive-authorization=no",
+               "--timeout=1s", "--no-pager")
+
+
+def remaining_suspend(deadline):
+    return (deadline - suspend_clock_ns()) / 1e9
+
+
+def bounded_probe_runner(deadline):
+    def run(command, **kwargs):
+        available = remaining_suspend(deadline) - SUSPEND_NATIVE_RESERVE
+        if available <= 0:
+            raise subprocess.TimeoutExpired(command, 0)
+        kwargs["timeout"] = min(kwargs["timeout"], available, SUSPEND_PROBE_CAP)
+        return subprocess.run(command, **kwargs)
+    return run
+
+
+def _property(manager, name, runner):
+    result = _system_probe("busctl", BUS_OPTIONS + ("get-property", *manager, name),
+                           runner=runner)
+    if result is None or result[0] != 0:
+        return None
+    match = re.fullmatch(rb's "([A-Za-z0-9._+~:\- ]*)"', result[1])
+    return match.group(1).decode("ascii") if match else None
+
+
+def blocking_sleep_state(runner):
+    # The running system manager version, not a distro label, determines
+    # whether the weak property is required. Native flag remains a second
+    # layer if logind and PID1 versions differ during an upgrade.
+    version = _property(SYSTEM_MANAGER, "Version", runner)
+    match = re.match(r"^([0-9]+)(?:[.\-+~ ]|$)", version or "")
+    if not match:
+        return "unknown"
+    major = int(match.group(1))
+    # Tagged v247 lacks the flagged method; v248 adds it and the root
+    # inhibitor check. No legacy method fallback.
+    if major < 248:
+        return "unsupported"
+    names = ("BlockInhibited", "BlockWeakInhibited") if major >= 257 else ("BlockInhibited",)
+    for name in names:
+        value = _property(LOGIN_MANAGER, name, runner)
+        if value is None:
+            return "unknown"
+        tokens = value.split(":") if value else []
+        if (len(set(tokens)) != len(tokens) or
+                any(not re.fullmatch(r"[a-z][a-z0-9-]*", token) for token in tokens)):
+            return "unknown"
+        if "sleep" in tokens:
+            return "blocked"
+    return "clear"
+
+
+def fresh_suspend_allowed(deadline):
+    try:
+        if remaining_suspend(deadline) <= SUSPEND_NATIVE_RESERVE:
+            return False
+        runner = bounded_probe_runner(deadline)
+        hardware = probe_hardware()
+        if hardware["suspend"] != "supported":
+            return False
+        if virtualization_observation(runner=runner) != "none_detected":
+            return False
+        if logind_suspend_observation(runner=runner) != "yes":
+            return False
+        return blocking_sleep_state(runner) == "clear"
+    except Exception:
+        return False
+
+
+def peer_waiting(conn):
+    # The agent never half-closes. EOF, extra bytes or errors are not an
+    # eligible requester. This is supplementary to the absolute deadline.
+    try:
+        readable, _, exceptional = select.select([conn], [], [conn], 0)
+        return not readable and not exceptional
+    except (OSError, ValueError):
+        return False
+
+
+class SuspendNotSubmitted(RuntimeError):
+    """Known refusal before starting the native client."""
+
+
+def native_suspend(deadline):
+    executable = shutil.which("busctl", path=SYSTEM_PROBE_PATH)
+    if not executable or not os.path.isabs(executable):
+        raise SuspendNotSubmitted("native logind client unavailable")
+    left = remaining_suspend(deadline)
+    if left <= SUSPEND_NATIVE_RESERVE:
+        raise SuspendNotSubmitted("native dispatch lifetime exhausted")
+    timeout = min(SUSPEND_NATIVE_CAP, left - 0.05)
+    # Exactly one operation; no shell, systemctl, legacy method, force,
+    # auto-start, interactive authorization, or target fallback.
+    subprocess.run([executable, *BUS_OPTIONS, "call", *LOGIN_MANAGER,
+                    "SuspendWithFlags", "t", "1"],
+                   check=True, timeout=timeout, stdin=subprocess.DEVNULL,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                   close_fds=True, cwd="/", env=dict(SYSTEM_PROBE_ENV))
+
+
+def handle_suspend(conn, data, *, policy=None, native=None, liveness=None):
+    if policy is None:
+        policy = fresh_suspend_allowed
+    if native is None:
+        native = native_suspend
+    if liveness is None:
+        liveness = peer_waiting
+    try:
+        raw = data[len(SUSPEND_REQUEST_PREFIX):-1]
+        if (not data.startswith(SUSPEND_REQUEST_PREFIX) or
+                not data.endswith(b"\n") or not 1 <= len(raw) <= 19 or
+                not raw.isdigit() or raw.startswith(b"0")):
+            conn.sendall(b"REFUSED\n")
+            return False
+        deadline = int(raw)
+        left = remaining_suspend(deadline)
+        if (not SUSPEND_NATIVE_RESERVE < left <= SUSPEND_LIFETIME_NS / 1e9 or
+                not liveness(conn) or not policy(deadline)):
+            conn.sendall(b"REFUSED\n")
+            return False
+        left = remaining_suspend(deadline)
+        if left <= SUSPEND_NATIVE_RESERVE or not liveness(conn):
+            conn.sendall(b"REFUSED\n")
+            return False
+        # Recompute after liveness. A pre-submission refusal never invokes
+        # native. Once submitted a timeout may mean an indeterminate outcome.
+        left = remaining_suspend(deadline)
+        if left <= SUSPEND_NATIVE_RESERVE:
+            conn.sendall(b"REFUSED\n")
+            return False
+        try:
+            native(deadline)
+        except SuspendNotSubmitted:
+            conn.sendall(b"REFUSED\n")
+            return False
+        except (OSError, ValueError, subprocess.SubprocessError):
+            conn.sendall(b"UNKNOWN\n")
+            return False
+        conn.sendall(b"OK\n")
+        return True
+    except (OSError, ValueError, OverflowError):
+        return False
 
 
 def resolve_systemctl() -> str:
@@ -367,6 +544,22 @@ def authorize_and_parse(peer_uid: int, allowed_uid: int, data: bytes) -> str | N
     return action if action in ALLOWED else None
 
 
+def read_request(conn):
+    deadline = time.monotonic() + 3.0
+    data = bytearray()
+    while len(data) < 33 and b"\n" not in data:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("local request deadline")
+        conn.settimeout(remaining)
+        chunk = conn.recv(33 - len(data))
+        if not chunk:
+            break
+        data.extend(chunk)
+    conn.settimeout(3.0)
+    return bytes(data)
+
+
 def handle_connection(conn, allowed_uid, systemctl_path, executor=None, sleeper=None):
     if executor is None:
         executor = run_systemctl
@@ -376,7 +569,7 @@ def handle_connection(conn, allowed_uid, systemctl_path, executor=None, sleeper=
         conn.settimeout(3.0)  # unprivileged peer must not stall this root helper
         peer = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
         _, uid, _ = struct.unpack("3i", peer)
-        data = conn.recv(33)
+        data = read_request(conn)
         # A separate, non-mutating local observation; never part of ALLOWED.
         # Apply the same kernel peer-credential boundary before any probe.
         if data == SUSPEND_STATUS_REQUEST:
@@ -385,6 +578,15 @@ def handle_connection(conn, allowed_uid, systemctl_path, executor=None, sleeper=
                 return False
             send_suspend_status(conn)
             return True
+        if data.startswith(SUSPEND_REQUEST_PREFIX):
+            if uid != allowed_uid:
+                conn.sendall(b"DENIED\n")
+                return False
+            return handle_suspend(conn, data)
+        # Legacy undated suspend requests must never bypass the new gate.
+        if data == b"suspend\n":
+            conn.sendall(b"REFUSED\n" if uid == allowed_uid else b"DENIED\n")
+            return False
         action = authorize_and_parse(uid, allowed_uid, data)
         if not action:
             conn.sendall(b"DENIED\n")
@@ -415,19 +617,7 @@ def handle_connection(conn, allowed_uid, systemctl_path, executor=None, sleeper=
                 return False
             return True
 
-        # Suspend normally does not stop the agent/helper services. Preserve
-        # immediate error reporting for a rejected or unsupported suspend.
-        try:
-            executor(command)
-        except (OSError, ValueError, subprocess.SubprocessError) as exc:
-            print(f"Linux Host suspend request failed: {type(exc).__name__}", file=sys.stderr, flush=True)
-            try:
-                conn.sendall(b"ERROR\n")
-            except OSError:
-                pass
-            return False
-        conn.sendall(b"OK\n")
-        return True
+        return False  # no other legacy power action
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         # No secrets, full requests, or client-controlled bytes in journal logs.
         print(f"Linux Host power helper connection failed: {type(exc).__name__}", file=sys.stderr, flush=True)

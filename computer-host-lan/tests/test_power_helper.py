@@ -33,8 +33,9 @@ class FakeConnection:
         return struct.pack("3i", 1234, self.uid, self.uid)
 
     def recv(self, size):
-        assert size == 33
-        return self.payload
+        assert 0 < size <= 33
+        result, self.payload = self.payload[:size], self.payload[size:]
+        return result
 
     def sendall(self, payload):
         self.events.append(("send", payload))
@@ -120,28 +121,13 @@ class HelperAcknowledgementTests(unittest.TestCase):
         self.assertEqual([item[1] for item in events if item[0] == "send"], [b"OK\n"])
         self.assertEqual(events[-2][0], "sleep")
 
-    def test_suspend_is_confirmed_before_acknowledgement(self):
+    def test_legacy_undated_suspend_never_executes(self):
         events = []
         conn = FakeConnection(1001, b"suspend\n", events)
-
-        def executor(command):
-            events.append(("execute", command))
-
-        self.assertTrue(self.invoke(conn, executor, events))
-        self.assertEqual(events[-2:], [
-            ("execute", ["/usr/bin/systemctl", "--no-block", "suspend"]),
-            ("send", b"OK\n"),
-        ])
-
-    def test_suspend_nonzero_exit_returns_error_without_ok(self):
-        events = []
-        conn = FakeConnection(1001, b"suspend\n", events)
-
-        def executor(command):
-            raise subprocess.CalledProcessError(1, command)
-
+        executor = mock.Mock()
         self.assertFalse(self.invoke(conn, executor, events))
-        self.assertEqual([item[1] for item in events if item[0] == "send"], [b"ERROR\n"])
+        executor.assert_not_called()
+        self.assertEqual(events[-1], ("send", b"REFUSED\n"))
 
     def test_missing_systemctl_before_shutdown_is_rejected(self):
         events = []
@@ -208,24 +194,43 @@ class SuspendStatusTests(unittest.TestCase):
 
     def test_root_policy_distinguishes_stable_and_transient_evidence(self):
         for kernel, virtual, logind, eligibility, dispatch in (
-                ("supported", "none_detected", "yes", "supported", "candidate"),
+                ("supported", "none_detected", "yes", "supported", "clear"),
                 ("supported", "none_detected", "inhibited", "supported", "blocked"),
                 ("supported", "none_detected", "inhibitor-blocked", "supported", "blocked"),
                 ("supported", "none_detected", "challenge-inhibitor-blocked", "supported", "blocked"),
-                ("supported", "none_detected", "no", "unknown", "unknown"),
-                ("supported", "none_detected", "challenge", "unknown", "unknown"),
-                ("supported", "none_detected", "na", "unsupported", "unknown"),
-                ("supported", "detected", "yes", "unknown", "unknown"),
-                ("supported", "unknown", "yes", "unknown", "unknown"),
-                ("unknown", "none_detected", "yes", "unknown", "unknown"),
-                ("unsupported", "not_checked", "not_checked", "unsupported", "unknown")):
+                ("supported", "none_detected", "no", "unknown", "clear"),
+                ("supported", "none_detected", "challenge", "unknown", "clear"),
+                ("supported", "none_detected", "na", "unsupported", "clear"),
+                ("supported", "detected", "yes", "unknown", "clear"),
+                ("supported", "unknown", "yes", "unknown", "clear"),
+                ("unknown", "none_detected", "yes", "unknown", "not_checked"),
+                ("unsupported", "not_checked", "not_checked", "unsupported", "not_checked")):
             with self.subTest(kernel=kernel, virtual=virtual, logind=logind):
                 result = power_helper.root_suspend_status(
                     hardware_reader=lambda: {"suspend": kernel},
-                    policy_reader=lambda _: {"virtualization": virtual, "logind": logind})
+                    policy_reader=lambda _: {"virtualization": virtual, "logind": logind},
+                    lock_reader=lambda _: "blocked" if logind in power_helper._BLOCKED_LOGIND else "clear")
                 self.assertEqual(result, {"kernel": kernel, "virtualization": virtual,
                                           "logind": logind, "eligibility": eligibility,
-                                          "dispatch": dispatch})
+                                          "inhibitor_observation": dispatch})
+
+    def test_status_uses_properties_not_root_yes_to_classify_blockers(self):
+        for locks, eligibility in (("clear", "supported"), ("blocked", "supported"),
+                                   ("unknown", "unknown")):
+            result = power_helper.root_suspend_status(
+                hardware_reader=lambda: {"suspend": "supported"},
+                policy_reader=lambda _: {"virtualization": "none_detected", "logind": "yes"},
+                lock_reader=lambda _: locks)
+            self.assertEqual(result["eligibility"], eligibility)
+            self.assertEqual(result["inhibitor_observation"], locks)
+
+    def test_confirmed_older_systemd_is_definite_negative(self):
+        result = power_helper.root_suspend_status(
+            hardware_reader=lambda: {"suspend": "supported"},
+            policy_reader=lambda _: {"virtualization": "none_detected", "logind": "yes"},
+            lock_reader=lambda _: "unsupported")
+        self.assertEqual(result["eligibility"], "unsupported")
+        self.assertEqual(result["inhibitor_observation"], "not_checked")
 
     def test_unexpected_or_invalid_probe_is_fixed_unknown(self):
         for reader in (mock.Mock(side_effect=TypeError("private detail")),
@@ -235,7 +240,7 @@ class SuspendStatusTests(unittest.TestCase):
 
     def test_status_query_is_read_only_and_credential_checked(self):
         status = {"kernel": "supported", "virtualization": "detected",
-                  "logind": "yes", "eligibility": "unknown", "dispatch": "unknown"}
+                  "logind": "yes", "eligibility": "unknown", "inhibitor_observation": "clear"}
         for uid in (1001, 2002):
             events = []
             conn = FakeConnection(uid, power_helper.SUSPEND_STATUS_REQUEST, events)
@@ -256,7 +261,7 @@ class SuspendStatusTests(unittest.TestCase):
             sleeper.assert_not_called()
         self.assertIsNone(power_helper.authorize_and_parse(
             1001, 1001, power_helper.SUSPEND_STATUS_REQUEST))
-        self.assertEqual(set(power_helper.ALLOWED), {"shutdown", "reboot", "suspend"})
+        self.assertEqual(set(power_helper.ALLOWED), {"shutdown", "reboot"})
 
     def test_malformed_status_query_does_not_run_probe(self):
         for payload in (b"suspend-status", b"suspend-status\nextra",

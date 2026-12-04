@@ -63,6 +63,13 @@ check_hardware_probe() {
   test "$(systemctl show -p ProtectKernelTunables --value linux-host-agent.service)" = yes
   test "$(systemctl show -p PrivateDevices --value linux-host-agent.service)" = yes
   sudo -n -u linuxhost /usr/bin/python3 -B -c 'import sys,json; sys.path.insert(0,"/opt/linux-host-agent"); import linux_host_agent as a; print(json.dumps(a.hardware_probe_summary(),sort_keys=True))' > hardware-outside.json
+  # Startup diagnostics now run asynchronously; wait for the actual invocation.
+  attempts=0
+  until sudo -n journalctl -b "_SYSTEMD_INVOCATION_ID=$invocation" --no-pager -o cat | grep -q '^Computer Host suspend policy probe: '; do
+    attempts=$((attempts + 1))
+    test "$attempts" -lt 20
+    sleep 1
+  done
   sudo -n journalctl --sync
   sudo -n journalctl -b "_SYSTEMD_INVOCATION_ID=$invocation" --no-pager -o cat | python3 -c '
 import json, sys
@@ -111,14 +118,16 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
         data += chunk
 assert data.endswith(b"\n")
 status = json.loads(data)
-assert set(status) == {"kernel", "virtualization", "logind", "eligibility", "dispatch"}
+assert set(status) == {"kernel", "virtualization", "logind", "eligibility", "inhibitor_observation"}
 assert status["kernel"] in ("supported", "unsupported", "unknown")
 assert status["eligibility"] in ("unsupported", "unknown")
-assert status["dispatch"] in ("blocked", "unknown")
+assert status["inhibitor_observation"] in ("blocked", "clear", "not_checked")
 if status["kernel"] == "unsupported":
     assert status["virtualization"] == "not_checked" and status["logind"] == "not_checked"
 else:
     assert status["virtualization"] == "detected"
+    if status["kernel"] == "supported":
+        assert status["inhibitor_observation"] in ("blocked", "clear"), "root sandbox blocking properties unavailable"
     assert status["logind"] in ("yes", "no", "challenge", "na", "inhibited",
                                 "inhibitor-blocked", "challenge-inhibitor-blocked")
 print("PASS ARM64 socket-activated root suspend status:", json.dumps(status, sort_keys=True))
@@ -153,7 +162,7 @@ for _ in range(25):
         assert metrics["memory_total_bytes"] > 0 and metrics["disk_root_total_bytes"] > 0
         assert metrics["uptime_seconds"] >= 0
         if sys.argv[2] == "enabled":
-            assert set(info["power_actions"]) == {"shutdown", "reboot", "suspend"}
+            assert set(info["power_actions"]) == {"shutdown", "reboot"}
             assert get("challenge")["nonce"]
         else:
             assert info["power_actions"] == []
