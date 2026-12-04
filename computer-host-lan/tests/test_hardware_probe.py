@@ -1,0 +1,156 @@
+"""D1 fixtures: all DT bytes here are synthetic, not physical board captures."""
+import json
+from pathlib import Path
+import sys
+import unittest
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "agent"))
+import linux_host_agent as agent
+
+
+class HardwareProbeTests(unittest.TestCase):
+    def probe(self, *, files=None, machine="aarch64", size=8):
+        values = {"/sys/power/state": b"freeze mem disk\n",
+                  "/sys/power/mem_sleep": b"s2idle [deep]\n"}
+        values.update(files or {})
+        calls = []
+
+        def read(path, limit):
+            calls.append((path, limit))
+            value = values.get(path, FileNotFoundError())
+            if isinstance(value, Exception):
+                raise value
+            return value[:limit + 1] if isinstance(value, bytes) else value
+
+        result = agent.probe_hardware(read, machine_reader=lambda: machine,
+                                      pointer_size_reader=lambda: size)
+        self.assertEqual(len(calls), 6)
+        self.assertEqual(set(p for p, _ in calls),
+                         {root + "/" + field for root in agent.DT_ROOTS
+                          for field in ("compatible", "model")} |
+                         {"/sys/power/state", "/sys/power/mem_sleep"})
+        self.assertTrue(all(limit <= agent.PROBE_LIMIT for _, limit in calls))
+        return result
+
+    def test_synthetic_pi_prefix_not_model_allowlist(self):
+        for suffix in (b"4-model-b", b"5-model-b", b"4-compute-module",
+                       b"model-zero-2-w", b"future-board"):
+            with self.subTest(suffix=suffix):
+                result = self.probe(files={
+                    agent.DT_ROOTS[0] + "/compatible":
+                        b"raspberrypi," + suffix + b"\0brcm,bcm2711\0",
+                    agent.DT_ROOTS[0] + "/model": b"Synthetic Pi\0"})
+                self.assertEqual(result["pi"], "pi")
+                self.assertEqual(result["model"], "Synthetic Pi")
+                self.assertEqual(result["suspend"], "unsupported")
+                self.assertEqual(result["wake_on_lan"], "unsupported")
+
+    def test_non_pi_and_absent_dt(self):
+        for raw in (b"vendor,raspberrypi,4-model-b\0",
+                    b"vendor,arm-board\0", b"raspberrypi,\0"):
+            with self.subTest(raw=raw):
+                r = self.probe(files={agent.DT_ROOTS[0] + "/compatible": raw})
+                self.assertEqual(r["pi"], "non_pi")
+                self.assertEqual(r["suspend"], "supported")
+                self.assertEqual(r["wake_on_lan"], "unknown")
+        r = self.probe(machine="x86_64")
+        self.assertEqual(r["pi"], "absent")
+        self.assertEqual(r["suspend"], "supported")
+
+    def test_missing_primary_fallback_and_conflict(self):
+        first, second = (root + "/compatible" for root in agent.DT_ROOTS)
+        self.assertEqual(self.probe(files={second: b"raspberrypi,future\0"})["pi"], "pi")
+        for a, b in ((b"vendor,one\0", b"vendor,two\0"),
+                     (PermissionError(), b"vendor,two\0")):
+            r = self.probe(files={first: a, second: b})
+            self.assertEqual(r["pi"], "unknown")
+            self.assertEqual(r["suspend"], "unknown")
+        r = self.probe(files={first: b"vendor,one\0", second: b"raspberrypi,new\0"})
+        self.assertEqual(r["pi"], "pi")
+        self.assertEqual(r["suspend"], "unsupported")
+        self.assertEqual(self.probe(files={first: b"vendor,one\0",
+                                          second: b"vendor,one\0"})["pi"], "non_pi")
+
+    def test_truncated_invalid_and_oversized_dt(self):
+        path = agent.DT_ROOTS[0] + "/compatible"
+        for raw in (b"raspberrypi,new", b"", b"bad token\0", b"x" * 4097,
+                    b"\xff\0", b"vendor,a\0\0"):
+            with self.subTest(raw=raw[:30]):
+                r = self.probe(files={path: raw})
+                self.assertEqual(r["pi"], "unknown")
+                self.assertEqual(r["access"]["compatible_0"], "invalid")
+                self.assertEqual(r["suspend"], "unknown")
+        # A complete positive token still forces conservative denial.
+        r = self.probe(files={path: b"raspberrypi,new\0bad tail"})
+        self.assertEqual(r["pi"], "pi")
+        self.assertEqual(r["suspend"], "unsupported")
+
+    def test_model_is_display_only_and_sanitized(self):
+        first, second = (root + "/model" for root in agent.DT_ROOTS)
+        for raw in (b"Pi\nInjected\0", b"Pi\0junk\0", b"Pi", b"\xff\0",
+                    b"X" * 257, b" \0"):
+            self.assertIsNone(self.probe(files={first: raw})["model"])
+        r = self.probe(files={first: b"Raspberry Pi\0", second: b"Other\0"})
+        self.assertIsNone(r["model"])
+        self.assertEqual(r["pi"], "absent")
+        r = self.probe(files={first: b"Raspberry Pi\0"})
+        self.assertEqual(r["pi"], "absent")
+
+    def test_sleep_observations(self):
+        for state, modes, expected in (
+                (b"freeze mem disk\n", b"[s2idle] deep\n", "supported"),
+                (b"mem\n", b"s2idle [deep]\n", "supported"),
+                (b"mem\n", b"[shallow]\n", "supported"),
+                (b"disk\n", FileNotFoundError(), "unsupported"),
+                (b"freeze\n", b"[s2idle]\n", "unknown"),
+                (b"standby\n", b"[shallow]\n", "unknown"),
+                (b"memory\n", b"[deep]\n", "unknown"),
+                (b"mem mem\n", b"[deep]\n", "unknown"),
+                (b"mem\n", b"s2idle deep\n", "unknown"),
+                (b"mem\n", b"[s2idle] [deep]\n", "unknown"),
+                (b"mem\n", b"[future]\n", "unknown"),
+                (b"mem\n", b"[deep] deep\n", "unknown"),
+                (b"mem\n", PermissionError(), "unknown"),
+                (b"mem\n", FileNotFoundError(), "unknown"),
+                (PermissionError(), b"[deep]\n", "unknown"),
+                (b"mem\x00\n", b"[deep]\n", "unknown"),
+                (b"\xff", b"[deep]\n", "unknown")):
+            with self.subTest(state=state, modes=modes):
+                r = self.probe(files={"/sys/power/state": state,
+                                      "/sys/power/mem_sleep": modes})
+                self.assertEqual(r["suspend"], expected)
+
+    def test_kernel_architecture_separate_from_userspace(self):
+        for machine, size, arch, status, bits in (
+                ("x86_64", 8, "amd64", "supported", 64),
+                ("aarch64", 8, "arm64", "supported", 64),
+                ("aarch64", 4, "arm64", "supported", 32),
+                ("x86_64", 4, "amd64", "supported", 32),
+                ("armv7l", 4, None, "unsupported", 32),
+                ("riscv64", 8, None, "unsupported", 64),
+                ("", 0, None, "unknown", None),
+                (None, None, None, "unknown", None),
+                ("bad\nname", 8, None, "unknown", 64)):
+            with self.subTest(machine=machine, size=size):
+                r = self.probe(machine=machine, size=size)
+                self.assertEqual((r["architecture"], r["architecture_state"],
+                                  r["userspace_bits"]), (arch, status, bits))
+
+    def test_unavailable_machine_and_pointer_probe(self):
+        with mock.patch.object(agent.os, "uname", side_effect=OSError()), \
+                mock.patch.object(agent.struct, "calcsize", side_effect=ValueError()):
+            r = agent.probe_hardware(lambda path, limit: b"disk\n")
+        self.assertEqual(r["architecture_state"], "unknown")
+        self.assertIsNone(r["userspace_bits"])
+
+    def test_summary_never_contains_model_or_raw_kernel_values(self):
+        r = self.probe(files={agent.DT_ROOTS[0] + "/model": b"private-label\0"})
+        with mock.patch.object(agent, "probe_hardware", return_value=r):
+            summary = agent.hardware_probe_summary()
+        self.assertNotIn("model", summary)
+        self.assertNotIn("private-label", json.dumps(summary))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -46,6 +46,181 @@ CHALLENGE_LIMIT_GLOBAL = 120
 MAX_PENDING_NONCES = 128
 
 
+
+# D1 read-only hardware observations. No action authorization or wire fields
+# depend on these until the coordinated D2/D3 changes are reviewed.
+DT_ROOTS = ("/sys/firmware/devicetree/base", "/proc/device-tree")
+PROBE_LIMIT = 4096
+MODEL_LIMIT = 256
+SLEEP_STATES = frozenset(("freeze", "standby", "mem", "disk"))
+MEM_MODES = frozenset(("s2idle", "shallow", "deep"))
+
+
+def read_hardware_bytes(path: str, limit: int) -> bytes:
+    """Read at most limit+1 bytes from a fixed kernel path; never write."""
+    with open(path, "rb") as stream:
+        return stream.read(limit + 1)
+
+
+def _probe_read(reader, path, limit=PROBE_LIMIT):
+    try:
+        raw = reader(path, limit)
+    except FileNotFoundError:
+        return "absent", None
+    except OSError:
+        return "unreadable", None
+    if not isinstance(raw, bytes) or not raw or len(raw) > limit:
+        return "invalid", None
+    return "read", raw
+
+
+def _compatible_tokens(raw):
+    """Only complete, syntactically valid NUL-terminated tokens are evidence."""
+    pieces = raw.split(b"\0")
+    complete = pieces[:-1]
+    valid = []
+    for token in complete:
+        if (token and len(token) <= 256 and
+                all(c in b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789,._+/-" for c in token) and
+                token[:1].isalnum()):
+            valid.append(token)
+    well_formed = (pieces[-1] == b"" and bool(complete) and
+                   len(valid) == len(complete))
+    return frozenset(valid), well_formed
+
+
+def _model_label(raw):
+    if raw is None or not raw.endswith(b"\0"):
+        return None
+    try:
+        label = raw[:-1].decode("ascii")
+    except UnicodeError:
+        return None
+    if not label or any(not 32 <= ord(c) <= 126 for c in label):
+        return None
+    return label.strip() or None
+
+
+def _sleep_tokens(raw):
+    try:
+        text = raw.decode("ascii")
+    except UnicodeError:
+        return []
+    # Reject control characters other than normal kernel whitespace.
+    if any(ord(c) < 32 and c not in " \t\r\n" or ord(c) > 126 for c in text):
+        return []
+    return text.split()
+
+
+def _suspend_observation(pi, state, mem_sleep):
+    if pi == "pi":
+        return "unsupported"
+    if pi == "unknown" or state is None:
+        return "unknown"
+    tokens = _sleep_tokens(state)
+    if not tokens or len(set(tokens)) != len(tokens) or not set(tokens) <= SLEEP_STATES:
+        return "unknown"
+    if "mem" not in tokens:
+        # freeze/standby-only semantics need D2 systemd review; hibernation
+        # alone is not suspend.
+        return "unsupported" if set(tokens) == {"disk"} else "unknown"
+    if mem_sleep is None:
+        return "unknown"
+    modes = _sleep_tokens(mem_sleep)
+    names = []
+    selected = []
+    for mode in modes:
+        if mode.startswith("[") and mode.endswith("]"):
+            name = mode[1:-1]
+            selected.append(name)
+        else:
+            name = mode
+        names.append(name)
+    if (len(selected) != 1 or len(set(names)) != len(names) or
+            not set(names) <= MEM_MODES):
+        return "unknown"
+    # This is kernel evidence, not proof that systemd or hardware will
+    # actually complete suspend. D2 resolves effective systemd policy.
+    return "supported"
+
+
+def probe_hardware(reader=read_hardware_bytes, *, machine_reader=None,
+                   pointer_size_reader=None):
+    """Return bounded observations; injectable readers perform no real power.
+
+    DT absence is normal on PCs; unreadable/malformed/conflicting evidence
+    is distinct. A complete valid Pi token wins even if other DT evidence
+    is inconsistent. Model never authorizes or qualifies a board.
+    """
+    access = {}
+    compatibles = []
+    models = []
+    pi_seen = False
+    for index, root in enumerate(DT_ROOTS):
+        status, raw = _probe_read(reader, root + "/compatible")
+        if raw is not None:
+            tokens, complete = _compatible_tokens(raw)
+            pi_seen |= any(t.startswith(b"raspberrypi,") and
+                           len(t) > len(b"raspberrypi,") for t in tokens)
+            if complete:
+                compatibles.append(tokens)
+            else:
+                status = "invalid"
+        access[f"compatible_{index}"] = status
+        status, raw = _probe_read(reader, root + "/model", MODEL_LIMIT)
+        label = _model_label(raw)
+        if raw is not None:
+            if label is None:
+                status = "invalid"
+            else:
+                models.append(label)
+        access[f"model_{index}"] = status
+
+    dt_status = [access["compatible_0"], access["compatible_1"]]
+    if pi_seen:
+        pi = "pi"
+    elif all(s == "absent" for s in dt_status):
+        pi = "absent"
+    elif (any(s in ("invalid", "unreadable") for s in dt_status) or
+          not compatibles or any(t != compatibles[0] for t in compatibles)):
+        pi = "unknown"
+    else:
+        pi = "non_pi"
+    model = models[0] if models and all(m == models[0] for m in models) else None
+
+    access["power_state"], state = _probe_read(reader, "/sys/power/state")
+    access["mem_sleep"], mem_sleep = _probe_read(reader, "/sys/power/mem_sleep")
+    try:
+        machine = (machine_reader or (lambda: os.uname().machine))()
+    except OSError:
+        machine = None
+    architecture = {"x86_64": "amd64", "aarch64": "arm64"}.get(machine) if isinstance(machine, str) else None
+    architecture_state = ("supported" if architecture else
+                          "unsupported" if isinstance(machine, str) and
+                          machine and len(machine) <= 64 and
+                          machine.isascii() and all(c.isalnum() or c in "_-" for c in machine)
+                          else "unknown")
+    try:
+        size = (pointer_size_reader or (lambda: struct.calcsize("P")))()
+    except (OSError, ValueError):
+        size = None
+    userspace_bits = size * 8 if type(size) is int and size in (4, 8) else None
+    return {
+        "pi": pi, "model": model, "architecture": architecture,
+        "architecture_state": architecture_state,
+        "userspace_bits": userspace_bits,
+        "suspend": _suspend_observation(pi, state, mem_sleep),
+        "wake_on_lan": "unsupported" if pi == "pi" else "unknown",
+        "access": access,
+    }
+
+
+def hardware_probe_summary():
+    """Fixed-enum startup diagnostic; no model, raw kernel strings or IDs."""
+    result = probe_hardware()
+    return {key: value for key, value in result.items() if key != "model"}
+
+
 def state_dir() -> Path:
     sd = os.environ.get("STATE_DIRECTORY")
     if sd:
@@ -844,6 +1019,7 @@ def main(argv=None) -> int:
                        opts.temperature_path)
     server = BoundedHTTPServer((opts.bind, opts.port), make_handler(state))
     print(f"Linux Host Agent {VERSION} ID={identifier} listening on {opts.bind}:{opts.port}", flush=True)
+    print("Computer Host hardware probe: " + json.dumps(hardware_probe_summary(), sort_keys=True), flush=True)
     try:
         state.metrics.start()
         server.serve_forever(poll_interval=0.5)
