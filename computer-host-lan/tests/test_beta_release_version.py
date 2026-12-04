@@ -19,6 +19,17 @@ class ReleaseVersionTests(unittest.TestCase):
         manifest = json.loads((ROOT / "release.json").read_text(encoding="utf-8"))
         self.assertEqual(TARGET.read_text(encoding="utf-8"), render(manifest))
 
+    def test_update_target_architecture_ceiling_and_strict_grammar(self):
+        base = {"agent": "0.4.99", "windows_agent": "0.2.99"}
+        self.assertIn('linux = "0.4.99"', render(base))
+        for field, version in (("agent", "0.5.0-beta.1"), ("agent", "0.5.0"),
+                               ("windows_agent", "0.3.0-rc.1"), ("windows_agent", "0.3.0"),
+                               ("agent", "0.4.0-dev.1"), ("windows_agent", "0.2.0-alpha.1"),
+                               ("agent", "0.04.1")):
+            with self.subTest(field=field, version=version):
+                with self.assertRaises(ValueError):
+                    render(dict(base, **{field: version}))
+
     def test_supported_version_strings(self):
         for version, kind in (
             ("0.5.6-beta.1", "beta"), ("1.0.0-rc.1", "rc"),
