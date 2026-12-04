@@ -187,7 +187,8 @@ def exercise(version, mode, what):
     require(not fixture_present(inhibitor_rows(), marker, mode, what),
             "unexpected preexisting experiment inhibitor")
     holder = subprocess.Popen(
-        ROOT + ("/usr/bin/systemd-inhibit", "--what=" + what, "--mode=" + mode,
+        ROOT + ("/usr/bin/timeout", "--signal=TERM", "--kill-after=3s", "50s",
+                "/usr/bin/systemd-inhibit", "--what=" + what, "--mode=" + mode,
                 "--who=" + marker, "--why=Computer Host LAN CI qualification",
                 "--", "/usr/bin/python3", "-I", "-S", "-B", "-c", HOLDER),
         stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -205,7 +206,7 @@ def exercise(version, mode, what):
         # processes or release another application's inhibitor.
         holder.stdin.close()
         try:
-            code = holder.wait(timeout=HOLDER_SECONDS + 5)
+            code = holder.wait(timeout=56)
         except subprocess.TimeoutExpired:
             raise QualificationError("inhibitor holder did not exit") from None
         finally:
@@ -244,6 +245,12 @@ def main():
     require(command(("/usr/bin/systemctl", "show", "-p", "User", "--value",
                      "linux-host-agent-power.service")).strip() == b"root",
             "unexpected helper user")
+    for property_name, expected in (("ProtectKernelTunables", b"yes"),
+                                    ("NoNewPrivileges", b"yes"),
+                                    ("ProtectSystem", b"strict")):
+        require(command(("/usr/bin/systemctl", "show", "-p", property_name,
+                         "--value", "linux-host-agent-power.service")).strip() == expected,
+                "unexpected root helper sandbox configuration")
     print("PASS read-only sleep inhibitor qualification and verified cleanup", flush=True)
     return 0
 
