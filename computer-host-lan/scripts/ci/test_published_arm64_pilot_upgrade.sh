@@ -156,7 +156,7 @@ PY
 snapshot_wol > "$probe/wol-before.json"
 check_wol() {
   snapshot_wol > "$probe/wol-current.json"
-  cmp -s "$probe/wol-before.json" "$probe/wol-current.json"
+  cmp -s "$probe/wol-before.json" "$probe/wol-current.json" || { echo 'Observed network/WOL state changed' >&2; return 1; }
 }
 check_reply() {
   local binary="$1" operation="$2" expected="$3" rc=0
@@ -167,14 +167,18 @@ import json, sys
 d = json.load(open(sys.argv[1]))
 operation, expected, rc = sys.argv[2:]
 print({k:d.get(k) for k in ("operation","status","error_code","privileged_transaction_state")})
-assert rc == "0" and d["schema_version"] == 1 and d["operation"] == operation
-assert d["status"] == expected and not d.get("error_code") and d["secrets_included"] is False
+assert rc == "0", f"{operation}: installer exit code {rc}"
+assert d["schema_version"] == 1, f"{operation}: reply schema mismatch"
+assert d["operation"] == operation, f"{operation}: reply operation mismatch"
+assert d["status"] == expected, f"{operation}: expected status {expected}"
+assert not d.get("error_code"), f"{operation}: unexpected error code"
+assert d["secrets_included"] is False, f"{operation}: secret-free reply required"
 if operation == "status":
-    assert d["privileged_transaction_state"] == "none"
+    assert d["privileged_transaction_state"] == "none", "Unresolved privileged transaction"
 if operation == "restore":
-    assert d["credential_continuity"] == "verified"
+    assert d["credential_continuity"] == "verified", "Restore credential continuity not verified"
 if operation == "recover":
-    assert d["recovery_status"] in ("nothing_to_recover", "cleaned")
+    assert d["recovery_status"] in ("nothing_to_recover", "cleaned"), "Unexpected recovery status"
 PY
 }
 identity=/var/lib/linux-host-agent/installation-id
@@ -185,8 +189,8 @@ helper=/usr/libexec/computer-host-lan
 staging=/usr/libexec/computer-host-lan-handoff
 fingerprint() { sha256sum -- "$1" | cut -d' ' -f1; }
 check_continuity() {
-  test "$(fingerprint "$identity")" = "$id_hash"
-  test "$(fingerprint "$key")" = "$key_hash"
+  test "$(fingerprint "$identity")" = "$id_hash" || { echo 'Installation identity changed' >&2; return 1; }
+  test "$(fingerprint "$key")" = "$key_hash" || { echo 'Control key changed' >&2; return 1; }
 }
 check_clean() {
   check_reply "$1" status passed
@@ -286,9 +290,19 @@ import json, sys
 before, after = (json.load(open(p))["backups"] for p in sys.argv[1:])
 known = {x["name"] for x in before}
 new = [x for x in after if x["name"] not in known]
-assert len(new) == 1, "Expected exactly one newly created historical snapshot"
+assert len(new) == 1, f"Expected exactly one newly created historical snapshot, got {len(new)}"
 item = new[0]
-assert item["version"] == "0.5.0-beta.1" and item["power"] == "disabled"
+# Diagnostics go to stderr, NOT the private name/digest selection file.
+print("Historical snapshot summary:", {k: item.get(k) for k in
+      ("version", "power", "coverage", "agent_active", "agent_enabled")},
+      file=sys.stderr, flush=True)
+assert item["version"] == "0.5.0-beta.1", "Historical snapshot agent version mismatch"
+# Preserve on a disabled installation omits the power drop-in from
+# generate_plan, so the snapshot records neither presence nor absence.
+assert item["power"] == "keep", "Historical snapshot must preserve the existing power choice"
+assert item["coverage"] == "partial", "Historical preserve snapshot must have partial coverage"
+assert item["agent_active"] is True, "Historical agent was not active at capture"
+assert item["agent_enabled"] is True, "Historical agent was not enabled at capture"
 print(item["name"], item["digest"])
 PY
 read -r name digest < "$probe/selection"
@@ -296,8 +310,11 @@ check_reply "$candidate" restore restored --backup "$name" --backup-digest "$dig
 check_runtime historical 0.5.0-beta.1
 check_continuity
 check_clean "$candidate"
-sha256sum --check --status "$probe/old-files"
-cmp -s "$helper/installer_transaction.py" "$checkout/computer-host-lan/linux-installer/bundle/scripts/installer_transaction.py"
+sha256sum --check --status "$probe/old-files" || { echo 'Restored historical managed-file bytes differ' >&2; exit 1; }
+echo 'PASS exact historical managed-file bytes restored'
+cmp -s "$helper/installer_transaction.py" "$checkout/computer-host-lan/linux-installer/bundle/scripts/installer_transaction.py" || { echo 'Protected installer transaction engine changed during restore' >&2; exit 1; }
+cmp -s "$helper/installer_root.py" "$checkout/computer-host-lan/linux-installer/bundle/scripts/installer_root.py" || { echo 'Protected installer root helper changed during restore' >&2; exit 1; }
+echo 'PASS current protected installer helper retained after restore'
 check_reply "$candidate" upgrade installed --confirm UPGRADE --power preserve --wol keep
 check_runtime candidate "$version"
 check_continuity
@@ -323,7 +340,7 @@ print(f"WOL runtime observed: {observed}/{n} eligible wired adapters; physical P
 PY
 echo "PASS published beta.1 -> source candidate -> historical restore -> re-upgrade -> repair -> uninstall ($policy private namespace)"
 ROOT
-test "$(findmnt -T /run -no OPTIONS)" = "$before_run"
-test "$(findmnt -T /tmp -no OPTIONS)" = "$before_tmp"
-test "$rc" = 0
+test "$(findmnt -T /run -no OPTIONS)" = "$before_run" || { echo 'Outer /run mount flags changed' >&2; exit 1; }
+test "$(findmnt -T /tmp -no OPTIONS)" = "$before_tmp" || { echo 'Outer /tmp mount flags changed' >&2; exit 1; }
 echo 'PASS outer mount flags unchanged'
+test "$rc" = 0

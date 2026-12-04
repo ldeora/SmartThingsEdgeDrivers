@@ -3,6 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 import stat
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -63,16 +64,28 @@ class PublishedArm64PilotTests(unittest.TestCase):
     def test_outer_digest_and_inner_digest_are_independent(self):
         self.write(self.files())
         for pins in ({"zip_sha": "0" * 64}, {"installer_sha": "0" * 64}):
-            with self.subTest(pins=pins), self.assertRaises(AssertionError):
+            with self.subTest(pins=pins), self.assertRaises(verifier.VerificationError):
                 self.verify_synthetic(**pins)
             self.assertFalse(self.output.exists())
+
+    def test_optimized_python_still_refuses_wrong_outer_digest(self):
+        # Exercise the actual CLI under -O, with the correct pinned size
+        # but wrong bytes. No synthetic monkeypatches in this process.
+        self.archive.write_bytes(b"\0" * verifier.ZIP_SIZE)
+        result = subprocess.run(
+            [sys.executable, "-I", "-S", "-B", "-O", verifier.__file__,
+             str(self.archive), str(self.output)],
+            capture_output=True, text=True, timeout=15)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Published ZIP SHA-256 mismatch", result.stderr)
+        self.assertFalse(self.output.exists())
 
     def test_wrong_source_target_and_type_rejected(self):
         for fields in ({"source_commit": "0" * 40}, {"runtime": "linux-amd64"},
                        {"agent_protocol": True}, {"attested": True}):
             with self.subTest(fields=fields):
                 self.write(self.files(**fields))
-                with self.assertRaises(AssertionError):
+                with self.assertRaises(verifier.VerificationError):
                     self.verify_synthetic()
                 self.assertFalse(self.output.exists())
 
@@ -82,7 +95,7 @@ class PublishedArm64PilotTests(unittest.TestCase):
                 files = self.files()
                 files[name] += b"modified"
                 self.write(files)
-                with self.assertRaises(AssertionError):
+                with self.assertRaises(verifier.VerificationError):
                     self.verify_synthetic()
                 self.assertFalse(self.output.exists())
 
@@ -91,17 +104,17 @@ class PublishedArm64PilotTests(unittest.TestCase):
         missing = dict(files)
         del missing[verifier.NOTICES]
         self.write(missing)
-        with self.assertRaises(AssertionError):
+        with self.assertRaises(verifier.VerificationError):
             self.verify_synthetic()
         for name in ("other/" + verifier.NAME, "../outside"):
             self.write(files, (name, b"fixture"))
-            with self.assertRaises(AssertionError):
+            with self.assertRaises(verifier.VerificationError):
                 self.verify_synthetic()
         link = zipfile.ZipInfo(verifier.NOTICES)
         link.create_system = 3
         link.external_attr = (stat.S_IFLNK | 0o777) << 16
         self.write(missing, (link, b"/etc/passwd"))
-        with self.assertRaises(AssertionError):
+        with self.assertRaises(verifier.VerificationError):
             self.verify_synthetic()
         self.assertFalse(self.output.exists())
 
