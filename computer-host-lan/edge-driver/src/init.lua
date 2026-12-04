@@ -184,7 +184,7 @@ poll=function(driver,device,reason)
     local n=(tonumber(previous_successes) or 0)+1
     device:set_field("computerhost_success_count",n)
     if migrated or n==1 or n%20==0 or not U.valid_wol_mac(device:get_field(C.FIELD_MAC))
-        or (Firmware.available() and (failed_polls>0 or reason=="firmware check" or reason=="manual refresh")) then
+        or Firmware.needs_metadata(device,reason) then
       local info,info_err=D.refresh_fields(device,host,port)
       if info then Firmware.observe(device,info) end
       if not info and (migrated or n==1 or n%20==0 or U.debug(device)) then
@@ -273,10 +273,19 @@ local function ensure_profile(device)
     log.warn("Computer Host cannot request advanced profile migration on this hub runtime")
     return
   end
-  local ok,err=pcall(device.try_update_metadata,device,{profile=C.profile_for(device:get_field(C.FIELD_PLATFORM))})
-  if ok then
+  local profile=C.profile_for(device:get_field(C.FIELD_PLATFORM))
+  if Firmware.available() then
+    -- Bound same-profile reapplication to one request per driver version and
+    -- target profile, including across restart and preference notifications.
+    -- Record before the call: even a failed request must not create a loop.
+    local attempt="computerhost_profile_migration_attempt_"..profile
+    if device:get_field(attempt)==C.DRIVER_VERSION then return end
+    device:set_field(attempt,C.DRIVER_VERSION,{persist=true})
+  end
+  local ok,err=pcall(device.try_update_metadata,device,{profile=profile})
+  if ok and err~=false then
     device:set_field(C.FIELD_PROFILE_UPDATE_SENT,true)
-    log.info("Computer Host requested device profile update to "..C.profile_for(device:get_field(C.FIELD_PLATFORM)))
+    log.info("Computer Host requested device profile update to "..profile)
   else
     log.warn("Computer Host advanced profile migration request failed: "..tostring(err))
   end
@@ -303,8 +312,9 @@ local function removed(_,device)
   cancel(device,C.FIELD_METRICS_TIMER)
 end
 local function info_changed(driver,device)
-  -- The cloud may have completed a profile update since the previous init.
-  -- If it has not, allow one fresh request after this metadata notification.
+  -- Keep the legacy transient guard for SDKs without firmwareUpdate. For
+  -- native firmware migration the persistent version guard is never reset
+  -- by an infoChanged notification (including preference changes).
   device:set_field(C.FIELD_PROFILE_UPDATE_SENT,nil)
   device:set_field(C.FIELD_STATUS_PUBLISHED,false)
   ensure_profile(device)
