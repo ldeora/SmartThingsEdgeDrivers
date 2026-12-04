@@ -206,6 +206,8 @@ class WakePolicyTests(unittest.TestCase):
           assert(Power.wake(dev) and packets==12)
           -- A is off, B now answers A's old DHCP address. Exercise the
           -- actual poll, then restart using only persisted fields.
+          save(dev,legacy(mac))
+          assert(f[C.FIELD_POWER_ACTIONS]:find('shutdown',1,true))
           local wrong=legacy(newer); wrong.id=other; info=wrong
           health={id=other,platform='linux',status='running'}
           template.lifecycle_handlers.init(driver,dev)
@@ -226,7 +228,9 @@ class WakePolicyTests(unittest.TestCase):
               assert(transmissions[i].payload==expected and transmissions[i].host=='192.0.2.255')
             end
             assert(fields[C.FIELD_PENDING_ACTION]=='wake')
-            assert(not Power.action(device,'shutdown') and controls==2)
+            local ok,reason=Power.action(device,'shutdown')
+            assert(not ok and controls==2)
+            assert(reason:find('identity',1,true) or reason:find('not yet confirmed',1,true))
           end
           offline_wake(dev,f)
           assert(f[C.FIELD_IDENTITY_CONFLICT])
