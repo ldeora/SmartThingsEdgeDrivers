@@ -216,7 +216,15 @@ python3 scripts/generate_agent_update_targets.py --check
 ```
 
 The version consistency tests enforce Linux and Windows targets separately.
-A candidate Edge package advertises its matching candidate agent versions
+Until architecture-aware targeting is implemented, the generator rejects Linux
+versions with base >= 0.5.0 and Windows versions with base >= 0.3.0 (including
+prereleases). Keep 1.0.x below these ceilings so the Raspberry Pi pilot agents
+are not offered incompatible installers. Only advance a platform target when
+matching installers exist for every architecture in its supported scope.
+Before adding ARM64 to the public release, implement and qualify architecture-
+aware targeting, including optional hardware.architecture in /v2/info and
+safe handling of older agents without this field. Do not remove the ceiling
+without that policy and tests. A candidate Edge package advertises its matching candidate agent versions
 in private qualification only. Do not assign it to the public channel before
 independent verification that the corresponding agent installers are public.
 The exact tested package can then be assigned without repackaging. Version
@@ -227,6 +235,10 @@ without losing its ID/preferences/routines, native update notification,
 manual update acknowledgement, metadata polling clearing the update UI
 without restarting the driver, and waiting-state expiry. Test both platform
 version targets; an unavailable SDK capability must not disrupt monitoring.
+Replay infoChanged and hub restart with a stale profile to verify that the
+same-profile migration is attempted only once per driver version and profile.
+Verify completion at a 300-second polling interval without manual refresh,
+expiry while offline, and that Pi pilot versions show no update prompt.
 
 Package from the exact reviewed candidate checkout:
 
@@ -276,8 +288,11 @@ separate. No public assignment or account mutation without explicit approval.
    during preparation of a new candidate. Main's stage describes the
    release version, not the identity of every later CI build. Do not set
    it to published until the exact release is independently verified.
-7. Only after publication and channel approval, assign the previously
-   qualified exact Edge package to public channel; verify separately.
+7. Only after publication and channel approval, verify that each embedded
+   agent target matches the published installer versions and that installers
+   exist for all supported architectures. Record the verified release and
+   asset evidence before assigning the previously qualified exact Edge package
+   to public channel; verify assignment separately.
    Do not repackage the tested driver. Announce both distributions only
    when confirmed. Record the actual platform package version separately
    in the qualification issue; never infer public assignment from GitHub.
