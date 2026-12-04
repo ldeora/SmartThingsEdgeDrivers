@@ -198,7 +198,7 @@ class WakePolicyTests(unittest.TestCase):
           no_wake(dev,f)
           -- Last verified compatible target survives malformed policy;
           -- it must not be overwritten by the untrusted new target.
-          dev,f=new_device(old,{})
+          dev,f,persisted=new_device(old,{})
           save(dev,malformed)
           assert(f[C.FIELD_WOL_POLICY]=='compatible' and f[C.FIELD_MAC]==mac)
           assert(Power.wake(dev) and packets==12)
@@ -207,7 +207,8 @@ class WakePolicyTests(unittest.TestCase):
           local wrong=legacy(newer); wrong.id=other; info=wrong
           assert(not D.refresh_fields(dev,a,8765) and f[C.FIELD_IDENTITY_CONFLICT])
           local saved_conflict={}
-          for k,v in pairs(f) do saved_conflict[k]=v end
+          assert(persisted[C.FIELD_IDENTITY_CONFLICT])
+          for k,v in pairs(persisted) do saved_conflict[k]=v end
           saved_conflict[C.FIELD_PENDING_ACTION]=nil
           dev,f=new_device(saved_conflict,{wolMacOverride=mac,allowPowerCommands=true,controlKey=string.rep('a',64)})
           assert(f[C.FIELD_IDENTITY_CONFLICT])
