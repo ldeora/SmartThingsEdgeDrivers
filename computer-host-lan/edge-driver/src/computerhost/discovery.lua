@@ -3,6 +3,7 @@ local log = require "log"
 local API = require "computerhost.api"
 local C = require "computerhost.constants"
 local U = require "computerhost.util"
+local Hardware = require "computerhost.hardware_policy"
 local manual_hosts = require "computerhost.manual_hosts"
 local M = {}
 local pending = {}
@@ -59,47 +60,17 @@ function M.candidates()
   log.info(string.format("Computer Host discovery: %d candidate(s)",#items))
   return items
 end
--- Diagnostic classification only. D6 will validate and persist the
--- full hardware policy and enforce it in commands. Do not treat this
--- observation as authorization or clear existing cached wake targets.
-local capability_values={supported=true,unsupported=true,unknown=true}
-local function hardware_diagnostic(info)
-  local features=info.features
-  local marked=false
-  if type(features)=="table" then
-    for _,feature in pairs(features) do
-      if feature=="hardware-capabilities-v1" then marked=true end
-    end
-  end
-  if not marked then return "legacy" end
-  -- A malformed marker-bearing response must not become legacy guidance.
-  local count,max_index=0,0
-  for key,value in pairs(features) do
-    if type(key)~="number" or key<1 or key%1~=0 or type(value)~="string" then
-      return "unverified"
-    end
-    count=count+1
-    max_index=math.max(max_index,key)
-  end
-  if count~=max_index then return "unverified" end
-  local hw=info.hardware
-  if type(hw)~="table" or type(hw.wake_on_lan)~="string" or
-      type(hw.suspend)~="string" or not capability_values[hw.wake_on_lan] or
-      not capability_values[hw.suspend] then return "unverified" end
-  if hw.wake_on_lan=="unsupported" then return "denied" end
-  return "compatible"
-end
 local function note_wol_diagnostic(device,info)
-  local policy=hardware_diagnostic(info)
+  local policy=Hardware.parse(info)
   local previous=device:get_field(C.FIELD_WOL_DIAGNOSTIC)
   -- A verified denial suppresses missing-MAC guidance even if a later
   -- legacy or malformed read cannot describe the device. Diagnostic
   -- only, not the durable command policy introduced in D6.
-  if policy=="denied" or previous=="denied" then
+  if (policy.policy_valid and policy.wake_on_lan=="unsupported") or previous=="denied" then
     device:set_field(C.FIELD_WOL_DIAGNOSTIC,"denied")
     return
   end
-  if policy=="unverified" then return end
+  if not policy.policy_valid and policy.classification~="legacy" then return end
   local state
   if info.wol_mac~=nil and not U.valid_wol_mac(info.wol_mac) then
     state="invalid"

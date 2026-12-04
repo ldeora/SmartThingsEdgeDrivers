@@ -126,13 +126,17 @@ valid unknown; do not grant new policy or wake targets, or erase last
 verified explicit denial. Unknown additional keys in an otherwise valid
 hardware object are ignored for forward-compatible additive extensions. Optional invalid target/bitness data cannot
 authorize an update. A missing architecture_state is unknown, not a
-known unsupported target; known unsupported architecture or 32-bit
-userspace must not receive an incompatible installer offer. The
+known unsupported target, even when a canonical architecture is present.
+Consumers must not treat that architecture as a recognised installer
+target or use it for an architecture-specific offer. Known unsupported
+architecture or 32-bit userspace must not receive an incompatible
+installer offer. The
 existing approved legacy rules for architecture-unknown Linux and
 historical Windows are separate. Verify identity and endpoint before
 accepting metadata. No new mDNS keys, routes, or protocol version.
-The existing driver ignores the new fields; D6/D8 must implement
-validated consumption and profile/update behavior. The beta.1 pilot
+The published legacy driver ignores the new fields; the D6a development
+parser feeds diagnostics only. D6b/D8 must implement durable command
+policy and profile/update behavior. The beta.1 pilot
 remains monitoring-only and no Pi power routine is authorized by D3.
 
 ### `/v2/health` example
