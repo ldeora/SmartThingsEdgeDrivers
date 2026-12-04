@@ -7,6 +7,7 @@ import stat
 import sys
 import zipfile
 
+ZIP_SIZE = 4138066
 ZIP_SHA = "68cf6ea63db61905380c80e383c2c9258c153832852affa836c75ff3e907289d"
 INSTALLER_SHA = "81bf4d17da6ce340404cce31df0b31e0daac950a28553f6e9b2994a584ab852d"
 SOURCE = "feffc36de7d66036d10ea74a7062924ff92231b0"
@@ -21,7 +22,7 @@ def digest(raw):
 
 def verify(archive, output):
     assert archive.is_file() and not archive.is_symlink()
-    assert archive.stat().st_size == 4138066 and digest(archive.read_bytes()) == ZIP_SHA
+    assert archive.stat().st_size == ZIP_SIZE and digest(archive.read_bytes()) == ZIP_SHA
     files = {}
     with zipfile.ZipFile(archive) as z:
         for member in z.infolist():
