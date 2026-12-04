@@ -110,6 +110,45 @@ func TestLiveBackendInspectAndPlanAreActualTypedData(t *testing.T) {
 	}
 }
 
+func TestInstallerHardwareObservationValidation(t *testing.T) {
+	for _, tc := range []struct {
+		name, hardware string
+		valid          bool
+		want           string
+	}{
+		{"legacy", "", true, "unknown (not reported)"},
+		{"pi", `{"board":"pi","model":"Synthetic Pi","wake_on_lan":"unsupported","suspend":"unsupported"}`, true, "Raspberry Pi"},
+		{"absent", `{"board":"absent","wake_on_lan":"unknown","suspend":"unknown"}`, true, "no device-tree evidence"},
+		{"non-pi", `{"board":"non_pi","wake_on_lan":"unknown","suspend":"unknown"}`, true, "non-Pi device tree"},
+		{"unknown", `{"board":"unknown","wake_on_lan":"unknown","suspend":"unknown"}`, true, "inconclusive"},
+		{"bad board", `{"board":"arm64","wake_on_lan":"unknown","suspend":"unknown"}`, false, ""},
+		{"contradictory Pi", `{"board":"pi","wake_on_lan":"unknown","suspend":"unsupported"}`, false, ""},
+		{"unsupported PC claim", `{"board":"non_pi","wake_on_lan":"unsupported","suspend":"unknown"}`, false, ""},
+		{"positive claim", `{"board":"absent","wake_on_lan":"supported","suspend":"unknown"}`, false, ""},
+		{"missing capability", `{"board":"pi","wake_on_lan":"unsupported"}`, false, ""},
+		{"control", `{"board":"pi","model":"bad\nlabel","wake_on_lan":"unsupported","suspend":"unsupported"}`, false, ""},
+		{"Unicode", `{"board":"pi","model":"Pi é","wake_on_lan":"unsupported","suspend":"unsupported"}`, false, ""},
+		{"untrimmed", `{"board":"pi","model":" Pi","wake_on_lan":"unsupported","suspend":"unsupported"}`, false, ""},
+		{"oversize", `{"board":"pi","model":"` + strings.Repeat("x", 256) + `","wake_on_lan":"unsupported","suspend":"unsupported"}`, false, ""},
+		{"unknown member", `{"board":"pi","wake_on_lan":"unsupported","suspend":"unsupported","extra":true}`, false, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			payload := fixtureInspect
+			if tc.hardware != "" {
+				payload = strings.TrimSuffix(payload, "}") + `,"hardware":` + tc.hardware + "}"
+			}
+			client := scriptClient(t, "#!/bin/sh\ncat <<'JSON'\n"+payload+"\nJSON\n")
+			info, err := client.inspect()
+			if (err == nil) != tc.valid {
+				t.Fatalf("unexpected validation result: %v", err)
+			}
+			if tc.valid && !strings.Contains(info.brief(), tc.want) {
+				t.Fatalf("observation missing from read-only inspection: %s", info.brief())
+			}
+		})
+	}
+}
+
 func TestLivePreviewUsesRealBackendWithoutTTY(t *testing.T) {
 	client := fixtureClient(t)
 	var result bytes.Buffer

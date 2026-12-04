@@ -73,9 +73,14 @@ func (h *installerHardware) description() string {
 	if h == nil {
 		return "Hardware classification: unknown (not reported)"
 	}
-	label := "Hardware classification: " + h.Board
-	if h.Board == "pi" {
+	label := "Hardware classification: inconclusive"
+	switch h.Board {
+	case "pi":
 		label = "Hardware classification: Raspberry Pi (Wake-on-LAN and suspend unsupported)"
+	case "absent":
+		label = "Hardware classification: no device-tree evidence"
+	case "non_pi":
+		label = "Hardware classification: non-Pi device tree"
 	}
 	if h.Model != "" {
 		label += "\nReported model: " + h.Model
