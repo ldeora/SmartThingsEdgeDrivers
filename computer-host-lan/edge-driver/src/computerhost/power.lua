@@ -24,6 +24,10 @@ local function wake(device)
     if U.nonempty(override) and not U.valid_wol_mac(mac) then
       return false,"WOL MAC override is invalid; expected 6-byte Ethernet MAC"
     end
+    -- Never query a known conflicting/unconfirmed HTTP endpoint just
+    -- to recover a WOL target. Ordinary verified polling may resolve it.
+    local recovery_blocked=Policy.endpoint_error(device)
+    if recovery_blocked then return false,recovery_blocked end
     local host,port=address(device)
     if host then
       local info,refresh_err=Discovery.refresh_fields(device,host,port)
@@ -35,6 +39,12 @@ local function wake(device)
   end
   blocked=Policy.wake_error(device)
   if blocked then return false,blocked end
+  -- Recovery may have discovered an identity conflict. Without a usable
+  -- verified target, report that refusal rather than attempting a send.
+  if not U.valid_wol_mac(mac) or not Policy.associated(device) then
+    local recovery_blocked=Policy.endpoint_error(device)
+    if recovery_blocked then return false,recovery_blocked end
+  end
   if not Policy.associated(device) then return false,"WOL target association not verified" end
   local current_host,current_port=address(device)
   if current_host~=start_host or current_port~=start_port then return false,"endpoint changed during wake recovery" end

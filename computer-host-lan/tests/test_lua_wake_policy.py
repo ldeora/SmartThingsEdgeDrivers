@@ -14,6 +14,7 @@ class WakePolicyTests(unittest.TestCase):
           local newer='02:aa:bb:cc:dd:ee'
           local info,health,on_info,on_option,on_send
           local reads,packets,controls=0,0,0
+          local transmissions={}
           local statuses,events,errors,logs={},{},{},{}
           package.loaded['log']={
             info=function(s) logs[#logs+1]=s end, warn=function(s) logs[#logs+1]=s end,
@@ -41,6 +42,7 @@ class WakePolicyTests(unittest.TestCase):
               sendto=function(_,payload,host,port)
                 assert(#payload==102 and port==9)
                 packets=packets+1
+                transmissions[packets]={payload=payload,host=host,port=port}
                 if on_send then on_send() end
                 return #payload
               end,close=function() end}
@@ -202,25 +204,59 @@ class WakePolicyTests(unittest.TestCase):
           save(dev,malformed)
           assert(f[C.FIELD_WOL_POLICY]=='compatible' and f[C.FIELD_MAC]==mac)
           assert(Power.wake(dev) and packets==12)
-          -- Mismatched platform/UUID at current endpoint blocks cached
-          -- targets and HTTP actions across restart, until matching info.
+          -- A is off, B now answers A's old DHCP address. Exercise the
+          -- actual poll, then restart using only persisted fields.
           local wrong=legacy(newer); wrong.id=other; info=wrong
-          assert(not D.refresh_fields(dev,a,8765) and f[C.FIELD_IDENTITY_CONFLICT])
+          health={id=other,platform='linux',status='running'}
+          template.lifecycle_handlers.init(driver,dev)
+          template.capability_handlers.refresh.refresh(driver,dev)
+          assert(f[C.FIELD_IDENTITY_CONFLICT] and persisted[C.FIELD_IDENTITY_CONFLICT])
+          assert(f[C.FIELD_MAC]==mac and f[C.FIELD_BROADCAST]=='192.0.2.255')
           local saved_conflict={}
-          assert(persisted[C.FIELD_IDENTITY_CONFLICT])
           for k,v in pairs(persisted) do saved_conflict[k]=v end
           saved_conflict[C.FIELD_PENDING_ACTION]=nil
-          dev,f=new_device(saved_conflict,{wolMacOverride=mac,allowPowerCommands=true,controlKey=string.rep('a',64)})
+          saved_conflict[C.FIELD_PENDING_AT]=nil
+          dev,f=new_device(saved_conflict,{allowPowerCommands=true,controlKey=string.rep('a',64)})
           assert(f[C.FIELD_IDENTITY_CONFLICT])
-          no_wake(dev,f)
-          assert(not Power.action(dev,'shutdown') and controls==2)
+          local function offline_wake(device,fields)
+            local before,requests=packets,reads
+            assert(Power.wake(device) and packets==before+3 and reads==requests)
+            local expected=require('computerhost.wol').packet(mac)
+            for i=before+1,packets do
+              assert(transmissions[i].payload==expected and transmissions[i].host=='192.0.2.255')
+            end
+            assert(fields[C.FIELD_PENDING_ACTION]=='wake')
+            assert(not Power.action(device,'shutdown') and controls==2)
+          end
+          offline_wake(dev,f)
+          assert(f[C.FIELD_IDENTITY_CONFLICT])
+          -- Recovery is not allowed to contact B, even when no target
+          -- has been learned; a verified configured override still works.
+          f[C.FIELD_MAC]=nil; f[C.FIELD_PENDING_ACTION]=nil
+          n=reads; no_wake(dev,f); assert(reads==n)
+          dev.preferences.wolMacOverride=mac
+          offline_wake(dev,f)
+          dev.preferences.wolMacOverride=nil; f[C.FIELD_MAC]=mac
           wrong.id=id; wrong.platform='windows'; info=wrong
           assert(not D.refresh_fields(dev,a,8765) and f[C.FIELD_MAC]==mac)
           save(dev,legacy(mac))
           assert(not f[C.FIELD_IDENTITY_CONFLICT])
-          f[C.FIELD_ENDPOINT_UNCONFIRMED]=true
+          -- New discovered endpoint is not yet confirmed. Cached UDP
+          -- target is independent of the pending HTTP address.
+          f[C.FIELD_HOST]=b; f[C.FIELD_ENDPOINT_UNCONFIRMED]=true
+          offline_wake(dev,f)
+          f[C.FIELD_MAC]=nil; f[C.FIELD_PENDING_ACTION]=nil
+          n=reads; no_wake(dev,f); assert(reads==n)
+          f[C.FIELD_MAC]=mac
+          -- A corrupt stored UUID is not a mere network endpoint conflict.
+          f[C.FIELD_UUID]=other
+          no_wake(dev,f); assert(reads==n)
+          f[C.FIELD_UUID]=id; f[C.FIELD_ENDPOINT_UNCONFIRMED]=nil
+          -- Denial remains absolute even when the endpoint is conflicting.
+          dev,f=new_device(saved_conflict,{wolMacOverride=mac})
+          f[C.FIELD_WOL_POLICY]='denied'
           no_wake(dev,f)
-          f[C.FIELD_ENDPOINT_UNCONFIRMED]=nil
+          local after_offline=packets
           -- Metadata recovery can itself disclose denial. No new target
           -- or packet, even when a valid override becomes available.
           dev,f=new_device({[C.FIELD_HOST]=a,[C.FIELD_PORT]=8765},{})
@@ -242,12 +278,12 @@ class WakePolicyTests(unittest.TestCase):
           on_option=function() save(dev,denial) end
           no_wake(dev,f)
           on_option=nil
-          assert(f[C.FIELD_WOL_POLICY]=='denied' and packets==12)
+          assert(f[C.FIELD_WOL_POLICY]=='denied' and packets==after_offline)
           -- A packet submitted before denial cannot be recalled, but
           -- the remaining two packets and optimistic acceptance are blocked.
           dev,f=new_device(old,{})
           on_send=function() save(dev,denial) end
-          assert(not Power.wake(dev) and packets==13)
+          assert(not Power.wake(dev) and packets==after_offline+1)
           assert(f[C.FIELD_WOL_POLICY]=='denied' and f[C.FIELD_PENDING_ACTION]==nil)
           on_send=nil
         """)

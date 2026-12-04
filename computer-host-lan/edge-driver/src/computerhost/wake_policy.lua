@@ -101,7 +101,14 @@ end
 
 function M.wake_error(device)
   if M.denied(device) then return "Wake-on-LAN unsupported by verified hardware policy" end
-  return M.endpoint_error(device)
+  -- The HTTP endpoint may have been reassigned while the PC was off.
+  -- A verified device-bound MAC does not depend on that IP's identity.
+  -- Stored UUID/DNI corruption is different: the association itself is
+  -- untrustworthy, so even offline wake must refuse.
+  local wanted=U.uuid_from_dni(device.device_network_id)
+  if not wanted or not M.identity_matches(device,wanted,nil) then
+    return "installation identity not verified or conflicting"
+  end
 end
 
 return M

@@ -88,9 +88,12 @@ class MetadataRecoveryTests(unittest.TestCase):
             assert(not ok and err:find('identity',1,true))
             assert(fields[C.FIELD_MAC]==nil and persisted[C.FIELD_IDENTITY_CONFLICT])
             assert(#sent==6)
-            -- Detected identity conflict blocks even a valid override.
+            -- A verified association can still use its configured target
+            -- without querying the conflicting HTTP endpoint.
             dev.preferences.wolMacOverride='02:42:ac:11:00:05'
-            assert(not Power.wake(dev) and #sent==6)
+            before=api_calls
+            assert(Power.wake(dev) and #sent==9 and api_calls==before)
+            assert(fields[C.FIELD_IDENTITY_CONFLICT])
             -- Re-establish the original identity through confirmed info.
             info={id=valid,power_actions={'shutdown'}}
             assert(D.refresh_fields(dev,'192.168.50.123',8765))
@@ -99,12 +102,12 @@ class MetadataRecoveryTests(unittest.TestCase):
             info=nil
             dev.preferences.wolMacOverride='02:42:ac:11:00:05'
             assert(Power.wake(dev))
-            assert(#sent==9)
+            assert(#sent==12)
             -- Invalid override should be rejected instead of silently replaced.
             dev.preferences.wolMacOverride='ff:ff:ff:ff:ff:ff'
             ok,err=Power.wake(dev)
             assert(not ok and err:find('override is invalid',1,true))
-            assert(#sent==9)
+            assert(#sent==12)
             -- Power actions: the Windows agent answers 409 both when its
             -- dispatcher is busy (e.g. a pending suspend) and for
             -- ERROR_SHUTDOWN_IN_PROGRESS, which also covers a reboot. A 409

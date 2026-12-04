@@ -1,5 +1,13 @@
 # Computer Host LAN — release history
 
+## Unreleased — v1.1 development
+
+- Edge power commands now require an exact advertised action from verified
+  agent metadata. Missing or malformed `power_actions` grants no HTTP
+  power actions. Existing rc.5 cached advertisements remain usable; the
+  first successful health poll refreshes metadata. Verified offline
+  Wake-on-LAN remains independent of HTTP endpoint confirmation.
+
 ## v1.1.0-beta.1 — controlled pilot candidate
 
 - Native Linux ARM64 installer builds, architecture-specific notices and build metadata, and exact assembled lifecycle/noexec and fresh monitoring-only qualification. AMD64/Windows release coverage remains in place.
