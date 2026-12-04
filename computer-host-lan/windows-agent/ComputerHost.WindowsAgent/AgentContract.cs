@@ -10,7 +10,8 @@ public static class AgentContract
     public const string ServiceType = "_computerhost._tcp.local";
     public const int DefaultPort = 8765;
 
-    public static readonly string[] MonitoringFeatures = ["health", "metrics", "wol-metadata"];
+    public const string HardwareFeature = "hardware-capabilities-v1";
+    public static readonly string[] MonitoringFeatures = ["health", "metrics", HardwareFeature, "wol-metadata"];
     public static readonly string[] SupportedPowerActions = ["reboot", "shutdown", "suspend"];
 
     // Successful v2 responses stay flat; payload fields cannot replace the

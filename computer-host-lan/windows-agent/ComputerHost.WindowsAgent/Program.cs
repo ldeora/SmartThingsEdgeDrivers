@@ -29,6 +29,8 @@ builder.Services.AddSingleton<WindowsMetrics>();
 // Network interfaces can change after boot: evaluate WOL candidates on each info request.
 builder.Services.AddTransient<WolMetadata>();
 builder.Services.AddSingleton<PowerConfiguration>();
+builder.Services.AddSingleton<WindowsSuspendState>();
+builder.Services.AddHostedService<WindowsSuspendSamplingService>();
 builder.Services.AddSingleton<PowerDispatcher>();
 builder.Services.AddHostedService<CpuSamplingService>();
 builder.Services.AddHostedService<MdnsAdvertisingService>();
@@ -39,9 +41,12 @@ _ = app.Services.GetRequiredService<PersistentIdentity>();
 _ = app.Services.GetRequiredService<BootSession>();
 // Preflight optional power privileges before advertising actions to SmartThings.
 _ = app.Services.GetRequiredService<PowerConfiguration>();
-app.MapGet("/v2/info", (PersistentIdentity identity, PowerConfiguration power, WolMetadata wol) =>
+app.MapGet("/v2/info", (PersistentIdentity identity, PowerConfiguration power, WolMetadata wol,
+    WindowsSuspendState suspend) =>
 {
     var build = Environment.OSVersion.Version.Build;
+    // One cached observation drives both capability and advertised actions.
+    var view = WindowsHardwareInfo.Read(suspend, power.Enabled);
     return Results.Json(AgentContract.Envelope(identity.Id,
         ("agent_version", AgentContract.AgentVersion),
         ("hostname", Environment.MachineName),
@@ -49,7 +54,8 @@ app.MapGet("/v2/info", (PersistentIdentity identity, PowerConfiguration power, W
         ("features", power.Enabled
             ? AgentContract.MonitoringFeatures.Concat(new[] { "power-control" }).ToArray()
             : AgentContract.MonitoringFeatures),
-        ("power_actions", power.Enabled ? AgentContract.SupportedPowerActions : Array.Empty<string>()),
+        ("power_actions", view.Actions),
+        ("hardware", view.Hardware),
         ("wol_mac", wol.Mac),
         ("wol_broadcast", wol.Broadcast),
         ("wol_interface", wol.InterfaceId)));
@@ -74,23 +80,8 @@ app.MapGet("/v2/challenge", (HttpContext context, PersistentIdentity identity, P
 app.MapPost("/v2/power/{action}", (string action, HttpContext context, PersistentIdentity identity,
     PowerConfiguration power, PowerDispatcher dispatcher) =>
 {
-    if (!power.Enabled || power.Authentication is null) return Results.StatusCode(403);
-    if (!AgentContract.SupportedPowerActions.Contains(action)) return Results.NotFound();
-    if (context.Request.ContentLength is > 0 || context.Request.Headers.ContainsKey("Transfer-Encoding"))
-        return Results.BadRequest(new { error = "body not allowed" });
-    var remote = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-    var nonce = context.Request.Headers["X-ComputerHost-Nonce"].ToString();
-    var signature = context.Request.Headers["X-ComputerHost-Signature"].ToString();
-    if (!power.Authentication.Authenticate(action, nonce, signature, remote)) return Results.Unauthorized();
-    var dispatch = dispatcher.TrySchedule(action);
-    if (dispatch == PowerDispatchResult.Busy)
-        return Results.Conflict(new { error = "power operation already pending" });
-    if (dispatch == PowerDispatchResult.ShutdownInProgress)
-        return Results.Conflict(new { error = "Windows shutdown or reboot is already in progress" });
-    if (dispatch != PowerDispatchResult.Accepted)
-        return Results.StatusCode(503);
-    context.Response.Headers["Cache-Control"] = "no-store";
-    return Results.Json(AgentContract.PowerAccepted(identity.Id, action), statusCode: 202);
+    return WindowsPowerRequest.Handle(action, context, identity.Id, power.Enabled,
+        power.Authentication, dispatcher);
 });
 app.MapFallback(() => Results.NotFound());
 

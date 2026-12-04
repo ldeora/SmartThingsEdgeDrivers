@@ -548,6 +548,173 @@
         "wol_broadcast": "192.0.2.255",
         "wol_interface": "eth0"
       }
+    },
+    {
+      "name": "windows-s3-positive",
+      "classification": "valid",
+      "info": {
+        "protocol": "computer-host-agent",
+        "api_version": 2,
+        "platform": "windows",
+        "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "agent_version": "0.3.0-beta.1",
+        "hostname": "fixture",
+        "os": "Microsoft Windows (build 26100)",
+        "features": [
+          "health",
+          "metrics",
+          "hardware-capabilities-v1",
+          "wol-metadata",
+          "power-control"
+        ],
+        "power_actions": [
+          "reboot",
+          "shutdown",
+          "suspend"
+        ],
+        "hardware": {
+          "architecture": "amd64",
+          "architecture_state": "supported",
+          "userspace_bits": 64,
+          "wake_on_lan": "unknown",
+          "suspend": "supported"
+        },
+        "wol_mac": "02:42:ac:11:00:05",
+        "wol_broadcast": "192.0.2.255",
+        "wol_interface": "eth0"
+      },
+      "consumer_expectation": "Offer advertised suspend only on an applicable profile; guest-visible evidence is not proof of actual sleep."
+    },
+    {
+      "name": "windows-hyperv-negative",
+      "classification": "valid",
+      "info": {
+        "protocol": "computer-host-agent",
+        "api_version": 2,
+        "platform": "windows",
+        "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "agent_version": "0.3.0-beta.1",
+        "hostname": "fixture",
+        "os": "Microsoft Windows (build 26100)",
+        "features": [
+          "health",
+          "metrics",
+          "hardware-capabilities-v1",
+          "wol-metadata",
+          "power-control"
+        ],
+        "power_actions": [
+          "reboot",
+          "shutdown"
+        ],
+        "hardware": {
+          "architecture": "amd64",
+          "architecture_state": "supported",
+          "userspace_bits": 64,
+          "wake_on_lan": "unknown",
+          "suspend": "unsupported"
+        },
+        "wol_mac": "02:42:ac:11:00:05",
+        "wol_broadcast": "192.0.2.255",
+        "wol_interface": "eth0"
+      },
+      "consumer_expectation": "No advertised suspend; retain mandatory actions and existing WOL behavior."
+    },
+    {
+      "name": "windows-inconclusive",
+      "classification": "valid",
+      "info": {
+        "protocol": "computer-host-agent",
+        "api_version": 2,
+        "platform": "windows",
+        "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "agent_version": "0.3.0-beta.1",
+        "hostname": "fixture",
+        "os": "Microsoft Windows (build 26100)",
+        "features": [
+          "health",
+          "metrics",
+          "hardware-capabilities-v1",
+          "wol-metadata",
+          "power-control"
+        ],
+        "power_actions": [
+          "reboot",
+          "shutdown"
+        ],
+        "hardware": {
+          "architecture": "amd64",
+          "architecture_state": "supported",
+          "userspace_bits": 64,
+          "wake_on_lan": "unknown",
+          "suspend": "unknown"
+        },
+        "wol_mac": "02:42:ac:11:00:05",
+        "wol_broadcast": "192.0.2.255",
+        "wol_interface": "eth0"
+      },
+      "consumer_expectation": "No advertised suspend; unknown is not a permanent physical denial."
+    },
+    {
+      "name": "windows-monitoring-s3",
+      "classification": "valid",
+      "info": {
+        "protocol": "computer-host-agent",
+        "api_version": 2,
+        "platform": "windows",
+        "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "agent_version": "0.3.0-beta.1",
+        "hostname": "fixture",
+        "os": "Microsoft Windows (build 26100)",
+        "features": [
+          "health",
+          "metrics",
+          "hardware-capabilities-v1",
+          "wol-metadata"
+        ],
+        "power_actions": [],
+        "hardware": {
+          "architecture": "amd64",
+          "architecture_state": "supported",
+          "userspace_bits": 64,
+          "wake_on_lan": "unknown",
+          "suspend": "supported"
+        },
+        "wol_mac": "02:42:ac:11:00:05",
+        "wol_broadcast": "192.0.2.255",
+        "wol_interface": "eth0"
+      },
+      "consumer_expectation": "Do not offer or dispatch Sleep; power_actions is empty. Never infer power opt-in from hardware.suspend supported."
+    },
+    {
+      "name": "windows-unsupported-target",
+      "classification": "valid",
+      "info": {
+        "protocol": "computer-host-agent",
+        "api_version": 2,
+        "platform": "windows",
+        "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "agent_version": "0.3.0-beta.1",
+        "hostname": "fixture",
+        "os": "Microsoft Windows (build 26100)",
+        "features": [
+          "health",
+          "metrics",
+          "hardware-capabilities-v1",
+          "wol-metadata"
+        ],
+        "power_actions": [],
+        "hardware": {
+          "architecture_state": "unsupported",
+          "userspace_bits": 64,
+          "wake_on_lan": "unknown",
+          "suspend": "unknown"
+        },
+        "wol_mac": "02:42:ac:11:00:05",
+        "wol_broadcast": "192.0.2.255",
+        "wol_interface": "eth0"
+      },
+      "consumer_expectation": "Do not offer an incompatible installer; no architecture fallback for a known unsupported marked target."
     }
   ]
 }
