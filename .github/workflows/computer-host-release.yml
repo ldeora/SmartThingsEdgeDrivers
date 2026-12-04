@@ -553,6 +553,29 @@ jobs:
           candidate="$RUNNER_TEMP/qualified-candidate/computer-host-lan-v$integration-linux-arm64-unsigned-installer"
           chmod 0700 "$candidate"
           bash computer-host-lan/scripts/ci/test_noexec_lifecycle.sh "$candidate" "$agent" both
+  published-arm64-pilot-upgrade:
+    name: Published beta.1 ARM64 pilot -> assembled candidate (${{ matrix.policy }} private namespace)
+    needs: assemble
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        policy: [exec, noexec]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: computer-host-lan-complete-unsigned-candidate
+          path: ${{ runner.temp }}/qualified-candidate
+      - name: Prepare disposable systemd VM
+        shell: bash
+        run: bash computer-host-lan/scripts/ci/prepare_disposable_vm.sh aarch64
+      - name: Qualify pinned published monitoring-only pilot upgrade and restore
+        shell: bash
+        env:
+          MOUNT_POLICY: ${{ matrix.policy }}
+        run: bash computer-host-lan/scripts/ci/test_published_arm64_pilot_upgrade.sh "$MOUNT_POLICY"
   candidate-arm64-stage-a:
     name: Exact ARM64 fresh monitoring-only and WOL Keep
     needs: assemble
