@@ -8,6 +8,8 @@ components:
     version: 1
   - id: refresh
     version: 1
+  - id: firmwareUpdate
+    version: 1
   - id: temperatureMeasurement
     version: 1
   - id: oceancircle09600.computerHostStatus
@@ -140,8 +142,10 @@ preferences:
   definition:
     default: false
 
-# Embedded device presentation (#192). It replaces the generated one, so every
-# component and capability must stay listed in detailView and automation.
+# Embedded device presentation (#192). It replaces the generated one, so each
+# ordinary presented capability must stay listed in detailView and applicable
+# automation sections. Native firmwareUpdate is outside deviceConfig; preserve
+# the app's built-in software information and notification UI.
 # tests/test_device_presentation.py enforces this.
 deviceConfig:
   dashboard:
