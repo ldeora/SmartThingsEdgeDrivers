@@ -10,6 +10,8 @@ test "$(id -u)" -ne 0
 sudo -n true
 test ! -e /opt/linux-host-agent
 test ! -e /var/lib/linux-host-agent
+qualification_script="$(dirname "$(realpath "$0")")/qualify_suspend_inhibitors.py"
+test -f "$qualification_script"
 cd "$RUNNER_TEMP"
 candidate="$RUNNER_TEMP/qualified-candidate/computer-host-lan-v$1-linux-arm64-unsigned-installer"
 (cd "$RUNNER_TEMP/qualified-candidate"; sha256sum -c SHA256SUMS.txt)
@@ -169,6 +171,7 @@ PY
 }
 "$candidate" cli install --confirm INSTALL --power enable --wol leave --elevation sudo
 check_runtime "$2" enabled
+python3 -I -S -B "$qualification_script"
 id_hash=$(fingerprint "$identity")
 key_hash=$(fingerprint "$key")
 check_status

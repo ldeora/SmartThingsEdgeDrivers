@@ -493,6 +493,43 @@ jobs:
           set -euo pipefail
           read -r integration agent < <(python3 -c 'import json; d=json.load(open("computer-host-lan/release.json")); print(d["integration"], d["agent"])')
           sh computer-host-lan/scripts/ci/test_candidate_arm64_lifecycle.sh "$integration" "$agent"
+  candidate-amd64-inhibitor-qualification:
+    name: Exact candidate AMD64 read-only inhibitor qualification
+    needs: assemble
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: computer-host-lan-complete-unsigned-candidate
+          path: ${{ runner.temp }}/qualified-candidate
+      - name: Prepare disposable systemd VM
+        shell: bash
+        run: bash computer-host-lan/scripts/ci/prepare_disposable_vm.sh x86_64
+      - name: Verify assembled asset and observe temporary sleep inhibitors
+        shell: bash
+        run: |
+          set -euo pipefail
+          integration=$(python3 -c 'import json; print(json.load(open("computer-host-lan/release.json"))["integration"])')
+          (cd "$RUNNER_TEMP/qualified-candidate"; sha256sum -c SHA256SUMS.txt)
+          candidate="$RUNNER_TEMP/qualified-candidate/computer-host-lan-v$integration-linux-x64-unsigned-installer"
+          chmod 0700 "$candidate"
+          "$candidate" cli install --confirm INSTALL --power enable --wol leave --elevation sudo
+          cleanup() {
+            "$candidate" cli uninstall --confirm UNINSTALL --elevation sudo
+          }
+          trap cleanup EXIT
+          python3 -I -S -B computer-host-lan/scripts/ci/qualify_suspend_inhibitors.py
+          cleanup
+          trap - EXIT
+          test ! -e /opt/linux-host-agent/linux_host_agent.py
+          if systemctl is-active --quiet linux-host-agent.service ||
+              systemctl is-active --quiet linux-host-agent-power.socket ||
+              systemctl is-active --quiet linux-host-agent-power.service; then
+            echo 'Unexpected managed service activity after qualification' >&2
+            exit 1
+          fi
   candidate-arm64-noexec-lifecycle:
     name: Assembled Linux ARM64 lifecycle (both, private installer namespace)
     needs: assemble
