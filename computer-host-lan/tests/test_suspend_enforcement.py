@@ -263,27 +263,31 @@ class AgentCacheTests(unittest.TestCase):
     def test_background_result_and_expiry_info_has_no_probe(self):
         state = agent.AgentState("id", "01"*32, True, "/unused", None, None)
         with mock.patch.object(agent, "suspend_clock_ns", return_value=10) as clock, \
-             mock.patch.object(agent, "hardware_probe_summary", return_value={"suspend": "supported"}), \
+             mock.patch.object(agent, "probe_hardware", return_value={"suspend": "supported"}), \
              mock.patch.object(agent, "suspend_policy_observation",
                                return_value={"virtualization": "none_detected", "logind": "challenge"}), \
-             mock.patch.object(agent, "query_suspend_eligibility", return_value=True) as query:
+             mock.patch.object(agent, "query_suspend_eligibility", return_value="supported") as query:
             self.assertEqual(state.info()["power_actions"], ["reboot", "shutdown"])
             query.assert_not_called()
             state.suspend._sample()
             for _ in range(5):
-                self.assertEqual(state.info()["power_actions"], ["reboot", "shutdown", "suspend"])
+                info = state.info()
+                self.assertEqual(info["power_actions"], ["reboot", "shutdown", "suspend"])
+                self.assertEqual(info["hardware"]["suspend"], "supported")
             query.assert_called_once_with("/unused")
             clock.return_value += state.suspend.TTL_NS
-            self.assertEqual(state.info()["power_actions"], ["reboot", "shutdown"])
+            info = state.info()
+            self.assertEqual(info["power_actions"], ["reboot", "shutdown"])
+            self.assertEqual(info["hardware"]["suspend"], "unknown")
             query.assert_called_once_with("/unused")
 
     def test_inconclusive_refresh_retains_original_lease_without_renewal(self):
         cache = agent.SuspendCapabilitySampler("/unused", True)
         with mock.patch.object(agent, "suspend_clock_ns", return_value=10) as clock, \
-             mock.patch.object(agent, "hardware_probe_summary", return_value={"suspend": "supported"}), \
+             mock.patch.object(agent, "probe_hardware", return_value={"suspend": "supported"}), \
              mock.patch.object(agent, "suspend_policy_observation",
                                return_value={"virtualization": "none_detected", "logind": "challenge"}), \
-             mock.patch.object(agent, "query_suspend_eligibility", side_effect=[True, None, None, True]):
+             mock.patch.object(agent, "query_suspend_eligibility", side_effect=["supported", "unknown", "unknown", "supported"]):
             cache._sample()
             original = cache._snapshot
             clock.return_value += 30_000_000_000
@@ -303,36 +307,37 @@ class AgentCacheTests(unittest.TestCase):
                 ("unsupported", "not_checked", "not_checked", None),
                 ("supported", "detected", "yes", None),
                 ("supported", "none_detected", "na", None),
-                ("supported", "none_detected", "challenge", False)):
+                ("supported", "none_detected", "challenge", "unsupported")):
             with self.subTest(kernel=kernel, virtual=virtual, logind=logind, root=root), \
                  mock.patch.object(agent, "suspend_clock_ns", return_value=10), \
-                 mock.patch.object(agent, "hardware_probe_summary", return_value={"suspend": kernel}), \
+                 mock.patch.object(agent, "probe_hardware", return_value={"suspend": kernel}), \
                  mock.patch.object(agent, "suspend_policy_observation",
                                    return_value={"virtualization": virtual, "logind": logind}), \
                  mock.patch.object(agent, "query_suspend_eligibility", return_value=root):
                 cache = agent.SuspendCapabilitySampler("/unused", True)
-                cache._snapshot = (True, 100)
+                cache._snapshot = agent.CapabilitySnapshot("supported", 100)
                 cache._sample()
-                self.assertEqual(cache._snapshot, (False, 0))
-                with mock.patch.object(agent, "hardware_probe_summary", side_effect=OSError()):
+                self.assertEqual(cache._snapshot.expires, 0)
+                self.assertFalse(cache.available())
+                with mock.patch.object(agent, "probe_hardware", side_effect=OSError()):
                     cache._sample()
                 self.assertFalse(cache.available())
 
     def test_unknown_local_sample_does_not_activate_root_or_extend_lease(self):
         cache = agent.SuspendCapabilitySampler("/unused", True)
-        cache._snapshot = (True, 100)
+        cache._snapshot = agent.CapabilitySnapshot("supported", 100)
         with mock.patch.object(agent, "suspend_clock_ns", return_value=10), \
-             mock.patch.object(agent, "hardware_probe_summary", return_value={"suspend": "unknown"}), \
+             mock.patch.object(agent, "probe_hardware", return_value={"suspend": "unknown"}), \
              mock.patch.object(agent, "suspend_policy_observation",
                                return_value={"virtualization": "unknown", "logind": "unknown"}), \
              mock.patch.object(agent, "query_suspend_eligibility") as query:
             cache._sample()
             self.assertTrue(cache.available())
-            self.assertEqual(cache._snapshot, (True, 100))
+            self.assertEqual(cache._snapshot, agent.CapabilitySnapshot("supported", 100))
             query.assert_not_called()
             cache.enabled = False
             cache._sample()
-            self.assertEqual(cache._snapshot, (False, 0))
+            self.assertEqual(cache._snapshot, agent.CapabilitySnapshot())
 
     def test_worker_starts_without_waiting_for_probes_and_closes(self):
         cache = agent.SuspendCapabilitySampler("/unused", True)
@@ -362,7 +367,7 @@ class AgentCacheTests(unittest.TestCase):
                 (True, "unknown", "none_detected", "yes"),
                 (True, "supported", "none_detected", "na")):
             with self.subTest(enabled=enabled, kernel=kernel, virtual=virtual), \
-                 mock.patch.object(agent, "hardware_probe_summary", return_value={"suspend": kernel}), \
+                 mock.patch.object(agent, "probe_hardware", return_value={"suspend": kernel}), \
                  mock.patch.object(agent, "suspend_policy_observation",
                                    return_value={"virtualization": virtual, "logind": logind}), \
                  mock.patch.object(agent, "query_suspend_eligibility") as query:
@@ -375,20 +380,20 @@ class AgentCacheTests(unittest.TestCase):
         status = {"kernel": "supported", "virtualization": "none_detected",
                   "eligibility": "supported", "logind": "yes",
                   "inhibitor_observation": "clear"}
-        for value, expected in ((status, True),
+        for value, expected in ((status, "supported"),
                                 ({**status, "logind": "inhibitor-blocked",
-                                  "inhibitor_observation": "blocked"}, True),
-                                ({**status, "eligibility": "unknown"}, None),
-                                ({**status, "virtualization": "detected"}, False),
+                                  "inhibitor_observation": "blocked"}, "supported"),
+                                ({**status, "eligibility": "unknown"}, "unknown"),
+                                ({**status, "virtualization": "detected"}, "ineligible"),
                                 ({**status, "eligibility": "unsupported",
-                                  "inhibitor_observation": "not_checked"}, False),
-                                ({**status, "kernel": "unsupported"}, False),
-                                ({**status, "logind": "na"}, False),
-                                ({**status, "inhibitor_observation": "unknown"}, None),
-                                ({**status, "dispatch": "candidate"}, None),
-                                ({**status, "logind": "invalid"}, None),
+                                  "inhibitor_observation": "not_checked"}, "unsupported"),
+                                ({**status, "kernel": "unsupported"}, "unsupported"),
+                                ({**status, "logind": "na"}, "unsupported"),
+                                ({**status, "inhibitor_observation": "unknown"}, "unknown"),
+                                ({**status, "dispatch": "candidate"}, "unknown"),
+                                ({**status, "logind": "invalid"}, "unknown"),
                                 ({**status, "eligibility": "unsupported",
-                                  "logind": "invalid"}, None)):
+                                  "logind": "invalid"}, "unknown")):
             with mock.patch.object(agent, "_bounded_helper_exchange",
                                    return_value=json.dumps(value).encode()+b"\n"):
                 self.assertEqual(agent.query_suspend_eligibility("/unused"), expected)

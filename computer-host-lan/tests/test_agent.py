@@ -65,7 +65,7 @@ class StateTests(unittest.TestCase):
                 with mock.patch.dict(os.environ, {}, clear=True), \
                         mock.patch.object(agent, 'BoundedHTTPServer') as server, \
                         mock.patch.object(agent, 'make_handler') as handler, \
-                        mock.patch.object(agent, 'hardware_probe_summary', return_value={'suspend': 'unknown'}), \
+                        mock.patch.object(agent, 'probe_hardware', return_value={'suspend': 'unknown'}), \
                         mock.patch.object(agent, 'suspend_policy_observation', return_value={}), \
                         mock.patch('builtins.print'):
                     if value is not None:
@@ -149,6 +149,8 @@ class StateTests(unittest.TestCase):
         """Agent must not permanently cache a missing default route."""
         state = agent.AgentState("22222222-2222-4222-8222-222222222222",
                                  "01" * 32, False, "", None, None)
+        state.suspend._snapshot = agent.CapabilitySnapshot(
+            hardware=agent.HardwareObservation(pi="absent"))
         good = {"wol_interface": "enp3s0", "wol_mac": "02:42:ac:11:00:05",
                 "wol_broadcast": "192.168.50.255"}
         missing = {"wol_interface": None, "wol_mac": None, "wol_broadcast": None}
@@ -162,6 +164,8 @@ class StateTests(unittest.TestCase):
     def test_explicit_wol_interface_overrides_autodetection(self):
         state = agent.AgentState("22222222-2222-4222-8222-222222222222",
                                  "01" * 32, True, "", "enp3s0", None)
+        state.suspend._snapshot = agent.CapabilitySnapshot(
+            hardware=agent.HardwareObservation(pi="absent"))
         with mock.patch.object(agent, "default_interface", side_effect=AssertionError("should not autodetect")), \
              mock.patch.object(agent, "network_details", return_value={
                  "wol_interface": "enp3s0", "wol_mac": "02:42:ac:11:00:05",
