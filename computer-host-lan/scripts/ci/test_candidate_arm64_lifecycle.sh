@@ -121,11 +121,13 @@ status = json.loads(data)
 assert set(status) == {"kernel", "virtualization", "logind", "eligibility", "inhibitor_observation"}
 assert status["kernel"] in ("supported", "unsupported", "unknown")
 assert status["eligibility"] in ("unsupported", "unknown")
-assert status["inhibitor_observation"] in ("blocked_reported", "not_checked")
+assert status["inhibitor_observation"] in ("blocked", "clear", "not_checked")
 if status["kernel"] == "unsupported":
     assert status["virtualization"] == "not_checked" and status["logind"] == "not_checked"
 else:
     assert status["virtualization"] == "detected"
+    if status["kernel"] == "supported":
+        assert status["inhibitor_observation"] in ("blocked", "clear"), "root sandbox blocking properties unavailable"
     assert status["logind"] in ("yes", "no", "challenge", "na", "inhibited",
                                 "inhibitor-blocked", "challenge-inhibitor-blocked")
 print("PASS ARM64 socket-activated root suspend status:", json.dumps(status, sort_keys=True))

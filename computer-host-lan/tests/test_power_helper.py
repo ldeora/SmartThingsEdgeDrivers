@@ -194,24 +194,35 @@ class SuspendStatusTests(unittest.TestCase):
 
     def test_root_policy_distinguishes_stable_and_transient_evidence(self):
         for kernel, virtual, logind, eligibility, dispatch in (
-                ("supported", "none_detected", "yes", "supported", "not_checked"),
-                ("supported", "none_detected", "inhibited", "supported", "blocked_reported"),
-                ("supported", "none_detected", "inhibitor-blocked", "supported", "blocked_reported"),
-                ("supported", "none_detected", "challenge-inhibitor-blocked", "supported", "blocked_reported"),
-                ("supported", "none_detected", "no", "unknown", "not_checked"),
-                ("supported", "none_detected", "challenge", "unknown", "not_checked"),
-                ("supported", "none_detected", "na", "unsupported", "not_checked"),
-                ("supported", "detected", "yes", "unknown", "not_checked"),
-                ("supported", "unknown", "yes", "unknown", "not_checked"),
+                ("supported", "none_detected", "yes", "supported", "clear"),
+                ("supported", "none_detected", "inhibited", "supported", "blocked"),
+                ("supported", "none_detected", "inhibitor-blocked", "supported", "blocked"),
+                ("supported", "none_detected", "challenge-inhibitor-blocked", "supported", "blocked"),
+                ("supported", "none_detected", "no", "unknown", "clear"),
+                ("supported", "none_detected", "challenge", "unknown", "clear"),
+                ("supported", "none_detected", "na", "unsupported", "clear"),
+                ("supported", "detected", "yes", "unknown", "clear"),
+                ("supported", "unknown", "yes", "unknown", "clear"),
                 ("unknown", "none_detected", "yes", "unknown", "not_checked"),
                 ("unsupported", "not_checked", "not_checked", "unsupported", "not_checked")):
             with self.subTest(kernel=kernel, virtual=virtual, logind=logind):
                 result = power_helper.root_suspend_status(
                     hardware_reader=lambda: {"suspend": kernel},
-                    policy_reader=lambda _: {"virtualization": virtual, "logind": logind})
+                    policy_reader=lambda _: {"virtualization": virtual, "logind": logind},
+                    lock_reader=lambda _: "blocked" if logind in power_helper._BLOCKED_LOGIND else "clear")
                 self.assertEqual(result, {"kernel": kernel, "virtualization": virtual,
                                           "logind": logind, "eligibility": eligibility,
                                           "inhibitor_observation": dispatch})
+
+    def test_status_uses_properties_not_root_yes_to_classify_blockers(self):
+        for locks, eligibility in (("clear", "supported"), ("blocked", "supported"),
+                                   ("unknown", "unknown")):
+            result = power_helper.root_suspend_status(
+                hardware_reader=lambda: {"suspend": "supported"},
+                policy_reader=lambda _: {"virtualization": "none_detected", "logind": "yes"},
+                lock_reader=lambda _: locks)
+            self.assertEqual(result["eligibility"], eligibility)
+            self.assertEqual(result["inhibitor_observation"], locks)
 
     def test_unexpected_or_invalid_probe_is_fixed_unknown(self):
         for reader in (mock.Mock(side_effect=TypeError("private detail")),
@@ -221,7 +232,7 @@ class SuspendStatusTests(unittest.TestCase):
 
     def test_status_query_is_read_only_and_credential_checked(self):
         status = {"kernel": "supported", "virtualization": "detected",
-                  "logind": "yes", "eligibility": "unknown", "inhibitor_observation": "not_checked"}
+                  "logind": "yes", "eligibility": "unknown", "inhibitor_observation": "clear"}
         for uid in (1001, 2002):
             events = []
             conn = FakeConnection(uid, power_helper.SUSPEND_STATUS_REQUEST, events)

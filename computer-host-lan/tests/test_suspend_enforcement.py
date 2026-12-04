@@ -75,7 +75,7 @@ class RootDispatchTests(unittest.TestCase):
                     raise AssertionError("queue test did not release status")
                 return {"kernel": "supported", "virtualization": "detected",
                         "logind": "yes", "eligibility": "unknown",
-                        "inhibitor_observation": "not_checked"}
+                        "inhibitor_observation": "clear"}
             def worker():
                 replies.append(helper.handle_connection(status_server, uid, "/unused"))
                 replies.append(helper.handle_connection(queued_server, uid, "/unused"))
@@ -157,7 +157,8 @@ class RootDispatchTests(unittest.TestCase):
                 (["259", "idle::sleep"], "unknown"),
                 (["259", "not a token"], "unknown"),
                 (["unknown"], "unknown"),
-                (["251"], "unknown")):
+                (["247"], "unknown"),
+                (["248", ""], "clear")):
             with self.subTest(inputs=inputs), mock.patch.object(
                     helper, "_property", side_effect=inputs) as read:
                 self.assertEqual(helper.blocking_sleep_state(mock.Mock()), expected)
@@ -246,10 +247,10 @@ class AgentCacheTests(unittest.TestCase):
     def test_status_parser_preserves_temporary_inhibitors_and_rejects_legacy(self):
         status = {"kernel": "supported", "virtualization": "none_detected",
                   "eligibility": "supported", "logind": "yes",
-                  "inhibitor_observation": "not_checked"}
+                  "inhibitor_observation": "clear"}
         for value, expected in ((status, True),
                                 ({**status, "logind": "inhibitor-blocked",
-                                  "inhibitor_observation": "blocked_reported"}, True),
+                                  "inhibitor_observation": "blocked"}, True),
                                 ({**status, "eligibility": "unknown"}, False),
                                 ({**status, "virtualization": "detected"}, False),
                                 ({**status, "dispatch": "candidate"}, False)):

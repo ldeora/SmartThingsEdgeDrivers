@@ -140,7 +140,7 @@ def helper_status():
             status["virtualization"] in ("detected", "not_checked") and
             status["logind"] in VALUES | {"not_checked"} and
             status["eligibility"] in ("unsupported", "unknown") and
-            status["inhibitor_observation"] in ("blocked_reported", "not_checked"),
+            status["inhibitor_observation"] in ("blocked", "clear", "not_checked"),
             "hosted VM root helper returned unexpected evidence")
     if status["kernel"] == "unsupported":
         require(status["virtualization"] == "not_checked" and
@@ -165,6 +165,9 @@ def sample(version, *, marker=None, mode=None, what=None):
         require(fixture_present(after, marker, mode, what),
                 "inhibitor expired during sampling")
         require(properties[mode] is True, "held sleep inhibitor missing from property")
+        if helper["kernel"] == "supported" and mode in ("block", "block-weak"):
+            require(helper["inhibitor_observation"] == "blocked",
+                    "actual root helper failed to observe held blocker")
     return {"root": root, "linuxhost": agent, "helper": helper,
             "sleep_locks_before": sleep_modes(before),
             "sleep_locks_after": sleep_modes(after),

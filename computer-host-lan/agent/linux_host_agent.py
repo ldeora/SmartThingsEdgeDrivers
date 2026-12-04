@@ -965,7 +965,7 @@ def query_suspend_eligibility(sockpath):
                 value["eligibility"] == "supported" and
                 value["logind"] in ("yes", "inhibited", "inhibitor-blocked",
                                     "challenge-inhibitor-blocked") and
-                value["inhibitor_observation"] in ("not_checked", "blocked_reported"))
+                value["inhibitor_observation"] in ("clear", "blocked"))
     except (OSError, ValueError, TypeError, RecursionError):
         return False
 

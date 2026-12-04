@@ -308,28 +308,35 @@ _BLOCKED_LOGIND = frozenset(("inhibited", "inhibitor-blocked",
                              "challenge-inhibitor-blocked"))
 
 
-def root_suspend_status(*, hardware_reader=None, policy_reader=None):
+def root_suspend_status(*, hardware_reader=None, policy_reader=None, lock_reader=None):
     """Fixed-enum read-only root evidence, not an execution authorization."""
     try:
         hardware = (hardware_reader or probe_hardware)()
         kernel = hardware["suspend"]
         if kernel not in ("supported", "unsupported", "unknown"):
             raise ValueError("invalid kernel observation")
-        evidence = (policy_reader or suspend_policy_observation)(kernel)
+        runner = bounded_probe_runner(suspend_clock_ns() + SUSPEND_LIFETIME_NS)
+        evidence = (policy_reader(kernel) if policy_reader is not None else
+                    suspend_policy_observation(kernel, runner=runner))
         virtual, logind = evidence["virtualization"], evidence["logind"]
         if (virtual not in ("detected", "none_detected", "unknown", "not_checked") or
                 logind not in LOGIND_RESULTS | {"unknown", "not_checked"}):
             raise ValueError("invalid system observation")
+        inhibitor = ((lock_reader or blocking_sleep_state)(runner)
+                     if kernel == "supported" else "not_checked")
+        if inhibitor not in ("clear", "blocked", "unknown", "not_checked"):
+            raise ValueError("invalid inhibitor observation")
         if kernel == "unsupported" or logind == "na":
             eligibility = "unsupported"
         elif (kernel == "supported" and virtual == "none_detected" and
-              logind in _BLOCKED_LOGIND | {"yes"}):
+              logind in _BLOCKED_LOGIND | {"yes"} and inhibitor in ("clear", "blocked")):
             eligibility = "supported"
         else:
             eligibility = "unknown"
-        # CanSuspend cannot establish absence of blocking locks (255/259
-        # qualification). This status never represents dispatch readiness.
-        inhibitor = "blocked_reported" if logind in _BLOCKED_LOGIND else "not_checked"
+        # Actual properties describe a momentary observation, not dispatch
+        # readiness. A newer logind blocker response can only add denial.
+        if logind in _BLOCKED_LOGIND and inhibitor == "clear":
+            inhibitor = "blocked"
         return {"kernel": kernel, "virtualization": virtual, "logind": logind,
                 "eligibility": eligibility, "inhibitor_observation": inhibitor}
     except Exception:
@@ -391,8 +398,9 @@ def blocking_sleep_state(runner):
     if not match:
         return "unknown"
     major = int(match.group(1))
-    # WithFlags is available from systemd 252; no legacy method fallback.
-    if major < 252:
+    # Tagged v247 lacks the flagged method; v248 adds it and the root
+    # inhibitor check. No legacy method fallback.
+    if major < 248:
         return "unknown"
     names = ("BlockInhibited", "BlockWeakInhibited") if major >= 257 else ("BlockInhibited",)
     for name in names:
