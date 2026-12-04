@@ -122,7 +122,7 @@ function M.save_fields(device,host,port,id,name,info)
       end
     end
     do
-      -- Only a dense string array can advertise commands. Missing or Unknown exact
+      -- Only a dense string array can advertise commands. Unknown exact
       -- tokens are ignored; absent/malformed advertisements fail closed.
       local actions,count,max_index,valid={},0,0,type(info.power_actions)=="table"
       if valid then

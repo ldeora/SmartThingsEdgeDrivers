@@ -1,4 +1,5 @@
 """Run real Edge discovery, policy, power, UDP and handlers with fake I/O."""
+import json
 import unittest
 import test_lua_hardware_policy as harness
 
@@ -205,7 +206,11 @@ class WakePolicyTests(unittest.TestCase):
           -- targets and HTTP actions across restart, until matching info.
           local wrong=legacy(newer); wrong.id=other; info=wrong
           assert(not D.refresh_fields(dev,a,8765) and f[C.FIELD_IDENTITY_CONFLICT])
-          f[C.FIELD_PENDING_ACTION]=nil
+          local saved_conflict={}
+          for k,v in pairs(f) do saved_conflict[k]=v end
+          saved_conflict[C.FIELD_PENDING_ACTION]=nil
+          dev,f=new_device(saved_conflict,{wolMacOverride=mac,allowPowerCommands=true,controlKey=string.rep('a',64)})
+          assert(f[C.FIELD_IDENTITY_CONFLICT])
           no_wake(dev,f)
           assert(not Power.action(dev,'shutdown') and controls==2)
           wrong.id=id; wrong.platform='windows'; info=wrong
@@ -244,6 +249,43 @@ class WakePolicyTests(unittest.TestCase):
           assert(not Power.wake(dev) and packets==13)
           assert(f[C.FIELD_WOL_POLICY]=='denied' and f[C.FIELD_PENDING_ACTION]==nil)
           on_send=nil
+        """)
+
+    def test_shared_vectors_actual_discovery_consumer(self):
+        cases = json.loads((harness.ROOT / "shared/hardware-capabilities-v1-fixtures.json").read_text())["cases"]
+        harness.HardwarePolicyTests.run_lua(self, "local cases=" + harness.lua_value(cases) + r"""
+          package.loaded['log']={info=function() end,warn=function() end,error=function() end}
+          package.loaded['st.mdns']={}
+          package.loaded['computerhost.api']={}
+          local C=require 'computerhost.constants'
+          local D=require 'computerhost.discovery'
+          local Policy=require 'computerhost.wake_policy'
+          for _,case in ipairs(cases) do
+            local info=case.info
+            local fields,persisted={},{}
+            local dev={device_network_id=C.DNI_PREFIX..info.id,preferences={}}
+            function dev:get_field(k) if fields[k]==nil then return end; return fields[k] end
+            function dev:set_field(k,v,opts)
+              fields[k]=v
+              if opts and opts.persist then persisted[k]=v end
+            end
+            assert(D.save_fields(dev,'192.0.2.10',8765,info.id,info.hostname,info),case.name)
+            local policy=P.parse(info)
+            local denied=policy.policy_valid and policy.wake_on_lan=='unsupported'
+            assert(Policy.denied(dev)==denied,case.name..' denial')
+            if denied then
+              assert(persisted[C.FIELD_WOL_POLICY]=='denied' and fields[C.FIELD_MAC]==nil
+                and fields[C.FIELD_BROADCAST]==nil,case.name..' contradictory target')
+            elseif policy.classification=='malformed-policy' then
+              assert(fields[C.FIELD_WOL_POLICY]=='unverified' and fields[C.FIELD_MAC]==nil
+                and fields[C.FIELD_BROADCAST]==nil,case.name..' malformed target')
+            end
+            local expected={}
+            for _,action in ipairs(info.power_actions or {}) do
+              if C.POWER_ACTIONS[action] then expected[#expected+1]=action end
+            end
+            assert(fields[C.FIELD_POWER_ACTIONS]==table.concat(expected,','),case.name..' action advertisement')
+          end
         """)
 
 

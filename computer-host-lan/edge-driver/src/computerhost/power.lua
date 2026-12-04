@@ -56,7 +56,7 @@ local function wake(device)
   if not permitted then return false,reason end
   local ok,err=WOL.send(mac,broadcast,port,still_allowed)
   if not ok then
-    log.error("Computer Host WOL not sent: "..tostring(err))
+    log.error("Computer Host WOL transmission refused or incomplete: "..tostring(err))
     return false,err
   end
   permitted,reason=still_allowed()
