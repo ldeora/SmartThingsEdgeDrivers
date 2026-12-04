@@ -156,6 +156,79 @@ class FirmwareTests(unittest.TestCase):
             handlers.firmwareUpdate.checkForFirmwareUpdate()
             assert(checked)
             assert(handlers.firmwareUpdate.updateFirmware==F.request)
+            -- Drive the actual init.lua integration through the existing
+            -- profile, health and identity-checked metadata refresh boundary.
+            local capabilities=package.loaded['st.capabilities']
+            capabilities.switch={ID='switch',switch=function(v) return {attribute='switch',value=v} end,
+              commands={on={NAME='on'},off={NAME='off'}}}
+            capabilities.refresh={ID='refresh',commands={refresh={NAME='refresh'}}}
+            capabilities.momentary={ID='momentary',commands={push={NAME='push'}}}
+            local logs=package.loaded.log
+            logs.warn=function() end
+            logs.debug=function() end
+            local template
+            package.loaded['st.driver']=function(_,t) template=t; return {run=function() end} end
+            local id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+            local info_version='0.4.10-rc.6'
+            local metadata_ok=true
+            local reads=0
+            package.loaded['computerhost.api']={
+              fetch_health=function() return {id=id,status='running',uptime_seconds=42} end}
+            package.loaded['computerhost.discovery']={
+              handle_discovery=function() end,apply_pending=function() end,
+              save_fields=function() end,
+              refresh_fields=function()
+                reads=reads+1
+                if not metadata_ok then return nil,'installation ID mismatch in /v2/info' end
+                return {platform='linux',agent_version=info_version}
+              end}
+            package.loaded['computerhost.telemetry']={status=function() return true end}
+            package.loaded['computerhost.power']={}
+            require 'init'
+            local live=device()
+            live.supported=false
+            function live:supports_capability_by_id(capability,component)
+              return component=='main' and (capability=='oceancircle09600.computerHostStatus'
+                or (capability=='firmwareUpdate' and self.supported))
+            end
+            local migration
+            function live:try_update_metadata(data) migration=data.profile; return true end
+            function live:online() end
+            local timers={}
+            live.thread={}
+            function live.thread:call_with_delay(_,fn,name) timers[name]=fn; return fn end
+            function live.thread:cancel_timer() end
+            live.device_network_id='computer-host:'..id
+            live.label='test'
+            live.preferences={pollInterval=20}
+            live.fields.computerhost_host='127.0.0.1'
+            live.fields.computerhost_mac='00:11:22:33:44:55'
+            live.fields.computerhost_platform='linux'
+            template.lifecycle_handlers.init({},live)
+            assert(migration=='computer-host-linux')
+            assert(live.status.currentVersion==nil)
+            live.supported=true
+            template.lifecycle_handlers.infoChanged({},live)
+            assert(live.status.currentVersion==nil)
+            timers['Computer Host health']()
+            assert(reads==1 and live.status.currentVersion==info_version)
+            assert(live.status.updateAvailable==true)
+            assert(live.status.state=='normalOperation')
+            local registered=template.capability_handlers.firmwareUpdate
+            registered.updateFirmware({},live,{})
+            assert(reads==1 and live.status.state=='updateInProgress')
+            -- An unverified response never completes the manual update.
+            info_version=targets.linux
+            metadata_ok=false
+            registered.checkForFirmwareUpdate({},live,{})
+            assert(reads==2 and live.status.state=='updateInProgress')
+            assert(live.status.currentVersion=='0.4.10-rc.6')
+            metadata_ok=true
+            registered.checkForFirmwareUpdate({},live,{})
+            assert(reads==3 and live.status.state=='normalOperation')
+            assert(live.status.currentVersion==targets.linux)
+            assert(live.status.updateAvailable==false)
+            assert(#errors==1) -- only the earlier deliberately injected emission error
             -- Missing SDK capability must not disrupt existing driver.
             package.loaded['st.capabilities']={}
             package.loaded['computerhost.firmware']=nil
