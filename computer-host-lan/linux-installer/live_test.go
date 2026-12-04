@@ -117,6 +117,7 @@ func TestInstallerHardwareObservationValidation(t *testing.T) {
 		want           string
 	}{
 		{"legacy", "", true, "unknown (not reported)"},
+		{"empty model", `{"board":"pi","model":"","wake_on_lan":"unsupported","suspend":"unsupported"}`, true, "Raspberry Pi"},
 		{"pi", `{"board":"pi","model":"Synthetic Pi","wake_on_lan":"unsupported","suspend":"unsupported"}`, true, "Raspberry Pi"},
 		{"absent", `{"board":"absent","wake_on_lan":"unknown","suspend":"unknown"}`, true, "no device-tree evidence"},
 		{"non-pi", `{"board":"non_pi","wake_on_lan":"unknown","suspend":"unknown"}`, true, "non-Pi device tree"},
@@ -144,6 +145,9 @@ func TestInstallerHardwareObservationValidation(t *testing.T) {
 			}
 			if tc.valid && !strings.Contains(info.brief(), tc.want) {
 				t.Fatalf("observation missing from read-only inspection: %s", info.brief())
+			}
+			if tc.name == "empty model" && strings.Contains(info.brief(), "Reported model:") {
+				t.Fatal("empty model must be treated as an omitted display label")
 			}
 		})
 	}

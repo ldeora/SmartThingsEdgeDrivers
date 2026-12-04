@@ -132,7 +132,6 @@ def probe_device_tree(reader=read_hardware_bytes):
             pi = "absent"
     # A model-only observation cannot identify the hardware. Never use a
     # label from a different DT root to classify a compatible token.
-
     return pi, model, access
 
 

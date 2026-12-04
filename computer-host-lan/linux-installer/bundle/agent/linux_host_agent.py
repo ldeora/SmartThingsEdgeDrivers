@@ -51,8 +51,8 @@ MAX_PENDING_NONCES = 128
 
 
 # BEGIN SHARED READ-ONLY HARDWARE PROBE
-# D1 read-only hardware observations. No action authorization or wire fields
-# depend on these until the coordinated D2/D3 changes are reviewed.
+# Shared read-only hardware observations for runtime metadata and independent
+# power-helper enforcement. Observations alone do not authorize actions.
 # BEGIN SHARED DEVICE-TREE PROBE
 DT_ROOTS = ("/sys/firmware/devicetree/base", "/proc/device-tree")
 PROBE_LIMIT = 4096
@@ -140,7 +140,6 @@ def probe_device_tree(reader=read_hardware_bytes):
             pi = "absent"
     # A model-only observation cannot identify the hardware. Never use a
     # label from a different DT root to classify a compatible token.
-
     return pi, model, access
 
 
