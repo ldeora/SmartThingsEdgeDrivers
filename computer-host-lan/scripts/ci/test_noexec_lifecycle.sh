@@ -323,7 +323,7 @@ for _ in range(25):
         assert metrics["memory_total_bytes"] > 0 and metrics["disk_root_total_bytes"] > 0
         assert metrics["uptime_seconds"] >= 0
         if sys.argv[2] == "enabled":
-            assert set(info["power_actions"]) == {"shutdown", "reboot", "suspend"}
+            assert set(info["power_actions"]) == {"shutdown", "reboot"}
             assert get("challenge")["nonce"]
         else:
             assert info["power_actions"] == []

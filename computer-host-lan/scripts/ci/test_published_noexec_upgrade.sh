@@ -205,7 +205,8 @@ for _ in range(25):
         assert health["status"] == "running" and health["id"] == info["id"]
         assert metrics["id"] == info["id"] and metrics["platform"] == "linux"
         assert metrics["memory_total_bytes"] > 0 and metrics["disk_root_total_bytes"] > 0
-        assert set(info["power_actions"]) == {"shutdown", "reboot", "suspend"}
+        expected = {"shutdown", "reboot", "suspend"} if sys.argv[1] in ("0.4.7-rc.3", "0.4.8-rc.4") else {"shutdown", "reboot"}
+        assert set(info["power_actions"]) == expected
         assert get("challenge")["nonce"]
         break
     except (OSError, ValueError, AssertionError, KeyError):

@@ -134,13 +134,13 @@ def helper_status():
     status = json.loads(command(AGENT + ("/usr/bin/python3", "-I", "-S", "-B",
                                           "-c", STATUS_CLIENT), timeout=10))
     require(type(status) is dict and
-            set(status) == {"kernel", "virtualization", "logind", "eligibility", "dispatch"},
+            set(status) == {"kernel", "virtualization", "logind", "eligibility", "inhibitor_observation"},
             "unexpected root helper status structure")
     require(status["kernel"] in ("supported", "unsupported", "unknown") and
             status["virtualization"] in ("detected", "not_checked") and
             status["logind"] in VALUES | {"not_checked"} and
             status["eligibility"] in ("unsupported", "unknown") and
-            status["dispatch"] in ("blocked", "unknown"),
+            status["inhibitor_observation"] in ("blocked_reported", "not_checked"),
             "hosted VM root helper returned unexpected evidence")
     if status["kernel"] == "unsupported":
         require(status["virtualization"] == "not_checked" and

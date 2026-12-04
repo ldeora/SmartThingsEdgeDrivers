@@ -310,6 +310,17 @@ def suspend_policy_observation(kernel, *, runner=None, resolver=None):
             "assessment": assessment}
 
 
+# Local suspend request lifetime is shared across processes on the same
+# host. CLOCK_BOOTTIME includes time spent asleep and in the socket queue.
+SUSPEND_LIFETIME_NS = 3_200_000_000
+SUSPEND_CLIENT_BUDGET = 3.5
+SUSPEND_REQUEST_PREFIX = b"suspend-v1 "
+
+
+def suspend_clock_ns():
+    return time.clock_gettime_ns(time.CLOCK_BOOTTIME)
+
+
 # END SHARED READ-ONLY HARDWARE PROBE
 
 
@@ -883,9 +894,139 @@ def signature(secret_hex: str, path: str, nonce: str) -> str:
     return hmac.new(bytes.fromhex(secret_hex), data, hashlib.sha256).hexdigest()
 
 
+class SuspendRefused(RuntimeError):
+    """Definite refusal before native dispatch."""
+
+
+class SuspendOutcomeUnknown(RuntimeError):
+    """Native submission may have occurred; never retry automatically."""
+
+
+def _bounded_helper_exchange(sockpath, payload, deadline, limit):
+    def remaining():
+        left = (deadline - suspend_clock_ns()) / 1e9
+        if left <= 0:
+            raise TimeoutError("helper deadline")
+        return left
+
+    response = bytearray()
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+        conn.settimeout(remaining())
+        conn.connect(sockpath)
+        conn.settimeout(remaining())
+        conn.sendall(payload)
+        while len(response) < limit and b"\n" not in response:
+            conn.settimeout(remaining())
+            chunk = conn.recv(limit - len(response))
+            if not chunk:
+                break
+            response.extend(chunk)
+        remaining()
+    return bytes(response)
+
+
+def request_suspend(sockpath, timeout=3.5):
+    now = suspend_clock_ns()
+    # Reserve time for returning the helper's response. A caller-supplied
+    # shorter timeout must not extend the native dispatch lifetime.
+    budget = min(SUSPEND_CLIENT_BUDGET, timeout)
+    lifetime = min(SUSPEND_LIFETIME_NS, int((budget - 0.2) * 1e9))
+    if lifetime <= 0:
+        raise SuspendRefused("insufficient suspend lifetime")
+    deadline = now + lifetime
+    frame = SUSPEND_REQUEST_PREFIX + str(deadline).encode("ascii") + b"\n"
+    try:
+        response = _bounded_helper_exchange(
+            sockpath, frame, now + int(budget * 1e9), 32)
+    except OSError as exc:
+        # A transport error cannot prove that native dispatch was not queued.
+        raise SuspendOutcomeUnknown("suspend outcome unknown") from exc
+    if response == b"REFUSED\n":
+        raise SuspendRefused("suspend unavailable")
+    if response != b"OK\n":
+        raise SuspendOutcomeUnknown("suspend outcome unknown")
+
+
+def query_suspend_eligibility(sockpath):
+    try:
+        raw = _bounded_helper_exchange(sockpath, b"suspend-status\n",
+                                       suspend_clock_ns() + 3_500_000_000, 256)
+        if not raw.endswith(b"\n"):
+            return False
+        value = json.loads(raw)
+        return (type(value) is dict and
+                set(value) == {"kernel", "virtualization", "logind",
+                               "eligibility", "inhibitor_observation"} and
+                value["kernel"] == "supported" and
+                value["virtualization"] == "none_detected" and
+                value["eligibility"] == "supported" and
+                value["logind"] in ("yes", "inhibited", "inhibitor-blocked",
+                                    "challenge-inhibitor-blocked") and
+                value["inhibitor_observation"] in ("not_checked", "blocked_reported"))
+    except (OSError, ValueError, TypeError, RecursionError):
+        return False
+
+
+class SuspendCapabilitySampler:
+    """Single background worker; HTTP reads only an immutable cached tuple."""
+    REFRESH_SECONDS = 30
+    TTL_NS = 75_000_000_000
+
+    def __init__(self, sockpath, enabled):
+        self.sockpath = sockpath
+        self.enabled = enabled
+        self._stop = threading.Event()
+        self._worker = None
+        self._snapshot = (False, 0)
+
+    def available(self):
+        supported, expires = self._snapshot
+        return self.enabled and supported and suspend_clock_ns() < expires
+
+    def _sample(self, first=False):
+        supported = False
+        try:
+            hardware = hardware_probe_summary()
+            if first:
+                print("Computer Host hardware probe: " + json.dumps(hardware, sort_keys=True), flush=True)
+            policy = suspend_policy_observation(hardware["suspend"])
+            if first:
+                print("Computer Host suspend policy probe: " + json.dumps(policy, sort_keys=True), flush=True)
+            # Do not activate the root helper for monitoring-only, Pi, VM,
+            # or inconclusive kernel/virtualization evidence.
+            if (self.enabled and not self._stop.is_set() and
+                    hardware["suspend"] == "supported" and
+                    policy["virtualization"] == "none_detected" and
+                    policy["logind"] in ("yes", "no", "challenge", "inhibited",
+                                         "inhibitor-blocked", "challenge-inhibitor-blocked")):
+                supported = query_suspend_eligibility(self.sockpath)
+        except Exception:
+            if first:
+                print("Computer Host hardware probe failed", flush=True)
+        self._snapshot = (supported, suspend_clock_ns() + self.TTL_NS)
+
+    def _run(self):
+        self._sample(first=True)
+        while self.enabled and not self._stop.wait(self.REFRESH_SECONDS):
+            self._sample()
+
+    def start(self):
+        if self._worker is not None:
+            raise RuntimeError("suspend collector already started")
+        self._worker = threading.Thread(target=self._run, name="suspend-capability", daemon=True)
+        self._worker.start()
+
+    def close(self):
+        self._stop.set()
+        if self._worker is not None:
+            self._worker.join(timeout=7)
+
+
 def request_power(sockpath: str, action: str, timeout: float = 3.5) -> None:
     if action not in ALLOWED_ACTIONS:
         raise ValueError("invalid action")
+    if action == "suspend":
+        return request_suspend(sockpath, timeout)
     response = bytearray()
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
         s.settimeout(timeout)
@@ -921,9 +1062,12 @@ class AgentState:
         self.nonces = Nonces()
         self.challenge_limits = ChallengeRateLimiter()
         self.metrics = MetricsSampler(temperature_path)
+        self.suspend = SuspendCapabilitySampler(helper_socket, enable_power)
 
     def info(self) -> dict:
-        actions = sorted(ALLOWED_ACTIONS) if self.enable_power else []
+        actions = ["reboot", "shutdown"] if self.enable_power else []
+        if self.enable_power and self.suspend.available():
+            actions.append("suspend")
         return envelope(self.identifier, agent_version=VERSION,
                         hostname=socket.gethostname(), os=os_label(),
                         features=["health", "metrics", "wol-metadata"] + (["power-control"] if actions else []),
@@ -1057,8 +1201,14 @@ def make_handler(state: AgentState):
             # A bad guess must not consume another client's valid challenge.
             if not hmac.compare_digest(provided.lower(), expected) or not state.nonces.consume(nonce):
                 return self.reply({"error": "unauthorized"}, 401)
+            if action == "suspend" and not state.suspend.available():
+                return self.reply({"error": "suspend unavailable"}, 409)
             try:
                 request_power(state.helper_socket, action)
+            except SuspendRefused:
+                return self.reply({"error": "suspend unavailable"}, 409)
+            except SuspendOutcomeUnknown:
+                return self.reply({"error": "suspend outcome unknown"}, 503)
             except (OSError, ValueError, RuntimeError) as exc:
                 return self.reply({"error": "power helper unavailable"}, 503)
             return self.reply(envelope(state.identifier, accepted=True, action=action), 202)
@@ -1111,21 +1261,19 @@ def main(argv=None) -> int:
                        opts.temperature_path)
     server = BoundedHTTPServer((opts.bind, opts.port), make_handler(state))
     print(f"Linux Host Agent {VERSION} ID={identifier} listening on {opts.bind}:{opts.port}", flush=True)
-    try:
-        hardware = hardware_probe_summary()
-        print("Computer Host hardware probe: " + json.dumps(hardware, sort_keys=True), flush=True)
-        policy = suspend_policy_observation(hardware["suspend"])
-        print("Computer Host suspend policy probe: " + json.dumps(policy, sort_keys=True), flush=True)
-    except Exception:
-        # Diagnostic only: a probe bug must never prevent monitoring.
-        # Do not log exception details or raw kernel values.
-        print("Computer Host hardware probe failed", flush=True)
+    # Keep optional probes off the HTTP startup path. The local worker is
+    # also used for monitoring-only startup diagnostics, but never activates
+    # the root helper unless power is enabled and stable evidence permits.
+    sampler = SuspendCapabilitySampler(opts.helper_socket, opts.enable_power_control)
+    state.suspend = sampler
     try:
         state.metrics.start()
+        sampler.start()
         server.serve_forever(poll_interval=0.5)
     except KeyboardInterrupt:
         pass
     finally:
+        sampler.close()
         state.metrics.close()
         server.server_close()
     return 0
