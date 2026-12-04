@@ -56,8 +56,9 @@ See [driver state model](architecture.md#state-and-power-transitions).
 An exact `hardware-capabilities-v1` token in `features` identifies the
 additive `hardware` object. Protocol remains v2; agents without the
 marker are legacy. Linux v1.1 development emits the marker even before
-the first sample, with unknown evidence. Windows producers will be
-qualified separately; older Windows/Linux agents do not need to change.
+the first sample, with unknown evidence. Windows D4b development producer uses the same marker; its provisional
+S0-only policy must not merge or publish before the physical qualification
+gate. Older Windows/Linux agents do not need to change.
 
 | Field | Wire contract |
 | --- | --- |
@@ -77,6 +78,16 @@ unsupported, VM policy is unknown, and a monitoring-only compatible
 host may be unknown because no privileged suspend evidence is collected.
 Temporary inhibitors do not revoke a positive eligibility lease.
 A subsequent fresh root dispatch can still refuse a supported action.
+Windows uses a read-only native capability lease independent of power
+opt-in; supported evidence may therefore coexist with an empty action
+list. It requires fresh positive native observations before queueing
+and again after the existing three-second response grace. Unsupported
+means the selected agent mechanism is unavailable, not no possible sleep
+state. Windows guest-visible evidence is used without a blanket VM gate.
+WOL remains unknown and existing WOL network metadata is retained.
+Windows reports the process target (x64 -> amd64, including emulation),
+known unpublished process architectures as unsupported, and process
+pointer width. No model is emitted.
 Neither capability nor an HTTP 202 proves physical success. If a valid
 action list contains suspend while hardware.suspend is unsupported or
 unknown, the action list governs HTTP command gating; do not introduce

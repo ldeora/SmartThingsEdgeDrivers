@@ -92,7 +92,14 @@
       "no_wol_feature_omitted": "wol-metadata",
       "unknown_hardware_keys": "ignore",
       "explicit_wol_denial": "ignore contradictory wol_* targets and wol-metadata feature for wake authorization",
-      "http_action_authority": "validated power_actions; hardware.suspend advisory"
+      "http_action_authority": "validated power_actions; hardware.suspend advisory",
+      "windows_producer_fields": [
+        "wake_on_lan",
+        "suspend",
+        "architecture_state",
+        "userspace_bits"
+      ],
+      "windows_target_policy": "x64 process maps to amd64; other known process architectures unsupported until published support; unknown omitted"
     }
   }
 }

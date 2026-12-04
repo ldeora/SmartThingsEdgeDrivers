@@ -188,6 +188,14 @@ jobs:
           # Windows security policy. This is a valid, fail-closed outcome.
           # Preserve the requested opt-in while comparing effective capabilities
           # throughout the upgrade without weakening the service preflight.
+          for ($i = 0; $i -lt 20 -and $old.hardware.suspend -cne 'unsupported'; $i++) {
+            Start-Sleep -Milliseconds 500
+            $old = Invoke-RestMethod http://127.0.0.1:8765/v2/info -TimeoutSec 3
+          }
+          if ($old.features -cnotcontains 'hardware-capabilities-v1' -or
+              $old.hardware.architecture -cne 'amd64' -or $old.hardware.suspend -cne 'unsupported') {
+            throw 'Initial candidate ZIP native capability not observed'
+          }
           $originalPowerActions = @($old.power_actions)
           if ((@($originalPowerActions | Sort-Object) -join ',') -cnotin @('','reboot,shutdown')) { throw 'Unexpected candidate Windows power action set' }
           if ($originalPowerActions.Count -eq 2) {
@@ -250,7 +258,10 @@ jobs:
             for ($attempt = 0; $attempt -lt 35; $attempt++) {
               try {
                 $info = Invoke-RestMethod http://127.0.0.1:8765/v2/info -TimeoutSec 1
-                if ($info -and $info.protocol -eq 'computer-host-agent' -and $info.id) {
+                if ($info -and $info.protocol -eq 'computer-host-agent' -and $info.id -and
+                    $info.features -ccontains 'hardware-capabilities-v1' -and
+                    $info.hardware.architecture -ceq 'amd64' -and
+                    $info.hardware.suspend -ceq 'unsupported') {
                   Write-Host "PASS agent healthy after $stage"
                   return $info
                 }
