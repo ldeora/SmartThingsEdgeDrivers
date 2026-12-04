@@ -65,6 +65,8 @@ class StateTests(unittest.TestCase):
                 with mock.patch.dict(os.environ, {}, clear=True), \
                         mock.patch.object(agent, 'BoundedHTTPServer') as server, \
                         mock.patch.object(agent, 'make_handler') as handler, \
+                        mock.patch.object(agent, 'hardware_probe_summary', return_value={'suspend': 'unknown'}), \
+                        mock.patch.object(agent, 'suspend_policy_observation', return_value={}), \
                         mock.patch('builtins.print'):
                     if value is not None:
                         os.environ['LINUX_HOST_ENABLE_POWER'] = value
