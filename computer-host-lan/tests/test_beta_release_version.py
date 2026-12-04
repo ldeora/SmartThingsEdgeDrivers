@@ -8,12 +8,17 @@ from zipfile import ZipFile
 
 from scripts.ci.build_windows_kit import build, release_kind
 from scripts.ci.user_docs import USER_DOCS, notes_path as release_notes
+from scripts.generate_agent_update_targets import render, TARGET
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = re.compile(r"^\d+\.\d+\.\d+(?:-(?:beta|rc)\.\d+)?$")
 
 
 class ReleaseVersionTests(unittest.TestCase):
+    def test_edge_agent_update_targets_match_release(self):
+        manifest = json.loads((ROOT / "release.json").read_text(encoding="utf-8"))
+        self.assertEqual(TARGET.read_text(encoding="utf-8"), render(manifest))
+
     def test_supported_version_strings(self):
         for version, kind in (
             ("0.5.6-beta.1", "beta"), ("1.0.0-rc.1", "rc"),
