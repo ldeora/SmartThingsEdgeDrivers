@@ -12,20 +12,22 @@ local REQUEST = "computerhost_agent_update_request"
 local PUBLISHED = "computerhost_firmware_published_"
 M.REQUEST_TIMEOUT = 30 * 60
 
--- The release tooling accepts stable, beta.N and rc.N versions only.
--- Compare decimal components without floating-point conversion.
+-- Release targets accept stable, beta.N and rc.N only. Historical installed
+-- agents can additionally report dev.N and alpha.N. Compare decimal
+-- components without floating-point conversion.
 local function decimal(s)
   return s and (s == "0" or s:sub(1, 1) ~= "0")
 end
 
-local function parse(v)
+local function parse(v,observed)
   if type(v) ~= "string" or #v > 64 then return nil end
   local a,b,c = v:match("^(%d+)%.(%d+)%.(%d+)$")
-  local rank, n = 3, "0"
+  local rank, n = 5, "0"
   if not a then
     local suffix
     a,b,c,suffix,n = v:match("^(%d+)%.(%d+)%.(%d+)%-(%a+)%.(%d+)$")
-    rank = ({beta=1, rc=2})[suffix or ""]
+    rank = ({beta=3, rc=4})[suffix or ""]
+    if observed and not rank then rank=({dev=1, alpha=2})[suffix or ""] end
   end
   if not rank or not decimal(a) or not decimal(b) or not decimal(c)
       or not decimal(n) then return nil end
@@ -33,7 +35,7 @@ local function parse(v)
 end
 
 function M.compare(a,b)
-  local left,right = parse(a),parse(b)
+  local left,right = parse(a,true),parse(b,false)
   if not left or not right then return nil end
   for i=1,5 do
     local x,y=left[i],right[i]
@@ -64,7 +66,7 @@ end
 function M.observe(device,info)
   if not FW then return end
   protect(function()
-    if type(info) ~= "table" or not targets[info.platform] or not parse(info.agent_version) then
+    if type(info) ~= "table" or not targets[info.platform] or not parse(info.agent_version,true) then
       return
     end
     local value=info.platform..":"..info.agent_version
@@ -81,10 +83,10 @@ local function snapshot(device)
   local target=targets[platform or ""]
   local cmp=M.compare(current,target)
   if cmp==nil then return nil end
-  local _,current_rank=parse(current)
+  local _,current_rank=parse(current,true)
   local _,target_rank=parse(target)
   -- A stable installation must not be prompted to install a prerelease.
-  local upgrade=cmp < 0 and not (current_rank==3 and target_rank<3)
+  local upgrade=cmp < 0 and not (current_rank==5 and target_rank<5)
   -- Do not present an older target as an available upgrade.
   local available=upgrade and target or current
   return current,available,upgrade,platform
@@ -103,6 +105,14 @@ local function waiting(device,platform,target,upgrade)
     return false
   end
   return true
+end
+
+-- Only firmware-related checks accelerate existing metadata reads. A pending
+-- record gets one final read at the timeout boundary before publish expires it.
+-- Failed health/identity checks never reach this path.
+function M.needs_metadata(device,reason)
+  return M.supported(device) and
+    (reason=="firmware check" or device:get_field(REQUEST)~=nil)
 end
 
 function M.publish(device,force)
