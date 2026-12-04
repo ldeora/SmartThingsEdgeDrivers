@@ -2,6 +2,7 @@
 from pathlib import Path
 import json
 import os
+import runpy
 import socket
 import threading
 import struct
@@ -190,6 +191,20 @@ class SuspendStatusTests(unittest.TestCase):
             return text.split(start, 1)[1].split(end, 1)[0]
         self.assertEqual(region(ROOT / "agent/linux_host_agent.py"),
                          region(ROOT / "agent/power_helper.py"))
+
+    def test_sync_generator_changes_only_marked_region_and_rejects_bad_markers(self):
+        tool = runpy.run_path(str(ROOT / "scripts/sync_hardware_probe.py"))
+        start, end = tool["START"], tool["END"]
+        sync = tool["synchronized"]
+        canonical = "agent prefix\n" + start + "new probe\n" + end + "agent suffix\n"
+        helper = "helper prefix\n" + start + "old probe\n" + end + "helper suffix\n"
+        expected = "helper prefix\n" + start + "new probe\n" + end + "helper suffix\n"
+        self.assertEqual(sync(canonical, helper), expected)
+        self.assertEqual(sync(canonical, expected), expected)
+        for malformed in ("no markers\n", end + start, start + start + end,
+                          start + end + end):
+            with self.subTest(malformed=malformed), self.assertRaises(ValueError):
+                sync(canonical, malformed)
 
     def test_root_policy_distinguishes_stable_and_transient_evidence(self):
         for kernel, virtual, logind, eligibility, dispatch in (
