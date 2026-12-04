@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace ComputerHost.WindowsAgent;
@@ -14,7 +15,9 @@ public static class WindowsPowerCapabilityTests
     public static void Run()
     {
         Assert(Marshal.SizeOf<WindowsPowerCapabilities.NativeCapabilities>() == 76,
-            "managed native capability buffer covers entire SDK structure");
+            "marshaled native capability buffer covers entire SDK structure");
+        Assert(Unsafe.SizeOf<WindowsPowerCapabilities.NativeCapabilities>() == 76,
+            "actual managed blittable storage covers entire SDK structure");
         Assert(Marshal.OffsetOf<WindowsPowerCapabilities.NativeCapabilities>("SystemS3").ToInt32() == 5 &&
                Marshal.OffsetOf<WindowsPowerCapabilities.NativeCapabilities>("AoAc").ToInt32() == 20,
             "managed BOOLEAN offsets match SDK contract");
