@@ -19,6 +19,9 @@ M.HTTP_TIMEOUT = 4
 M.HTTP_TOTAL_DEADLINE = 8
 M.DEFAULT_POLL_INTERVAL = 20
 M.DEFAULT_TELEMETRY_INTERVAL = 60
+M.METADATA_REFRESH_EVERY_SUCCESSES = 20
+-- Transient diagnostic state only; not a persisted hardware policy.
+M.FIELD_WOL_DIAGNOSTIC = "computerhost_wol_diagnostic"
 M.REDISCOVERY_EVERY_FAILURES = 5
 M.FIELD_HOST = "computerhost_host"
 M.FIELD_PORT = "computerhost_port"

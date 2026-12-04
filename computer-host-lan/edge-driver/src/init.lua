@@ -182,13 +182,12 @@ poll=function(driver,device,reason)
     local previous_successes=device:get_field("computerhost_success_count")
     local n=(tonumber(previous_successes) or 0)+1
     device:set_field("computerhost_success_count",n)
-    if migrated or n==1 or n%20==0 or not U.valid_wol_mac(device:get_field(C.FIELD_MAC)) then
+    -- Missing WOL metadata is not evidence that another immediate read
+    -- will help. Preserve periodic recovery and verified endpoint migration.
+    if migrated or n==1 or n%C.METADATA_REFRESH_EVERY_SUCCESSES==0 then
       local info,info_err=D.refresh_fields(device,host,port)
-      if not info and (migrated or n==1 or n%20==0 or U.debug(device)) then
+      if not info then
         log.warn("Computer Host metadata refresh failed: "..tostring(info_err))
-      elseif info and not U.valid_wol_mac(device:get_field(C.FIELD_MAC)) then
-        -- The agent can be healthy with a missing NIC, but WOL needs a MAC.
-        log.warn("Computer Host WOL MAC unavailable; set WOL MAC override if needed")
       end
     end
     if U.debug(device) then
