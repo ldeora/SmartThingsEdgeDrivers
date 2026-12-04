@@ -369,6 +369,7 @@ Assert(suspendDispatcher.TrySchedule("reboot") == PowerDispatchResult.Busy,
 suspendGate.SetResult(true);
 await suspendExecuted.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
+WindowsPowerCapabilityTests.Run();
 await MdnsRetryTests.Run();
 await SourceConnectionTests.Run();
 Console.WriteLine("All Windows Host Agent contract tests passed.");

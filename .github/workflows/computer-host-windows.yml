@@ -27,6 +27,9 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Build (warnings are errors)
         run: dotnet build windows-agent/ComputerHost.WindowsAgent/ComputerHost.WindowsAgent.csproj -c Release
+      - name: Verify native suspend capability ABI against Windows SDK (read-only)
+        shell: pwsh
+        run: ./windows-agent/scripts/Test-WindowsPowerCapabilityAbi.ps1
       - name: Contract and Win32 telemetry tests
         run: dotnet run --project windows-agent/ComputerHost.WindowsAgent.Tests/ComputerHost.WindowsAgent.Tests.csproj -c Release
       - name: Publish self-contained Windows x64 executable
