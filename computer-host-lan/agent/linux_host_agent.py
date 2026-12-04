@@ -53,11 +53,10 @@ MAX_PENDING_NONCES = 128
 # BEGIN SHARED READ-ONLY HARDWARE PROBE
 # D1 read-only hardware observations. No action authorization or wire fields
 # depend on these until the coordinated D2/D3 changes are reviewed.
+# BEGIN SHARED DEVICE-TREE PROBE
 DT_ROOTS = ("/sys/firmware/devicetree/base", "/proc/device-tree")
 PROBE_LIMIT = 4096
 MODEL_LIMIT = 256
-SLEEP_STATES = frozenset(("freeze", "standby", "mem", "disk"))
-MEM_MODES = frozenset(("s2idle", "shallow", "deep"))
 
 
 def read_hardware_bytes(path: str, limit: int) -> bytes:
@@ -103,6 +102,52 @@ def _model_label(raw):
     if not label or any(not 32 <= ord(c) <= 126 for c in label):
         return None
     return label.strip() or None
+
+
+def probe_device_tree(reader=read_hardware_bytes):
+    """Classify fixed device-tree evidence without power or network probes."""
+    access = {f"{field}_{i}": "not_read" for i in range(len(DT_ROOTS))
+              for field in ("compatible", "model")}
+    pi = "unknown"
+    model = None
+    model_evidence = False
+    for index, root in enumerate(DT_ROOTS):
+        status, raw = _probe_read(reader, root + "/compatible")
+        if raw is not None:
+            tokens, complete = _compatible_tokens(raw)
+            pi_seen = any(t.startswith(b"raspberrypi,") and
+                          len(t) > len(b"raspberrypi,") for t in tokens)
+            if not complete:
+                status = "invalid"
+            if pi_seen:
+                pi = "pi"
+            elif complete:
+                pi = "non_pi"
+        access[f"compatible_{index}"] = status
+        model_status, model_raw = _probe_read(reader, root + "/model", MODEL_LIMIT)
+        label = _model_label(model_raw)
+        if model_raw is not None and label is None:
+            model_status = "invalid"
+        access[f"model_{index}"] = model_status
+        model_evidence |= model_status != "absent"
+        # /proc/device-tree normally aliases sysfs. Consult it only when
+        # primary compatible is absent, not after malformed/denied evidence.
+        if status != "absent":
+            model = label
+            break
+    else:
+        if not model_evidence:
+            pi = "absent"
+    # A model-only observation cannot identify the hardware. Never use a
+    # label from a different DT root to classify a compatible token.
+
+    return pi, model, access
+
+
+# END SHARED DEVICE-TREE PROBE
+
+SLEEP_STATES = frozenset(("freeze", "standby", "mem", "disk"))
+MEM_MODES = frozenset(("s2idle", "shallow", "deep"))
 
 
 def _sleep_tokens(raw):
@@ -157,40 +202,7 @@ def probe_hardware(reader=read_hardware_bytes, *, machine_reader=None,
     valid Pi token wins within the selected source even if the remaining
     bytes are malformed. Model never authorizes or qualifies a board.
     """
-    access = {f"{field}_{i}": "not_read" for i in range(len(DT_ROOTS))
-              for field in ("compatible", "model")}
-    pi = "unknown"
-    model = None
-    model_evidence = False
-    for index, root in enumerate(DT_ROOTS):
-        status, raw = _probe_read(reader, root + "/compatible")
-        if raw is not None:
-            tokens, complete = _compatible_tokens(raw)
-            pi_seen = any(t.startswith(b"raspberrypi,") and
-                          len(t) > len(b"raspberrypi,") for t in tokens)
-            if not complete:
-                status = "invalid"
-            if pi_seen:
-                pi = "pi"
-            elif complete:
-                pi = "non_pi"
-        access[f"compatible_{index}"] = status
-        model_status, model_raw = _probe_read(reader, root + "/model", MODEL_LIMIT)
-        label = _model_label(model_raw)
-        if model_raw is not None and label is None:
-            model_status = "invalid"
-        access[f"model_{index}"] = model_status
-        model_evidence |= model_status != "absent"
-        # /proc/device-tree normally aliases sysfs. Consult it only when
-        # primary compatible is absent, not after malformed/denied evidence.
-        if status != "absent":
-            model = label
-            break
-    else:
-        if not model_evidence:
-            pi = "absent"
-    # A model-only observation cannot identify the hardware. Never use a
-    # label from a different DT root to classify a compatible token.
+    pi, model, access = probe_device_tree(reader)
 
     access["power_state"], state = _probe_read(reader, "/sys/power/state")
     access["mem_sleep"], mem_sleep = _probe_read(reader, "/sys/power/mem_sleep")

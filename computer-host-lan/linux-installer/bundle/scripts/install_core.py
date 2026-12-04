@@ -45,6 +45,120 @@ OWNER_CONTENT = b'v2\n'
 MAX_BACKUP_MANIFEST_BYTES = 256 * 1024
 
 
+# BEGIN SHARED DEVICE-TREE PROBE
+DT_ROOTS = ("/sys/firmware/devicetree/base", "/proc/device-tree")
+PROBE_LIMIT = 4096
+MODEL_LIMIT = 256
+
+
+def read_hardware_bytes(path: str, limit: int) -> bytes:
+    """Read at most limit+1 bytes from a fixed kernel path; never write."""
+    with open(path, "rb") as stream:
+        return stream.read(limit + 1)
+
+
+def _probe_read(reader, path, limit=PROBE_LIMIT):
+    try:
+        raw = reader(path, limit)
+    except FileNotFoundError:
+        return "absent", None
+    except OSError:
+        return "unreadable", None
+    if not isinstance(raw, bytes) or not raw or len(raw) > limit:
+        return "invalid", None
+    return "read", raw
+
+
+def _compatible_tokens(raw):
+    """Only complete, syntactically valid NUL-terminated tokens are evidence."""
+    pieces = raw.split(b"\0")
+    complete = pieces[:-1]
+    valid = []
+    for token in complete:
+        if (token and len(token) <= 256 and
+                all(c in b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789,._+/-" for c in token) and
+                token[:1].isalnum() and token != b"raspberrypi,"):
+            valid.append(token)
+    well_formed = (pieces[-1] == b"" and bool(complete) and
+                   len(valid) == len(complete))
+    return frozenset(valid), well_formed
+
+
+def _model_label(raw):
+    if raw is None or not raw.endswith(b"\0"):
+        return None
+    try:
+        label = raw[:-1].decode("ascii")
+    except UnicodeError:
+        return None
+    if not label or any(not 32 <= ord(c) <= 126 for c in label):
+        return None
+    return label.strip() or None
+
+
+def probe_device_tree(reader=read_hardware_bytes):
+    """Classify fixed device-tree evidence without power or network probes."""
+    access = {f"{field}_{i}": "not_read" for i in range(len(DT_ROOTS))
+              for field in ("compatible", "model")}
+    pi = "unknown"
+    model = None
+    model_evidence = False
+    for index, root in enumerate(DT_ROOTS):
+        status, raw = _probe_read(reader, root + "/compatible")
+        if raw is not None:
+            tokens, complete = _compatible_tokens(raw)
+            pi_seen = any(t.startswith(b"raspberrypi,") and
+                          len(t) > len(b"raspberrypi,") for t in tokens)
+            if not complete:
+                status = "invalid"
+            if pi_seen:
+                pi = "pi"
+            elif complete:
+                pi = "non_pi"
+        access[f"compatible_{index}"] = status
+        model_status, model_raw = _probe_read(reader, root + "/model", MODEL_LIMIT)
+        label = _model_label(model_raw)
+        if model_raw is not None and label is None:
+            model_status = "invalid"
+        access[f"model_{index}"] = model_status
+        model_evidence |= model_status != "absent"
+        # /proc/device-tree normally aliases sysfs. Consult it only when
+        # primary compatible is absent, not after malformed/denied evidence.
+        if status != "absent":
+            model = label
+            break
+    else:
+        if not model_evidence:
+            pi = "absent"
+    # A model-only observation cannot identify the hardware. Never use a
+    # label from a different DT root to classify a compatible token.
+
+    return pi, model, access
+
+
+# END SHARED DEVICE-TREE PROBE
+
+def installer_hardware_observation(root: Path = Path('/')) -> dict:
+    """Read fixed kernel DT paths independently of caller/agent metadata.
+
+    The installer uses only the conservative board classification. A
+    non-Pi observation is not proof of WOL or effective suspend support.
+    A fixture root is an internal testing seam, not a CLI option.
+    """
+    def read(path, limit):
+        return read_hardware_bytes(str(root / path.lstrip('/')), limit)
+
+    pi, model, _ = probe_device_tree(read)
+    result = {
+        'board': pi,
+        'wake_on_lan': 'unsupported' if pi == 'pi' else 'unknown',
+        'suspend': 'unsupported' if pi == 'pi' else 'unknown',
+    }
+    if model is not None:
+        result['model'] = model
+    return result
+
+
 @dataclass(frozen=True)
 class Change:
     path: str
