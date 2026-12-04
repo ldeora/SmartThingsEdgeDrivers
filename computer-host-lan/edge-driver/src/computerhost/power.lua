@@ -4,6 +4,7 @@ local C=require "computerhost.constants"
 local U=require "computerhost.util"
 local WOL=require "computerhost.wol"
 local Discovery=require "computerhost.discovery"
+local Policy=require "computerhost.wake_policy"
 local M={}
 local function address(device)
   local override=U.host_override(device)
@@ -11,13 +12,16 @@ local function address(device)
   return device:get_field(C.FIELD_HOST),device:get_field(C.FIELD_PORT) or C.DEFAULT_PORT
 end
 local function wake(device)
+  local blocked=Policy.wake_error(device)
+  if blocked then return false,blocked end
+  local start_host,start_port=address(device)
   local mac=U.wol_mac(device)
   -- After device recreation or driver updates, persistent WOL metadata can
   -- be temporarily unavailable. Recover it from the already-identified agent
   -- *while the host is running* rather than requiring users to re-pair.
-  if not U.valid_wol_mac(mac) then
+  if not U.valid_wol_mac(mac) or not Policy.associated(device) then
     local override=device.preferences and device.preferences.wolMacOverride
-    if U.nonempty(override) then
+    if U.nonempty(override) and not U.valid_wol_mac(mac) then
       return false,"WOL MAC override is invalid; expected 6-byte Ethernet MAC"
     end
     local host,port=address(device)
@@ -29,37 +33,55 @@ local function wake(device)
       mac=U.wol_mac(device)
     end
   end
+  blocked=Policy.wake_error(device)
+  if blocked then return false,blocked end
+  if not Policy.associated(device) then return false,"WOL target association not verified" end
+  local current_host,current_port=address(device)
+  if current_host~=start_host or current_port~=start_port then return false,"endpoint changed during wake recovery" end
   if not U.valid_wol_mac(mac) then
     return false,"WOL MAC unavailable: reconnect the running computer agent or configure WOL MAC override"
   end
-  local broadcast=U.wol_broadcast(device)
-  local ok,err=WOL.send(mac,broadcast,U.wol_port(device))
+  local broadcast,port=U.wol_broadcast(device),U.wol_port(device)
+  local function still_allowed()
+    local err=Policy.wake_error(device)
+    if err then return false,err end
+    local host,http_port=address(device)
+    if host~=start_host or http_port~=start_port or not Policy.associated(device)
+        or U.wol_mac(device)~=mac or U.wol_broadcast(device)~=broadcast or U.wol_port(device)~=port then
+      return false,"wake target or endpoint changed before transmission"
+    end
+    return true
+  end
+  local permitted,reason=still_allowed()
+  if not permitted then return false,reason end
+  local ok,err=WOL.send(mac,broadcast,port,still_allowed)
   if not ok then
     log.error("Computer Host WOL not sent: "..tostring(err))
     return false,err
   end
+  permitted,reason=still_allowed()
+  if not permitted then return false,reason end
   device:set_field(C.FIELD_PENDING_ACTION,"wake",{persist=true})
   device:set_field(C.FIELD_PENDING_AT,os.time(),{persist=true})
   log.info("Computer Host magic packet sent (network identifiers omitted)")
   return true
 end
 local function action(device,action)
-  if device:get_field(C.FIELD_ENDPOINT_UNCONFIRMED) and not U.host_override(device) then
-    return false,"discovered endpoint not yet confirmed by health polling"
-  end
+  local blocked=Policy.endpoint_error(device)
+  if blocked then return false,blocked end
   if not U.boolean_pref(device,"allowPowerCommands") then
     return false,"power commands disabled in device settings"
   end
   local key=U.key(device)
   if not key then return false,"missing/invalid 64-character control key" end
   local declared=device:get_field(C.FIELD_POWER_ACTIONS)
+  local advertised=false
   if type(declared)=="string" then
-    local advertised=false
     for token in declared:gmatch("[^,]+") do
       if token==action then advertised=true; break end
     end
-    if not advertised then return false,"agent does not advertise power control: "..action end
   end
+  if not advertised then return false,"agent does not advertise power control: "..action end
   local host,port=address(device)
   if not host then return false,"unknown agent address" end
   local uuid=U.uuid_from_dni(device.device_network_id)

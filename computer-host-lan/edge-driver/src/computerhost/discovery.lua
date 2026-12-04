@@ -4,6 +4,7 @@ local API = require "computerhost.api"
 local C = require "computerhost.constants"
 local U = require "computerhost.util"
 local Hardware = require "computerhost.hardware_policy"
+local Policy = require "computerhost.wake_policy"
 local manual_hosts = require "computerhost.manual_hosts"
 local M = {}
 local pending = {}
@@ -60,13 +61,10 @@ function M.candidates()
   log.info(string.format("Computer Host discovery: %d candidate(s)",#items))
   return items
 end
-local function note_wol_diagnostic(device,info)
-  local policy=Hardware.parse(info)
+local function note_wol_diagnostic(device,info,policy)
   local previous=device:get_field(C.FIELD_WOL_DIAGNOSTIC)
-  -- A verified denial suppresses missing-MAC guidance even if a later
-  -- legacy or malformed read cannot describe the device. Diagnostic
-  -- only, not the durable command policy introduced in D6.
-  if (policy.policy_valid and policy.wake_on_lan=="unsupported") or previous=="denied" then
+  -- The durable denial, not a second diagnostic parser, governs this.
+  if Policy.denied(device) then
     device:set_field(C.FIELD_WOL_DIAGNOSTIC,"denied")
     return
   end
@@ -89,6 +87,10 @@ local function note_wol_diagnostic(device,info)
   end
 end
 function M.save_fields(device,host,port,id,name,info)
+  if info and (id~=info.id or not Policy.identity_matches(device,id,info.platform)) then
+    Policy.conflict(device)
+    return false,"installation identity/platform mismatch in /v2/info"
+  end
   local override=U.host_override(device)
   if not override then
     if host then device:set_field(C.FIELD_HOST,host,{persist=true}) end
@@ -98,36 +100,49 @@ function M.save_fields(device,host,port,id,name,info)
   local confirmed=override or not device:get_field(C.FIELD_ENDPOINT_UNCONFIRMED)
   if name and confirmed then device:set_field(C.FIELD_NAME,name,{persist=true}) end
   if info and confirmed then
+    local policy=Hardware.parse(info)
+    local targets_allowed=Policy.observe(device,info,policy)
+    Policy.clear_conflict(device)
     if C.PLATFORMS[info.platform] then
       device:set_field(C.FIELD_PLATFORM,info.platform,{persist=true})
     end
     -- Keep only valid metadata. Losing this field makes WOL impossible once
     -- the host is off, so write it persistently and log when first acquired.
-    if U.valid_wol_mac(info.wol_mac) then
+    if targets_allowed and U.valid_wol_mac(info.wol_mac) then
       local new_mac=info.wol_mac:lower()
       if device:get_field(C.FIELD_MAC)~=new_mac then
         device:set_field(C.FIELD_MAC,new_mac,{persist=true})
         log.info("Computer Host WOL MAC saved (address omitted)")
       end
     end
-    note_wol_diagnostic(device,info)
-    if U.is_ipv4(info.wol_broadcast) then
+    note_wol_diagnostic(device,info,policy)
+    if targets_allowed and U.is_ipv4(info.wol_broadcast) then
       if device:get_field(C.FIELD_BROADCAST)~=info.wol_broadcast then
         device:set_field(C.FIELD_BROADCAST,info.wol_broadcast,{persist=true})
       end
     end
-    if type(info.power_actions)=="table" then
-      -- Store only exact supported action tokens. An unknown string
-      -- containing commas must not become multiple advertised commands.
-      local actions={}
-      for _,action in ipairs(info.power_actions) do
-        if type(action)=="string" and C.POWER_ACTIONS[action] then
-          actions[#actions+1]=action
+    if info.power_actions~=nil then
+      -- Only a dense string array can advertise commands. Unknown exact
+      -- tokens are ignored; malformed advertisements fail closed.
+      local actions,count,max_index,valid={},0,0,type(info.power_actions)=="table"
+      if valid then
+        for key,value in pairs(info.power_actions) do
+          if type(key)~="number" or key<1 or key%1~=0 or type(value)~="string" then
+            valid=false; break
+          end
+          count=count+1; max_index=math.max(max_index,key)
+        end
+        valid=valid and count==max_index
+      end
+      if valid then
+        for _,action in ipairs(info.power_actions) do
+          if C.POWER_ACTIONS[action] then actions[#actions+1]=action end
         end
       end
       device:set_field(C.FIELD_POWER_ACTIONS,table.concat(actions,","),{persist=true})
     end
   end
+  return true
 end
 local function stored_address(device)
   return device:get_field(C.FIELD_HOST),device:get_field(C.FIELD_PORT) or C.DEFAULT_PORT
@@ -153,10 +168,13 @@ function M.refresh_fields(device,host,port)
   if not metadata_allowed(device,host,port) then return nil,"endpoint not confirmed or changed" end
   local info,err=API.fetch_info(host,port)
   if not info then return nil,err end
-  local wanted=U.uuid_from_dni(device.device_network_id)
-  if not wanted or info.id~=wanted then return nil,"installation ID mismatch in /v2/info" end
   if not metadata_allowed(device,host,port) then return nil,"endpoint not confirmed or changed" end
-  M.save_fields(device,host,port,info.id,info.hostname,info)
+  if not Policy.identity_matches(device,info.id,info.platform) then
+    Policy.conflict(device)
+    return nil,"installation ID or platform mismatch in /v2/info"
+  end
+  local saved,save_err=M.save_fields(device,host,port,info.id,info.hostname,info)
+  if not saved then return nil,save_err end
   return info,nil
 end
 
@@ -215,7 +233,7 @@ function M.process_candidate(driver,c)
     local before=snapshot(existing)
     if same_address(c.host,c.port,before.host,before.port) then
       M.save_fields(existing,c.host,c.port,info.id,info.hostname,info)
-    elseif not responsive(before,info.id) then
+    elseif Policy.identity_matches(existing,info.id,info.platform) and not responsive(before,info.id) then
       relocate(existing,before,c,false)
     end
     return existing,nil
@@ -265,7 +283,7 @@ function M.rediscover(driver,device,opts)
     if not unchanged(device,before,true) then return false,"endpoint changed during rediscovery" end
     if not same_address(c.host,c.port,before.host,before.port) then
       local info=API.fetch_info(c.host,c.port)
-      if info and info.id==wanted then
+      if info and Policy.identity_matches(device,info.id,info.platform) then
         if relocate(device,before,c,true) then return true,nil end
         return false,"endpoint changed during rediscovery"
       end
