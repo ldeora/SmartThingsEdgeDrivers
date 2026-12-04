@@ -79,6 +79,16 @@ function AssertRuntime([string]$Version,[int]$Port) {
   if (-not $ready -or (Get-Service ComputerHostAgent).Status -ne 'Running') { throw 'Expected runtime/service unavailable' }
   $cfg = Get-Content -LiteralPath $config -Raw | ConvertFrom-Json
   if ($cfg.HostAgent.EnablePowerControl -ne $true -or [int]$cfg.HostAgent.Port -ne $Port) { throw 'Power choice or configured port lost' }
+  if ($Version -ceq $AgentVersion) {
+    for ($i=0; $i -lt 20 -and $info.hardware.suspend -cne 'unsupported'; $i++) {
+      Start-Sleep -Milliseconds 500
+      $info = Invoke-RestMethod ("http://127.0.0.1:$Port/v2/info") -TimeoutSec 3
+    }
+    if ($info.agent_version -cne $Version -or $info.features -cnotcontains 'hardware-capabilities-v1' -or
+        $info.hardware.architecture -cne 'amd64' -or $info.hardware.suspend -cne 'unsupported') {
+      throw 'Exact candidate hardware policy not observed'
+    }
+  }
   $actions = @($info.power_actions | Sort-Object)
   return ($actions -join ',')
 }
@@ -137,6 +147,9 @@ AssertContinuity
 if ((Get-FileHash -LiteralPath $exe).Hash -cne $exeHash -or (Get-FileHash -LiteralPath $config).Hash -cne $configHash) { throw 'ZIP rollback did not restore original binary/config bytes' }
 Write-Host "PASS candidate ZIP failure restored published $Baseline"
 RunSetup $setup '' 0 'exact-candidate-setup'
-if ((AssertRuntime $AgentVersion $port) -cne $baselineActions) { throw 'Upgrade changed power availability' }
+# Preserve effective shutdown/reboot privilege availability while requiring
+# the intentional candidate exclusion of suspend on the hosted VM.
+$expectedCandidateActions = if ($baselineActions -ceq '') { '' } else { 'reboot,shutdown' }
+if ((AssertRuntime $AgentVersion $port) -cne $expectedCandidateActions) { throw 'Upgrade changed mandatory power availability or retained unsupported suspend' }
 AssertContinuity
 Write-Host "PASS published $Baseline -> exact candidate Setup, preserved custom port, firewall, identity, key and power preference"

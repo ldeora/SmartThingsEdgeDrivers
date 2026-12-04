@@ -73,6 +73,11 @@ try {
     if ($info.agent_version -ne $release.windows_agent) { throw 'Runtime agent version differs from release.json' }
     if ($health.id -ne $info.id -or $metrics.id -ne $info.id) { throw 'Identity mismatch' }
     if ($info.power_actions.Count -ne 0) { throw 'Power enabled without opt-in' }
+    if ($info.features -cnotcontains 'hardware-capabilities-v1' -or
+        $info.hardware.architecture -cne 'amd64' -or $info.hardware.architecture_state -cne 'supported' -or
+        $info.hardware.userspace_bits -ne 64 -or $info.hardware.wake_on_lan -cne 'unknown') {
+      throw 'Windows hardware metadata invalid'
+    }
     if ($health.status -ne 'running' -or $health.uptime_seconds -le 0) { throw 'Health invalid' }
     if ($metrics.memory_total_bytes -lt 1 -or $metrics.disk_root_usage_percent -lt 0) { throw 'Metrics invalid' }
     if ($null -ne $metrics.cpu_temperature_c) { throw 'Unverified CPU temp was fabricated' }
@@ -154,8 +159,17 @@ try {
   Write-Host 'PASS missing, malformed and unsafe token leave HTTP monitoring active and power denied'
   $p = Start-Agent
   try {
-    $info = Invoke-RestMethod -Uri "$base/v2/info" -TimeoutSec 3
-    if (@($info.power_actions).Count -ne 3) { throw 'Power capability not advertised when explicitly enabled' }
+    $info = $null
+    for ($i = 0; $i -lt 20; $i++) {
+      $info = Invoke-RestMethod -Uri "$base/v2/info" -TimeoutSec 3
+      if ($info.hardware.suspend -ceq 'unsupported') { break }
+      Start-Sleep -Milliseconds 500
+    }
+    # Qualified hosted Hyper-V observation has neither S3 nor AoAc.
+    if ($info.hardware.suspend -cne 'unsupported' -or
+        (@($info.power_actions | Sort-Object) -join ',') -cne 'reboot,shutdown') {
+      throw 'Hosted runner did not report expected native suspend exclusion'
+    }
     $challenge = Invoke-RestMethod -Uri "$base/v2/challenge" -TimeoutSec 3
     Assert-V2Envelope $challenge $info.id
     if ($challenge.nonce.Length -ne 48 -or $challenge.expires_in -ne 30) { throw 'Invalid challenge payload' }

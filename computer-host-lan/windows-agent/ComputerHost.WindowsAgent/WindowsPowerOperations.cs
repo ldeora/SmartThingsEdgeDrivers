@@ -90,6 +90,7 @@ public enum PowerDispatchResult
     Accepted,
     Busy,
     ShutdownInProgress,
+    SuspendUnavailable,
     Failed
 }
 
@@ -99,19 +100,26 @@ public sealed class PowerDispatcher
     private readonly ILogger<PowerDispatcher> _logger;
     private readonly Action<string> _execute;
     private readonly Func<TimeSpan, Task> _delay;
+    private readonly WindowsSuspendState _suspend;
+    private readonly CancellationToken _stopping;
     private int _busy;
 
-    public PowerDispatcher(ILogger<PowerDispatcher> logger)
-        : this(logger, WindowsPowerOperations.Execute, Task.Delay) { }
+    public PowerDispatcher(ILogger<PowerDispatcher> logger, WindowsSuspendState suspend,
+        IHostApplicationLifetime lifetime)
+        : this(logger, WindowsPowerOperations.Execute, Task.Delay, suspend,
+            lifetime.ApplicationStopping) { }
 
     // Injectable delegates keep the dispatcher testable without invoking real
     // Windows power APIs in CI or on a developer workstation.
     public PowerDispatcher(ILogger<PowerDispatcher> logger, Action<string> execute,
-        Func<TimeSpan, Task> delay)
+        Func<TimeSpan, Task> delay, WindowsSuspendState suspend,
+        CancellationToken stopping = default)
     {
         _logger = logger;
         _execute = execute;
         _delay = delay;
+        _suspend = suspend;
+        _stopping = stopping;
     }
 
     public PowerDispatchResult TrySchedule(string action)
@@ -149,6 +157,16 @@ public sealed class PowerDispatcher
             }
         }
 
+        // No cached evidence alone authorizes execution. Hold the existing
+        // operation slot while independently sampling before queueing.
+        if (_stopping.IsCancellationRequested ||
+            _suspend.Read() != SuspendCapability.Supported ||
+            _suspend.ProbeFresh().Capability != SuspendCapability.Supported)
+        {
+            Interlocked.Exchange(ref _busy, 0);
+            return PowerDispatchResult.SuspendUnavailable;
+        }
+
         // Suspend takes effect immediately and may prevent the HTTP response
         // from reaching the hub. Preserve the short grace period for suspend;
         // 202 means the service queued this operation, not that sleep succeeded.
@@ -159,6 +177,15 @@ public sealed class PowerDispatcher
                 try
                 {
                     await _delay(TimeSpan.FromSeconds(3));
+                    // A queued 202 is not native acceptance. Fail closed if
+                    // capability changes or the service is stopping.
+                    if (_stopping.IsCancellationRequested ||
+                        _suspend.ProbeFresh().Capability != SuspendCapability.Supported ||
+                        _stopping.IsCancellationRequested)
+                    {
+                        _logger.LogWarning("Queued suspend not executed: current capability unavailable or service stopping");
+                        return;
+                    }
                     _execute(action);
                     _logger.LogInformation("Windows accepted native {Action} API call", action);
                 }

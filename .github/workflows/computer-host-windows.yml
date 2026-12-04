@@ -198,7 +198,17 @@ jobs:
             $infoPower = Invoke-RestMethod 'http://127.0.0.1:8765/v2/info' -TimeoutSec 3
             # Windows Server service security policy may deny SeShutdownPrivilege.
             # Power must then fail closed without disabling HTTP monitoring.
-            if (@($infoPower.power_actions).Count -notin @(0,3)) { throw 'Invalid power action set' }
+            for ($i = 0; $i -lt 20 -and $infoPower.hardware.suspend -cne 'unsupported'; $i++) {
+              Start-Sleep -Milliseconds 500
+              $infoPower = Invoke-RestMethod 'http://127.0.0.1:8765/v2/info' -TimeoutSec 3
+            }
+            if ($infoPower.features -cnotcontains 'hardware-capabilities-v1' -or
+                $infoPower.hardware.architecture -cne 'amd64' -or $infoPower.hardware.userspace_bits -ne 64 -or
+                $infoPower.hardware.suspend -cne 'unsupported' -or
+                (@($infoPower.power_actions | Sort-Object) -join ',') -cnotin @('','reboot,shutdown')) {
+              throw 'Invalid installed LocalService hardware/power observation'
+            }
+            Write-Host 'PASS installed LocalService native suspend observation, no physical power requested'
             if (@($infoPower.power_actions).Count -eq 0) {
               Write-Host 'PASS Windows security policy refused privilege; power was not advertised'
             }

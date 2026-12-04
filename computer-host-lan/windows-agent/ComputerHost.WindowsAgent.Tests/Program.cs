@@ -34,7 +34,7 @@ Assert(AgentContract.Protocol == "computer-host-agent", "protocol name");
 Assert(AgentContract.ApiVersion == 2 && AgentContract.Platform == "windows", "v2 Windows envelope");
 Assert(AgentContract.ServiceType == "_computerhost._tcp.local", "same mDNS service as Linux");
 Assert(AgentContract.SupportedPowerActions.SequenceEqual(new[] { "reboot", "shutdown", "suspend" }), "opt-in power actions contract");
-Assert(AgentContract.MonitoringFeatures.SequenceEqual(new[] { "health", "metrics", "wol-metadata" }), "monitoring capabilities");
+Assert(AgentContract.MonitoringFeatures.SequenceEqual(new[] { "health", "metrics", "hardware-capabilities-v1", "wol-metadata" }), "monitoring capabilities");
 Assert(JsonSerializer.Serialize(AgentContract.Envelope("x")).Contains("\"api_version\":2"), "protocol JSON snake_case");
 // Exercise the same response factory used by the real HTTP 202 path,
 // without dispatching a physical power operation.
@@ -321,11 +321,14 @@ if (OperatingSystem.IsWindows())
 
 // Dispatcher tests inject a harmless delegate; CI must never execute a real
 // shutdown, reboot or suspend operation.
+var supportedSuspend = new WindowsSuspendState(
+    () => new WindowsSuspendObservation(SuspendCapability.Supported, true, false), () => 1);
+supportedSuspend.ProbeFresh();
 var powerCalls = new List<string>();
 var immediateDispatcher = new PowerDispatcher(
     NullLogger<PowerDispatcher>.Instance,
     action => powerCalls.Add(action),
-    _ => Task.CompletedTask);
+    _ => Task.CompletedTask, supportedSuspend);
 Assert(immediateDispatcher.TrySchedule("shutdown") == PowerDispatchResult.Accepted,
     "shutdown is accepted only after the native operation delegate succeeds");
 Assert(immediateDispatcher.TrySchedule("reboot") == PowerDispatchResult.Accepted,
@@ -336,14 +339,14 @@ Assert(powerCalls.SequenceEqual(new[] { "shutdown", "reboot" }),
 var alreadyShuttingDown = new PowerDispatcher(
     NullLogger<PowerDispatcher>.Instance,
     _ => throw new Win32Exception(1115),
-    _ => Task.CompletedTask);
+    _ => Task.CompletedTask, supportedSuspend);
 Assert(alreadyShuttingDown.TrySchedule("shutdown") == PowerDispatchResult.ShutdownInProgress,
     "ERROR_SHUTDOWN_IN_PROGRESS maps to a conflict result");
 
 var nativeFailure = new PowerDispatcher(
     NullLogger<PowerDispatcher>.Instance,
     _ => throw new Win32Exception(5),
-    _ => Task.CompletedTask);
+    _ => Task.CompletedTask, supportedSuspend);
 Assert(nativeFailure.TrySchedule("reboot") == PowerDispatchResult.Failed,
     "other native power failures are not acknowledged");
 
@@ -359,7 +362,7 @@ var suspendDispatcher = new PowerDispatcher(
         suspendDelay = delay;
         delayRequested.TrySetResult(true);
         return suspendGate.Task;
-    });
+    }, supportedSuspend);
 Assert(suspendDispatcher.TrySchedule("suspend") == PowerDispatchResult.Accepted,
     "suspend retains asynchronous scheduling so the HTTP response can leave first");
 await delayRequested.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -370,6 +373,7 @@ suspendGate.SetResult(true);
 await suspendExecuted.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
 WindowsPowerCapabilityTests.Run();
+await WindowsSuspendIntegrationTests.Run();
 await MdnsRetryTests.Run();
 await SourceConnectionTests.Run();
 Console.WriteLine("All Windows Host Agent contract tests passed.");

@@ -189,11 +189,8 @@ jobs:
           # Preserve the requested opt-in while comparing effective capabilities
           # throughout the upgrade without weakening the service preflight.
           $originalPowerActions = @($old.power_actions)
-          if ($originalPowerActions.Count -notin @(0,3)) { throw 'Unexpected Windows power action set' }
-          if ($originalPowerActions.Count -eq 3) {
-            if (@($originalPowerActions | Where-Object { $_ -notin @('reboot','shutdown','suspend') }).Count -gt 0) {
-              throw 'Windows advertised unsupported power action'
-            }
+          if ((@($originalPowerActions | Sort-Object) -join ',') -cnotin @('','reboot,shutdown')) { throw 'Unexpected candidate Windows power action set' }
+          if ($originalPowerActions.Count -eq 2) {
             Write-Host 'PASS Windows privilege available: power control advertised'
           } else {
             Write-Host 'PASS Windows privilege unavailable: monitoring remains healthy and power is not advertised'
@@ -346,7 +343,7 @@ jobs:
             throw 'Migration overwrote existing agent configuration'
           }
           Write-Host 'PASS customized appsettings.json preserved during ZIP-to-Setup migration'
-          if (@($migrated.power_actions).Count -ne $originalPowerActions.Count) {
+          if ((@($migrated.power_actions | Sort-Object) -join ',') -cne (@($originalPowerActions | Sort-Object) -join ',')) {
             throw 'Migration unexpectedly changed effective power-control availability'
           }
           $migrationConfig = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
@@ -374,7 +371,7 @@ jobs:
               $keptConfig.HostAgent.DiscoveryInterfaceIndex -ne 17) {
             throw 'Setup-to-Setup upgrade overwrote existing configuration'
           }
-          if (@($upgraded.power_actions).Count -ne $originalPowerActions.Count) {
+          if ((@($upgraded.power_actions | Sort-Object) -join ',') -cne (@($originalPowerActions | Sort-Object) -join ',')) {
             throw 'Upgrade unexpectedly changed effective power-control availability'
           }
           $upgradeConfig = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
