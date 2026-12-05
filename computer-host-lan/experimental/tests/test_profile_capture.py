@@ -118,12 +118,15 @@ class CaptureTests(unittest.TestCase):
         """)
 
     def test_all_published_profile_blobs_and_offline_stage(self):
-        # Shallow CI checkout: these exact current bytes are independently
-        # hash-pinned to rc.5; simulate git show rather than fetch history.
+        # Immutable legacy snapshots are independently hash-pinned to rc.5;
+        # current production profiles intentionally evolve in D8c2.
         for kind,(name,expected) in stage.PROFILES.items():
             with self.subTest(kind=kind), tempfile.TemporaryDirectory() as directory:
-                raw=(ROOT / "edge-driver/profiles" / (name+".yaml")).read_bytes()
+                raw=(ROOT / "experimental/profile-capture/legacy-profiles" /
+                     (name+".yaml")).read_bytes()
                 self.assertEqual(stage.blob_id(raw),expected)
+                current=(ROOT / "edge-driver/profiles" / (name+".yaml")).read_bytes()
+                self.assertNotEqual(current,raw)
                 output=Path(directory)/"capture"
                 def git(*args):
                     if args[0]=="show":
