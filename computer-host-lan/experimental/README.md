@@ -22,8 +22,9 @@ Follow the [stand-in procedure](../docs/design/v1.1-profile-migration-standin.md
 It does not install or control the host and must not reuse production
 agent state, advertise real WOL targets or join a public test channel.
 The explicit private test setup is the only intended live-host use of
-this launcher; the historical research restrictions remain unchanged. Research can import production helpers for
-comparison; production must not import research. The normal installer
+this launcher; the historical research restrictions remain unchanged.
+Research can import production helpers for comparison; production must
+not import research. The normal installer
 continues using persistent_wol, wol_ownership, historical_snapshot,
 retained_state_eligibility, credential_continuity and the existing
 transaction machinery in the production scripts/bundle.
