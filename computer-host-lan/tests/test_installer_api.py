@@ -131,6 +131,13 @@ class InstallerAPIReadOnlyTests(unittest.TestCase):
                     self.assertEqual(compatible.read_bytes(), raw)
         self.assertFalse((self.root / 'opt').exists())
 
+    def test_wol_hardware_refusal_precedes_interface_validation(self):
+        self.put(core.DT_ROOTS[0] + '/compatible', b'raspberrypi,future\0')
+        with mock.patch.object(api, 'valid_interface') as validate:
+            with self.assertRaises(api.WolHardwareUnavailable):
+                api.change_plan(root=self.root, wol_interface='../invalid')
+            validate.assert_not_called()
+
     def test_inspect_distinguishes_missing_systemd(self):
         result = self.inspect_fixture_cli()
         self.assertFalse(result['installation']['detected'])

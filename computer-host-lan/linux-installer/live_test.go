@@ -469,8 +469,50 @@ func TestFreshWOLPreviewPTY(t *testing.T) {
 	}
 }
 
+func TestFreshWiredDefaultRespectsHardwareEvidence(t *testing.T) {
+	for _, tc := range []struct {
+		name, board, want string
+	}{
+		{"absent", "absent", "configure"},
+		{"non-Pi", "non_pi", "configure"},
+		{"Pi", "pi", "keep"},
+		{"unknown", "unknown", "keep"},
+		{"legacy missing", "", "keep"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			api := fixtureClient(t)
+			info, err := api.inspect()
+			if err != nil {
+				t.Fatal(err)
+			}
+			info.Installation.Detected = false
+			info.Installation.PowerDropin = "absent"
+			if tc.board != "" {
+				capability := "unknown"
+				if tc.board == "pi" {
+					capability = "unsupported"
+				}
+				info.Hardware = &installerHardware{Board: tc.board, WakeOnLAN: capability, Suspend: capability}
+			}
+			s := newLiveSelectionWithNIC(api, info, nil, func(string) string { return "LAN0" })
+			if s.wolChoice != tc.want || s.powerChoice != "keep" {
+				t.Fatalf("unexpected defaults: WOL=%s power=%s", s.wolChoice, s.powerChoice)
+			}
+			plan, err := s.currentPlan()
+			if err != nil || plan.WOLInterfaceRequested != (tc.want == "configure") || plan.WOLPreviewSkipped {
+				t.Fatalf("default review did not produce the expected plan: %+v (%v)", plan, err)
+			}
+			for _, existing := range []bool{false, true} {
+				if defaultWOLChoice(existing, "", info.Hardware) != "keep" || (existing && defaultWOLChoice(existing, "LAN0", info.Hardware) != "keep") {
+					t.Fatal("unwired or existing setup must keep WOL")
+				}
+			}
+		})
+	}
+}
+
 func TestFreshWizardFallsBackOnlyOnWOLPreviewFailure(t *testing.T) {
-	for _, code := range []string{"wol_preview_unavailable", "prerequisite_missing"} {
+	for _, code := range []string{"wol_preview_unavailable", "prerequisite_missing", "wol_hardware_unavailable"} {
 		t.Run(code, func(t *testing.T) {
 			source := `#!/bin/sh
 case "$1" in
@@ -496,6 +538,7 @@ esac
 				t.Fatal(err)
 			}
 			info.Installation.Detected = false
+			info.Hardware = &installerHardware{Board: "absent", WakeOnLAN: "unknown", Suspend: "unknown"}
 			s := newLiveSelectionWithNIC(api, info, nil, func(string) string { return "LAN0" })
 			plan, err := s.currentPlan()
 			if code != "wol_preview_unavailable" {

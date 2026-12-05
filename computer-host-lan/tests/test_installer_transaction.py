@@ -282,6 +282,53 @@ class InstallerBackendTests(unittest.TestCase):
         self.assertEqual(self.services.activations, [])
         self.assertEqual(self.store.public_status()['privileged_transaction_state'], 'none')
 
+    def test_new_wol_rechecks_changed_board_before_persistent_apply(self):
+        target, token = self.continuity_fixture()
+        transaction = self.installed_paths()
+        before = {name: transaction.location(name).read_bytes()
+                  if transaction.location(name).exists() else None
+                  for name in core.MANAGED_PATHS}
+        original_token = token.read_bytes()
+        original_services = self.services.states.copy()
+        original_verify = self.services.verify_install
+        path = self.root / core.DT_ROOTS[0].lstrip('/') / 'compatible'
+        intent = {'fixture': 'WOL intent'}
+
+        def changed_board(*args, **kwargs):
+            self.assertTrue(original_verify(*args, **kwargs))
+            self.assertNotEqual(target.read_bytes(), before[core.SYSTEMD_PATHS[0]])
+            self.assertTrue(transaction.location(core.WOL_DROPIN).exists())
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b'raspberrypi,future\0')
+            return True
+
+        with mock.patch.object(self.services, 'verify_install', side_effect=changed_board), \
+                mock.patch.object(self.backend._wol, 'prepare', return_value=intent) as prepare, \
+                mock.patch.object(self.backend._wol, 'apply') as apply, \
+                mock.patch.object(self.backend._wol, 'rollback') as rollback:
+            with self.assertRaises(installer.ControllerError) as caught:
+                self.backend.run(self.request('upgrade', wol_interface='enp1s0',
+                                              wol_plan_digest='a' * 64), ROOT, self.hashes)
+        self.assertEqual(caught.exception.code, 'rolled_back')
+        self.assertIsNone(caught.exception.failure_stage)
+        prepare.assert_called_once()
+        apply.assert_not_called()
+        rollback.assert_called_once()
+        self.assertEqual(rollback.call_args.args[0], intent)
+        self.assertEqual(self.services.verify_calls, 1)
+        self.assertEqual(self.services.restore_calls, 1)
+        self.assertEqual(self.services.states, original_services)
+        for name, content in before.items():
+            restored = transaction.location(name)
+            if content is None:
+                self.assertFalse(restored.exists(), name)
+            else:
+                self.assertEqual(restored.read_bytes(), content, name)
+        self.assertEqual(token.read_bytes(), original_token)
+        self.assertEqual(self.store.public_status()['privileged_transaction_state'], 'none')
+        self.assertEqual(self.stage_entries(), [])
+        self.assertEqual(self.backend.recover_interrupted().status, 'nothing_to_recover')
+
     def test_internal_wol_plan_is_applied_after_verification(self):
         intent = {"fixture": "WOL intent"}
         calls = []

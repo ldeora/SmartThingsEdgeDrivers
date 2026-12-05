@@ -813,8 +813,9 @@ func liveFormGroups(s *liveSelection, installing bool, reviewChoice *bool) []*hu
 	}
 }
 
-func defaultWOLChoice(existing bool, wiredNIC string) string {
-	if !existing && wiredNIC != "" {
+func defaultWOLChoice(existing bool, wiredNIC string, hardware *installerHardware) string {
+	// Missing observations from older read-only backends are inconclusive.
+	if hardware != nil && (hardware.Board == "absent" || hardware.Board == "non_pi") && !existing && wiredNIC != "" {
 		return "configure"
 	}
 	return "keep"
@@ -841,7 +842,7 @@ func newLiveSelectionWithNIC(api apiClient, info apiInspect, hubs []discoveredHu
 	// The suggested NIC is already checked for physical wired Ethernet.
 	// An ordinary user may be unable to query ethtool; don't require
 	// that privilege-dependent observation to select the useful default.
-	s.wolChoice = defaultWOLChoice(info.Installation.Detected || info.Installation.RetainedStatePresent, s.wolNIC)
+	s.wolChoice = defaultWOLChoice(info.Installation.Detected || info.Installation.RetainedStatePresent, s.wolNIC, info.Hardware)
 	return s
 }
 

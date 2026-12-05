@@ -27,7 +27,8 @@ INSPECT = ('{"schema_version":1,"operation":"inspect","mode":"read_only",'
            '"installation":{"detected":true,"service_file":"present","power_dropin":"present",'
            '"avahi_service_file":"present","agent_service_state":"active",'
            '"agent_service_enabled":"enabled"},"privileged_transaction_state":"unknown",'
-           '"identity_preserved":"not_verified","secrets_included":false}')
+           '"identity_preserved":"not_verified","secrets_included":false,'
+           '"hardware":{"board":"absent","wake_on_lan":"unknown","suspend":"unknown"}}')
 PLAN = ('{"schema_version":1,"operation":"plan","mode":"read_only",'
         '"changes":[{"path":"/etc/systemd/system/linux-host-agent.service","action":"replace"}],'
         '"selected_python":"/usr/bin/python3","power_option":"preserve",'
