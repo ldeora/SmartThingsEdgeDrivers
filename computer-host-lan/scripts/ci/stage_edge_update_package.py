@@ -115,6 +115,9 @@ def fetch_approval(manifest, commit, evidence_commit, pr_number, fetch):
             "invalid pinned evidence content")
     raw = base64.b64decode("".join(obj["content"].splitlines()), validate=True)
     require(len(raw) == obj["size"], "approval record size mismatch")
+    blob = hashlib.sha1(f"blob {len(raw)}\0".encode() + raw).hexdigest()
+    require(obj.get("sha") == blob and changed[0].get("sha") == blob,
+            "approval record differs from merged PR file")
     record, assets = validate_record(raw, manifest, commit)
     # The independent review and maintainer approval are process evidence in
     # the PR; a merged PR is not a cryptographic proof of reviewer identity.
@@ -153,7 +156,7 @@ def git(*args):
 def source_tree(commit):
     """Read committed blobs, not ignored/untracked worktree files."""
     require(inventory.COMMIT.fullmatch(commit), "invalid source commit")
-    raw = git("ls-tree", "-r", "-z", commit, "--", PREFIX)
+    raw = git("ls-tree", "--full-tree", "-r", "-z", commit, "--", PREFIX)
     result = {}
     total = 0
     for row in raw.split(b"\0"):
@@ -226,8 +229,11 @@ def materialize(output, tree, raw, receipt):
             with path.open("xb") as stream:
                 stream.write(data)
             path.chmod(0o755 if mode == "100755" else 0o644)
-        (output / "approval.json").write_bytes(raw)
-        (output / "receipt.json").write_bytes(receipt)
+        for name, data in (("approval.json", raw), ("receipt.json", receipt)):
+            path = output / name
+            with path.open("xb") as stream:
+                stream.write(data)
+            path.chmod(0o644)
         check_stage(output, tree, raw, receipt)
     except BaseException:
         shutil.rmtree(output)
@@ -249,8 +255,9 @@ def check_stage(output, tree, raw, receipt):
         else:
             require(path.is_file() and rel in expected, "unexpected stage entry")
             mode, data = expected[rel]
-            executable = bool(path.stat().st_mode & stat.S_IXUSR)
-            require(executable == (mode == "100755") and path.stat().st_size == len(data)
+            metadata = path.stat()
+            require(stat.S_IMODE(metadata.st_mode) == (0o755 if mode == "100755" else 0o644)
+                    and metadata.st_size == len(data)
                     and path.read_bytes() == data, "staged file differs from verified input")
             actual_files.add(rel)
     require(actual_files == set(expected) and actual_dirs == dirs, "stage tree coverage mismatch")
