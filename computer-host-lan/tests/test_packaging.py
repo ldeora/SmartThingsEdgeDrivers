@@ -26,6 +26,7 @@ class StaticChecks(unittest.TestCase):
                          'firmwareUpdate'}.issubset(advanced_ids))
         nowake_ids={cap['id'] for cap in nowake['components'][0]['capabilities']}
         self.assertEqual(nowake_ids, advanced_ids)
+        self.assertEqual(nowake['preferences'], advanced['preferences'])
         self.assertEqual({x['id'] for x in nowake['components']}, {'main','reboot'})
         basic_ids={cap['id'] for cap in profile['components'][0]['capabilities']}
         self.assertIn('firmwareUpdate', basic_ids)
