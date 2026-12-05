@@ -80,7 +80,15 @@ local function clear_pending(device)
   device:set_field(C.FIELD_PENDING_AT,nil,{persist=true})
 end
 
-local function failure(driver,device,reason,publish_switch,known_failed,skip_rediscovery)
+local function failure(driver,device,reason,publish_switch,known_failed,deadline_observation)
+  -- A failed final firmware observation is not an ordinary health sample.
+  -- Mark reachability stale immediately, but leave the ordinary failure
+  -- sequence (and its rediscovery boundary) to the next normal poll.
+  if deadline_observation then
+    device:set_field(C.FIELD_LAST_OK,false)
+    if U.debug(device) then log.debug("Computer Host final firmware health observation failed") end
+    return
+  end
   local previous_failures=device:get_field(C.FIELD_FAILURES)
   local n=(tonumber(previous_failures) or 0)+1
   device:set_field(C.FIELD_FAILURES,n)
@@ -115,7 +123,7 @@ local function failure(driver,device,reason,publish_switch,known_failed,skip_red
         "; switch state is based on configured network-failure inference")
     end
   end
-  if not skip_rediscovery and n>=U.failure_threshold(device)
+  if n>=U.failure_threshold(device)
       and n% C.REDISCOVERY_EVERY_FAILURES==0 and not U.host_override(device) then
     local ok,err=D.rediscover(driver,device,{known_failed=known_failed})
     if not ok and U.debug(device) then log.info("Computer Host rediscovery: "..tostring(err)) end
@@ -521,7 +529,13 @@ end,function(driver,device,command)
   -- expired request without its final read. Do not start a new one while
   -- the old poll is busy; the user may check/request again afterwards.
   if Firmware.deadline_due(device) then
-    if device:get_field(C.FIELD_IN_PROGRESS) then Firmware.publish(device); return end
+    if device:get_field(C.FIELD_IN_PROGRESS) then
+      if U.debug(device) then
+        log.debug("Computer Host firmware acknowledgement deferred: poll busy at expired request deadline; retry after poll")
+      end
+      Firmware.publish(device)
+      return
+    end
     poll(driver,device,"firmware deadline")
   end
   if Firmware.sync_endpoint(device) then Firmware.request(driver,device,command) end

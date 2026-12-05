@@ -11,7 +11,8 @@ caps.switch={ID='switch',switch=function(v) return {attribute='switch',value=v} 
 caps.refresh={ID='refresh',commands={refresh={NAME='refresh'}}}
 caps.momentary={ID='momentary',commands={push={NAME='push'}}}
 package.loaded.log.warn=function() end
-package.loaded.log.debug=function() end
+local debug_messages={}
+package.loaded.log.debug=function(message) debug_messages[#debug_messages+1]=message end
 package.loaded['st.mdns']={discover=function() return {found={}} end}
 package.loaded['computerhost.telemetry']={status=function() return true end,metrics=function() end}
 package.loaded['computerhost.power']={wake=function() error('unexpected wake') end,
@@ -214,6 +215,66 @@ class FirmwareIntegrationTests(unittest.TestCase):
           assert(read_info==before+1 and d.persisted[REQ]==nil)
           assert(d.status.currentVersion=='0.5.0-beta.2' and d.status.updateAvailable)
           assert(d.status.state=='normalOperation')
+          assert(#errors==0)
+        """)
+
+    def test_failed_deadline_preserves_next_ordinary_rediscovery(self):
+        self.run_lua(r"""
+          partial()
+          local d=new(nil,{pollInterval=300,debugLogging=true})
+          health(d); request(d)
+          local boundary=C.REDISCOVERY_EVERY_FAILURES
+          d.fields[C.FIELD_FAILURES]=boundary-1
+          d.fields[C.FIELD_HOST_FAILURES]=boundary-1
+          healths[a]=nil
+          local scans=0
+          D.rediscover=function(_,device,opts)
+            assert(device==d and opts.known_failed)
+            scans=scans+1
+            return false,'fixture no matching endpoint'
+          end
+          now=now+F.REQUEST_TIMEOUT
+          local before=read_health
+          d.timers[DEADLINE].fn()
+          assert(read_health==before+1 and scans==0)
+          assert(d.fields[C.FIELD_FAILURES]==boundary-1)
+          assert(d.fields[C.FIELD_HOST_FAILURES]==boundary-1)
+          assert(d.fields[C.FIELD_LAST_OK]==false)
+          assert(d.persisted[REQ]==nil and d.status.state=='normalOperation')
+          assert(d.status.updateAvailable and d.status.currentVersion=='0.5.0-beta.2')
+          health(d)
+          assert(read_health==before+2 and scans==1)
+          assert(d.fields[C.FIELD_FAILURES]==boundary)
+          assert(#errors==0)
+        """)
+
+    def test_deadline_identity_conflict_still_invalidates_and_busy_tap_is_logged(self):
+        self.run_lua(r"""
+          partial()
+          local d=new(nil,{pollInterval=300,debugLogging=true})
+          health(d); request(d)
+          local first=d.timers[DEADLINE]
+          now=now+F.REQUEST_TIMEOUT
+          d.fields[C.FIELD_IN_PROGRESS]=true
+          local before=read_health
+          request(d)
+          assert(read_health==before and d.persisted[REQ]==nil)
+          assert(d.status.state=='normalOperation' and d.cancelled[first])
+          local found=false
+          for _,message in ipairs(debug_messages) do
+            if message:find('poll busy at expired request deadline',1,true) then found=true end
+          end
+          assert(found)
+          d.fields[C.FIELD_IN_PROGRESS]=false
+          request(d)
+          healths[a]=other
+          now=now+F.REQUEST_TIMEOUT
+          local failures=d.fields[C.FIELD_FAILURES]
+          d.timers[DEADLINE].fn()
+          assert(d.fields[C.FIELD_IDENTITY_CONFLICT] and d.persisted[REC])
+          assert(d.fields[C.FIELD_LAST_OK]==false and d.fields[C.FIELD_FAILURES]==failures)
+          assert(d.status.currentVersion=='0.5.0-beta.2' and not d.status.updateAvailable)
+          assert(d.persisted[REQ]==nil and d.status.state=='normalOperation')
           assert(#errors==0)
         """)
 
