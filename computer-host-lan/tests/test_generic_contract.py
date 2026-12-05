@@ -183,7 +183,7 @@ class DiscoveryV2ContractTests(unittest.TestCase):
             assert(D.process_candidate(driver,{host='192.0.2.10',port=8765})==nil)
             assert(D.process_candidate(driver,{host='192.0.2.11',port=8765})==nil)
             assert(#created==2)
-            assert(created[1].profile=='computer-host-linux')
+            assert(created[1].profile=='computer-host-linux-nowake')
             assert(created[2].profile=='computer-host-windows')
             assert(created[1].device_network_id=='computer-host:'..linux_id)
             assert(created[2].device_network_id=='computer-host:'..windows_id)
