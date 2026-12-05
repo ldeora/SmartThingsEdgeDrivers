@@ -1,4 +1,4 @@
-"""D8c1: actual Lua controller; profile shapes derived from existing YAML."""
+"""D8c2: actual Lua controller; final shapes derived from committed YAML."""
 from pathlib import Path
 import unittest
 
@@ -15,16 +15,13 @@ NOWAKE = "computer-host-linux-nowake"
 
 def sdk_profile(name, final=False):
     """Build the documented SDK map from committed profile YAML."""
-    raw = yaml.safe_load((PROFILES / ((LINUX if name == NOWAKE else name) + ".yaml")).read_text())
+    raw = yaml.safe_load((PROFILES / (name + ".yaml")).read_text())
     components = {}
     for component in raw["components"]:
         cid = component["id"]
-        if name == NOWAKE and cid in ("wake", "suspend"):
-            continue
         caps = {c["id"]: {"id": c["id"], "version": c["version"]}
-                for c in component["capabilities"]}
-        if cid == "main" and final:
-            caps["firmwareUpdate"] = {"id": "firmwareUpdate", "version": 1}
+                for c in component["capabilities"]
+                if final or c["id"] != "firmwareUpdate"}
         components[cid] = {"id": cid, "capabilities": caps}
     return {"id": "11111111-2222-4333-8444-555555555555", "components": components}
 
@@ -133,6 +130,35 @@ class ProfileMigrationTests(unittest.TestCase):
           -- A field called name is not evidence that the SDK shape matches.
           local p=shape(W,true); p.name=L
           assert(M.inspect(p)==W)
+        """)
+
+    def test_debug_projection_logs_structure_not_device_or_profile_values(self):
+        self.run_lua(r"""
+          local p=shape(L,false,source_id)
+          p.preferences={controlKey='PRIVATE-CONTROL-KEY'}
+          p.private_value='PRIVATE-PROFILE-VALUE'
+          local rows={}
+          assert(M.debug_projection(p,function(line) rows[#rows+1]=line end))
+          local joined=table.concat(rows,'\n')
+          assert(joined:find('profile_id=string:'..source_id,1,true))
+          assert(joined:find('profile_name=nil:<no-value>',1,true))
+          assert(joined:find('profile_key=string:preferences value_type=table',1,true))
+          assert(joined:find('profile_key=string:private_value value_type=string',1,true))
+          assert(not joined:find('PRIVATE-CONTROL-KEY',1,true))
+          assert(not joined:find('PRIVATE-PROFILE-VALUE',1,true))
+          assert(joined:find('END rows=',1,true))
+          local malformed={}
+          assert(M.debug_projection(malformed,function(line) rows[#rows+1]=line end))
+          assert(rows[#rows]=='CHL_PROFILE_PROJECTION END incomplete')
+        """)
+
+    def test_missing_profile_projection_blocks_without_terminal_mismatch(self):
+        self.run_lua(r"""
+          local d=device(L,false)
+          assert(M.ensure(d,pi(),version)=='requested')
+          d.profile=nil
+          assert(M.reconcile(d,version)=='blocked')
+          assert(d.persisted[J][1].state=='requested')
         """)
 
     def test_single_coordinated_request_and_restart(self):
