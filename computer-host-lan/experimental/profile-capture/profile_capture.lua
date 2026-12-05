@@ -27,7 +27,10 @@ function M.lines(profile)
   end
   local id=typed(profile.id,true)
   local components=profile.components
-  local rows={"BEGIN profile_id="..id.." components="..type(components)}
+  -- Read name explicitly, including an SDK-provided __index value.
+  -- Enumeration alone cannot establish that the property is absent.
+  local rows={"BEGIN profile_id="..id.." components="..type(components)..
+    " profile_name="..typed(profile.name)}
   if type(components)~="table" then
     rows[#rows+1]="END incomplete"
     return rows
@@ -37,6 +40,13 @@ function M.lines(profile)
     count=count+1
     if count>96 or #row>640 then error("projection limit") end
     rows[#rows+1]=row
+  end
+  -- Top-level keys are evidence of the SDK representation, not an
+  -- invitation to serialize their values. Only name above is exposed.
+  for key,value in pairs(profile) do
+    if key~="id" and key~="components" then
+      add("TOP profile_key="..typed(key).." value_type="..type(value))
+    end
   end
   for key,component in pairs(components) do
     local prefix="component_key="..typed(key)

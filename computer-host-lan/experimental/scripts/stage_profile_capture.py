@@ -53,6 +53,10 @@ Driver("CHL profile capture @KIND@",{
 '''
 
 
+class StageRefusal(ValueError):
+    """Fixed, operator-actionable validation reason; no raw OS/Git errors."""
+
+
 def git(*args):
     return subprocess.check_output(["git", "--no-replace-objects", *args],
                                    cwd=ROOT, timeout=30)
@@ -67,26 +71,26 @@ def read_profile(kind):
     path = f"computer-host-lan/edge-driver/profiles/{name}.yaml"
     raw = git("show", f"{RC5}:{path}")
     if blob_id(raw) != expected:
-        raise ValueError("published profile blob mismatch")
+        raise StageRefusal("published profile blob mismatch")
     # Also refuse silently staging a different profile in the current checkout.
     if (ROOT / "edge-driver/profiles" / (name + ".yaml")).read_bytes() != raw:
-        raise ValueError("checkout legacy profile differs from published rc.5")
+        raise StageRefusal("checkout legacy profile differs from published rc.5")
     return raw
 
 
 def stage(kind, output):
     output = Path(output).absolute()
     if output.is_symlink() or output.exists():
-        raise ValueError("output must be new")
+        raise StageRefusal("output must be new")
     output = output.resolve()
     repo = Path(git("rev-parse", "--show-toplevel").decode().strip()).resolve()
     if output == repo or repo in output.parents:
-        raise ValueError("stage outside repository")
+        raise StageRefusal("stage outside repository")
     if git("status", "--porcelain", "--untracked-files=normal").strip():
-        raise ValueError("use a clean reviewed checkout")
+        raise StageRefusal("use a clean reviewed checkout")
     source_commit = git("rev-parse", "HEAD").decode().strip()
     if len(source_commit) != 40 or any(c not in "0123456789abcdef" for c in source_commit):
-        raise ValueError("invalid checkout commit")
+        raise StageRefusal("invalid checkout commit")
     name, expected = PROFILES[kind]
     profile = read_profile(kind)
     capture = (ROOT / "experimental/profile-capture/profile_capture.lua").read_bytes()
@@ -127,6 +131,8 @@ def main():
     args = parser.parse_args()
     try:
         receipt = stage(args.profile, args.stage)
+    except StageRefusal as exc:
+        parser.exit(1, f"Profile capture staging refused: {exc}\n")
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         parser.exit(1, f"Profile capture staging refused: {type(exc).__name__}\n")
     print("Staged private diagnostic:", receipt["package_key"])
