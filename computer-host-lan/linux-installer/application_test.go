@@ -275,7 +275,7 @@ func TestApplicationHardwareWarningAtTypedConsent(t *testing.T) {
 				s.powerChoice = tc.power
 				return s, nil
 			}
-			m, _ = appEvent(m, tea.WindowSizeMsg{Width: 64, Height: 22})
+			m, _ = appEvent(m, tea.WindowSizeMsg{Width: 110, Height: 40})
 			m, _ = appKey(m, '1')
 			m, prepare := appEvent(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 			if prepare == nil {
@@ -298,6 +298,10 @@ func TestApplicationHardwareWarningAtTypedConsent(t *testing.T) {
 			if !ok || wizard.consent == nil || m.done || m.action != "" {
 				t.Fatal("typed consent not reached safely")
 			}
+			// Independently qualify final consent at the minimum size.
+			// The separate wizard geometry matrix covers native Review.
+			m, _ = appEvent(m, tea.WindowSizeMsg{Width: 64, Height: 22})
+			wizard = m.screen.(installConsentWizard)
 			view := m.View().Content
 			_, fits := wizard.consent.page()
 			if !fits || !strings.Contains(view, "Type INSTALL to authorize:") {
