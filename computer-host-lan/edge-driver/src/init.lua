@@ -16,6 +16,7 @@ local ProfilePolicy=require "computerhost.profile_policy"
 
 local template={}
 local poll,metrics_poll,schedule_poll,schedule_metrics,schedule_firmware_deadline
+local migration_package_version
 
 local function switch_state(device,new_state,force)
   local old=device:get_field(C.FIELD_LAST_SWITCH)
@@ -328,7 +329,7 @@ local function added(_,device)
   device:set_field(C.FIELD_FAILURES,0)
   device:online()
 end
-local function migration_package_version()
+migration_package_version=function()
   local version=C.PROFILE_MIGRATION_VERSION
   if type(version)=="string" and version==C.DRIVER_VERSION then return version end
 end
