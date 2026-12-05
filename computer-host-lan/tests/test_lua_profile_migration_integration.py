@@ -46,7 +46,7 @@ class ProfileMigrationIntegrationTests(unittest.TestCase):
           local active_id,active_info
           package.loaded['computerhost.api']={
             fetch_health=function()
-              return {id=active_id,status='running',boot_id='boot-one',uptime_seconds=10}
+              return {id=active_id,platform=active_info.platform,status='running',boot_id='boot-one',uptime_seconds=10}
             end,
             fetch_info=function() return active_info end,
             fetch_metrics=function() return {id=active_id} end}
