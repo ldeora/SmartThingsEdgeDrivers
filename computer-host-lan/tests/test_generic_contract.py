@@ -79,13 +79,14 @@ class AgentV2ContractTests(unittest.TestCase):
         self.assertCountEqual(records, [('api', str(contract['api_version'])),
                                         ('agent', contract['name']), ('platform', 'linux')])
 
-    def test_pending_platform_applied_before_initial_profile_check(self):
+    def test_pending_platform_applied_before_profile_reconciliation(self):
         driver = (ROOT / 'edge-driver/src/init.lua').read_text()
         start = driver.index('local function init(driver,device)')
         end = driver.index('local function removed(', start)
         body = driver[start:end]
         self.assertLess(body.index('D.apply_pending(device)'),
-                        body.index('ensure_profile(device)'))
+                        body.index('reconcile_profile(device,true)'))
+        self.assertNotIn('ensure_profile', driver)
 
     def test_shared_contract_signature_matches_python_and_wire_path(self):
         import hmac
@@ -109,6 +110,7 @@ class AgentV2ContractTests(unittest.TestCase):
         import yaml
         profile = yaml.safe_load((ROOT / 'edge-driver/profiles/computer-host-linux.yaml').read_text())
         windows = yaml.safe_load((ROOT / 'edge-driver/profiles/computer-host-windows.yaml').read_text())
+        nowake = yaml.safe_load((ROOT / 'edge-driver/profiles/computer-host-linux-nowake.yaml').read_text())
         def capabilities(config):
             return {c['id'] for c in config['components'][0]['capabilities']}
         linux_caps, windows_caps = capabilities(profile), capabilities(windows)
@@ -125,6 +127,13 @@ class AgentV2ContractTests(unittest.TestCase):
                          {'main', 'wake', 'reboot', 'suspend'})
         self.assertEqual({c['id'] for c in windows['components']},
                          {'main', 'wake', 'reboot', 'suspend'})
+        self.assertEqual({c['id'] for c in nowake['components']}, {'main', 'reboot'})
+        nowake_caps = capabilities(nowake)
+        self.assertEqual(nowake_caps, linux_caps)
+        self.assertIn('firmwareUpdate', linux_caps)
+        self.assertIn('firmwareUpdate', windows_caps)
+        basic = yaml.safe_load((ROOT / 'edge-driver/profiles/computer-host.yaml').read_text())
+        self.assertIn('firmwareUpdate', capabilities(basic))
         self.assertIn('temperatureMeasurement', linux_caps)
         self.assertIn('allowPowerCommands', {p['name'] for p in windows['preferences']})
 
@@ -174,7 +183,7 @@ class DiscoveryV2ContractTests(unittest.TestCase):
             assert(D.process_candidate(driver,{host='192.0.2.10',port=8765})==nil)
             assert(D.process_candidate(driver,{host='192.0.2.11',port=8765})==nil)
             assert(#created==2)
-            assert(created[1].profile=='computer-host-linux')
+            assert(created[1].profile=='computer-host-linux-nowake')
             assert(created[2].profile=='computer-host-windows')
             assert(created[1].device_network_id=='computer-host:'..linux_id)
             assert(created[2].device_network_id=='computer-host:'..windows_id)

@@ -1,6 +1,6 @@
--- Pure D8a profile decision; no metadata mutation or live callers yet.
--- Selection requires verified info. Activation must coordinate firmwareUpdate
--- and persist the restricted classification before requesting migration.
+-- D8a/D8c2 pure profile selection and migration-admission policy.
+-- This module performs no metadata mutation; callers supply verified info and
+-- coordinate durable restriction plus firmwareUpdate before any migration.
 local C=require "computerhost.constants"
 local Hardware=require "computerhost.hardware_policy"
 local M={}
@@ -26,6 +26,14 @@ function M.select(platform,verified_info,prior_nowake)
     return M.NOWAKE_PROFILE
   end
   return C.profile_for(platform)
+end
+
+-- Beta/private migration admission is stricter than profile selection.
+-- Unmarked or malformed Linux metadata retains the existing profile. Windows
+-- remains disabled until its real-hub SDK capture and continuity acceptance.
+function M.migration_admissible(info)
+  if type(info)~="table" or info.platform~="linux" then return false end
+  return Hardware.parse(info).policy_valid
 end
 
 return M

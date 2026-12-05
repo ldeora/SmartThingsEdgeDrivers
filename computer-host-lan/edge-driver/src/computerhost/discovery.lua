@@ -6,6 +6,7 @@ local U = require "computerhost.util"
 local Hardware = require "computerhost.hardware_policy"
 local Policy = require "computerhost.wake_policy"
 local Firmware = require "computerhost.firmware"
+local ProfilePolicy = require "computerhost.profile_policy"
 local manual_hosts = require "computerhost.manual_hosts"
 local M = {}
 local pending = {}
@@ -232,6 +233,9 @@ function M.process_candidate(driver,c)
   local info,err=API.fetch_info(c.host,c.port)
   if not info then return nil,err end
   local dni=U.dni(info.id)
+  if not dni or not C.PLATFORMS[info.platform] then
+    return nil,"invalid installation identity/platform"
+  end
   local existing=U.find_device(driver,dni)
   if existing then
     if U.host_override(existing) or busy(existing) then return existing,nil end
@@ -252,12 +256,14 @@ function M.process_candidate(driver,c)
     log.warn("Computer Host creation still unconfirmed; retrying on next scan")
     pending[dni]=nil
   end
+  local profile=ProfilePolicy.select(info.platform,info,false)
+  if not profile then return nil,"unsupported agent platform" end
   local hostname=tostring(info.hostname or "Computer"):sub(1,80)
   local label=(info.platform == "windows" and "Windows " or "Linux ")..hostname
   pending[dni]={host=c.host,port=c.port,id=info.id,hostname=hostname,info=info,at=os.time()}
   local ok,creation_err=pcall(function()
     driver:try_create_device({type="LAN",device_network_id=dni,label=label,
-      profile=C.profile_for(info.platform),manufacturer="Computer Host Agent",
+      profile=profile,manufacturer="Computer Host Agent",
       model=(info.platform == "windows" and "Windows Computer" or "Linux Computer"),
       vendor_provided_label=label,external_id=info.id})
   end)

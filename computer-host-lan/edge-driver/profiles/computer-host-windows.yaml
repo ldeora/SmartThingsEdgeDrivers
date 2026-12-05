@@ -19,6 +19,8 @@ components:
     version: 1
   - id: oceancircle09600.computerUptime
     version: 1
+  - id: firmwareUpdate
+    version: 1
   categories:
   - name: Switch
 - id: wake
@@ -172,6 +174,9 @@ deviceConfig:
     version: 1
   - component: main
     capability: refresh
+    version: 1
+  - component: main
+    capability: firmwareUpdate
     version: 1
   - component: wake
     capability: momentary

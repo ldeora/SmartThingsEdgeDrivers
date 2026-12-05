@@ -1,6 +1,10 @@
 local M = {}
 M.DRIVER_NAME = "Computer Host LAN"
 M.DRIVER_VERSION = "0.5.0-beta.1"
+-- Set only in a separately qualified migration-capable package. It must
+-- exactly equal DRIVER_VERSION; nil disables migration requests/reconciliation.
+-- Verified no-wake observation and safe new-device profile selection remain active.
+M.PROFILE_MIGRATION_VERSION = nil
 M.PROFILE_NAME = "computer-host-linux"
 M.WINDOWS_PROFILE_NAME = "computer-host-windows"
 M.BASIC_PROFILE_NAME = "computer-host"
@@ -54,6 +58,5 @@ M.FIELD_PENDING_AT = "computerhost_pending_at"
 M.FIELD_SETTLED = "computerhost_settled"
 M.FIELD_LAST_TEMP = "computerhost_last_temperature"
 M.FIELD_LAST_METRICS = "computerhost_metrics_values"
-M.FIELD_PROFILE_UPDATE_SENT = "computerhost_advanced_profile_update_sent"
 M.NAMESPACE = "oceancircle09600"
 return M

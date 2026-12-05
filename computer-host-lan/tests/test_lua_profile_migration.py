@@ -1,4 +1,4 @@
-"""D8c1: actual Lua controller; profile shapes derived from existing YAML."""
+"""D8c2: actual Lua controller; final shapes derived from committed YAML."""
 from pathlib import Path
 import unittest
 
@@ -15,16 +15,13 @@ NOWAKE = "computer-host-linux-nowake"
 
 def sdk_profile(name, final=False):
     """Build the documented SDK map from committed profile YAML."""
-    raw = yaml.safe_load((PROFILES / ((LINUX if name == NOWAKE else name) + ".yaml")).read_text())
+    raw = yaml.safe_load((PROFILES / (name + ".yaml")).read_text())
     components = {}
     for component in raw["components"]:
         cid = component["id"]
-        if name == NOWAKE and cid in ("wake", "suspend"):
-            continue
         caps = {c["id"]: {"id": c["id"], "version": c["version"]}
-                for c in component["capabilities"]}
-        if cid == "main" and final:
-            caps["firmwareUpdate"] = {"id": "firmwareUpdate", "version": 1}
+                for c in component["capabilities"]
+                if final or c["id"] != "firmwareUpdate"}
         components[cid] = {"id": cid, "capabilities": caps}
     return {"id": "11111111-2222-4333-8444-555555555555", "components": components}
 
@@ -135,9 +132,38 @@ class ProfileMigrationTests(unittest.TestCase):
           assert(M.inspect(p)==W)
         """)
 
+    def test_debug_projection_logs_structure_not_device_or_profile_values(self):
+        self.run_lua(r"""
+          local p=shape(L,false,source_id)
+          p.preferences={controlKey='PRIVATE-CONTROL-KEY'}
+          p.private_value='PRIVATE-PROFILE-VALUE'
+          local rows={}
+          assert(M.debug_projection(p,function(line) rows[#rows+1]=line end))
+          local joined=table.concat(rows,'\n')
+          assert(joined:find('profile_id=string:'..source_id,1,true))
+          assert(joined:find('profile_name=nil:<no-value>',1,true))
+          assert(joined:find('profile_key=string:preferences value_type=table',1,true))
+          assert(joined:find('profile_key=string:private_value value_type=string',1,true))
+          assert(not joined:find('PRIVATE-CONTROL-KEY',1,true))
+          assert(not joined:find('PRIVATE-PROFILE-VALUE',1,true))
+          assert(joined:find('END rows=',1,true))
+          local malformed={}
+          assert(M.debug_projection(malformed,function(line) rows[#rows+1]=line end))
+          assert(rows[#rows]=='CHL_PROFILE_PROJECTION END incomplete')
+        """)
+
+    def test_missing_profile_projection_blocks_without_terminal_mismatch(self):
+        self.run_lua(r"""
+          local d=device(L,true)
+          assert(M.ensure(d,pi(),version)=='requested')
+          d.profile=nil
+          assert(M.reconcile(d,version)=='blocked')
+          assert(d.persisted[J][1].state=='requested')
+        """)
+
     def test_single_coordinated_request_and_restart(self):
         self.run_lua(r"""
-          local d=device(B,false)
+          local d=device(B,true)
           assert(M.reconcile(d,version)=='none' and d.calls==0)
           assert(M.ensure(d,pi(),version)=='requested')
           assert(d.calls==1 and d.requested==N and d.persisted[R]==id)
@@ -145,7 +171,7 @@ class ProfileMigrationTests(unittest.TestCase):
           assert(d.persisted[J][1].state=='requested')
           assert(d.preferences.controlKey=='unchanged')
           assert(M.ensure(d,pi(),version)=='requested' and d.calls==1)
-          local restarted=device(B,false,'linux',d.persisted)
+          local restarted=device(B,true,'linux',d.persisted)
           assert(M.reconcile(restarted,version)=='requested')
           assert(M.ensure(restarted,legacy(),version)=='requested' and restarted.calls==0)
           finish(restarted,N)
@@ -157,6 +183,33 @@ class ProfileMigrationTests(unittest.TestCase):
           restarted.profile=shape(L,true)
           assert(M.ensure(restarted,pi(),version)=='blocked')
           assert(restarted.calls==0)
+        """)
+
+    def test_legacy_sources_defer_until_same_name_profile_is_final(self):
+        self.run_lua(r"""
+          for _,updated_id in ipairs({source_id,result_id}) do
+            local d=device(L,false)
+            assert(M.ensure(d,pi(),version)=='deferred')
+            assert(M.ensure(d,pi(),version)=='deferred')
+            assert(d.calls==0 and d.persisted[J]==nil)
+            assert(d.persisted[R]==id)
+            d.profile=shape(L,true,updated_id)
+            assert(M.ensure(d,pi(),version)=='requested')
+            assert(d.calls==1 and d.requested==N)
+            local entry=d.persisted[J][1]
+            assert(entry.source==updated_id and entry.source_name==L)
+            assert(entry.source_final==true)
+            finish(d,N)
+            assert(M.ensure(d,pi(),version)=='already_final')
+            assert(d.calls==1)
+          end
+          local basic=device(B,false)
+          assert(M.ensure(basic,pi(),version)=='deferred')
+          assert(basic.calls==0 and basic.persisted[J]==nil)
+          basic.profile=shape(B,true,result_id)
+          assert(M.ensure(basic,pi(),version)=='requested')
+          assert(basic.persisted[J][1].source_name==B)
+          assert(basic.persisted[J][1].source_final==true)
         """)
 
     def test_identity_and_explicit_restriction(self):
@@ -193,16 +246,17 @@ class ProfileMigrationTests(unittest.TestCase):
 
     def test_windows_basic_and_incompatible_sources(self):
         self.run_lua(r"""
-          local w=device(B,false,'windows')
+          local w=device(B,true,'windows')
           assert(M.ensure(w,info('windows'),version)=='requested')
           assert(w.requested==W)
           finish(w,W)
           assert(M.ensure(w,info('windows'),version)=='already_final')
           local l=device(L,false)
-          assert(M.ensure(l,legacy(),version)=='requested' and l.requested==L)
-          -- Same cloud ID with updated exact shape can be legitimate.
+          assert(M.ensure(l,legacy(),version)=='deferred' and l.calls==0)
+          assert(l.persisted[J]==nil)
+          -- Observe the platform's same-name update before considering migration.
           l.profile=shape(L,true)
-          assert(M.reconcile(l,version)=='complete')
+          assert(M.ensure(l,legacy(),version)=='already_final' and l.calls==0)
           local wrong=device(W,true,'linux')
           assert(M.ensure(wrong,pi(),version)=='blocked' and wrong.calls==0)
           local unknown=device(B,false)
@@ -214,7 +268,7 @@ class ProfileMigrationTests(unittest.TestCase):
     def test_failure_mismatch_and_unresolved_other_package(self):
         self.run_lua(r"""
           for _,failure in ipairs({'throw','false','nil-error'}) do
-            local d=device(L,false)
+            local d=device(L,true)
             d.on_request=function()
               if failure=='throw' then error('sensitive fixture')
               elseif failure=='false' then return false
@@ -222,10 +276,10 @@ class ProfileMigrationTests(unittest.TestCase):
             end
             assert(M.ensure(d,pi(),version)=='failed')
             assert(d.persisted[J][1].state=='failed')
-            local restarted=device(L,false,'linux',d.persisted)
+            local restarted=device(L,true,'linux',d.persisted)
             assert(M.ensure(restarted,pi(),version)=='failed' and restarted.calls==0)
           end
-          local d=device(L,false)
+          local d=device(L,true)
           assert(M.ensure(d,pi(),version)=='requested')
           assert(M.ensure(d,pi(),'0.5.0-beta.2')=='blocked' and d.calls==1)
           d.profile=shape(W,true,result_id)
@@ -233,16 +287,16 @@ class ProfileMigrationTests(unittest.TestCase):
           assert(M.ensure(d,pi(),version)=='mismatch' and d.calls==1)
           d.profile=shape(L,false,source_id)
           assert(M.ensure(d,pi(),'0.5.0-beta.4')=='mismatch' and d.calls==1)
-          local e=device(L,false)
+          local e=device(L,true)
           assert(M.ensure(e,pi(),version)=='requested')
           e.profile=shape(L,true,result_id)
           assert(M.reconcile(e,version)=='mismatch')
-          local f=device(L,false)
+          local f=device(L,true)
           assert(M.ensure(f,pi(),version)=='requested')
           -- Same ID but unexpected changed shape is not the original source.
           f.profile=shape(W,true,source_id)
           assert(M.reconcile(f,version)=='mismatch')
-          local g=device(L,false)
+          local g=device(L,true)
           assert(M.ensure(g,pi(),version)=='requested')
           g.fields[R]=other
           g.profile=shape(N,true,result_id)
@@ -254,11 +308,11 @@ class ProfileMigrationTests(unittest.TestCase):
         self.run_lua(r"""
           local newer='0.5.0-beta.4'
           for _,failed in ipairs({false,true}) do
-            local d=device(L,false)
+            local d=device(L,true)
             if failed then d.on_request=function() return false end end
             local initial=failed and 'failed' or 'requested'
             assert(M.ensure(d,pi(),version)==initial)
-            local restarted=device(L,false,'linux',d.persisted)
+            local restarted=device(L,true,'linux',d.persisted)
             assert(M.ensure(restarted,pi(),version)==initial)
             assert(M.ensure(restarted,pi(),'0.5.0-beta.2')=='blocked')
             assert(restarted.calls==0)
@@ -281,7 +335,7 @@ class ProfileMigrationTests(unittest.TestCase):
     def test_late_completion_across_package_upgrade_or_sdk_failure(self):
         self.run_lua(r"""
           for _,failed in ipairs({false,true}) do
-            local d=device(L,false)
+            local d=device(L,true)
             if failed then d.on_request=function() error('late SDK failure') end end
             assert(M.ensure(d,pi(),version)==(failed and 'failed' or 'requested'))
             local restarted=device(N,true,'linux',d.persisted)
@@ -297,7 +351,7 @@ class ProfileMigrationTests(unittest.TestCase):
     def test_retry_refuses_changed_source_target_or_invalid_supersession(self):
         self.run_lua(r"""
           local newer='0.5.0-beta.4'
-          local d=device(L,false)
+          local d=device(B,true)
           assert(M.ensure(d,legacy(),version)=='requested')
           -- Competing cloud requests for different targets can arrive out of
           -- order. Keep the durable restriction but do not submit another.
@@ -309,12 +363,12 @@ class ProfileMigrationTests(unittest.TestCase):
           assert(M.ensure(d,pi(),newer)=='requested' and d.requested==N)
           assert(d.calls==2)
 
-          local e=device(L,false)
+          local e=device(L,true)
           assert(M.ensure(e,pi(),version)=='requested')
           e.profile=shape(L,false,result_id)
           assert(M.ensure(e,pi(),newer)=='mismatch' and e.calls==1)
 
-          local f=device(L,false)
+          local f=device(L,true)
           assert(M.ensure(f,pi(),version)=='requested')
           assert(M.ensure(f,pi(),newer)=='requested')
           local original=copy(f.persisted[J])
@@ -323,27 +377,27 @@ class ProfileMigrationTests(unittest.TestCase):
             if field=='target' then bad[1].target=L
             elseif field=='source' then bad[1].source=result_id
             elseif field=='source_name' then bad[1].source_name=B
-            elseif field=='source_final' then bad[1].source_final=true
+            elseif field=='source_final' then bad[1].source_final=false
             else bad[1].package='0.5.0-beta.5' end
-            local corrupt=device(L,false,'linux',f.persisted)
+            local corrupt=device(L,true,'linux',f.persisted)
             corrupt.fields[J]=bad
             assert(M.ensure(corrupt,pi(),'0.5.0-beta.6')=='blocked')
             assert(corrupt.calls==0)
           end
-          local orphan=device(L,false,'linux',f.persisted)
+          local orphan=device(L,true,'linux',f.persisted)
           orphan.fields[J]={original[1]}
           assert(M.ensure(orphan,pi(),newer)=='blocked')
         """)
 
     def test_bounded_history_and_corruption(self):
         self.run_lua(r"""
-          local d=device(L,false)
+          local d=device(B,true)
           for n=1,16 do
             local v='0.5.0-beta.'..n
             assert(M.ensure(d,legacy(),v)=='requested')
             d.profile=shape(L,true,result_id)
             assert(M.reconcile(d,v)=='complete')
-            d.profile=shape(L,false,source_id)
+            d.profile=shape(B,true,source_id)
           end
           assert(d.calls==16 and #d.persisted[J]==16)
           assert(M.ensure(d,legacy(),'0.5.0-beta.17')=='blocked')
@@ -353,7 +407,7 @@ class ProfileMigrationTests(unittest.TestCase):
               {d.persisted[J][1],d.persisted[J][1]},
               {{id=other,package=version,target=N,source=source_id,
                 source_name=L,source_final=false,state='requested'}}}) do
-            local corrupt=device(L,false)
+            local corrupt=device(B,true)
             corrupt.fields[J]=bad
             assert(M.ensure(corrupt,pi(),version)=='blocked')
             assert(corrupt.calls==0)
@@ -362,7 +416,7 @@ class ProfileMigrationTests(unittest.TestCase):
 
     def test_storage_write_failure_never_calls_metadata_mutation(self):
         self.run_lua(r"""
-          local d=device(L,false)
+          local d=device(L,true)
           local write=d.set_field
           function d:set_field(k,v,opts)
             if k==J then error('fixture journal persistence failure') end
@@ -371,7 +425,7 @@ class ProfileMigrationTests(unittest.TestCase):
           assert(not pcall(M.ensure,d,pi(),version))
           assert(d.calls==0 and d.persisted[J]==nil)
           assert(d.persisted[R]==id)
-          local e=device(L,false)
+          local e=device(L,true)
           assert(M.ensure(e,pi(),version)=='requested')
           local previous=copy(e.persisted[J])
           function e:set_field(k,v,opts)
@@ -386,7 +440,7 @@ class ProfileMigrationTests(unittest.TestCase):
 
     def test_reentrant_metadata_callback_does_not_duplicate_request(self):
         self.run_lua(r"""
-          local d=device(L,false)
+          local d=device(L,true)
           d.on_request=function(self)
             assert(M.ensure(self,pi(),version)=='requested')
             self.profile=shape(N,true,result_id)
@@ -395,7 +449,7 @@ class ProfileMigrationTests(unittest.TestCase):
           end
           assert(M.ensure(d,pi(),version)=='complete')
           assert(d.calls==1 and d.persisted[J][1].state=='complete')
-          local e=device(L,false)
+          local e=device(L,true)
           e.on_request=function(self)
             self.profile=shape(N,true,result_id)
             assert(M.reconcile(self,version)=='complete')

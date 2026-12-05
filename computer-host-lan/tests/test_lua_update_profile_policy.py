@@ -103,6 +103,7 @@ class UpdateProfilePolicyTests(unittest.TestCase):
             amd64='0.5.0-beta.2',arm64='0.5.0-beta.2'}}}
           assert(P.parse(pilot).target_state=='legacy')
           assert(Q.select('linux',pilot,false)=='computer-host-linux')
+          assert(not Q.migration_admissible(pilot))
           local r=assert(U.resolve(pilot,partial))
           assert(r.current=='0.5.0-beta.1' and r.available==r.current
             and not r.upgrade and not r.target and r.reason=='incomplete_linux')
@@ -142,8 +143,24 @@ class UpdateProfilePolicyTests(unittest.TestCase):
                 hw = info.get("hardware", {}) if valid else {}
                 nowake = (info.get("platform") == "linux" and
                           hw.get("wake_on_lan") == "unsupported" and hw.get("suspend") == "unsupported")
+                admissible = info.get("platform") == "linux" and valid
                 self.run_lua("local info=" + lua_value(info) + "\n" +
-                    "assert(Q.explicit_nowake(info)==" + lua_value(nowake) + ")\n")
+                    "assert(Q.explicit_nowake(info)==" + lua_value(nowake) + ")\n" +
+                    "assert(Q.migration_admissible(info)==" + lua_value(admissible) + ")\n")
+
+    def test_windows_profile_migration_waits_for_physical_acceptance(self):
+        self.run_lua(r"""
+          local windows={platform='windows',features={'hardware-capabilities-v1'},
+            hardware={wake_on_lan='supported',suspend='supported'}}
+          assert(Q.select('windows',windows,false)=='computer-host-windows')
+          assert(not Q.migration_admissible(windows))
+          local linux={platform='linux',features={'hardware-capabilities-v1'},
+            hardware={wake_on_lan='supported',suspend='unknown'}}
+          assert(Q.migration_admissible(linux))
+          local malformed={platform='linux',features={'hardware-capabilities-v1'},
+            hardware={wake_on_lan='unsupported'}}
+          assert(not Q.migration_admissible(malformed))
+        """)
 
     def test_profile_restriction_is_not_architecture_or_power_setting(self):
         self.run_lua(r"""
