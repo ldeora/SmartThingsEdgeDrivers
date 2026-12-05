@@ -140,7 +140,15 @@ class CaptureTests(unittest.TestCase):
                     receipt=stage.stage(kind,output)
                     self.assertEqual((output/"driver/profiles"/(name+".yaml")).read_bytes(),raw)
                     self.assertEqual(json.loads((output/"receipt.json").read_text()),receipt)
-                    self.assertNotEqual(receipt["package_key"],"computer-host-lan")
+                    expected_key = f"computer-host-lan-capture-{kind}"
+                    self.assertEqual(receipt["package_key"], expected_key)
+                    allowed_package_key_chars = set(
+                        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+                        "0123456789 _/-()[]{}."
+                    )
+                    self.assertTrue(set(receipt["package_key"]) <= allowed_package_key_chars)
+                    self.assertLessEqual(len(receipt["package_key"]), 36)
+                    self.assertNotEqual(receipt["package_key"], "computer-host-lan")
                     self.assertEqual(receipt["diagnostic_checkout"],"a"*40)
                     self.assertEqual(set(receipt["files"]),{
                         "config.yaml","src/init.lua","src/profile_capture.lua",

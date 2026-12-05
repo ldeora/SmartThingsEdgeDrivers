@@ -2,8 +2,9 @@
 
 The profile is read from the exact published rc.5 Git object. The package
 key and runtime are independent of Computer Host LAN. An authorized scan
-on an isolated hub may create one disposable LAN fixture; no host is
-discovered or contacted. No production device should be switched to it.
+on an isolated hub, or on a production hub under a separately reviewed
+discovery-isolation plan, may create one disposable LAN fixture; no host
+is discovered or contacted. No production device should be switched to it.
 """
 import argparse
 import hashlib
@@ -94,7 +95,7 @@ def stage(kind, output):
     name, expected = PROFILES[kind]
     profile = read_profile(kind)
     capture = (ROOT / "experimental/profile-capture/profile_capture.lua").read_bytes()
-    package_key = f"computer-host-lan-profile-capture-{kind}-v1"
+    package_key = f"computer-host-lan-capture-{kind}"
     files = {
         "config.yaml": (f"name: CHL profile capture {kind}\n"
                         f"packageKey: {package_key}\n"
