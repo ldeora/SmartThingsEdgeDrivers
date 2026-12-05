@@ -44,6 +44,9 @@ class ApprovedStageTests(unittest.TestCase):
                     "head_repository": {"id": stage.REPO_ID}, "event": "push",
                     "status": "completed", "conclusion": "success",
                     "updated_at": "2026-12-04T19:00:00Z"}
+        # Metadata remains available even when the Actions artifact has expired.
+        self.artifact = {"id": 34, "name": stage.ARTIFACT, "expired": True,
+                         "workflow_run": {"id": 12, "head_sha": COMMIT}}
         self.tree = {"config.yaml": ("100644", b"name: Computer Host LAN\n"),
                      "src/init.lua": ("100644", b"return {}\n"),
                      "profiles/example.yaml": ("100644", b"name: example\n"),
@@ -61,6 +64,8 @@ class ApprovedStageTests(unittest.TestCase):
                     "size": len(raw), "sha": blob, "content": base64.b64encode(raw).decode()}
         if endpoint == "/actions/runs/12/attempts/1":
             return copy.deepcopy(self.run)
+        if endpoint == "/actions/artifacts/34":
+            return copy.deepcopy(self.artifact)
         return self.f.fetch(endpoint)
 
     def prepare(self, **kwargs):
@@ -119,6 +124,7 @@ class ApprovedStageTests(unittest.TestCase):
         for obj, field, value in (
             (self.pr, "merged", False), (self.pr, "merge_commit_sha", "c" * 40),
             (self.pr, "changed_files", 2), (self.pr, "merged_at", "2026-12-05T00:00:00Z"),
+            (self.pr["base"], "ref", "main"), (self.pr["base"], "ref", "release-evidence"),
             (self.run, "head_sha", "c" * 40), (self.run, "conclusion", "failure"),
             (self.run, "run_attempt", 2), (self.run, "event", "pull_request"),
             (self.run, "updated_at", "2026-12-04T21:00:00Z"),
@@ -134,6 +140,27 @@ class ApprovedStageTests(unittest.TestCase):
                         self.prepare()
                 finally:
                     obj[field] = old
+
+    def test_expired_artifact_metadata_is_accepted(self):
+        self.assertTrue(self.artifact["expired"])
+        self.prepare()
+
+    def test_artifact_identity_must_match_qualification(self):
+        mutations = (
+            (self.artifact, "id", 35),
+            (self.artifact, "name", "different-artifact"),
+            (self.artifact["workflow_run"], "id", 13),
+            (self.artifact["workflow_run"], "head_sha", "c" * 40),
+        )
+        for obj, field, value in mutations:
+            with self.subTest(field=field, value=value):
+                original = obj[field]
+                obj[field] = value
+                try:
+                    with self.assertRaisesRegex(ValueError, "artifact identity"):
+                        self.prepare()
+                finally:
+                    obj[field] = original
 
     def test_public_asset_record_must_match_exactly(self):
         self.f.linux("linux-amd64")

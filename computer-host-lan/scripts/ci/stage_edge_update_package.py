@@ -101,7 +101,7 @@ def fetch_approval(manifest, commit, evidence_commit, pr_number, fetch):
     require(pr.get("number") == pr_number and pr.get("merged") is True
             and pr.get("state") == "closed" and pr.get("merge_commit_sha") == evidence_commit
             and repo.get("id") == REPO_ID
-            and base.get("ref") in ("main", "v1.1/development", "release-evidence")
+            and base.get("ref") == "v1.1/development"
             and pr.get("changed_files") == 1, "evidence PR not merged at the approved commit")
     merged_at = utc(pr.get("merged_at"))
     changed = fetch(f"/pulls/{pr_number}/files?per_page=100")
@@ -130,9 +130,19 @@ def fetch_approval(manifest, commit, evidence_commit, pr_number, fetch):
             and run.get("event") in ("push", "workflow_dispatch")
             and run.get("status") == "completed" and run.get("conclusion") == "success"
             and utc(run.get("updated_at")) <= merged_at, "qualification run mismatch")
-    # Artifact IDs are retained in the reviewed record even after Actions
-    # retention expires. Independent pre-publication download/qualification
-    # is mandatory; the public asset bytes are reverified here.
+    # The artifact metadata endpoint remains readable after retention expiry.
+    # Do not require expired == false: the reviewed record retains the ID and
+    # this check binds that ID to the exact successful workflow/source.
+    artifact = fetch(f"/actions/artifacts/{q['artifact_id']}")
+    workflow = artifact.get("workflow_run") or {}
+    require(artifact.get("id") == q["artifact_id"]
+            and artifact.get("name") == ARTIFACT
+            and workflow.get("id") == q["run_id"]
+            and workflow.get("head_sha") == commit,
+            "qualification artifact identity mismatch")
+    # Independent pre-publication download/qualification is mandatory; the
+    # public asset bytes are reverified here. This metadata check does not
+    # claim to retrieve artifact bytes after retention expiry.
     return record, assets, raw, merged_at, path
 
 
