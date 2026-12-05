@@ -1,4 +1,4 @@
-"""Offline D8b2a evidence/staging tests; no SmartThings or public API calls."""
+"""Offline D8b2a/D9 evidence/staging tests; no SmartThings or public API calls."""
 import base64
 import copy
 import hashlib
@@ -8,7 +8,6 @@ import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
-from zipfile import ZipFile
 
 import test_agent_update_inventory as fixtures
 from scripts.ci import stage_edge_update_package as stage
@@ -195,8 +194,7 @@ class ApprovedStageTests(unittest.TestCase):
         self.path = stage.record_path(self.f.manifest)
         self.record.update(tag=self.f.base, track="stable", scope="complete")
         self.tree[stage.INVENTORY_PATH] = ("100644", inventory.render("stable", {}).encode())
-        with ZipFile(self.f.directory / (self.f.base + "-source.zip"), "w") as archive:
-            archive.writestr(self.f.base + "/release.json", json.dumps(self.f.manifest))
+        self.f.write_source_archive()
 
         def seal_record():
             self.f.seal()
