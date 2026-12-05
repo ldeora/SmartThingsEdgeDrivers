@@ -11,6 +11,8 @@ local Presence=require "computerhost.presence"
 local State=require "computerhost.state"
 local Policy=require "computerhost.wake_policy"
 local Firmware=require "computerhost.firmware"
+local ProfileMigration=require "computerhost.profile_migration"
+local ProfilePolicy=require "computerhost.profile_policy"
 
 local template={}
 local poll,metrics_poll,schedule_poll,schedule_metrics,schedule_firmware_deadline
@@ -219,6 +221,24 @@ poll=function(driver,device,reason)
       local synced=Firmware.sync_endpoint(device)
       if firmware_synced and synced and Firmware.generation(device)==generation and info then
         Firmware.observe(device,info)
+        local migration_ok,migration_state=pcall(function()
+          local observed=ProfileMigration.observe(device,info)
+          if not observed then return "blocked" end
+          local version=migration_package_version()
+          if version and ProfilePolicy.migration_admissible(info) then
+            return ProfileMigration.ensure(device,info,version)
+          end
+          return "deferred"
+        end)
+        if not migration_ok then
+          log.error("Computer Host profile migration evaluation failed")
+        elseif migration_state=="requested" then
+          log.info("Computer Host profile update requested; awaiting observed profile change")
+        elseif migration_state=="mismatch" then
+          log.error("Computer Host profile migration stopped: observed profile mismatch")
+        elseif migration_state=="blocked" and U.debug(device) then
+          log.debug("Computer Host profile migration evaluation blocked")
+        end
       end
       if not info then
         log.warn("Computer Host metadata refresh failed: "..tostring(info_err))
@@ -308,28 +328,26 @@ local function added(_,device)
   device:set_field(C.FIELD_FAILURES,0)
   device:online()
 end
-local function ensure_profile(device)
-  -- Custom monitoring capabilities must be registered before the advanced
-  -- profile is installed. Request the platform-specific profile if custom capabilities are not yet
-  -- registered on this account; the platform updates profiles asynchronously.
-  local required=C.NAMESPACE..".computerHostStatus"
-  local supported=false
-  if type(device.supports_capability_by_id)=="function" then
-    local ok,result=pcall(device.supports_capability_by_id,device,required,"main")
-    supported=ok and result==true
+local function migration_package_version()
+  local version=C.PROFILE_MIGRATION_VERSION
+  if type(version)=="string" and version==C.DRIVER_VERSION then return version end
+end
+
+local function reconcile_profile(device,project)
+  if project and U.debug(device) then
+    ProfileMigration.debug_projection(device.profile,function(line) log.debug(line) end)
   end
-  if supported or device:get_field(C.FIELD_PROFILE_UPDATE_SENT) then return end
-  if type(device.try_update_metadata)~="function" then
-    log.warn("Computer Host cannot request advanced profile migration on this hub runtime")
-    return
+  local version=migration_package_version()
+  if not version then return "disabled" end
+  local ok,state=pcall(ProfileMigration.reconcile,device,version)
+  if not ok then
+    log.error("Computer Host profile reconciliation failed")
+  elseif state=="mismatch" then
+    log.error("Computer Host profile migration stopped: observed profile mismatch")
+  elseif state=="blocked" and U.debug(device) then
+    log.debug("Computer Host profile reconciliation blocked")
   end
-  local ok,err=pcall(device.try_update_metadata,device,{profile=C.profile_for(device:get_field(C.FIELD_PLATFORM))})
-  if ok then
-    device:set_field(C.FIELD_PROFILE_UPDATE_SENT,true)
-    log.info("Computer Host requested device profile update to "..C.profile_for(device:get_field(C.FIELD_PLATFORM)))
-  else
-    log.warn("Computer Host advanced profile migration request failed: "..tostring(err))
-  end
+  return state
 end
 
 local function init(driver,device)
@@ -345,7 +363,7 @@ local function init(driver,device)
   -- their OS-specific profile content.
   D.apply_pending(device)
   Policy.clear_denied_pending_wake(device)
-  ensure_profile(device)
+  reconcile_profile(device,true)
   device:online()
   device:set_field(C.FIELD_SWITCH_PUBLISHED,false)
   device:set_field(C.FIELD_STATUS_PUBLISHED,false)
@@ -367,11 +385,10 @@ local function removed(_,device)
   Firmware.cancel_deadline(device)
 end
 local function info_changed(driver,device)
-  -- The cloud may have completed a profile update since the previous init.
-  -- If it has not, allow one fresh request after this metadata notification.
-  device:set_field(C.FIELD_PROFILE_UPDATE_SENT,nil)
+  -- Reconcile an asynchronous cloud profile change, but never start a new
+  -- request from this metadata callback without a fresh verified agent read.
   device:set_field(C.FIELD_STATUS_PUBLISHED,false)
-  ensure_profile(device)
+  reconcile_profile(device,false)
   -- Avoid secrets in logs; clear the transient metadata refresh counter.
   device:set_field("computerhost_success_count",0)
   if Firmware.sync_endpoint(device) then
