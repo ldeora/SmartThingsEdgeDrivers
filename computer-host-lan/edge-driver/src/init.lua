@@ -235,6 +235,8 @@ poll=function(driver,device,reason)
           log.error("Computer Host profile migration evaluation failed")
         elseif migration_state=="requested" then
           log.info("Computer Host profile update requested; awaiting observed profile change")
+        elseif migration_state=="deferred" and U.debug(device) then
+          log.debug("Computer Host profile migration deferred until the same-name source profile is final")
         elseif migration_state=="mismatch" then
           log.error("Computer Host profile migration stopped: observed profile mismatch")
         elseif migration_state=="failed" then

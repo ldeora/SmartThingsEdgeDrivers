@@ -220,7 +220,7 @@ local function journal(device,id)
     if entry.id~=id or not package_valid(entry.package) or not target_valid(entry.target)
         or not U.uuid_valid(entry.source)
         or (entry.source_name~=BASIC and entry.source_name~=LINUX and entry.source_name~=WINDOWS)
-        or type(entry.source_final)~="boolean"
+        or entry.source_final~=true
         or (entry.source_name==WINDOWS and entry.target~=WINDOWS)
         or (entry.source_name==LINUX and entry.target==WINDOWS)
         or (entry.source_name==entry.target and entry.source_final)
@@ -309,7 +309,13 @@ function M.ensure(device,info,package)
   if state=="blocked" or state=="mismatch" then return state end
   local name,final,profile_id=M.inspect(device.profile)
   if not name then return "blocked" end
-  if name==target and final then return "already_final" end
+  -- A package upload may update a same-name profile asynchronously. Do not
+  -- race that implicit update with a different profile request. The source
+  -- must already expose the exact final shape (including firmwareUpdate).
+  -- This is deliberately a safe deferral: a later verified metadata poll
+  -- retries after SmartThings reports the same-name profile update.
+  if not final then return "deferred" end
+  if name==target then return "already_final" end
   -- Never implicitly reverse nowake, or cross OS profiles. Rollback is a
   -- separately authorized and qualified operation, not a missing marker.
   if name==NOWAKE or (name~=BASIC and name~=C.profile_for(info.platform)) then
