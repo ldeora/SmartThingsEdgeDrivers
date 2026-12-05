@@ -342,11 +342,14 @@ local function init(driver,device)
   device:set_field(C.FIELD_SWITCH_PUBLISHED,false)
   device:set_field(C.FIELD_STATUS_PUBLISHED,false)
   device:set_field(C.FIELD_LAST_OK,false)
-  Firmware.sync_endpoint(device)
   -- Do not expire a persisted request before its final read. The
   -- deadline timer restores the original deadline, even when overdue.
-  if not Firmware.needs_metadata(device,"init") then Firmware.publish(device,true) end
-  schedule_firmware_deadline(driver,device)
+  if Firmware.sync_endpoint(device) then
+    if not Firmware.needs_metadata(device,"init") then Firmware.publish(device,true) end
+    schedule_firmware_deadline(driver,device)
+  else
+    Firmware.cancel_deadline(device)
+  end
   schedule_poll(driver,device,2)
   schedule_metrics(driver,device,8)
 end
@@ -363,9 +366,12 @@ local function info_changed(driver,device)
   ensure_profile(device)
   -- Avoid secrets in logs; clear the transient metadata refresh counter.
   device:set_field("computerhost_success_count",0)
-  Firmware.sync_endpoint(device)
-  if not Firmware.needs_metadata(device,"infoChanged") then Firmware.publish(device,true) end
-  schedule_firmware_deadline(driver,device)
+  if Firmware.sync_endpoint(device) then
+    if not Firmware.needs_metadata(device,"infoChanged") then Firmware.publish(device,true) end
+    schedule_firmware_deadline(driver,device)
+  else
+    Firmware.cancel_deadline(device)
+  end
   schedule_poll(driver,device,1)
   schedule_metrics(driver,device,4)
 end
