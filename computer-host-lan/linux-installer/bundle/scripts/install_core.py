@@ -158,6 +158,11 @@ def installer_hardware_observation(root: Path = Path('/')) -> dict:
     return result
 
 
+def installer_allows_new_wol(root: Path = Path('/')) -> bool:
+    """Permit existing PC policy only; never treat this as NIC capability."""
+    return installer_hardware_observation(root)['board'] in ('absent', 'non_pi')
+
+
 @dataclass(frozen=True)
 class Change:
     path: str

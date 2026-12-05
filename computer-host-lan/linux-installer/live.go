@@ -152,6 +152,9 @@ type apiFailure struct {
 type apiError struct{ code string }
 
 func (e apiError) Error() string {
+	if e.code == "wol_hardware_unavailable" {
+		return "new Wake-on-LAN configuration or interface pinning is unavailable on Raspberry Pi or inconclusive board evidence; leave existing WOL settings unchanged"
+	}
 	if e.code == "power_configuration" {
 		return "existing power drop-in is not recognized or cannot be read safely; ask an administrator to inspect enable-power.conf, if safe, move the original file to a protected location outside systemd drop-in directories, and explicitly choose the desired power setting on retry"
 	}
@@ -161,7 +164,7 @@ func (e apiError) Error() string {
 func permittedError(code string) bool {
 	switch code {
 	case "invalid_argument", "unsafe_managed_path", "source_unavailable",
-		"prerequisite_missing", "internal_error", "wol_preview_unavailable", "power_configuration":
+		"prerequisite_missing", "internal_error", "wol_preview_unavailable", "power_configuration", "wol_hardware_unavailable":
 		return true
 	default:
 		return false

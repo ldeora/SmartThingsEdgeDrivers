@@ -361,7 +361,7 @@ func validAbortedFailureStage(code, stage string) bool {
 		return false
 	}
 	switch stage {
-	case "payload", "existing_state", "plan", "snapshot", "power_configuration":
+	case "payload", "existing_state", "plan", "snapshot", "power_configuration", "wol_hardware":
 		return true
 	}
 	return false
@@ -442,6 +442,8 @@ func userFacingPrivilegeFailure(reply privilegedResult) error {
 			return errors.New("installation aborted before applying changes (existing agent/service state); inspect service and protected identity prerequisites")
 		case "plan":
 			return errors.New("installation aborted before applying changes (installation plan); inspect managed paths, systemd templates or Wake-on-LAN policy. Choose Keep to install without changing WOL, or use Configure (-configure) to check/remove an existing installer setting first")
+		case "wol_hardware":
+			return errors.New("installation aborted before applying changes: new Wake-on-LAN settings are unavailable on Raspberry Pi or inconclusive board evidence. Leave existing WOL settings unchanged and review again")
 		case "snapshot":
 			return errors.New("installation aborted before applying changes (backup snapshot); inspect the existing backup directory and available storage")
 		default:

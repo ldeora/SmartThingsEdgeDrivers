@@ -31,7 +31,7 @@ INTERPRETER_COMMAND = (
 ERROR_CODES = frozenset({
     'invalid_argument', 'unsafe_managed_path', 'source_unavailable',
     'prerequisite_missing', 'internal_error', 'wol_preview_unavailable',
-    'power_configuration',
+    'power_configuration', 'wol_hardware_unavailable',
 })
 
 
@@ -61,6 +61,10 @@ class PrerequisiteMissing(RuntimeError):
 
 class WolPreviewUnavailable(RuntimeError):
     code = 'wol_preview_unavailable'
+
+
+class WolHardwareUnavailable(RuntimeError):
+    code = 'wol_hardware_unavailable'
 
 
 class JSONArgumentParser(argparse.ArgumentParser):
@@ -221,6 +225,8 @@ def change_plan(*, source: Path = DEFAULT_SOURCE, root: Path = Path('/'),
                 configure_wol: bool = False) -> dict:
     if enable_power and disable_power:
         raise InvalidArgument('power enable/disable flags conflict')
+    if (wol_interface is not None or configure_wol) and not core.installer_allows_new_wol(root):
+        raise WolHardwareUnavailable('New WOL settings require compatible board evidence')
     valid_interface(wol_interface, root=root)
     policy = None
     if configure_wol:
@@ -351,7 +357,7 @@ def main(argv: list[str] | None = None) -> int:
                 configure_wol=args.configure_wol,
             )
     except (InvalidArgument, UnsafeManagedPath, SourceUnavailable, PrerequisiteMissing,
-            WolPreviewUnavailable, PowerConfigurationUnavailable) as exc:
+            WolPreviewUnavailable, PowerConfigurationUnavailable, WolHardwareUnavailable) as exc:
         print(error_response(operation, exc.code), file=sys.stderr)
         return 2
     except Exception:

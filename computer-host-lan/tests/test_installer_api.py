@@ -104,6 +104,33 @@ class InstallerAPIReadOnlyTests(unittest.TestCase):
                 for name, raw in files.items():
                     self.assertEqual((root / name.lstrip("/")).read_bytes(), raw)
 
+    def test_plan_board_policy_for_new_wol(self):
+        nic = self.add_wol_interface()
+        compatible = self.root / core.DT_ROOTS[0].lstrip('/') / 'compatible'
+        for board, raw in (('absent', None), ('non_pi', b'vendor,board\0'),
+                           ('pi', b'raspberrypi,future\0'), ('unknown', b'broken')):
+            with self.subTest(board=board):
+                if raw is not None:
+                    self.put(core.DT_ROOTS[0] + '/compatible', raw)
+                allowed = board in ('absent', 'non_pi')
+                for configure in (False, True):
+                    with self.subTest(configure=configure), mock.patch.object(
+                            api.persistent_wol, 'preview_policy', return_value={}) as preview:
+                        if allowed:
+                            result = api.change_plan(root=self.root, wol_interface=nic,
+                                                     configure_wol=configure)
+                            self.assertTrue(result['wol_interface_requested'])
+                            self.assertEqual(preview.call_count, int(configure))
+                        else:
+                            with self.assertRaises(api.WolHardwareUnavailable):
+                                api.change_plan(root=self.root, wol_interface=nic,
+                                                configure_wol=configure)
+                            preview.assert_not_called()
+                self.assertFalse(api.change_plan(root=self.root)['wol_interface_requested'])
+                if raw is not None:
+                    self.assertEqual(compatible.read_bytes(), raw)
+        self.assertFalse((self.root / 'opt').exists())
+
     def test_inspect_distinguishes_missing_systemd(self):
         result = self.inspect_fixture_cli()
         self.assertFalse(result['installation']['detected'])

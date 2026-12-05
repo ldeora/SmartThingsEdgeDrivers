@@ -235,6 +235,53 @@ class InstallerBackendTests(unittest.TestCase):
         self.assertFalse((self.root / 'opt').exists())
         self.assertFalse((self.root / 'etc').exists())
 
+    def test_new_wol_board_policy_at_protected_entry(self):
+        path = self.root / core.DT_ROOTS[0].lstrip('/') / 'compatible'
+        for board, raw in (('absent', None), ('non_pi', b'vendor,board\0'),
+                           ('pi', b'raspberrypi,future\0'), ('unknown', b'broken')):
+            with self.subTest(board=board):
+                if raw is not None:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(raw)
+                for digest in (None, 'a' * 64):
+                    request = self.request(wol_interface='enp1s0', wol_plan_digest=digest)
+                    with mock.patch.object(self.backend, '_run_locked') as run:
+                        if board in ('absent', 'non_pi'):
+                            self.backend.run(request, ROOT, self.hashes)
+                            run.assert_called_once()
+                        else:
+                            with self.assertRaises(installer.ControllerError) as caught:
+                                self.backend.run(request, ROOT, self.hashes)
+                            self.assertEqual(caught.exception.code, 'aborted')
+                            self.assertEqual(caught.exception.failure_stage, 'wol_hardware')
+                            run.assert_not_called()
+                with mock.patch.object(self.backend, '_run_locked') as run:
+                    self.backend.run(self.request(), ROOT, self.hashes)
+                    run.assert_called_once()
+        self.assertFalse(self.staging_dir.exists())
+        self.assertEqual(self.services.user_preflights, 0)
+        self.assertEqual(self.services.activations, [])
+
+    def test_new_wol_rechecks_changed_board_before_apply(self):
+        path = self.root / core.DT_ROOTS[0].lstrip('/') / 'compatible'
+        original = core.InstallTransaction.snapshot
+
+        def changed_board(transaction, *args, **kwargs):
+            snapshot = original(transaction, *args, **kwargs)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b'raspberrypi,future\0')
+            return snapshot
+
+        with mock.patch.object(core.InstallTransaction, 'snapshot', changed_board):
+            with self.assertRaises(installer.ControllerError) as caught:
+                self.backend.run(self.request(wol_interface='enp1s0'), ROOT, self.hashes)
+        self.assertEqual(caught.exception.code, 'aborted')
+        self.assertEqual(caught.exception.failure_stage, 'wol_hardware')
+        self.assertFalse(self.installed_paths().location(core.WOL_DROPIN).exists())
+        self.assertEqual(self.services.user_preflights, 0)
+        self.assertEqual(self.services.activations, [])
+        self.assertEqual(self.store.public_status()['privileged_transaction_state'], 'none')
+
     def test_internal_wol_plan_is_applied_after_verification(self):
         intent = {"fixture": "WOL intent"}
         calls = []
