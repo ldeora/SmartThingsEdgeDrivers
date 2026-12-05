@@ -1,8 +1,8 @@
 -- D8b2b1: native version reporting and manual update acknowledgement.
--- No live caller yet. Only identity/current-endpoint verified info may be
--- observed; integration must invalidate on endpoint/identity changes.
+-- Only identity/current-endpoint verified info may be observed.
+-- Discovery invalidates; the verified health/metadata poll observes.
 -- No installer, HTTP request, wake or power action is performed here.
-local caps=require "st.capabilities"
+local sdk_ok,caps=pcall(require,"st.capabilities")
 local log=require "log"
 local C=require "computerhost.constants"
 local U=require "computerhost.util"
@@ -10,7 +10,7 @@ local Policy=require "computerhost.wake_policy"
 local Update=require "computerhost.update_policy"
 local inventory=require "computerhost.agent_update_targets"
 local M={}
-local ok,FW=pcall(function() return caps.firmwareUpdate end)
+local ok,FW=pcall(function() return sdk_ok and caps.firmwareUpdate or nil end)
 if not ok then FW=nil end
 
 local OBSERVED="computerhost_firmware_observation_v1"
@@ -19,6 +19,12 @@ local PUBLISHED="computerhost_firmware_published_"
 -- Write-ahead safety marker, NOT a durable event-deduplication cache.
 -- Set before an offer can be emitted; clear only after successful retraction.
 local RETRACTION="computerhost_firmware_retraction_required_v1"
+local ENDPOINT="computerhost_firmware_endpoint_v1"
+local RECOVERY="computerhost_firmware_recovery_v1"
+local GENERATION="computerhost_firmware_endpoint_generation"
+local TIMER="computerhost_firmware_deadline_timer"
+local BUSY="computerhost_firmware_publication_busy"
+local SHA=require "computerhost.sha256"
 M.REQUEST_TIMEOUT=30*60
 
 function M.available()
@@ -63,15 +69,23 @@ local function save_observation(device,id,observation)
   end
 end
 
+function M.cancel_deadline(device)
+  local token=device:get_field(TIMER)
+  if not token then return end
+  -- Invalidate the callback before cancellation; cancellation can fail.
+  device:set_field(TIMER,nil)
+  if token.handle then pcall(function() device.thread:cancel_timer(token.handle) end) end
+end
+
 local function clear_request(device)
   if device:get_field(REQUEST)~=nil then device:set_field(REQUEST,nil,{persist=true}) end
+  M.cancel_deadline(device)
 end
 
 -- Preserve the last verified installed version for display but revoke the
 -- old offer, even when fresh metadata has no valid version. No recovery of
 -- an offer from cached evidence until another verified observation.
 function M.invalidate(device)
-  if not FW then return false end
   return protect(function()
     local previous,id=read_observation(device)
     if previous then
@@ -82,6 +96,70 @@ function M.invalidate(device)
     end
     clear_request(device)
   end)
+end
+
+local function tracked(device)
+  return M.supported(device) or device:get_field(OBSERVED)~=nil
+    or device:get_field(REQUEST)~=nil or device:get_field(RETRACTION)~=nil
+    or device:get_field(ENDPOINT)~=nil
+end
+
+-- Persist the revoked observation BEFORE discovery promotes an address
+-- or clears a conflict. The marker also requests one recovery read.
+function M.invalidate_endpoint(device)
+  if not tracked(device) then return true end
+  if not M.invalidate(device) then return false end
+  return protect(function()
+    if device:get_field(RECOVERY)~=true then
+      device:set_field(RECOVERY,true,{persist=true})
+    end
+    local previous=device:get_field(GENERATION)
+    device:set_field(GENERATION,(tonumber(previous) or 0)+1)
+  end)
+end
+
+-- A digest of the effective endpoint and override mode is a change
+-- detector, not authentication or a secret. Do not retain another raw
+-- host/address preference in firmware storage. No network request.
+local function endpoint_fingerprint(device)
+  local host=device:get_field(C.FIELD_HOST)
+  local port=device:get_field(C.FIELD_PORT) or C.DEFAULT_PORT
+  local override=U.host_override(device)
+  if override then host,port=U.parse_host_port(override,port) end
+  if type(host)~="string" or #host>1024 or not U.nonempty(host) then return "unknown" end
+  return SHA.hex(SHA.digest((override and "manual:" or "automatic:")..
+    tostring(#host)..":"..host..":"..tostring(port)))
+end
+
+-- Run before using cached eligibility and after yielding I/O. A changed
+-- preference may be visible before infoChanged, or while the hub was down.
+function M.sync_endpoint(device)
+  if not tracked(device) then return true end
+  local success,result=pcall(function()
+    local current=endpoint_fingerprint(device)
+    if device:get_field(ENDPOINT)==current then return true end
+    if not M.invalidate_endpoint(device) then return false end
+    device:set_field(ENDPOINT,current,{persist=true})
+    return true
+  end)
+  if not success then log.error("Computer Host firmware endpoint tracking failed") end
+  return success and result==true
+end
+
+function M.generation(device)
+  return device:get_field(GENERATION) or 0
+end
+
+function M.recovery_needed(device)
+  return M.supported(device) and device:get_field(RECOVERY)==true
+end
+
+-- One exceptional attempt after a confirmed health response, not an
+-- unbounded per-poll retry on missing or invalid info.
+function M.recovery_attempted(device,generation)
+  if M.generation(device)==generation and device:get_field(RECOVERY)==true then
+    device:set_field(RECOVERY,nil,{persist=true})
+  end
 end
 
 function M.observe(device,info)
@@ -125,6 +203,47 @@ local function waiting(device,result,platform,id)
   return true
 end
 
+-- Arm once for the original persisted request deadline. A stale callback
+-- cannot affect a replacement request, even if cancellation failed.
+local function remaining(request)
+  local at
+  if type(request)=="string" and #request<=160 then at=request:match(":(%d+)$") end
+  local started=tonumber(at)
+  local now=os.time()
+  if not started or started%1~=0 or started>now then return 0 end
+  return math.max(0,started+M.REQUEST_TIMEOUT-now)
+end
+
+function M.deadline_due(device)
+  local request=device:get_field(REQUEST)
+  return M.supported(device) and request~=nil and remaining(request)==0
+end
+
+function M.arm_deadline(device,expire)
+  if not M.supported(device) then M.cancel_deadline(device); return end
+  local request=device:get_field(REQUEST)
+  if request==nil then M.cancel_deadline(device); return end
+  local previous=device:get_field(TIMER)
+  if previous and previous.request==request then return end
+  M.cancel_deadline(device)
+  local token={request=request}
+  device:set_field(TIMER,token)
+  local ok,handle=pcall(function()
+    return device.thread:call_with_delay(remaining(request),function()
+      if device:get_field(TIMER)~=token or device:get_field(REQUEST)~=request then return end
+      device:set_field(TIMER,nil)
+      -- Early callback (wall-clock correction): rearm the same deadline.
+      if remaining(request)>0 then M.arm_deadline(device,expire); return end
+      expire()
+    end,"Computer Host firmware deadline")
+  end)
+  if ok and handle then token.handle=handle
+  else
+    device:set_field(TIMER,nil)
+    log.error("Computer Host firmware deadline scheduling failed")
+  end
+end
+
 -- Call before publishing at the timeout boundary; a final verified metadata
 -- read may establish completion. Ordinary polls must retain their cadence.
 function M.needs_metadata(device,reason)
@@ -132,9 +251,14 @@ function M.needs_metadata(device,reason)
     (reason=="firmware check" or device:get_field(REQUEST)~=nil)
 end
 
+function M.busy(device)
+  return device:get_field(BUSY)==true
+end
+
 function M.publish(device,force)
-  if not M.supported(device) then return false end
-  return protect(function()
+  if not M.supported(device) or M.busy(device) then return false end
+  device:set_field(BUSY,true)
+  local success=protect(function()
     -- Conflict/unconfirmed endpoints cannot retain a previous offer. Normal
     -- transport failure alone is not evidence that the version changed.
     local had_request=device:get_field(REQUEST)~=nil
@@ -187,6 +311,8 @@ function M.publish(device,force)
     emit("state",state,function() return FW.state[state]() end,must_retract)
     if not result.upgrade then clear_retraction() end
   end)
+  device:set_field(BUSY,nil)
+  return success
 end
 
 -- Acknowledgement only; the user installs on the host. A duplicate request
@@ -207,11 +333,11 @@ function M.request(_,device,_command)
   end)
 end
 
-function M.register_handlers(handlers,check)
+function M.register_handlers(handlers,check,request)
   if not FW then return end
   handlers[FW.ID]={
     [FW.commands.checkForFirmwareUpdate.NAME]=check,
-    [FW.commands.updateFirmware.NAME]=M.request,
+    [FW.commands.updateFirmware.NAME]=request or M.request,
   }
 end
 
