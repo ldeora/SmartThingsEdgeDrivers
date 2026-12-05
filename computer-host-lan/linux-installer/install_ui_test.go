@@ -506,7 +506,7 @@ func TestUnknownWOLCompletion(t *testing.T) {
 }
 
 func TestRetainedStateRequiresExplicitReuseConsent(t *testing.T) {
-	inspect := strings.Replace(fixtureInspect, `"detected":true`, `"detected":false,"retained_state_present":true`, 1)
+	inspect := strings.Replace(pcInspectionFixture(), `"detected":true`, `"detected":false,"retained_state_present":true`, 1)
 	inspect = strings.Replace(inspect, `"service_file":"present"`, `"service_file":"absent"`, 1)
 	inspect = strings.Replace(inspect, `"power_dropin":"present"`, `"power_dropin":"absent"`, 1)
 	inspect = strings.Replace(inspect, `"agent_service_state":"active"`, `"agent_service_state":"unknown"`, 1)

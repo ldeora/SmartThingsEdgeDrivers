@@ -16,6 +16,12 @@ import (
 
 const fixtureInspect = `{"schema_version":1,"operation":"inspect","mode":"read_only","checks":[{"id":"linux","status":"passed"},{"id":"python_3_10_plus","status":"passed"},{"id":"avahi_discovery","status":"passed"}],"python":{"selected_interpreter":"/usr/bin/python3.11","version_supported":true},"avahi":{"services_directory":"present","daemon_state":"active"},"installation":{"detected":true,"service_file":"present","power_dropin":"present","avahi_service_file":"absent","agent_service_state":"active","agent_service_enabled":"enabled"},"privileged_transaction_state":"unknown","identity_preserved":"not_verified","secrets_included":false}`
 
+// Use explicit PC evidence for ordinary wizard fixtures. Keep fixtureInspect
+// without the optional field for legacy and decoder contract tests.
+func pcInspectionFixture() string {
+	return strings.TrimSuffix(fixtureInspect, "}") + `,"hardware":{"board":"absent","wake_on_lan":"unknown","suspend":"unknown"}}`
+}
+
 const fixturePlan = `{"schema_version":1,"operation":"plan","mode":"read_only","changes":[{"path":"/opt/linux-host-agent/linux_host_agent.py","action":"replace"},{"path":"/etc/systemd/system/linux-host-agent.service","action":"replace"}],"selected_python":"/usr/bin/python3.11","power_option":"%s","wol_interface_requested":%s,"privileged_transaction_state":"unknown","runtime_verified":false,"changes_applied":false,"secrets_included":false}`
 
 // Explicit test doubles, not the real system's launcher or service files.
@@ -40,7 +46,7 @@ func fixtureClient(t *testing.T) apiClient {
 case "$1" in
   inspect)
     cat <<'JSON'
-` + fixtureInspect + `
+` + pcInspectionFixture() + `
 JSON
     ;;
   plan)
@@ -487,6 +493,7 @@ func TestFreshWiredDefaultRespectsHardwareEvidence(t *testing.T) {
 			}
 			info.Installation.Detected = false
 			info.Installation.PowerDropin = "absent"
+			info.Hardware = nil
 			if tc.board != "" {
 				capability := "unknown"
 				if tc.board == "pi" {
@@ -588,5 +595,60 @@ func TestBundledAPIUsesShellButExternalAPIKeepsDirectExecution(t *testing.T) {
 	got, err := bundled.call("inspect")
 	if err != nil || string(got) != "ok" {
 		t.Fatalf("bundled shell backend failed: %q, %v", got, err)
+	}
+}
+
+func TestHardwareAwareAccessibleSetupAndBack(t *testing.T) {
+	for _, board := range []string{"absent", "non_pi", "pi", "unknown", ""} {
+		t.Run(board, func(t *testing.T) {
+			api := fixtureClient(t)
+			info, err := api.inspect()
+			if err != nil {
+				t.Fatal(err)
+			}
+			info.Installation.Detected = false
+			info.Installation.PowerDropin = "absent"
+			info.Hardware = nil
+			if board != "" {
+				capability := "unknown"
+				if board == "pi" {
+					capability = "unsupported"
+				}
+				info.Hardware = &installerHardware{Board: board, WakeOnLAN: capability, Suspend: capability}
+			}
+			allowed := board == "absent" || board == "non_pi"
+			s := newLiveSelectionWithNIC(api, info, nil, func(string) string {
+				if !allowed {
+					t.Fatal("unavailable WOL must not suggest a NIC")
+				}
+				return "LAN0"
+			})
+			input := "s\nk\nback\ny\nINSTALL\nnext-line\n"
+			if allowed {
+				input = "s\ny\nk\nback\nk\nINSTALL\nnext-line\n"
+			}
+			reader := strings.NewReader(input)
+			var out bytes.Buffer
+			called := false
+			err = runLiveAccessibleSelection(reader, &out, s, true, func(s *liveSelection) error {
+				called = true
+				req, err := approvedRootRequest(s)
+				if err != nil || req.Power != "enable" || req.WOLInterface != nil || req.WOLPlanDigest != "" {
+					t.Fatalf("unexpected request: %+v (%v)", req, err)
+				}
+				return nil
+			})
+			if err != nil || !called || reader.Len() != len("next-line\n") {
+				t.Fatalf("setup failed or consumed later input: %v\n%s", err, out.String())
+			}
+			if strings.Contains(out.String(), "[c] configure") != allowed ||
+				strings.Contains(out.String(), "[p] pin interface") != allowed ||
+				strings.Contains(out.String(), "Shutdown is one-way") != (board == "pi") {
+				t.Fatal(out.String())
+			}
+			if !allowed && !strings.Contains(out.String(), info.Hardware.wolUnavailable()) {
+				t.Fatal("review did not disclose preserved WOL settings")
+			}
+		})
 	}
 }

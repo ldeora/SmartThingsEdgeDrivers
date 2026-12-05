@@ -139,6 +139,7 @@ type wizardLayout struct {
 	width, height int
 	monochrome    bool
 	installing    bool
+	powerOnly     bool
 	groups        []*huh.Group
 }
 
@@ -175,6 +176,9 @@ func (l *wizardLayout) sidebarLine(stage, row int) string {
 	} else if row >= 2 && row < 6 {
 		i := row - 2
 		label = []string{"Welcome", "Hub", "Power & WOL", "Review"}[i]
+		if i == 2 && l.powerOnly {
+			label = "Power"
+		}
 		marker := "  "
 		if i == stage {
 			marker, fg, bg, bold = "> ", uiSelected, uiHighlight, true
@@ -338,7 +342,7 @@ func newWizardScreen(s *liveSelection, installing, monochrome bool) wizardScreen
 	for _, group := range groups {
 		group.WithShowHelp(false)
 	}
-	layout := &wizardLayout{monochrome: monochrome, installing: installing, groups: groups}
+	layout := &wizardLayout{monochrome: monochrome, installing: installing, powerOnly: !s.inspection.Hardware.allowsNewWOL(), groups: groups}
 	form := huh.NewForm(groups...).WithTheme(wizardTheme(monochrome)).WithLayout(layout)
 	form.SubmitCmd = tea.Quit
 	form.CancelCmd = tea.Quit

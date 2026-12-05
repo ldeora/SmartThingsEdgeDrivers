@@ -70,6 +70,28 @@ func (h *installerHardware) valid() bool {
 	return true
 }
 
+// This mirrors the read-only plan policy, not a claim of NIC support.
+func (h *installerHardware) allowsNewWOL() bool {
+	return h != nil && (h.Board == "absent" || h.Board == "non_pi")
+}
+
+func (h *installerHardware) powerWarning() string {
+	if h.allowsNewWOL() {
+		return ""
+	}
+	if h != nil && h.Board == "pi" {
+		return "Shutdown is one-way: SmartThings cannot wake this Pi. Arrange a local way to power it on."
+	}
+	return "Wake and suspend are not confirmed. Shutdown may require local power-on."
+}
+
+func (h *installerHardware) wolUnavailable() string {
+	if h != nil && h.Board == "pi" {
+		return "Wake-on-LAN unsupported on Raspberry Pi; existing settings unchanged."
+	}
+	return "Wake-on-LAN not confirmed; existing settings unchanged."
+}
+
 func (h *installerHardware) description() string {
 	if h == nil {
 		return "Hardware classification: unknown (not reported)"
@@ -625,15 +647,22 @@ func livePowerOptions(info apiInspect) []huh.Option[string] {
 			huh.NewOption("Turn power control off (monitor only)", "disabled"),
 		}
 	}
+	label := "Allow shutdown, restart and suspend from SmartThings"
+	if !info.Hardware.allowsNewWOL() {
+		label = "Allow shutdown and restart from SmartThings"
+	}
 	return []huh.Option[string]{
 		huh.NewOption("Monitor only — no shutdown or restart (recommended)", "keep"),
-		huh.NewOption("Allow shutdown, restart and suspend from SmartThings", "enabled"),
+		huh.NewOption(label, "enabled"),
 	}
 }
 
 func (s *liveSelection) friendlyPower() string {
 	switch s.powerChoice {
 	case "enabled":
+		if !s.inspection.Hardware.allowsNewWOL() {
+			return "Allow shutdown and restart (requires authentication)"
+		}
 		return "Allow shutdown, restart and suspend (requires authentication)"
 	case "disabled":
 		return "Monitoring only (power control off)"
@@ -687,10 +716,16 @@ func (s *liveSelection) preview() string {
 	fmt.Fprintln(&b, "Your SmartThings setup")
 	fmt.Fprintln(&b, "  Hub:           "+s.selectedHub())
 	fmt.Fprintln(&b, "  Power control: "+s.friendlyPower())
+	if warning := s.inspection.Hardware.powerWarning(); warning != "" &&
+		(s.powerChoice == "enabled" || (s.powerChoice == "keep" && s.inspection.Installation.PowerDropin == "present")) {
+		fmt.Fprintln(&b, "WARNING: "+warning)
+	}
 	if p.RetainedStateCandidate {
 		fmt.Fprintln(&b, retainedReuseNotice)
 	}
-	if p.WOLPreviewSkipped {
+	if !s.inspection.Hardware.allowsNewWOL() && !p.WOLInterfaceRequested {
+		fmt.Fprintln(&b, "  "+s.inspection.Hardware.wolUnavailable())
+	} else if p.WOLPreviewSkipped {
 		fmt.Fprintln(&b, "  Wake-on-LAN: Left unchanged — the network policy could not be safely checked. You can enable it later by running the installer again.")
 	} else if s.wolChoice == "configure" && p.WOLPolicy != nil {
 		fmt.Fprintln(&b, p.WOLPolicy.description())
@@ -727,6 +762,31 @@ func liveFormGroups(s *liveSelection, installing bool, reviewChoice *bool) []*hu
 		reviewDescription = func() string { return s.installPreview() }
 		welcome = s.installationSummary()
 	}
+	powerHelp := "Monitoring works without power control. Upgrades keep the current setting unless you change it."
+	if warning := s.inspection.Hardware.powerWarning(); warning != "" {
+		powerHelp = "Monitoring works without power control. " + warning
+	}
+	power := huh.NewSelect[string]().
+		Key("power").
+		Title("What should SmartThings be allowed to do?").
+		Description(powerHelp).
+		Options(livePowerOptions(s.inspection)...).
+		Value(&s.powerChoice)
+	powerGroup := huh.NewGroup(power)
+	if s.inspection.Hardware.allowsNewWOL() {
+		powerGroup = huh.NewGroup(power,
+			huh.NewSelect[string]().
+				Key("wol").
+				Title("Wake-on-LAN").
+				Description("Configure is recommended for new wired computers; Keep for upgrades. Hardware support is checked after authorization.").
+				Options(
+					huh.NewOption("Keep existing WOL configuration (recommended)", "keep"),
+					huh.NewOption("Configure persistent Wake-on-LAN", "configure"),
+					huh.NewOption("Leave WOL unchanged", "leave"),
+					huh.NewOption("Pin interface only (advanced)", "pin"),
+				).Value(&s.wolChoice),
+		)
+	}
 	return []*huh.Group{
 		huh.NewGroup(
 			huh.NewSelect[string]().
@@ -762,24 +822,7 @@ func liveFormGroups(s *liveSelection, installing bool, reviewChoice *bool) []*hu
 				}).
 				Value(&s.hubManual),
 		).Title("Hub address").WithHideFunc(func() bool { return s.hubChoice != "manual" }),
-		huh.NewGroup(
-			huh.NewSelect[string]().
-				Key("power").
-				Title("What should SmartThings be allowed to do?").
-				Description("Monitoring works without power control. Upgrades keep the current setting unless you change it.").
-				Options(livePowerOptions(s.inspection)...).
-				Value(&s.powerChoice),
-			huh.NewSelect[string]().
-				Key("wol").
-				Title("Wake-on-LAN").
-				Description("Configure is recommended for new wired computers; Keep for upgrades. Hardware support is checked after authorization.").
-				Options(
-					huh.NewOption("Keep existing WOL configuration (recommended)", "keep"),
-					huh.NewOption("Configure persistent Wake-on-LAN", "configure"),
-					huh.NewOption("Leave WOL unchanged", "leave"),
-					huh.NewOption("Pin interface only (advanced)", "pin"),
-				).Value(&s.wolChoice),
-		).Title("3. Power control"),
+		powerGroup.Title("3. Power control"),
 		huh.NewGroup(
 			huh.NewInput().
 				Key("network").
@@ -788,7 +831,9 @@ func liveFormGroups(s *liveSelection, installing bool, reviewChoice *bool) []*hu
 				Placeholder("e.g. enp1s0f0").
 				Validate(validateNICInput).
 				Value(&s.wolNIC),
-		).Title("Network details").WithHideFunc(func() bool { return s.wolChoice != "pin" && s.wolChoice != "configure" }),
+		).Title("Network details").WithHideFunc(func() bool {
+			return !s.inspection.Hardware.allowsNewWOL() || (s.wolChoice != "pin" && s.wolChoice != "configure")
+		}),
 		huh.NewGroup(
 			huh.NewConfirm().
 				Key("review").
@@ -815,7 +860,7 @@ func liveFormGroups(s *liveSelection, installing bool, reviewChoice *bool) []*hu
 
 func defaultWOLChoice(existing bool, wiredNIC string, hardware *installerHardware) string {
 	// Missing observations from older read-only backends are inconclusive.
-	if hardware != nil && (hardware.Board == "absent" || hardware.Board == "non_pi") && !existing && wiredNIC != "" {
+	if hardware.allowsNewWOL() && !existing && wiredNIC != "" {
 		return "configure"
 	}
 	return "keep"
@@ -834,6 +879,9 @@ func newLiveSelectionWithNIC(api apiClient, info apiInspect, hubs []discoveredHu
 		allowWOLFallback: !info.Installation.Detected,
 	}
 	s.recordHubChoice(s.hubChoice)
+	if !info.Hardware.allowsNewWOL() {
+		return s
+	}
 	if len(hubs) > 0 {
 		s.wolNIC = suggest(hubs[0].IPv4)
 	} else {
@@ -888,6 +936,7 @@ func runLiveAccessibleWithHubsMode(reader io.Reader, writer io.Writer, api apiCl
 func runLiveAccessibleSelection(reader io.Reader, writer io.Writer, s *liveSelection,
 	installing bool, onConfirm func(*liveSelection) error) error {
 	hubs := s.hubs
+	wolAvailable := s.inspection.Hardware.allowsNewWOL()
 	if installing {
 		s.firewalldActive = firewalldRunning()
 		fmt.Fprintln(writer, "COMPUTER HOST LAN — LINUX INSTALLATION (PLAIN TEXT)")
@@ -923,12 +972,21 @@ func runLiveAccessibleSelection(reader io.Reader, writer io.Writer, s *liveSelec
 		case 2:
 			fmt.Fprintln(writer, "\n2. Power control")
 			fmt.Fprintln(writer, "Monitoring does not require shutdown or restart permissions.")
+			if warning := s.inspection.Hardware.powerWarning(); warning != "" {
+				fmt.Fprintln(writer, "WARNING:", warning)
+			}
 			if s.inspection.Installation.PowerDropin == "present" {
 				fmt.Fprint(writer, "[k] keep existing power control (default), [n] turn off: ")
+			} else if !wolAvailable {
+				fmt.Fprint(writer, "[k] monitor only (default), [y] allow shutdown/restart: ")
 			} else {
 				fmt.Fprint(writer, "[k] monitor only (default), [y] allow shutdown/restart/suspend: ")
 			}
 		case 3:
+			if !wolAvailable {
+				step = 5
+				continue
+			}
 			fmt.Fprintf(writer, "Wake-on-LAN: [k] keep, [c] configure, [l] leave unchanged, [p] pin interface only (Enter: %s): ", s.wolChoice)
 		case 4:
 			if s.wolChoice != "pin" && s.wolChoice != "configure" {
@@ -987,7 +1045,10 @@ func runLiveAccessibleSelection(reader io.Reader, writer io.Writer, s *liveSelec
 			} else {
 				fmt.Fprintln(writer, "Already at the first step.")
 			}
-			if step == 4 && s.wolChoice != "pin" && s.wolChoice != "configure" {
+			if step == 4 && (!wolAvailable || (s.wolChoice != "pin" && s.wolChoice != "configure")) {
+				step--
+			}
+			if step == 3 && !wolAvailable {
 				step--
 			}
 			if step == 1 && s.hubChoice != "manual" {
@@ -1017,7 +1078,7 @@ func runLiveAccessibleSelection(reader io.Reader, writer io.Writer, s *liveSelec
 			}
 			if valid {
 				s.recordHubChoice(s.hubChoice)
-				if strings.HasPrefix(s.hubChoice, "discovered:") {
+				if wolAvailable && strings.HasPrefix(s.hubChoice, "discovered:") {
 					if name := suggestedNIC(strings.TrimPrefix(s.hubChoice, "discovered:")); name != "" && s.wolChoice == "keep" {
 						s.wolNIC = name
 					}
@@ -1029,8 +1090,10 @@ func runLiveAccessibleSelection(reader io.Reader, writer io.Writer, s *liveSelec
 			} else {
 				s.hubManual = raw
 				s.recordHubManual(raw)
-				if name := suggestedNIC(raw); name != "" && s.wolChoice == "keep" {
-					s.wolNIC = name
+				if wolAvailable {
+					if name := suggestedNIC(raw); name != "" && s.wolChoice == "keep" {
+						s.wolNIC = name
+					}
 				}
 			}
 		case 2:

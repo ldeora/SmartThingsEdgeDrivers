@@ -244,3 +244,57 @@ func TestWizardReviewDefaultAndExplicitCancel(t *testing.T) {
 		}
 	}
 }
+
+// Both native and framed forms share the same groups. Exercise actual
+// focus navigation, including Back from Review over the hidden NIC group.
+func TestHardwareAwareWizardNavigation(t *testing.T) {
+	for _, board := range []string{"absent", "non_pi", "pi", "unknown", ""} {
+		t.Run(board, func(t *testing.T) {
+			_, s := fixtureWizard(t, true)
+			s.inspection.Installation.Detected = false
+			s.inspection.Installation.PowerDropin = "absent"
+			s.inspection.Hardware = nil
+			if board != "" {
+				capability := "unknown"
+				if board == "pi" {
+					capability = "unsupported"
+				}
+				s.inspection.Hardware = &installerHardware{Board: board, WakeOnLAN: capability, Suspend: capability}
+			}
+			m := newWizardScreen(s, true, true)
+			m.Update(tea.WindowSizeMsg{Width: 110, Height: 40})
+			for _, want := range []string{"hub", "power"} {
+				deliverFormMessage(t, m.form, huh.NextField())
+				if got := m.form.GetFocusedField().GetKey(); got != want {
+					t.Fatalf("got %s, want %s", got, want)
+				}
+			}
+			allowed := board == "absent" || board == "non_pi"
+			powerView, fits := m.layout.render(m.form)
+			if !fits || strings.Contains(powerView, "Shutdown is one-way") != (board == "pi") {
+				t.Fatal(powerView)
+			}
+			if !allowed && strings.Contains(powerView, "Allow shutdown, restart and suspend") {
+				t.Fatal("unsupported or unconfirmed action advertised")
+			}
+			deliverFormMessage(t, m.form, huh.NextField())
+			if allowed {
+				if m.form.GetFocusedField().GetKey() != "wol" {
+					t.Fatal("PC WOL field lost")
+				}
+				deliverFormMessage(t, m.form, huh.NextField())
+			}
+			if m.form.GetFocusedField().GetKey() != "review" {
+				t.Fatal("Review not reached")
+			}
+			deliverFormMessage(t, m.form, huh.PrevField())
+			want := "power"
+			if allowed {
+				want = "wol"
+			}
+			if m.form.GetFocusedField().GetKey() != want {
+				t.Fatal("Back reached a hidden field")
+			}
+		})
+	}
+}
