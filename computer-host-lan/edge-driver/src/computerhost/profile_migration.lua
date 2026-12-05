@@ -140,7 +140,8 @@ local function journal(device,id)
         or (entry.source_name==WINDOWS and entry.target~=WINDOWS)
         or (entry.source_name==LINUX and entry.target==WINDOWS)
         or (entry.source_name==entry.target and entry.source_final)
-        or (entry.state~="requested" and entry.state~="failed" and entry.state~="complete")
+        or (entry.state~="requested" and entry.state~="failed" and entry.state~="complete"
+            and entry.state~="mismatch" and entry.state~="superseded")
         or (entry.state=="complete" and not U.uuid_valid(entry.result))
         or (entry.state~="complete" and entry.result~=nil) then return nil end
     local key=entry.package..":"..entry.target
@@ -152,8 +153,17 @@ local function journal(device,id)
   end
   if count~=max_index then return nil end
   for k=1,count-1 do
-    if copy[k].state~="complete" then return nil end
+    local previous,next_entry=copy[k],copy[k+1]
+    local ordering=Update.compare(previous.package,next_entry.package)
+    if not ordering or ordering>0 then return nil end
+    if previous.state=="superseded" then
+      if ordering~=-1 or previous.target~=next_entry.target
+          or previous.source~=next_entry.source
+          or previous.source_name~=next_entry.source_name
+          or previous.source_final~=next_entry.source_final then return nil end
+    elseif previous.state~="complete" then return nil end
   end
+  if count>0 and copy[count].state=="superseded" then return nil end
   return copy
 end
 
@@ -171,8 +181,9 @@ function M.reconcile(device,package)
   if not entries then return "blocked" end
   local last=entries[#entries]
   if not last then return "none" end
-  if last.state~="requested" then return last.state end
-  if last.package~=package then return "blocked" end
+  if last.state~="requested" and last.state~="failed" then return last.state end
+  -- Completion is an observed profile fact, not a package-version fact.
+  -- An SDK failure does not prove that the asynchronous request did not land.
   if Policy.endpoint_error(device) then return "blocked" end
   local restriction=device:get_field(RESTRICTED)
   if restriction~=nil and restriction~=id then return "blocked" end
@@ -189,10 +200,10 @@ function M.reconcile(device,package)
   -- Same source ID may simply mean the asynchronous cloud request has not
   -- taken effect. Any different unexpected profile is a terminal mismatch.
   if profile_id==last.source and name==last.source_name and final==last.source_final then
-    return "requested"
+    return last.state
   end
-  last.state="failed"; save(device,entries)
-  return "failed"
+  last.state="mismatch"; save(device,entries)
+  return "mismatch"
 end
 
 -- Make at most one asynchronous metadata request per exact release version
@@ -208,7 +219,7 @@ function M.ensure(device,info,package)
   if not target then return "blocked" end
   local id=bound_identity(device)
   local state=M.reconcile(device,package)
-  if state=="blocked" or state=="requested" or state=="failed" then return state end
+  if state=="blocked" or state=="mismatch" then return state end
   local name,final,profile_id=M.inspect(device.profile)
   if not name then return "blocked" end
   if name==target and final then return "already_final" end
@@ -219,6 +230,22 @@ function M.ensure(device,info,package)
   end
   local entries=journal(device,id)
   if not entries or #entries>=MAX_ATTEMPTS then return "blocked" end
+  local last=entries[#entries]
+  if last then
+    local ordering=Update.compare(last.package,package)
+    if not ordering or ordering>0 then return "blocked" end
+    if last.state=="requested" or last.state=="failed" then
+      -- A later qualified package may retry the SAME target from the exact
+      -- original source. Never issue competing targets while an earlier
+      -- cloud request may still land; resolve that case with the maintainer.
+      if ordering~=-1 or last.target~=target or last.source~=profile_id
+          or last.source_name~=name or last.source_final~=final then
+        if ordering==0 then return last.state end
+        return "blocked"
+      end
+      last.state="superseded"
+    elseif last.state~="complete" then return "blocked" end
+  end
   for _,entry in ipairs(entries) do
     if entry.package==package and entry.target==target then return "blocked" end
   end
@@ -226,7 +253,9 @@ function M.ensure(device,info,package)
   local entry={id=id,package=package,target=target,source=profile_id,
     source_name=name,source_final=final,state="requested"}
   entries[#entries+1]=entry
-  -- Durable consumption before mutation, including a crash or SDK throw.
+  -- Request persistent storage before mutation. The old attempt's
+  -- supersession and the new attempt are written together. Hub crash
+  -- durability/order must be established in physical qualification.
   save(device,entries)
   local ok,result,err=pcall(device.try_update_metadata,device,{profile=target})
   if not ok or result==false or (result==nil and err~=nil) then
