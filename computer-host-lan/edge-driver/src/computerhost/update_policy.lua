@@ -64,41 +64,57 @@ local function inventory_valid(inventory)
 end
 M.inventory_valid=inventory_valid
 
-local function target_for(platform,policy,targets)
+-- Normalize decoded evidence into a finite, non-sensitive class. This is
+-- also the only eligibility evidence that a device may persist. Never
+-- persist the raw hardware object, feature list, model or endpoint.
+local function evidence_class(platform,policy)
   if policy.target_state=="reported" then
-    -- Canonical architecture alone is not sufficient ABI evidence.
     if policy.userspace_bits~=64 or not platforms[platform][policy.architecture] then
-      return nil,"unsupported_or_unverified_abi"
+      return "unsupported_or_unverified_abi"
     end
-    return targets[policy.architecture],"reported"
+    return policy.architecture=="amd64" and "reported_amd64" or "reported_arm64"
   end
   if policy.target_state=="legacy" and platform=="windows" then
-    -- Historical publication scope: only x64 Windows installers.
-    return targets.amd64,"legacy_windows"
+    return "legacy_windows"
   end
   if platform=="linux" and (policy.target_state=="legacy" or policy.target_state=="unknown") then
-    -- A platform-wide manual offer, never a binary choice. Incomplete
-    -- inventory or unequal versions cannot support unknown Linux.
+    return "complete_linux"
+  end
+  return "ineligible_hardware"
+end
+
+function M.observation(info)
+  if type(info)~="table" or not platforms[info.platform]
+      or not parse(info.agent_version,true) then return nil end
+  return {platform=info.platform,current=info.agent_version,
+    evidence=evidence_class(info.platform,Hardware.parse(info))}
+end
+
+local function target_for(platform,evidence,targets)
+  if evidence=="reported_amd64" then return targets.amd64,"reported" end
+  if evidence=="reported_arm64" and platform=="linux" then return targets.arm64,"reported" end
+  if evidence=="legacy_windows" and platform=="windows" then return targets.amd64,"legacy_windows" end
+  if evidence=="complete_linux" and platform=="linux" then
     if targets.amd64 and targets.amd64==targets.arm64 then
       return targets.amd64,"complete_linux"
     end
     return nil,"incomplete_linux"
   end
+  if evidence=="unsupported_or_unverified_abi" then return nil,evidence end
   return nil,"ineligible_hardware"
 end
 
 -- Valid installed versions remain displayable without an eligible target.
--- Returns nil only for invalid platform/version, never substitutes a
--- driver version. "target" is an eligible package version (not a URL).
-function M.resolve(info,inventory)
-  if type(info)~="table" or not platforms[info.platform] then return nil end
-  local current=info.agent_version
+-- A corrupt or cross-platform stored class cannot enable an offer.
+function M.resolve_observation(observation,inventory)
+  if type(observation)~="table" or not platforms[observation.platform] then return nil end
+  local current=observation.current
   local parsed,rank=parse(current,true)
   if not parsed then return nil end
   local result={current=current,available=current,upgrade=false,reason="no_inventory"}
   if not inventory_valid(inventory) then return result end
-  local policy=Hardware.parse(info)
-  local target,reason=target_for(info.platform,policy,inventory.targets[info.platform] or {})
+  local target,reason=target_for(observation.platform,observation.evidence,
+    inventory.targets[observation.platform] or {})
   result.reason=reason
   if not target then return result end
   result.target=target
@@ -112,6 +128,10 @@ function M.resolve(info,inventory)
     result.reason="equal_or_newer"
   end
   return result
+end
+
+function M.resolve(info,inventory)
+  return M.resolve_observation(M.observation(info),inventory)
 end
 
 return M
