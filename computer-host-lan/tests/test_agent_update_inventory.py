@@ -38,8 +38,26 @@ class UpdateInventoryTests(unittest.TestCase):
         self.tag = {"ref": "refs/tags/" + self.base, "object": {"type": "commit", "sha": COMMIT}}
         self.release = {"id": 123, "tag_name": self.base, "draft": False,
                         "prerelease": True, "published_at": "2026-12-05T00:00:00Z", "assets": []}
+        self.write_source_archive()
+
+    def write_source_archive(self, *, release_manifest=None, omit=(), overrides=None):
+        entries = {
+            "release.json": (json.dumps(self.manifest).encode()
+                             if release_manifest is None else release_manifest),
+            "scripts/ci/generate_agent_update_inventory.py":
+                (ROOT / "scripts/ci/generate_agent_update_inventory.py").read_bytes(),
+            "scripts/ci/stage_edge_update_package.py":
+                (ROOT / "scripts/ci/stage_edge_update_package.py").read_bytes(),
+        }
+        entries.update(overrides or {})
+        for name in omit:
+            entries.pop(name, None)
+        entries["FILES.sha256"] = "".join(
+            f"{digest(data)}  {name}\\n" for name, data in sorted(entries.items())
+        ).encode()
         with ZipFile(self.directory / (self.base + "-source.zip"), "w") as archive:
-            archive.writestr(self.base + "/release.json", json.dumps(self.manifest))
+            for name, data in sorted(entries.items()):
+                archive.writestr(self.base + "/" + name, data)
 
     def linux(self, runtime):
         name = asset_name(self.manifest, runtime)
@@ -143,8 +161,7 @@ class UpdateInventoryTests(unittest.TestCase):
         self.manifest["release_candidate_tag"] = self.base
         self.tag["ref"] = "refs/tags/" + self.base
         self.release.update(tag_name=self.base, prerelease=False)
-        with ZipFile(self.directory / (self.base + "-source.zip"), "w") as archive:
-            archive.writestr(self.base + "/release.json", json.dumps(self.manifest))
+        self.write_source_archive()
         self.linux("linux-amd64")
         self.linux("linux-arm64")
         self.windows()
@@ -153,6 +170,28 @@ class UpdateInventoryTests(unittest.TestCase):
         self.assertEqual(targets, {"linux": {"amd64": "0.5.0", "arm64": "0.5.0"},
                                    "windows": {"amd64": "0.3.0"}})
         self.assertIn('track = "stable"', inventory.render("stable", targets))
+
+    def test_source_archive_requires_both_update_tools(self):
+        self.linux("linux-arm64")
+        self.seal()
+        self.assertEqual(self.verify(), {"linux": {"arm64": "0.5.0-beta.3"}})
+
+        missing = "scripts/ci/stage_edge_update_package.py"
+        self.write_source_archive(omit=(missing,))
+        self.seal()
+        with self.assertRaisesRegex(ValueError, "source archive missing update tooling"):
+            self.verify()
+
+    def test_source_archive_tools_must_match_exact_checkout(self):
+        self.linux("linux-arm64")
+        self.seal()
+        self.assertEqual(self.verify(), {"linux": {"arm64": "0.5.0-beta.3"}})
+
+        tool = "scripts/ci/stage_edge_update_package.py"
+        self.write_source_archive(overrides={tool: b"altered verifier"})
+        self.seal()
+        with self.assertRaisesRegex(ValueError, "does not match exact source commit"):
+            self.verify()
 
     def test_draft_track_tag_pin_and_public_asset_fail_closed(self):
         self.linux("linux-arm64")
