@@ -239,7 +239,8 @@ def verify_windows(path, manifest, commit, track):
             require(hasher.hexdigest() == digest, "Windows internal checksum mismatch")
 
 
-def verify_publication(manifest, commit, pinned_sums, directory, fetch=public_json):
+def verify_publication(manifest, commit, pinned_sums, directory, fetch=public_json, *,
+                       expected_assets=None, approved_before=None):
     """Verify public metadata AND bytes; no candidate-only or partial group fallback.
 
     Direct assets only. The historical nested Pi pilot envelope is not a
@@ -251,6 +252,12 @@ def verify_publication(manifest, commit, pinned_sums, directory, fetch=public_js
             "independently approved checksum manifest digest required")
     before = public_snapshot(manifest, commit, fetch)
     assets = before[2]
+    if expected_assets is not None:
+        require(assets == expected_assets, "publication differs from approved asset record")
+    if approved_before is not None:
+        # Both timestamps have the strict UTC format checked by the staging
+        # gate/public_snapshot; lexical order is chronological.
+        require(approved_before < before[1], "approval must precede publication")
     base = manifest["release_candidate_tag"]
     source = base + "-source.zip"
     docs = base + "-documentation.zip"
