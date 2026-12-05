@@ -1,13 +1,14 @@
 -- Developer-only diagnostic. Inspect only the profile projection.
 -- Never serialize the whole device, preferences, network data or SDK errors.
 local M={}
-local function typed(value,uuid)
+local function typed(value,uuid,version)
   local kind=type(value)
   if kind=="string" then
     -- IDs are structural tokens, not arbitrary strings. Flag unusual
     -- bytes/types without printing them; the capture is not acceptable
     -- evidence until any redaction is independently investigated.
     local valid=#value>0 and #value<=128 and value:match("^[%w_.-]+$")
+    if version then valid=valid and value:match("^%d+%.?%d*$") end
     if uuid then
       valid=valid and #value==36 and value:match("^%x%x%x%x%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%x%x%x%x%x%x%x%x$")
     end
@@ -48,7 +49,7 @@ function M.lines(profile)
         for capkey,capability in pairs(component.capabilities) do
           local cap="CAP "..prefix.." capability_key="..typed(capkey)
           if type(capability)=="table" then
-            add(cap.." id="..typed(capability.id).." version="..typed(capability.version))
+            add(cap.." id="..typed(capability.id).." version="..typed(capability.version,false,true))
           else
             add(cap.." entry="..type(capability))
           end

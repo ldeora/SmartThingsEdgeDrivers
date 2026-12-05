@@ -89,7 +89,7 @@ def stage(kind, output):
     files = {
         "config.yaml": (f"name: CHL profile capture {kind}\n"
                         f"packageKey: {package_key}\n"
-                        "permissions:\n  discovery: {}\n"
+                        "permissions:\n  lan: {}\n  discovery: {}\n"
                         "description: Isolated inert profile shape diagnostic\n").encode(),
         f"profiles/{name}.yaml": profile,
         "src/init.lua": TEMPLATE.replace("@KIND@", kind).replace("@PROFILE@", name).encode(),
