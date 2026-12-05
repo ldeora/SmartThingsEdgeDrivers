@@ -40,7 +40,7 @@ class UpdateInventoryTests(unittest.TestCase):
                         "prerelease": True, "published_at": "2026-12-05T00:00:00Z", "assets": []}
         self.write_source_archive()
 
-    def write_source_archive(self, *, release_manifest=None, omit=(), overrides=None):
+    def write_source_archive(self, *, release_manifest=None, omit=(), overrides=None, include_manifest=True):
         entries = {
             "release.json": (json.dumps(self.manifest).encode()
                              if release_manifest is None else release_manifest),
@@ -52,9 +52,10 @@ class UpdateInventoryTests(unittest.TestCase):
         entries.update(overrides or {})
         for name in omit:
             entries.pop(name, None)
-        entries["FILES.sha256"] = "".join(
-            f"{digest(data)}  {name}\n" for name, data in sorted(entries.items())
-        ).encode()
+        if include_manifest:
+            entries["FILES.sha256"] = "".join(
+                f"{digest(data)}  {name}\n" for name, data in sorted(entries.items())
+            ).encode()
         with ZipFile(self.directory / (self.base + "-source.zip"), "w") as archive:
             for name, data in sorted(entries.items()):
                 archive.writestr(self.base + "/" + name, data)
@@ -176,10 +177,21 @@ class UpdateInventoryTests(unittest.TestCase):
         self.seal()
         self.assertEqual(self.verify(), {"linux": {"arm64": "0.5.0-beta.3"}})
 
-        missing = "scripts/ci/stage_edge_update_package.py"
-        self.write_source_archive(omit=(missing,))
+        for missing in inventory.UPDATE_TOOL_PATHS:
+            with self.subTest(missing=missing):
+                self.write_source_archive(omit=(missing,))
+                self.seal()
+                with self.assertRaisesRegex(ValueError, "source archive missing update tooling"):
+                    self.verify()
+
+    def test_source_archive_requires_checksum_manifest(self):
+        self.linux("linux-arm64")
         self.seal()
-        with self.assertRaisesRegex(ValueError, "source archive missing update tooling"):
+        self.assertEqual(self.verify(), {"linux": {"arm64": "0.5.0-beta.3"}})
+
+        self.write_source_archive(include_manifest=False)
+        self.seal()
+        with self.assertRaisesRegex(ValueError, "checksum manifest missing"):
             self.verify()
 
     def test_source_archive_tools_must_match_exact_checkout(self):
