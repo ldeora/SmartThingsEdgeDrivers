@@ -64,7 +64,9 @@ class UpdateProfilePolicyTests(unittest.TestCase):
           expect(legacy,nil,legacy.agent_version,false,'no_inventory')
           expect({platform='windows',agent_version='0.2.10-rc.5'},stable,'0.3.0',true,'legacy_windows')
           expect({platform='windows',agent_version='0.2.10-rc.5'},partial,'0.2.10-rc.5',false)
-          expect(new('linux','arm64','supported',64,'0.5.0-beta.1'),partial,'0.5.0-beta.2',true,'reported')
+          -- Synthetic marked D3+ agent, not the published legacy beta.1 pilot.
+          local later={track='beta',targets={linux={arm64='0.5.0-beta.3'}}}
+          expect(new('linux','arm64','supported',64,'0.5.0-beta.2'),later,'0.5.0-beta.3',true,'reported')
           expect(new('linux','amd64','supported',64),partial,'0.4.9-rc.5',false)
           expect(new('linux','amd64','supported',64),uneven,'0.5.0',true,'reported')
           expect(new('linux','arm64','supported',64),uneven,'0.5.1',true,'reported')
@@ -87,6 +89,26 @@ class UpdateProfilePolicyTests(unittest.TestCase):
                  stable,'0.4.9',false,'ineligible_hardware')
           assert(U.resolve({platform='other',agent_version='0.4.9'},stable)==nil)
           assert(U.resolve({platform='linux',agent_version='bogus'},stable)==nil)
+        """)
+
+    def test_published_beta1_pilot_requires_complete_inventory(self):
+        # Frozen feffc36 info() advertises health, metrics and wol-metadata,
+        # without the D3 marker. This is a minimal fixture of that wire shape,
+        # not a live capture or proof of the machine's architecture.
+        self.run_lua(r"""
+          local pilot={platform='linux',agent_version='0.5.0-beta.1',
+            features={'health','metrics','wol-metadata'},power_actions={}}
+          local partial={track='beta',targets={linux={arm64='0.5.0-beta.2'}}}
+          local complete={track='beta',targets={linux={
+            amd64='0.5.0-beta.2',arm64='0.5.0-beta.2'}}}
+          assert(P.parse(pilot).target_state=='legacy')
+          assert(Q.select('linux',pilot,false)=='computer-host-linux')
+          local r=assert(U.resolve(pilot,partial))
+          assert(r.current=='0.5.0-beta.1' and r.available==r.current
+            and not r.upgrade and not r.target and r.reason=='incomplete_linux')
+          r=assert(U.resolve(pilot,complete))
+          assert(r.current=='0.5.0-beta.1' and r.available=='0.5.0-beta.2'
+            and r.upgrade and r.target==r.available and r.reason=='complete_linux')
         """)
 
     def test_malformed_and_wrong_track_inventory(self):
@@ -142,6 +164,7 @@ class UpdateProfilePolicyTests(unittest.TestCase):
           assert(Q.select('linux',info('linux','unsupported','unsupported','amd64',{'shutdown'}),false)==Q.NOWAKE_PROFILE)
           assert(Q.select('linux',info('linux','unknown','unknown','arm64',{}),false)=='computer-host-linux')
           assert(Q.select('linux',info('linux','unsupported','unknown','arm64',{}),false)=='computer-host-linux')
+          assert(Q.select('linux',info('linux','unsupported','supported','arm64',{}),false)=='computer-host-linux')
           assert(Q.select('linux',info('linux','supported','unsupported','amd64',{}),false)=='computer-host-linux')
           assert(Q.select('linux',{platform='linux',power_actions={}},false)=='computer-host-linux')
           assert(Q.select('linux',nil,true)==Q.NOWAKE_PROFILE)

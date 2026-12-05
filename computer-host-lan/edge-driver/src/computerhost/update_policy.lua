@@ -25,6 +25,8 @@ local function parse(v,observed)
   return {a,b,c,tostring(rank),n},rank
 end
 
+-- Compare an installed version (dev/alpha allowed) with a release target
+-- (dev/alpha forbidden); this is not a symmetric installed-version comparator.
 function M.compare(a,b)
   local left,right = parse(a,true),parse(b,false)
   if not left or not right then return nil end
