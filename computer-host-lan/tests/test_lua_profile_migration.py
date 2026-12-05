@@ -360,6 +360,30 @@ class ProfileMigrationTests(unittest.TestCase):
           end
         """)
 
+    def test_storage_write_failure_never_calls_metadata_mutation(self):
+        self.run_lua(r"""
+          local d=device(L,false)
+          local write=d.set_field
+          function d:set_field(k,v,opts)
+            if k==J then error('fixture journal persistence failure') end
+            return write(self,k,v,opts)
+          end
+          assert(not pcall(M.ensure,d,pi(),version))
+          assert(d.calls==0 and d.persisted[J]==nil)
+          assert(d.persisted[R]==id)
+          local e=device(L,false)
+          assert(M.ensure(e,pi(),version)=='requested')
+          local previous=copy(e.persisted[J])
+          function e:set_field(k,v,opts)
+            if k==J then error('fixture journal persistence failure') end
+            return write(self,k,v,opts)
+          end
+          assert(not pcall(M.ensure,e,pi(),'0.5.0-beta.4'))
+          assert(e.calls==1 and #e.persisted[J]==1)
+          assert(e.persisted[J][1].state==previous[1].state)
+          assert(e.persisted[J][1].package==version)
+        """)
+
     def test_reentrant_metadata_callback_does_not_duplicate_request(self):
         self.run_lua(r"""
           local d=device(L,false)
