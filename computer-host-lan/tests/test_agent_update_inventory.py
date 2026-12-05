@@ -53,7 +53,7 @@ class UpdateInventoryTests(unittest.TestCase):
         for name in omit:
             entries.pop(name, None)
         entries["FILES.sha256"] = "".join(
-            f"{digest(data)}  {name}\\n" for name, data in sorted(entries.items())
+            f"{digest(data)}  {name}\n" for name, data in sorted(entries.items())
         ).encode()
         with ZipFile(self.directory / (self.base + "-source.zip"), "w") as archive:
             for name, data in sorted(entries.items()):
