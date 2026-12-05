@@ -141,6 +141,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
+      - name: Install Lua runtime for experimental capture fixtures
+        run: sudo apt-get update && sudo apt-get install -y liblua5.4-0
       - name: Run isolated experimental fixture suite (no privileged operations)
         run: |
           python -m pip install -r requirements-test.txt
