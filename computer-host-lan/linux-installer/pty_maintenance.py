@@ -9,12 +9,23 @@ from __future__ import annotations
 import fcntl
 import os
 import pty
+import re
 import select
 import signal
 import struct
 import sys
 import termios
 import time
+
+
+# This is a text matcher for newly emitted output, not a terminal emulator.
+# Ignore CSI/OSC controls, frame borders and whitespace at wrapped rows.
+_TERMINAL_ESCAPE = re.compile(rb'\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))')
+
+
+def normalized_terminal_text(data: bytes) -> bytes:
+    text = _TERMINAL_ESCAPE.sub(b'', data).replace('│'.encode(), b' ')
+    return b' '.join(text.split())
 
 
 def resize(fd: int, width: int, height: int) -> None:
@@ -60,9 +71,16 @@ def smoke(binary: str, mode: str) -> None:
     child_status = None
     os.set_blocking(master, False)
 
-    def pump_until(needle: bytes, timeout: float = 10) -> None:
+    def pump_until(needle: bytes, timeout: float = 10, *, since: int = 0,
+                   rendered_text: bool = False) -> None:
+        def seen() -> bool:
+            data = collected[since:]
+            if rendered_text:
+                data = normalized_terminal_text(data)
+            return needle in data
+
         deadline = time.monotonic() + timeout
-        while needle not in collected and time.monotonic() < deadline:
+        while not seen() and time.monotonic() < deadline:
             readable, _, _ = select.select([master], [], [], 0.1)
             if readable:
                 try:
@@ -74,8 +92,8 @@ def smoke(binary: str, mode: str) -> None:
                 if not chunk:
                     break
                 collected.extend(chunk)
-        if needle not in collected:
-            raise AssertionError(f'missing terminal output: {needle!r}')
+        if not seen():
+            raise AssertionError(f'missing terminal output: {needle!r} (since byte {since})')
 
     try:
         if mode == 'resize':
@@ -135,13 +153,15 @@ def smoke(binary: str, mode: str) -> None:
                 pump_until(b'1. Welcome')
                 os.write(master, b'\r')
                 pump_until(b'2. SmartThings hub')
+                power_start = len(collected)
                 os.write(master, b'\r')
                 pump_until(b'3. Power control')
                 if pi:
-                    # The 64-column renderer wraps "one-way" across rows.
-                    # Wait for the distinctive safety statement, not the
-                    # wrapped prefix (full text is covered by model tests).
-                    pump_until(b'SmartThings cannot wake this Pi.')
+                    # Match only this screen's new output. The same safety
+                    # statement must appear independently in all three stages.
+                    warning = b'SmartThings cannot wake this Pi.'
+                    pump_until(warning, since=power_start, rendered_text=True)
+                    review_start = len(collected)
                     os.write(master, b'\r')
                 else:
                     pump_until(b'Wake-on-LAN')
@@ -150,10 +170,17 @@ def smoke(binary: str, mode: str) -> None:
                     os.write(master, b'\r')
                 pump_until(b'4. Review')
                 if pi:
-                    pump_until(b'existing settings unchanged.')
+                    pump_until(warning, since=review_start, rendered_text=True)
+                    pump_until(b'existing settings unchanged.', since=review_start,
+                               rendered_text=True)
                 pump_until(b'Continue to confirmation')
+                consent_start = len(collected)
                 os.write(master, b'\r')
-                pump_until(b'Type INSTALL to authorize:')
+                pump_until(b'Type INSTALL to authorize:', since=consent_start)
+                if pi:
+                    # The warning row precedes the literal prompt in the
+                    # frame. Search from the transition, not from the prompt.
+                    pump_until(warning, since=consent_start, rendered_text=True)
                 pump_until(b'Enter Submit | Ctrl+U Clear')
                 if b'\x1b[?1049l' in collected:
                     raise AssertionError('application exited before setup consent')

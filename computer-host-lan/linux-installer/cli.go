@@ -32,8 +32,9 @@ then pass its wol_policy.digest as --wol-plan-digest to install/upgrade/repair.
 Keep/leave preserve network policy. A bare --wol-interface pins the interface only.
 New WOL settings are unavailable on Raspberry Pi or inconclusive board evidence.
 Saved installer-owned WOL can still be checked or removed with wol-check/wol-remove.
-Review preflight_hardware and its shutdown_warning before enabling/preserving power.
-These are unprivileged observations, not proof of wake support or authorization.
+For plan/install/upgrade/repair only, review preflight_hardware and its optional
+shutdown_warning before enabling/preserving power. These are unprivileged
+observations, not proof of wake support or authorization.
 A hardware refusal returns preflight_failed with preflight_reason wol_hardware_unavailable.
 To reinstall over retained rc.2 state, review cli plan --action install,
 then use cli install --confirm REUSE (not INSTALL). No credential is reset.
