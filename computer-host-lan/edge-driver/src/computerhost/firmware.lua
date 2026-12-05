@@ -131,16 +131,26 @@ function M.publish(device,force)
   return protect(function()
     -- Conflict/unconfirmed endpoints cannot retain a previous offer. Normal
     -- transport failure alone is not evidence that the version changed.
+    local had_request=device:get_field(REQUEST)~=nil
     if Policy.endpoint_error(device) then M.invalidate(device) end
     local result,platform,id=snapshot(device)
     local active=waiting(device,result,platform,id)
-    if not result then return end -- never invent an installed version
     local function emit(key,value,event)
       local field=PUBLISHED..key
       if force or device:get_field(field)~=value then
         device:emit_event(event())
         device:set_field(field,value)
       end
+    end
+    if not result then
+      -- A damaged local observation must not leave a known stale offer or
+      -- active request on screen. Never synthesize a replacement version.
+      if had_request or device:get_field(PUBLISHED.."update")==true
+          or device:get_field(PUBLISHED.."state")=="updateInProgress" then
+        emit("update",false,function() return FW.updateAvailable({value=false}) end)
+        emit("state","normalOperation",function() return FW.state.normalOperation() end)
+      end
+      return
     end
     emit("commands","check,update",function()
       return FW.supportedCommands({value={"checkForFirmwareUpdate","updateFirmware"}})

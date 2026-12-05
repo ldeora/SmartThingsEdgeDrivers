@@ -220,6 +220,26 @@ class FirmwareLifecycleTests(unittest.TestCase):
           F.publish(w); assert(not w.status.updateAvailable)
         """)
 
+    def test_damaged_observation_retracts_previously_published_offer(self):
+        self.run_lua(r"""
+          partial()
+          local d=device()
+          observe(d,info('0.5.0-beta.2'))
+          F.request(nil,d,{})
+          assert(d.status.updateAvailable and d.status.state=='updateInProgress')
+          d.fields[OBS]=string.rep('x',161)
+          local previous=d.status.currentVersion
+          F.publish(d)
+          assert(not d.status.updateAvailable and d.status.state=='normalOperation')
+          assert(d.status.currentVersion==previous and d.persisted[REQ]==nil)
+          -- A restart with an unreadable observation but a pending record
+          -- can retract availability without inventing a version.
+          local restarted=device('linux',{[OBS]='invalid',[REQ]=id..':linux:0.5.0-beta.3:'..now})
+          F.publish(restarted,true)
+          assert(restarted.status.currentVersion==nil and restarted.status.updateAvailable==false)
+          assert(restarted.status.state=='normalOperation' and restarted.persisted[REQ]==nil)
+        """)
+
     def test_sdk_missing_support_and_event_failure(self):
         self.run_lua(r"""
           partial()
