@@ -16,6 +16,9 @@ if not ok then FW=nil end
 local OBSERVED="computerhost_firmware_observation_v1"
 local REQUEST="computerhost_firmware_request_v1"
 local PUBLISHED="computerhost_firmware_published_"
+-- Write-ahead safety marker, NOT a durable event-deduplication cache.
+-- Set before an offer can be emitted; clear only after successful retraction.
+local RETRACTION="computerhost_firmware_retraction_required_v1"
 M.REQUEST_TIMEOUT=30*60
 
 function M.available()
@@ -45,6 +48,9 @@ local function read_observation(device)
   if type(saved)~="string" or #saved>160 then return nil end
   local id,platform,current,evidence=saved:match("^([^:]+):(%a+):([^:]+):([%w_]+)$")
   if not id or id~=identity(device) or platform~=device:get_field(C.FIELD_PLATFORM) then return nil end
+  -- Keep a valid installed version, but normalize unknown/cross-platform
+  -- stored classes to an explicitly ineligible member of the vocabulary.
+  if not Update.evidence_valid(platform,evidence) then evidence="ineligible_hardware" end
   local observation={platform=platform,current=current,evidence=evidence}
   if not Update.resolve_observation(observation,nil) then return nil end
   return observation,id
@@ -135,9 +141,22 @@ function M.publish(device,force)
     if Policy.endpoint_error(device) then M.invalidate(device) end
     local result,platform,id=snapshot(device)
     local active=waiting(device,result,platform,id)
-    local function emit(key,value,event)
+    local retract=device:get_field(RETRACTION)~=nil or had_request
+      or device:get_field(PUBLISHED.."update")==true
+      or device:get_field(PUBLISHED.."state")=="updateInProgress"
+    local function mark_retraction()
+      if device:get_field(RETRACTION)~="required" then
+        device:set_field(RETRACTION,"required",{persist=true})
+      end
+    end
+    local function clear_retraction()
+      if device:get_field(RETRACTION)~=nil then
+        device:set_field(RETRACTION,nil,{persist=true})
+      end
+    end
+    local function emit(key,value,event,required)
       local field=PUBLISHED..key
-      if force or device:get_field(field)~=value then
+      if required or force or device:get_field(field)~=value then
         device:emit_event(event())
         device:set_field(field,value)
       end
@@ -145,22 +164,28 @@ function M.publish(device,force)
     if not result then
       -- A damaged local observation must not leave a known stale offer or
       -- active request on screen. Never synthesize a replacement version.
-      if had_request or device:get_field(PUBLISHED.."update")==true
-          or device:get_field(PUBLISHED.."state")=="updateInProgress" then
-        emit("update",false,function() return FW.updateAvailable({value=false}) end)
-        emit("state","normalOperation",function() return FW.state.normalOperation() end)
+      if retract then
+        mark_retraction()
+        emit("update",false,function() return FW.updateAvailable({value=false}) end,true)
+        emit("state","normalOperation",function() return FW.state.normalOperation() end,true)
+        clear_retraction()
       end
       return
     end
+    -- Persist before emitting any positive availability, including when
+    -- an emission succeeds but a subsequent event or driver restart fails.
+    if result.upgrade or retract then mark_retraction() end
     emit("commands","check,update",function()
       return FW.supportedCommands({value={"checkForFirmwareUpdate","updateFirmware"}})
     end)
     emit("progress",false,function() return FW.supportsProgressReports({value=false}) end)
     emit("current",result.current,function() return FW.currentVersion({value=result.current}) end)
     emit("available",result.available,function() return FW.availableVersion({value=result.available}) end)
-    emit("update",result.upgrade,function() return FW.updateAvailable({value=result.upgrade}) end)
+    local must_retract=retract and not result.upgrade
+    emit("update",result.upgrade,function() return FW.updateAvailable({value=result.upgrade}) end,must_retract)
     local state=active and "updateInProgress" or "normalOperation"
-    emit("state",state,function() return FW.state[state]() end)
+    emit("state",state,function() return FW.state[state]() end,must_retract)
+    if not result.upgrade then clear_retraction() end
   end)
 end
 

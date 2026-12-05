@@ -90,6 +90,17 @@ function M.observation(info)
     evidence=evidence_class(info.platform,Hardware.parse(info))}
 end
 
+-- A persisted class must belong to this finite vocabulary and platform.
+function M.evidence_valid(platform,evidence)
+  if not platforms[platform] then return false end
+  return evidence=="reported_amd64"
+    or (evidence=="reported_arm64" and platform=="linux")
+    or (evidence=="legacy_windows" and platform=="windows")
+    or (evidence=="complete_linux" and platform=="linux")
+    or evidence=="unsupported_or_unverified_abi"
+    or evidence=="ineligible_hardware"
+end
+
 local function target_for(platform,evidence,targets)
   if evidence=="reported_amd64" then return targets.amd64,"reported" end
   if evidence=="reported_arm64" and platform=="linux" then return targets.arm64,"reported" end
@@ -113,7 +124,9 @@ function M.resolve_observation(observation,inventory)
   if not parsed then return nil end
   local result={current=current,available=current,upgrade=false,reason="no_inventory"}
   if not inventory_valid(inventory) then return result end
-  local target,reason=target_for(observation.platform,observation.evidence,
+  local evidence=M.evidence_valid(observation.platform,observation.evidence)
+    and observation.evidence or "ineligible_hardware"
+  local target,reason=target_for(observation.platform,evidence,
     inventory.targets[observation.platform] or {})
   result.reason=reason
   if not target then return result end
