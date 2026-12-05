@@ -646,9 +646,43 @@ func TestHardwareAwareAccessibleSetupAndBack(t *testing.T) {
 				strings.Contains(out.String(), "Shutdown is one-way") != (board == "pi") {
 				t.Fatal(out.String())
 			}
-			if !allowed && !strings.Contains(out.String(), info.Hardware.wolUnavailable()) {
-				t.Fatal("review did not disclose preserved WOL settings")
+			if !allowed && (!strings.Contains(out.String(), info.Hardware.wolUnavailable()) ||
+				!strings.Contains(out.String(), info.Hardware.powerWarning())) {
+				t.Fatal("review did not disclose preserved WOL settings and shutdown risk")
 			}
 		})
+	}
+}
+
+func hardwareFixture(board string) *installerHardware {
+	if board == "" {
+		return nil
+	}
+	capability := "unknown"
+	if board == "pi" {
+		capability = "unsupported"
+	}
+	return &installerHardware{Board: board, WakeOnLAN: capability, Suspend: capability}
+}
+
+// Independent expected warning phrases, not computed from the policy under test.
+func hardwareWarningCases() []struct {
+	board, power, dropin, warning string
+} {
+	return []struct {
+		board, power, dropin, warning string
+	}{
+		{"pi", "enabled", "absent", "Shutdown is one-way:"},
+		{"pi", "keep", "present", "Shutdown is one-way:"},
+		{"pi", "keep", "absent", ""},
+		{"pi", "disabled", "present", ""},
+		{"unknown", "enabled", "absent", "Wake and suspend are not confirmed."},
+		{"unknown", "keep", "present", "Wake and suspend are not confirmed."},
+		{"", "enabled", "absent", "Wake and suspend are not confirmed."},
+		{"", "keep", "present", "Wake and suspend are not confirmed."},
+		{"unknown", "keep", "absent", ""},
+		{"", "disabled", "present", ""},
+		{"absent", "enabled", "absent", ""},
+		{"non_pi", "keep", "present", ""},
 	}
 }

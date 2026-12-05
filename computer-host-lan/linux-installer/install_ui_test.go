@@ -564,3 +564,26 @@ esac
 		}
 	}
 }
+
+func TestInstallationOutcomeHardwareShutdownWarning(t *testing.T) {
+	for _, tc := range hardwareWarningCases() {
+		t.Run(tc.board+"_"+tc.power+"_"+tc.dropin, func(t *testing.T) {
+			s := &liveSelection{}
+			s.inspection.Hardware = hardwareFixture(tc.board)
+			s.inspection.Installation.PowerDropin = tc.dropin
+			power := map[string]string{"enabled": "enable", "keep": "preserve", "disabled": "disable"}[tc.power]
+			var out bytes.Buffer
+			showInstallationOutcome(&out, s, privilegedRequest{Action: "upgrade", Power: power},
+				privilegedResult{Status: "installed", IdentityPreserved: "verified"})
+			body := out.String()
+			if tc.warning == "" {
+				if strings.Contains(body, "WARNING: Shutdown is one-way:") ||
+					strings.Contains(body, "WARNING: Wake and suspend are not confirmed.") {
+					t.Fatal("unexpected shutdown warning: " + body)
+				}
+			} else if !strings.Contains(body, "WARNING: "+tc.warning) || !strings.Contains(body, "local") {
+				t.Fatal("missing completion warning: " + body)
+			}
+		})
+	}
+}

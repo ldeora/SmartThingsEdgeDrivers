@@ -87,9 +87,9 @@ func (h *installerHardware) powerWarning() string {
 
 func (h *installerHardware) wolUnavailable() string {
 	if h != nil && h.Board == "pi" {
-		return "Wake-on-LAN unsupported on Raspberry Pi; existing settings unchanged."
+		return "Wake-on-LAN: unsupported; existing settings unchanged."
 	}
-	return "Wake-on-LAN not confirmed; existing settings unchanged."
+	return "Wake-on-LAN: unconfirmed; existing settings unchanged."
 }
 
 func (h *installerHardware) description() string {
@@ -668,13 +668,16 @@ func (s *liveSelection) friendlyPower() string {
 	switch s.powerChoice {
 	case "enabled":
 		if !s.inspection.Hardware.allowsNewWOL() {
-			return "Allow shutdown and restart (requires authentication)"
+			return "Shutdown/restart (authentication required)"
 		}
 		return "Allow shutdown, restart and suspend (requires authentication)"
 	case "disabled":
 		return "Monitoring only (power control off)"
 	default:
 		if s.inspection.Installation.PowerDropin == "present" {
+			if !s.inspection.Hardware.allowsNewWOL() {
+				return "Keep power enabled (existing setting)"
+			}
 			return "Keep power control enabled (existing setting)"
 		}
 		return "Monitoring only (power control off)"
@@ -710,6 +713,8 @@ func (s *liveSelection) inspectionSummary() string {
 	return b.String()
 }
 
+const compactPreviewNotice = "Preview only — no changes or pairing."
+
 func (s *liveSelection) preview() string {
 	p, err := s.currentPlan()
 	if err != nil {
@@ -740,9 +745,13 @@ func (s *liveSelection) preview() string {
 	} else {
 		fmt.Fprintln(&b, "  Network:       Leave existing settings unchanged")
 	}
-	fmt.Fprintln(&b, "")
-	fmt.Fprintln(&b, "Preview only — your Linux agent, SmartThings devices and settings")
-	fmt.Fprintln(&b, "will remain unchanged. No installation or pairing will happen.")
+	if !s.inspection.Hardware.allowsNewWOL() {
+		fmt.Fprintln(&b, compactPreviewNotice)
+	} else {
+		fmt.Fprintln(&b, "")
+		fmt.Fprintln(&b, "Preview only — your Linux agent, SmartThings devices and settings")
+		fmt.Fprintln(&b, "will remain unchanged. No installation or pairing will happen.")
+	}
 	return strings.TrimSpace(b.String())
 }
 

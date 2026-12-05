@@ -262,3 +262,60 @@ func TestMaintenanceApplicationPTYHarness(t *testing.T) {
 	}
 	fmt.Println("PTY APP INPUT PRESERVED")
 }
+
+func TestApplicationHardwareWarningAtTypedConsent(t *testing.T) {
+	for _, tc := range hardwareWarningCases() {
+		t.Run(tc.board+"_"+tc.power+"_"+tc.dropin, func(t *testing.T) {
+			m := fixtureApplication(t)
+			m.prepare = func(action string) (*liveSelection, error) {
+				_, s := fixtureWizard(t, true)
+				s.requestedAction = action
+				s.inspection.Hardware = hardwareFixture(tc.board)
+				s.inspection.Installation.PowerDropin = tc.dropin
+				s.powerChoice = tc.power
+				return s, nil
+			}
+			m, _ = appEvent(m, tea.WindowSizeMsg{Width: 64, Height: 22})
+			m, _ = appKey(m, '1')
+			m, prepare := appEvent(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+			if prepare == nil {
+				t.Fatal("setup preparation missing")
+			}
+			m, _ = appEvent(m, prepare())
+			wizard, ok := m.screen.(installConsentWizard)
+			if !ok {
+				t.Fatal("setup wizard missing")
+			}
+			for i := 0; i < 6 && wizard.wizard.form.GetFocusedField().GetKey() != "review"; i++ {
+				deliverFormMessage(t, wizard.wizard.form, huh.NextField())
+			}
+			if wizard.wizard.form.GetFocusedField().GetKey() != "review" {
+				t.Fatal("Review not reached")
+			}
+			m, cmd := appEvent(m, huh.NextField())
+			m = drainApplicationCommands(t, m, cmd)
+			wizard, ok = m.screen.(installConsentWizard)
+			if !ok || wizard.consent == nil || m.done || m.action != "" {
+				t.Fatal("typed consent not reached safely")
+			}
+			view := m.View().Content
+			_, fits := wizard.consent.page()
+			if !fits || !strings.Contains(view, "Type INSTALL to authorize:") {
+				t.Fatal(view)
+			}
+			warning := ""
+			for _, row := range wizard.consent.review {
+				if row.tone == "warning" {
+					warning += row.text
+				}
+			}
+			if tc.warning == "" {
+				if warning != "" || strings.Contains(view, "Shutdown is one-way:") || strings.Contains(view, "Wake and suspend are not confirmed.") {
+					t.Fatal("unexpected shutdown warning: " + view)
+				}
+			} else if !strings.Contains(warning, tc.warning) || !strings.Contains(view, tc.warning) || !strings.Contains(view, "local") {
+				t.Fatal("warning missing from final consent: " + view)
+			}
+		})
+	}
+}
