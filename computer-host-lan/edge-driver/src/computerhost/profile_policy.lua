@@ -1,6 +1,6 @@
--- Pure D8a profile decision; no metadata mutation or live callers yet.
--- Selection requires verified info. Activation must coordinate firmwareUpdate
--- and persist the restricted classification before requesting migration.
+-- D8a/D8c2 pure profile selection and migration-admission policy.
+-- This module performs no metadata mutation; callers supply verified info and
+-- coordinate durable restriction plus firmwareUpdate before any migration.
 local C=require "computerhost.constants"
 local Hardware=require "computerhost.hardware_policy"
 local M={}
