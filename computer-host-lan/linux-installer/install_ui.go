@@ -152,7 +152,17 @@ func (s *liveSelection) installPreview() string {
 	preview = strings.Replace(preview,
 		"Preview only — your Linux agent, SmartThings devices and settings\nwill remain unchanged. No installation or pairing will happen.",
 		"After confirmation, the wizard will request administrator permission\nand install or upgrade the Linux agent. No SmartThings pairing or firewall\nchanges will happen automatically.", 1)
-	if s.requestedAction == "repair" {
+	if !s.inspection.Hardware.allowsNewWOL() {
+		// Keep the full safety warning visible on small Pi/SSH consoles.
+		// Compact only routine prose, never network or recovery warnings.
+		preview = strings.Replace(preview, compactPreviewNotice,
+			"Administrator authorization follows confirmation.\nInstall/upgrade agent. No pairing or firewall changes.", 1)
+		if s.requestedAction == "repair" {
+			preview = "Action: Repair using the bundled agent version\n" + preview
+		} else if s.requestedAction == "upgrade" {
+			preview = "Action: Install bundled agent (upgrade/configure)\n" + preview
+		}
+	} else if s.requestedAction == "repair" {
 		preview = "Action: Repair using the bundled agent version\n\n" + preview
 	} else if s.requestedAction == "upgrade" {
 		preview = "Action: Install the bundled agent version (upgrade or configuration change)\n\n" + preview
@@ -658,6 +668,11 @@ func showInstallationOutcome(w io.Writer, s *liveSelection, req privilegedReques
 		fmt.Fprintln(w, "Wi-Fi and routed-subnet WOL are not supported by this setup.")
 	} else {
 		fmt.Fprintln(w, "Persistent WOL configuration was left unchanged.")
+	}
+	if warning := s.inspection.Hardware.powerWarning(); warning != "" &&
+		(req.Power == "enable" || (req.Power == "preserve" && s.inspection.Installation.PowerDropin == "present")) {
+		fmt.Fprintln(w, "WARNING:", warning)
+		fmt.Fprintln(w, "The SmartThings preference may mention suspend; the agent only accepts actions it advertises as available.")
 	}
 	switch req.Power {
 	case "enable":

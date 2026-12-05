@@ -506,7 +506,7 @@ func TestUnknownWOLCompletion(t *testing.T) {
 }
 
 func TestRetainedStateRequiresExplicitReuseConsent(t *testing.T) {
-	inspect := strings.Replace(fixtureInspect, `"detected":true`, `"detected":false,"retained_state_present":true`, 1)
+	inspect := strings.Replace(pcInspectionFixture(), `"detected":true`, `"detected":false,"retained_state_present":true`, 1)
 	inspect = strings.Replace(inspect, `"service_file":"present"`, `"service_file":"absent"`, 1)
 	inspect = strings.Replace(inspect, `"power_dropin":"present"`, `"power_dropin":"absent"`, 1)
 	inspect = strings.Replace(inspect, `"agent_service_state":"active"`, `"agent_service_state":"unknown"`, 1)
@@ -562,5 +562,28 @@ esac
 		} else if err == nil {
 			t.Fatal("CLI INSTALL adopted orphan state")
 		}
+	}
+}
+
+func TestInstallationOutcomeHardwareShutdownWarning(t *testing.T) {
+	for _, tc := range hardwareWarningCases() {
+		t.Run(tc.board+"_"+tc.power+"_"+tc.dropin, func(t *testing.T) {
+			s := &liveSelection{}
+			s.inspection.Hardware = hardwareFixture(tc.board)
+			s.inspection.Installation.PowerDropin = tc.dropin
+			power := map[string]string{"enabled": "enable", "keep": "preserve", "disabled": "disable"}[tc.power]
+			var out bytes.Buffer
+			showInstallationOutcome(&out, s, privilegedRequest{Action: "upgrade", Power: power},
+				privilegedResult{Status: "installed", IdentityPreserved: "verified"})
+			body := out.String()
+			if tc.warning == "" {
+				if strings.Contains(body, "WARNING: Shutdown is one-way:") ||
+					strings.Contains(body, "WARNING: Wake and suspend are not confirmed.") {
+					t.Fatal("unexpected shutdown warning: " + body)
+				}
+			} else if !strings.Contains(body, "WARNING: "+tc.warning) || !strings.Contains(body, "local") {
+				t.Fatal("missing completion warning: " + body)
+			}
+		})
 	}
 }
