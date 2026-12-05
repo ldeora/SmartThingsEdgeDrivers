@@ -237,6 +237,8 @@ poll=function(driver,device,reason)
           log.info("Computer Host profile update requested; awaiting observed profile change")
         elseif migration_state=="mismatch" then
           log.error("Computer Host profile migration stopped: observed profile mismatch")
+        elseif migration_state=="failed" then
+          log.warn("Computer Host profile update request failed; a newer qualified package is required for retry")
         elseif migration_state=="blocked" and U.debug(device) then
           log.debug("Computer Host profile migration evaluation blocked")
         end
@@ -345,6 +347,8 @@ local function reconcile_profile(device,project)
     log.error("Computer Host profile reconciliation failed")
   elseif state=="mismatch" then
     log.error("Computer Host profile migration stopped: observed profile mismatch")
+  elseif state=="failed" then
+    log.warn("Computer Host profile update request failed; same-package retry is blocked")
   elseif state=="blocked" and U.debug(device) then
     log.debug("Computer Host profile reconciliation blocked")
   end
