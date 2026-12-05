@@ -101,22 +101,22 @@ jobs:
         include:
           - name: debian-12
             image: debian:12
-            install: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-yaml systemd passwd coreutils util-linux liblua5.4-0
+            install: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-yaml systemd passwd coreutils util-linux liblua5.4-0 git
           - name: debian-13
             image: debian:13
-            install: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-yaml systemd passwd coreutils util-linux liblua5.4-0
+            install: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-yaml systemd passwd coreutils util-linux liblua5.4-0 git
           - name: ubuntu-24.04
             image: ubuntu:24.04
-            install: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-yaml systemd passwd coreutils util-linux liblua5.4-0
+            install: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-yaml systemd passwd coreutils util-linux liblua5.4-0 git
           - name: ubuntu-26.04
             image: ubuntu:26.04
-            install: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-yaml systemd passwd coreutils util-linux liblua5.4-0
+            install: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-yaml systemd passwd coreutils util-linux liblua5.4-0 git
           - name: fedora-43
             image: fedora:43
-            install: dnf install -y python3 python3-pyyaml systemd shadow-utils coreutils util-linux lua-libs
+            install: dnf install -y python3 python3-pyyaml systemd shadow-utils coreutils util-linux lua-libs git-core
           - name: fedora-44
             image: fedora:44
-            install: dnf install -y python3 python3-pyyaml systemd shadow-utils coreutils util-linux lua-libs
+            install: dnf install -y python3 python3-pyyaml systemd shadow-utils coreutils util-linux lua-libs git-core
     container:
       image: ${{ matrix.image }}
     steps:
