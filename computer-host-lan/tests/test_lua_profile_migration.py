@@ -227,25 +227,112 @@ class ProfileMigrationTests(unittest.TestCase):
           end
           local d=device(L,false)
           assert(M.ensure(d,pi(),version)=='requested')
-          assert(M.ensure(d,pi(),'0.5.0-beta.4')=='blocked' and d.calls==1)
+          assert(M.ensure(d,pi(),'0.5.0-beta.2')=='blocked' and d.calls==1)
           d.profile=shape(W,true,result_id)
-          assert(M.reconcile(d,version)=='failed')
-          assert(M.ensure(d,pi(),version)=='failed' and d.calls==1)
+          assert(M.reconcile(d,version)=='mismatch')
+          assert(M.ensure(d,pi(),version)=='mismatch' and d.calls==1)
+          d.profile=shape(L,false,source_id)
+          assert(M.ensure(d,pi(),'0.5.0-beta.4')=='mismatch' and d.calls==1)
           local e=device(L,false)
           assert(M.ensure(e,pi(),version)=='requested')
           e.profile=shape(L,true,result_id)
-          assert(M.reconcile(e,version)=='failed')
+          assert(M.reconcile(e,version)=='mismatch')
           local f=device(L,false)
           assert(M.ensure(f,pi(),version)=='requested')
           -- Same ID but unexpected changed shape is not the original source.
           f.profile=shape(W,true,source_id)
-          assert(M.reconcile(f,version)=='failed')
+          assert(M.reconcile(f,version)=='mismatch')
           local g=device(L,false)
           assert(M.ensure(g,pi(),version)=='requested')
           g.fields[R]=other
           g.profile=shape(N,true,result_id)
           assert(M.reconcile(g,version)=='blocked')
           assert(g.persisted[J][1].state=='requested')
+        """)
+
+    def test_newer_package_recovers_stalled_or_failed_same_target(self):
+        self.run_lua(r"""
+          local newer='0.5.0-beta.4'
+          for _,failed in ipairs({false,true}) do
+            local d=device(L,false)
+            if failed then d.on_request=function() return false end end
+            local initial=failed and 'failed' or 'requested'
+            assert(M.ensure(d,pi(),version)==initial)
+            local restarted=device(L,false,'linux',d.persisted)
+            assert(M.ensure(restarted,pi(),version)==initial)
+            assert(M.ensure(restarted,pi(),'0.5.0-beta.2')=='blocked')
+            assert(restarted.calls==0)
+            assert(M.ensure(restarted,legacy(),newer)=='requested')
+            assert(restarted.calls==1 and restarted.requested==N)
+            assert(#restarted.persisted[J]==2)
+            assert(restarted.persisted[J][1].state=='superseded')
+            assert(restarted.persisted[J][2].package==newer)
+            assert(restarted.persisted[J][2].source==source_id)
+            assert(M.ensure(restarted,pi(),newer)=='requested')
+            assert(M.ensure(restarted,pi(),version)=='blocked')
+            assert(restarted.calls==1)
+            restarted.profile=shape(N,true,result_id)
+            assert(M.reconcile(restarted,newer)=='complete')
+            assert(M.ensure(restarted,pi(),newer)=='already_final')
+            assert(restarted.preferences.controlKey=='unchanged')
+          end
+        """)
+
+    def test_late_completion_across_package_upgrade_or_sdk_failure(self):
+        self.run_lua(r"""
+          for _,failed in ipairs({false,true}) do
+            local d=device(L,false)
+            if failed then d.on_request=function() error('late SDK failure') end end
+            assert(M.ensure(d,pi(),version)==(failed and 'failed' or 'requested'))
+            local restarted=device(N,true,'linux',d.persisted)
+            restarted.profile.id=result_id
+            local newer='0.5.0-beta.4'
+            assert(M.reconcile(restarted,newer)=='complete')
+            assert(restarted.persisted[J][1].package==version)
+            assert(restarted.persisted[J][1].result==result_id)
+            assert(M.ensure(restarted,pi(),newer)=='already_final' and restarted.calls==0)
+          end
+        """)
+
+    def test_retry_refuses_changed_source_target_or_invalid_supersession(self):
+        self.run_lua(r"""
+          local newer='0.5.0-beta.4'
+          local d=device(L,false)
+          assert(M.ensure(d,legacy(),version)=='requested')
+          -- Competing cloud requests for different targets can arrive out of
+          -- order. Keep the durable restriction but do not submit another.
+          assert(M.ensure(d,pi(),newer)=='blocked')
+          assert(d.calls==1 and d.persisted[R]==id)
+          assert(d.persisted[J][1].state=='requested')
+          d.profile=shape(L,true,result_id)
+          assert(M.reconcile(d,newer)=='complete')
+          assert(M.ensure(d,pi(),newer)=='requested' and d.requested==N)
+          assert(d.calls==2)
+
+          local e=device(L,false)
+          assert(M.ensure(e,pi(),version)=='requested')
+          e.profile=shape(L,false,result_id)
+          assert(M.ensure(e,pi(),newer)=='mismatch' and e.calls==1)
+
+          local f=device(L,false)
+          assert(M.ensure(f,pi(),version)=='requested')
+          assert(M.ensure(f,pi(),newer)=='requested')
+          local original=copy(f.persisted[J])
+          for _,field in ipairs({'target','source','source_name','source_final','package'}) do
+            local bad=copy(original)
+            if field=='target' then bad[1].target=L
+            elseif field=='source' then bad[1].source=result_id
+            elseif field=='source_name' then bad[1].source_name=B
+            elseif field=='source_final' then bad[1].source_final=true
+            else bad[1].package='0.5.0-beta.5' end
+            local corrupt=device(L,false,'linux',f.persisted)
+            corrupt.fields[J]=bad
+            assert(M.ensure(corrupt,pi(),'0.5.0-beta.6')=='blocked')
+            assert(corrupt.calls==0)
+          end
+          local orphan=device(L,false,'linux',f.persisted)
+          orphan.fields[J]={original[1]}
+          assert(M.ensure(orphan,pi(),newer)=='blocked')
         """)
 
     def test_bounded_history_and_corruption(self):
