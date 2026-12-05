@@ -89,7 +89,7 @@ local function note_wol_diagnostic(device,info,policy)
 end
 function M.save_fields(device,host,port,id,name,info)
   if info and (id~=info.id or not Policy.identity_matches(device,id,info.platform)) then
-    Firmware.invalidate_endpoint(device)
+    if not device:get_field(C.FIELD_IDENTITY_CONFLICT) then Firmware.invalidate_endpoint(device) end
     Policy.conflict(device)
     return false,"installation identity/platform mismatch in /v2/info"
   end
@@ -172,7 +172,7 @@ function M.refresh_fields(device,host,port)
   if not info then return nil,err end
   if not metadata_allowed(device,host,port) then return nil,"endpoint not confirmed or changed" end
   if not Policy.identity_matches(device,info.id,info.platform) then
-    Firmware.invalidate_endpoint(device)
+    if not device:get_field(C.FIELD_IDENTITY_CONFLICT) then Firmware.invalidate_endpoint(device) end
     Policy.conflict(device)
     return nil,"installation ID or platform mismatch in /v2/info"
   end

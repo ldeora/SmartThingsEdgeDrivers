@@ -204,6 +204,20 @@ end
 
 -- Arm once for the original persisted request deadline. A stale callback
 -- cannot affect a replacement request, even if cancellation failed.
+local function remaining(request)
+  local at
+  if type(request)=="string" and #request<=160 then at=request:match(":(%d+)$") end
+  local started=tonumber(at)
+  local now=os.time()
+  if not started or started%1~=0 or started>now then return 0 end
+  return math.max(0,started+M.REQUEST_TIMEOUT-now)
+end
+
+function M.deadline_due(device)
+  local request=device:get_field(REQUEST)
+  return M.supported(device) and request~=nil and remaining(request)==0
+end
+
 function M.arm_deadline(device,expire)
   if not M.supported(device) then M.cancel_deadline(device); return end
   local request=device:get_field(REQUEST)
@@ -211,21 +225,22 @@ function M.arm_deadline(device,expire)
   local previous=device:get_field(TIMER)
   if previous and previous.request==request then return end
   M.cancel_deadline(device)
-  local at
-  if type(request)=="string" and #request<=160 then at=request:match(":(%d+)$") end
-  local started=tonumber(at)
-  local now=os.time()
-  local delay=0
-  if started and started%1==0 and started<=now then
-    delay=math.max(0,started+M.REQUEST_TIMEOUT-now)
-  end
   local token={request=request}
   device:set_field(TIMER,token)
-  token.handle=device.thread:call_with_delay(delay,function()
-    if device:get_field(TIMER)~=token or device:get_field(REQUEST)~=request then return end
+  local ok,handle=pcall(function()
+    return device.thread:call_with_delay(remaining(request),function()
+      if device:get_field(TIMER)~=token or device:get_field(REQUEST)~=request then return end
+      device:set_field(TIMER,nil)
+      -- Early callback (wall-clock correction): rearm the same deadline.
+      if remaining(request)>0 then M.arm_deadline(device,expire); return end
+      expire()
+    end,"Computer Host firmware deadline")
+  end)
+  if ok and handle then token.handle=handle
+  else
     device:set_field(TIMER,nil)
-    expire()
-  end,"Computer Host firmware deadline")
+    log.error("Computer Host firmware deadline scheduling failed")
+  end
 end
 
 -- Call before publishing at the timeout boundary; a final verified metadata

@@ -142,7 +142,7 @@ poll=function(driver,device,reason)
     if current~=host or tonumber(current_port)~=tonumber(port) then return end
     if not health then failure(driver,device,health_err,publish_switch,true); return end
     if not Policy.identity_matches(device,health.id,health.platform) then
-      Firmware.invalidate_endpoint(device)
+      if not device:get_field(C.FIELD_IDENTITY_CONFLICT) then Firmware.invalidate_endpoint(device) end
       Policy.conflict(device)
       failure(driver,device,"unexpected installation ID or platform at known address",publish_switch,true)
       return
@@ -195,11 +195,15 @@ poll=function(driver,device,reason)
     -- will help. Preserve periodic recovery and verified endpoint migration.
     if migrated or n==1 or n%C.METADATA_REFRESH_EVERY_SUCCESSES==0
         or Firmware.recovery_needed(device) or Firmware.needs_metadata(device,reason) then
+      -- Consume a one-shot recovery attempt before the read; a newly
+      -- detected conflict or override change can create a new obligation.
+      if firmware_synced and Firmware.generation(device)==generation then
+        Firmware.recovery_attempted(device,generation)
+      end
       local info,info_err=D.refresh_fields(device,host,port)
       local synced=Firmware.sync_endpoint(device)
-      if firmware_synced and synced and Firmware.generation(device)==generation then
-        Firmware.recovery_attempted(device,generation)
-        if info then Firmware.observe(device,info) end
+      if firmware_synced and synced and Firmware.generation(device)==generation and info then
+        Firmware.observe(device,info)
       end
       if not info then
         log.warn("Computer Host metadata refresh failed: "..tostring(info_err))
@@ -217,7 +221,8 @@ poll=function(driver,device,reason)
   if Firmware.sync_endpoint(device) then
     Firmware.publish(device,reason=="firmware check")
   end
-  schedule_firmware_deadline(driver,device)
+  -- Never rearm an overdue deadline from its own failed callback.
+  if reason~="firmware deadline" then schedule_firmware_deadline(driver,device) end
   return switch_emitted
 end
 
@@ -251,7 +256,6 @@ schedule_firmware_deadline=function(driver,device)
     -- The in-flight read may still report a real later installation.
     if device:get_field(C.FIELD_IN_PROGRESS) then
       if Firmware.sync_endpoint(device) then Firmware.publish(device) end
-      schedule_firmware_deadline(driver,device)
     else
       poll(driver,device,"firmware deadline")
     end
@@ -494,6 +498,14 @@ Firmware.register_handlers(template.capability_handlers,function(driver,device)
   if Firmware.supported(device) then poll(driver,device,"firmware check") end
 end,function(driver,device,command)
   if not Firmware.supported(device) then return end
+  if not Firmware.sync_endpoint(device) then return end
+  -- A delayed callback must not let a new acknowledgement extend an
+  -- expired request without its final read. Do not start a new one while
+  -- the old poll is busy; the user may check/request again afterwards.
+  if Firmware.deadline_due(device) then
+    if device:get_field(C.FIELD_IN_PROGRESS) then Firmware.publish(device); return end
+    poll(driver,device,"firmware deadline")
+  end
   if Firmware.sync_endpoint(device) then Firmware.request(driver,device,command) end
   schedule_firmware_deadline(driver,device)
 end)
