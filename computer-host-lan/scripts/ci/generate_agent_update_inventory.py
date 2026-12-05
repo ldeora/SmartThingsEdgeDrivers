@@ -9,10 +9,12 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
 import stat
 import subprocess
+import tempfile
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 from zipfile import BadZipFile, ZipFile
@@ -93,13 +95,30 @@ def render(track, targets):
     return "\n".join(lines) + "\n"
 
 
-def file_hash(path):
-    require(path.is_file() and not path.is_symlink(), "missing or unsafe published asset")
+def copy_verified_asset(source, destination, expected_digest, expected_size):
+    """Hash the bytes actually copied into the private validation directory."""
+    require(source.is_file() and not source.is_symlink(), "missing or unsafe published asset")
+    flags = (os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+             | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0))
     digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+    copied = 0
+    with os.fdopen(os.open(source, flags), "rb") as stream:
+        info = os.fstat(stream.fileno())
+        require(stat.S_ISREG(info.st_mode) and info.st_size == expected_size,
+                "public asset digest/size mismatch")
+        with destination.open("xb") as target:
+            # Bound reads by the approved size, including a one-byte
+            # overrun check if the input grows during copying.
+            while True:
+                chunk = stream.read(min(1024 * 1024, expected_size - copied + 1))
+                if not chunk:
+                    break
+                copied += len(chunk)
+                require(copied <= expected_size, "public asset digest/size mismatch")
+                digest.update(chunk)
+                target.write(chunk)
+    require(copied == expected_size and digest.hexdigest() == expected_digest,
+            "public asset digest/size mismatch")
 
 
 def public_json(endpoint):
@@ -250,38 +269,43 @@ def verify_publication(manifest, commit, pinned_sums, directory, fetch=public_js
     require(directory.is_dir() and not directory.is_symlink()
             and {p.name for p in directory.iterdir()} == set(assets),
             "local directory must contain exactly the public assets")
-    for name, (digest, size) in assets.items():
-        path = directory / name
-        require(file_hash(path) == digest and path.stat().st_size == size, "public asset digest/size mismatch")
-    sums = directory / "SHA256SUMS.txt"
-    require(assets[sums.name][0] == pinned_sums and sums.stat().st_size <= MAX_API,
-            "published checksum manifest pin mismatch")
-    entries = checksum_entries(sums.read_bytes())
-    require(entries == {name: digest for name, (digest, _) in assets.items() if name != sums.name},
-            "published checksum coverage/digest mismatch")
-    for filename, member in ((source, base + "/release.json"),
-                             (docs, "computer-host-lan-docs-v" + manifest["integration"] + "/release.json")):
-        if filename in assets:
-            with ZipFile(directory / filename) as archive:
-                embedded = zip_json(archive, zip_members(archive), member)
-                require(embedded == manifest, "published source/documentation manifest mismatch")
-    targets = {}
-    for runtime, group in groups.items():
-        if set(assets) & group:
-            require(group <= set(assets), "incomplete published Linux target")
-            # The existing validator checks exact fields and build settings.
-            # Reject duplicate JSON keys before its ordinary JSON decoder.
-            info_path = directory / (asset_name(manifest, runtime) + ".build-info.json")
-            require(info_path.stat().st_size <= MAX_API, "oversized Linux build metadata")
-            strict_json(info_path.read_bytes())
-            validate_metadata(directory, manifest, commit, runtime)
-            targets.setdefault("linux", {})[runtime.removeprefix("linux-")] = manifest["agent"]
-    if set(assets) & windows:
-        require(windows <= set(assets), "incomplete published Windows target")
-        verify_windows(directory / (base + "-windows-x64-unsigned.zip"), manifest, commit, track)
-        # Setup is bound by the approved release checksum set; its independently
-        # qualified executable is not unpacked or executed by this gate.
-        targets["windows"] = {"amd64": manifest["windows_agent"]}
+    # Reuse the existing path-based validators, but only on the exact bytes
+    # copied and checked here, never by reopening the downloaded originals.
+    # This directory is private to the verifier (not a same-UID sandbox).
+    with tempfile.TemporaryDirectory(prefix="computer-host-update-") as temp:
+        staging = Path(temp)
+        for name, (digest, size) in assets.items():
+            copy_verified_asset(directory / name, staging / name, digest, size)
+        directory = staging
+        sums = directory / "SHA256SUMS.txt"
+        require(assets[sums.name][0] == pinned_sums and sums.stat().st_size <= MAX_API,
+                "published checksum manifest pin mismatch")
+        entries = checksum_entries(sums.read_bytes())
+        require(entries == {name: digest for name, (digest, _) in assets.items() if name != sums.name},
+                "published checksum coverage/digest mismatch")
+        for filename, member in ((source, base + "/release.json"),
+                                 (docs, "computer-host-lan-docs-v" + manifest["integration"] + "/release.json")):
+            if filename in assets:
+                with ZipFile(directory / filename) as archive:
+                    embedded = zip_json(archive, zip_members(archive), member)
+                    require(embedded == manifest, "published source/documentation manifest mismatch")
+        targets = {}
+        for runtime, group in groups.items():
+            if set(assets) & group:
+                require(group <= set(assets), "incomplete published Linux target")
+                # The existing validator checks exact fields and build settings.
+                # Reject duplicate JSON keys before its ordinary JSON decoder.
+                info_path = directory / (asset_name(manifest, runtime) + ".build-info.json")
+                require(info_path.stat().st_size <= MAX_API, "oversized Linux build metadata")
+                strict_json(info_path.read_bytes())
+                validate_metadata(directory, manifest, commit, runtime)
+                targets.setdefault("linux", {})[runtime.removeprefix("linux-")] = manifest["agent"]
+        if set(assets) & windows:
+            require(windows <= set(assets), "incomplete published Windows target")
+            verify_windows(directory / (base + "-windows-x64-unsigned.zip"), manifest, commit, track)
+            # Setup is bound by the approved release checksum set; its independently
+            # qualified executable is not unpacked or executed by this gate.
+            targets["windows"] = {"amd64": manifest["windows_agent"]}
     require(targets, "no verified installer targets")
     require(public_snapshot(manifest, commit, fetch) == before, "publication changed during verification")
     return targets

@@ -238,6 +238,49 @@ class UpdateInventoryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate JSON"):
             self.verify()
 
+    def test_validation_reads_only_verified_private_snapshot(self):
+        name = self.linux("linux-arm64")
+        self.windows()
+        self.seal()
+        validate = inventory.validate_metadata
+        snapshots = []
+
+        def mutate_downloads(staging, manifest, commit, runtime):
+            self.assertNotEqual(staging, self.directory)
+            self.assertEqual((staging / name).read_bytes(),
+                             (self.directory / name).read_bytes())
+            snapshots.append(staging)
+            # Replace originals after the digest-checked copy. Neither the
+            # Linux validator nor the later Windows validator may use them.
+            for path in self.directory.iterdir():
+                path.write_bytes(b"changed after snapshot")
+            return validate(staging, manifest, commit, runtime)
+
+        with patch.object(inventory, "validate_metadata", side_effect=mutate_downloads):
+            self.assertEqual(self.verify(), {"linux": {"arm64": "0.5.0-beta.3"},
+                                             "windows": {"amd64": "0.3.0-beta.3"}})
+        self.assertEqual(len(snapshots), 1)
+        self.assertFalse(snapshots[0].exists())
+
+    def test_invalid_snapshot_is_removed_without_validation(self):
+        name = self.linux("linux-arm64")
+        self.seal()
+        (self.directory / name).write_bytes(b"bad")
+        snapshots = []
+        copy_asset = inventory.copy_verified_asset
+
+        def record(source, destination, digest, size):
+            snapshots.append(destination.parent)
+            return copy_asset(source, destination, digest, size)
+
+        with patch.object(inventory, "copy_verified_asset", side_effect=record):
+            with patch.object(inventory, "validate_metadata",
+                              side_effect=AssertionError("unverified asset used")):
+                with self.assertRaisesRegex(ValueError, "digest/size"):
+                    self.verify()
+        self.assertTrue(snapshots)
+        self.assertTrue(all(not path.exists() for path in snapshots))
+
     def test_publication_change_and_unsupported_envelope(self):
         self.linux("linux-arm64")
         self.seal()
