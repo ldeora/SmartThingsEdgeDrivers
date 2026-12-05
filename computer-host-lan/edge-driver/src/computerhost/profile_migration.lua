@@ -1,4 +1,5 @@
--- D8c1: durable, bounded migration controller. No live caller yet.
+-- D8c1/D8c2: durable, bounded migration controller. The live caller is
+-- restricted to verified current-endpoint metadata and an exact D9 package pin.
 -- Local recognition uses the SDK's actual component/capability map,
 -- not a presumed profile.name. Cloud ID/name mapping is a qualification gate.
 local C=require "computerhost.constants"
