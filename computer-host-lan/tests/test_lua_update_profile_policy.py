@@ -133,6 +133,12 @@ class UpdateProfilePolicyTests(unittest.TestCase):
           end
           local pi=info('linux','unsupported','unsupported','arm64',{})
           assert(Q.select('linux',pi,false)==Q.NOWAKE_PROFILE)
+          local malformed_target=info('linux','unsupported','unsupported','mips',{})
+          malformed_target.agent_version='0.5.0-beta.1'
+          assert(Q.select('linux',malformed_target,false)==Q.NOWAKE_PROFILE)
+          local target=U.resolve(malformed_target,{track='beta',targets={linux={
+            amd64='0.5.0-beta.2',arm64='0.5.0-beta.2'}}})
+          assert(target.current=='0.5.0-beta.1' and not target.upgrade and not target.target)
           assert(Q.select('linux',info('linux','unsupported','unsupported','amd64',{'shutdown'}),false)==Q.NOWAKE_PROFILE)
           assert(Q.select('linux',info('linux','unknown','unknown','arm64',{}),false)=='computer-host-linux')
           assert(Q.select('linux',info('linux','unsupported','unknown','arm64',{}),false)=='computer-host-linux')
