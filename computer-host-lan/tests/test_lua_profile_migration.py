@@ -171,7 +171,7 @@ class ProfileMigrationTests(unittest.TestCase):
           assert(d.persisted[J][1].state=='requested')
           assert(d.preferences.controlKey=='unchanged')
           assert(M.ensure(d,pi(),version)=='requested' and d.calls==1)
-          local restarted=device(B,false,'linux',d.persisted)
+          local restarted=device(B,true,'linux',d.persisted)
           assert(M.reconcile(restarted,version)=='requested')
           assert(M.ensure(restarted,legacy(),version)=='requested' and restarted.calls==0)
           finish(restarted,N)

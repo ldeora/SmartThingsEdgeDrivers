@@ -191,6 +191,10 @@ class ProfileMigrationIntegrationTests(unittest.TestCase):
           -- Legacy and malformed policy continue monitoring without mutation.
           local legacy='dddddddd-dddd-4ddd-8ddd-dddddddddddd'
           run_case(legacy,'linux',L,info(legacy,'linux',nil,nil,false),nil,false,false,true)
+          -- A historical basic-profile device is not unconditionally promoted
+          -- by init; without marked Linux policy it remains untouched.
+          local basic='d1d1d1d1-d1d1-41d1-81d1-d1d1d1d1d1d1'
+          run_case(basic,'linux',B,info(basic,'linux',nil,nil,false),nil,false,false,false)
           local malformed='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
           run_case(malformed,'linux',L,
             {id=malformed,platform='linux',features={'hardware-capabilities-v1'},
