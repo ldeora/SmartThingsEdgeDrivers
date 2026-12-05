@@ -315,6 +315,9 @@ class InstallerBackendTests(unittest.TestCase):
         apply.assert_not_called()
         rollback.assert_called_once()
         self.assertEqual(rollback.call_args.args[0], intent)
+        # An assertion inside verify_install would also cause rollback.
+        # Prove the intended injected board change actually happened.
+        self.assertEqual(path.read_bytes(), b'raspberrypi,future\0')
         self.assertEqual(self.services.verify_calls, 1)
         self.assertEqual(self.services.restore_calls, 1)
         self.assertEqual(self.services.states, original_services)
