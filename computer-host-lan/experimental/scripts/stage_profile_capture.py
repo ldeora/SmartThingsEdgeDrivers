@@ -82,6 +82,11 @@ def stage(kind, output):
     repo = Path(git("rev-parse", "--show-toplevel").decode().strip()).resolve()
     if output == repo or repo in output.parents:
         raise ValueError("stage outside repository")
+    if git("status", "--porcelain", "--untracked-files=normal").strip():
+        raise ValueError("use a clean reviewed checkout")
+    source_commit = git("rev-parse", "HEAD").decode().strip()
+    if len(source_commit) != 40 or any(c not in "0123456789abcdef" for c in source_commit):
+        raise ValueError("invalid checkout commit")
     name, expected = PROFILES[kind]
     profile = read_profile(kind)
     capture = (ROOT / "experimental/profile-capture/profile_capture.lua").read_bytes()
@@ -96,6 +101,7 @@ def stage(kind, output):
         "src/profile_capture.lua": capture,
     }
     receipt = {"schema": 1, "kind": "private-profile-capture",
+               "diagnostic_checkout": source_commit,
                "profile_source": RC5, "profile_blob": expected,
                "package_key": package_key, "profile": name,
                "files": {n: hashlib.sha256(v).hexdigest() for n, v in files.items()}}

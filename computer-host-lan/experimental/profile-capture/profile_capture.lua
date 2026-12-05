@@ -14,7 +14,7 @@ local function typed(value,uuid,version)
     end
     return valid and "string:"..value or "string:<redacted>"
   end
-  if kind=="number" and value==value and math.abs(value)<1000000000 then
+  if kind=="number" and value==value and value>-1000000000 and value<1000000000 then
     return "number:"..tostring(value)
   end
   if kind=="boolean" then return "boolean:"..tostring(value) end

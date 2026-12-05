@@ -23,6 +23,12 @@ It does not install or control the host and must not reuse production
 agent state, advertise real WOL targets or join a public test channel.
 The explicit private test setup is the only intended live-host use of
 this launcher; the historical research restrictions remain unchanged.
+The separate [SDK profile capture procedure](../docs/design/v1.1-sdk-profile-capture.md)
+stages an inert diagnostic driver with exact legacy YAML and a distinct
+package key. Staging is offline; uploading, installing, scanning and
+cleanup require separate private-hub authorization. It is not a production
+driver or a physical platform test.
+
 Research can import production helpers for comparison; production must
 not import research. The normal installer
 continues using persistent_wol, wol_ownership, historical_snapshot,

@@ -80,12 +80,18 @@ class CaptureTests(unittest.TestCase):
                         self.assertEqual(args[1],stage.RC5+
                             ":computer-host-lan/edge-driver/profiles/"+name+".yaml")
                         return raw
+                    if args[0]=="status":
+                        return b""
+                    if args==("rev-parse","HEAD"):
+                        return b"a"*40+b"\n"
+                    self.assertEqual(args,("rev-parse","--show-toplevel"))
                     return str(ROOT.parent).encode()+b"\n"
                 with mock.patch.object(stage,"git",side_effect=git):
                     receipt=stage.stage(kind,output)
                     self.assertEqual((output/"driver/profiles"/(name+".yaml")).read_bytes(),raw)
                     self.assertEqual(json.loads((output/"receipt.json").read_text()),receipt)
                     self.assertNotEqual(receipt["package_key"],"computer-host-lan")
+                    self.assertEqual(receipt["diagnostic_checkout"],"a"*40)
                     self.assertEqual(set(receipt["files"]),{
                         "config.yaml","src/init.lua","src/profile_capture.lua",
                         "profiles/"+name+".yaml"})
