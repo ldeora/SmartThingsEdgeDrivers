@@ -225,7 +225,7 @@ class FirmwareIntegrationTests(unittest.TestCase):
           local first=d.timers[DEADLINE]
           local setter=d.set_field
           function d:set_field(k,v,opts)
-            if k==C.FIELD_HOST and v==b then
+            if k==C.FIELD_HOST and v==b and self.fields[C.FIELD_HOST]~=b then
               assert(self.persisted[OBS]==id..':linux:0.5.0-beta.2:ineligible_hardware')
               assert(self.persisted[REQ]==nil)
             end
@@ -252,6 +252,30 @@ class FirmwareIntegrationTests(unittest.TestCase):
           assert(read_info==before+1 and d.status.updateAvailable)
           assert(not d.fields[C.FIELD_IDENTITY_CONFLICT] and not d.persisted[REC])
           health(d); assert(read_info==before+1)
+          assert(#errors==0)
+        """)
+
+    def test_discovery_cannot_relocate_during_publication(self):
+        self.run_lua(r"""
+          partial()
+          local d=new()
+          local emit=d.emit_event
+          local tried=false
+          function d:emit_event(event)
+            if event.attribute=='updateAvailable' and event.value==true then
+              tried=true
+              healths[a]=nil
+              assert(D.process_candidate(driver,{host=b,port=9876})==self)
+              assert(self.fields[C.FIELD_HOST]==a)
+            end
+            return emit(self,event)
+          end
+          health(d)
+          assert(tried and d.status.updateAvailable and d.fields[C.FIELD_HOST]==a)
+          assert(not F.busy(d) and not d.fields[C.FIELD_IN_PROGRESS])
+          assert(D.process_candidate(driver,{host=b,port=9876})==d)
+          assert(d.fields[C.FIELD_HOST]==b and d.fields[C.FIELD_ENDPOINT_UNCONFIRMED])
+          assert(d.persisted[OBS]==id..':linux:0.5.0-beta.2:ineligible_hardware')
           assert(#errors==0)
         """)
 

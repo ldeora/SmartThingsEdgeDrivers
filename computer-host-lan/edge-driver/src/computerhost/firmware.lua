@@ -23,6 +23,7 @@ local ENDPOINT="computerhost_firmware_endpoint_v1"
 local RECOVERY="computerhost_firmware_recovery_v1"
 local GENERATION="computerhost_firmware_endpoint_generation"
 local TIMER="computerhost_firmware_deadline_timer"
+local BUSY="computerhost_firmware_publication_busy"
 local SHA=require "computerhost.sha256"
 M.REQUEST_TIMEOUT=30*60
 
@@ -250,9 +251,14 @@ function M.needs_metadata(device,reason)
     (reason=="firmware check" or device:get_field(REQUEST)~=nil)
 end
 
+function M.busy(device)
+  return device:get_field(BUSY)==true
+end
+
 function M.publish(device,force)
-  if not M.supported(device) then return false end
-  return protect(function()
+  if not M.supported(device) or M.busy(device) then return false end
+  device:set_field(BUSY,true)
+  local success=protect(function()
     -- Conflict/unconfirmed endpoints cannot retain a previous offer. Normal
     -- transport failure alone is not evidence that the version changed.
     local had_request=device:get_field(REQUEST)~=nil
@@ -305,6 +311,8 @@ function M.publish(device,force)
     emit("state",state,function() return FW.state[state]() end,must_retract)
     if not result.upgrade then clear_retraction() end
   end)
+  device:set_field(BUSY,nil)
+  return success
 end
 
 -- Acknowledgement only; the user installs on the host. A duplicate request

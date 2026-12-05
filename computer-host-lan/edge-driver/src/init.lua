@@ -80,7 +80,7 @@ local function clear_pending(device)
   device:set_field(C.FIELD_PENDING_AT,nil,{persist=true})
 end
 
-local function failure(driver,device,reason,publish_switch,known_failed)
+local function failure(driver,device,reason,publish_switch,known_failed,skip_rediscovery)
   local previous_failures=device:get_field(C.FIELD_FAILURES)
   local n=(tonumber(previous_failures) or 0)+1
   device:set_field(C.FIELD_FAILURES,n)
@@ -115,7 +115,8 @@ local function failure(driver,device,reason,publish_switch,known_failed)
         "; switch state is based on configured network-failure inference")
     end
   end
-  if n>=U.failure_threshold(device) and n% C.REDISCOVERY_EVERY_FAILURES==0 and not U.host_override(device) then
+  if not skip_rediscovery and n>=U.failure_threshold(device)
+      and n% C.REDISCOVERY_EVERY_FAILURES==0 and not U.host_override(device) then
     local ok,err=D.rediscover(driver,device,{known_failed=known_failed})
     if not ok and U.debug(device) then log.info("Computer Host rediscovery: "..tostring(err)) end
   end
@@ -131,6 +132,8 @@ poll=function(driver,device,reason)
   local ok,err=pcall(function()
     local host,port=get_address(device)
     if not host then
+      -- A request deadline is one bounded observation, not a discovery scan.
+      if reason=="firmware deadline" then return end
       local found,find_err=D.rediscover(driver,device)
       if not found then failure(driver,device,"unknown address: "..tostring(find_err),publish_switch); return end
       host,port=get_address(device)
@@ -140,11 +143,15 @@ poll=function(driver,device,reason)
     local health,health_err=API.fetch_health(host,port)
     local current,current_port=get_address(device)
     if current~=host or tonumber(current_port)~=tonumber(port) then return end
-    if not health then failure(driver,device,health_err,publish_switch,true); return end
+    if not health then
+      failure(driver,device,health_err,publish_switch,true,reason=="firmware deadline")
+      return
+    end
     if not Policy.identity_matches(device,health.id,health.platform) then
       if not device:get_field(C.FIELD_IDENTITY_CONFLICT) then Firmware.invalidate_endpoint(device) end
       Policy.conflict(device)
-      failure(driver,device,"unexpected installation ID or platform at known address",publish_switch,true)
+      failure(driver,device,"unexpected installation ID or platform at known address",publish_switch,true,
+        reason=="firmware deadline")
       return
     end
     local previous_boot=device:get_field(C.FIELD_LAST_BOOT)
@@ -214,13 +221,18 @@ poll=function(driver,device,reason)
         tostring(reason),tostring(host),tostring(port),tostring(health.uptime_seconds)))
     end
   end)
+  -- Keep discovery excluded until firmware publication has completed.
+  -- A runtime error in the optional feature must not strand the poll guard.
+  local firmware_ok=pcall(function()
+    if Firmware.sync_endpoint(device) then
+      Firmware.publish(device,reason=="firmware check")
+    end
+  end)
   device:set_field(C.FIELD_IN_PROGRESS,false)
   -- Lua/runtime defects are not evidence of host/network unavailability.
   -- HTTP failures are counted inside the protected polling body above.
   if not ok then log.error("Computer Host polling exception: "..tostring(err)) end
-  if Firmware.sync_endpoint(device) then
-    Firmware.publish(device,reason=="firmware check")
-  end
+  if not firmware_ok then log.error("Computer Host firmware poll publication failed") end
   -- Never rearm an overdue deadline from its own failed callback.
   if reason~="firmware deadline" then schedule_firmware_deadline(driver,device) end
   return switch_emitted

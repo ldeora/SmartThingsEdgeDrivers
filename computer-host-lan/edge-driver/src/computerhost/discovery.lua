@@ -186,7 +186,7 @@ end
 -- that the address, override and health success counter still agree.
 local function busy(device)
   return device:get_field(C.FIELD_IN_PROGRESS) or device:get_field(C.FIELD_METRICS_BUSY)
-    or device:get_field(C.FIELD_POWER_BUSY)
+    or device:get_field(C.FIELD_POWER_BUSY) or Firmware.busy(device)
 end
 local function snapshot(device)
   local host,port=stored_address(device)
@@ -212,6 +212,7 @@ local function relocate(device,before,c,from_poll)
   -- Persist the guard before the new address, including across driver restart.
   -- Do not copy discovery metadata (MAC, broadcast, platform or power actions).
   if not Firmware.invalidate_endpoint(device) then return false end
+  if not unchanged(device,before,from_poll) then return false end
   device:set_field(C.FIELD_ENDPOINT_UNCONFIRMED,true,{persist=true})
   device:set_field(C.FIELD_LAST_OK,false)
   M.save_fields(device,c.host,c.port)
