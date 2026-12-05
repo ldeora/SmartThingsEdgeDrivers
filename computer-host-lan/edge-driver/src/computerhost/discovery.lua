@@ -5,6 +5,7 @@ local C = require "computerhost.constants"
 local U = require "computerhost.util"
 local Hardware = require "computerhost.hardware_policy"
 local Policy = require "computerhost.wake_policy"
+local Firmware = require "computerhost.firmware"
 local manual_hosts = require "computerhost.manual_hosts"
 local M = {}
 local pending = {}
@@ -88,6 +89,7 @@ local function note_wol_diagnostic(device,info,policy)
 end
 function M.save_fields(device,host,port,id,name,info)
   if info and (id~=info.id or not Policy.identity_matches(device,id,info.platform)) then
+    Firmware.invalidate_endpoint(device)
     Policy.conflict(device)
     return false,"installation identity/platform mismatch in /v2/info"
   end
@@ -170,6 +172,7 @@ function M.refresh_fields(device,host,port)
   if not info then return nil,err end
   if not metadata_allowed(device,host,port) then return nil,"endpoint not confirmed or changed" end
   if not Policy.identity_matches(device,info.id,info.platform) then
+    Firmware.invalidate_endpoint(device)
     Policy.conflict(device)
     return nil,"installation ID or platform mismatch in /v2/info"
   end
@@ -208,6 +211,7 @@ local function relocate(device,before,c,from_poll)
   if not unchanged(device,before,from_poll) then return false end
   -- Persist the guard before the new address, including across driver restart.
   -- Do not copy discovery metadata (MAC, broadcast, platform or power actions).
+  if not Firmware.invalidate_endpoint(device) then return false end
   device:set_field(C.FIELD_ENDPOINT_UNCONFIRMED,true,{persist=true})
   device:set_field(C.FIELD_LAST_OK,false)
   M.save_fields(device,c.host,c.port)
