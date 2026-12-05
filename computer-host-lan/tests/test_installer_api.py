@@ -68,6 +68,42 @@ class InstallerAPIReadOnlyTests(unittest.TestCase):
         for bad in ('confidential-uuid', 'confidential-token', 'control-token', 'installation-id'):
             self.assertNotIn(bad, raw)
 
+    def test_hardware_inspect_matches_fixed_root_device_tree(self):
+        primary = core.DT_ROOTS[0]
+        fallback = core.DT_ROOTS[1]
+        cases = (
+            ({}, "absent", None),
+            ({primary + "/compatible": b"raspberrypi,future\0",
+              primary + "/model": b"Synthetic Pi\0"}, "pi", "Synthetic Pi"),
+            ({fallback + "/compatible": b"raspberrypi,5-model-b\0"}, "pi", None),
+            ({primary + "/compatible": b"vendor,arm-board\0",
+              fallback + "/compatible": b"raspberrypi,5-model-b\0"}, "non_pi", None),
+            ({primary + "/compatible": b"broken",
+              fallback + "/compatible": b"raspberrypi,5-model-b\0"}, "unknown", None),
+            ({primary + "/compatible": b"raspberrypi,future\0bad tail",
+              primary + "/model": b"bad\nlabel\0"}, "pi", None),
+            ({primary + "/model": b"Raspberry Pi\0"}, "unknown", None),
+            ({primary + "/compatible": b"x" * 4097}, "unknown", None),
+        )
+        for files, board, model in cases:
+            with self.subTest(board=board, files=list(files)), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for name, raw in files.items():
+                    path = root / name.lstrip("/")
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(raw)
+                with mock.patch.object(core.subprocess, "run",
+                                       side_effect=AssertionError("unexpected host command")):
+                    info = api.inspection(root=root, check_services=False)
+                capability = "unsupported" if board == "pi" else "unknown"
+                expected = {"board": board, "wake_on_lan": capability, "suspend": capability}
+                if model is not None:
+                    expected["model"] = model
+                self.assertEqual(info["hardware"], expected)
+                self.assertEqual(core.installer_hardware_observation(root), expected)
+                for name, raw in files.items():
+                    self.assertEqual((root / name.lstrip("/")).read_bytes(), raw)
+
     def test_inspect_distinguishes_missing_systemd(self):
         result = self.inspect_fixture_cli()
         self.assertFalse(result['installation']['detected'])

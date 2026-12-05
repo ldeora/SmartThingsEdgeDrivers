@@ -8,6 +8,10 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "agent"))
 import linux_host_agent as agent
+import power_helper as helper
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import install_core as core
 
 
 class HardwareProbeTests(unittest.TestCase):
@@ -34,6 +38,16 @@ class HardwareProbeTests(unittest.TestCase):
                           for field in ("compatible", "model")} |
                          {"/sys/power/state", "/sys/power/mem_sleep"})
         self.assertTrue(all(limit <= agent.PROBE_LIMIT for _, limit in calls))
+        # The same established DT fixture is exercised by all three
+        # consumers, not a second hand-written classification table.
+        dt_calls = [(p, n) for p, n in calls if not p.startswith("/sys/power/")]
+        expected = (result["pi"], result["model"],
+                    {k: v for k, v in result["access"].items()
+                     if k not in ("power_state", "mem_sleep")})
+        for consumer in (helper, core):
+            calls.clear()
+            self.assertEqual(consumer.probe_device_tree(read), expected)
+            self.assertEqual(calls, dt_calls)
         return result
 
     def test_synthetic_pi_prefix_not_model_allowlist(self):

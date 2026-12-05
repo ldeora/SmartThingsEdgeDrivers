@@ -33,6 +33,62 @@ type apiCheck struct {
 	ID     string `json:"id"`
 	Status string `json:"status"`
 }
+
+// Optional for compatibility with explicitly selected older read-only APIs.
+// This is an observation, never authority for a privileged request.
+type installerHardware struct {
+	Board     string `json:"board"`
+	Model     string `json:"model,omitempty"`
+	WakeOnLAN string `json:"wake_on_lan"`
+	Suspend   string `json:"suspend"`
+}
+
+func (h *installerHardware) valid() bool {
+	if h == nil {
+		return true
+	}
+	switch h.Board {
+	case "pi":
+		if h.WakeOnLAN != "unsupported" || h.Suspend != "unsupported" {
+			return false
+		}
+	case "absent", "non_pi", "unknown":
+		if h.WakeOnLAN != "unknown" || h.Suspend != "unknown" {
+			return false
+		}
+	default:
+		return false
+	}
+	if len(h.Model) > 255 || strings.TrimSpace(h.Model) != h.Model {
+		return false
+	}
+	for i := 0; i < len(h.Model); i++ {
+		if h.Model[i] < 32 || h.Model[i] > 126 {
+			return false
+		}
+	}
+	return true
+}
+
+func (h *installerHardware) description() string {
+	if h == nil {
+		return "Hardware classification: unknown (not reported)"
+	}
+	label := "Hardware classification: inconclusive"
+	switch h.Board {
+	case "pi":
+		label = "Hardware classification: Raspberry Pi (Wake-on-LAN and suspend unsupported)"
+	case "absent":
+		label = "Hardware classification: no device-tree evidence"
+	case "non_pi":
+		label = "Hardware classification: non-Pi device tree"
+	}
+	if h.Model != "" {
+		label += "\nReported model: " + h.Model
+	}
+	return label
+}
+
 type apiInspect struct {
 	SchemaVersion int        `json:"schema_version"`
 	Operation     string     `json:"operation"`
@@ -55,9 +111,10 @@ type apiInspect struct {
 		AgentServiceState    string `json:"agent_service_state"`
 		AgentServiceEnabled  string `json:"agent_service_enabled"`
 	} `json:"installation"`
-	PrivilegedTransactionState string `json:"privileged_transaction_state"`
-	IdentityPreserved          string `json:"identity_preserved"`
-	SecretsIncluded            bool   `json:"secrets_included"`
+	Hardware                   *installerHardware `json:"hardware,omitempty"`
+	PrivilegedTransactionState string             `json:"privileged_transaction_state"`
+	IdentityPreserved          string             `json:"identity_preserved"`
+	SecretsIncluded            bool               `json:"secrets_included"`
 }
 
 type apiChange struct {
@@ -228,7 +285,7 @@ func (c apiClient) inspect() (apiInspect, error) {
 		value.Python.VersionSupported != (value.Python.SelectedInterpreter != "") {
 		return apiInspect{}, apiError{"invalid_response"}
 	}
-	if preflightChecks(value) == nil {
+	if !value.Hardware.valid() || preflightChecks(value) == nil {
 		return apiInspect{}, apiError{"invalid_response"}
 	}
 	if !fileState(value.Installation.ServiceFile) || !fileState(value.Installation.PowerDropin) ||
@@ -403,6 +460,7 @@ func (c apiClient) plan(o planOptions) (apiPlan, error) {
 func (s apiInspect) brief() string {
 	var b strings.Builder
 	fmt.Fprintln(&b, "REAL HOST — READ-ONLY INSPECTION")
+	fmt.Fprintln(&b, s.Hardware.description())
 	if s.Installation.Detected {
 		fmt.Fprintf(&b, "Agent service file: present (existing installation)\n")
 	} else {
@@ -596,6 +654,7 @@ func (s *liveSelection) inspectionSummary() string {
 	} else {
 		fmt.Fprintln(&b, "Get this Linux computer ready to use with SmartThings.")
 	}
+	fmt.Fprintln(&b, s.inspection.Hardware.description())
 	blocked := false
 	for _, check := range s.inspection.Checks {
 		if check.Status == "blocked" {
