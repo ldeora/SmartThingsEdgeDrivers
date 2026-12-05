@@ -26,7 +26,8 @@ def smoke(binary: str, mode: str) -> None:
     operation = mode in ('configure', 'recover', 'uninstall')
     app = mode.startswith('app-')
     result = mode.startswith('result-')
-    width, height = (60, 20) if mode == 'resize' else ((64, 22) if detail or operation or result else (110, 40) if app else (100, 28))
+    pi = mode in ('app-pi-install', 'app-pi-wol')
+    width, height = (60, 20) if mode == 'resize' else ((64, 22) if detail or operation or result or pi else (110, 40) if app else (100, 28))
     pid, master = pty.fork()
     if pid == 0:
         try:
@@ -116,9 +117,12 @@ def smoke(binary: str, mode: str) -> None:
                     raise AssertionError('application exited before recovery consent')
                 os.write(master, b'RECOVER\r')
                 pump_until(b'PTY APP HANDOFF recover')
-            elif mode == 'app-wol':
+            elif mode in ('app-wol', 'app-pi-wol'):
                 os.write(master, b'2\r')
                 pump_until(b'Choose what to configure')
+                if pi:
+                    pump_until(b'New Wake-on-LAN settings unavailable.')
+                    pump_until(b'Check or remove saved Wake-on-LAN')
                 os.write(master, b'2\r')
                 pump_until(b'LAN1 (suggested)')
                 if b'\x1b[?1049l' in collected:
@@ -133,11 +137,17 @@ def smoke(binary: str, mode: str) -> None:
                 pump_until(b'2. SmartThings hub')
                 os.write(master, b'\r')
                 pump_until(b'3. Power control')
-                pump_until(b'Wake-on-LAN')
-                os.write(master, b'\r')
-                time.sleep(0.15)
-                os.write(master, b'\r')
+                if pi:
+                    pump_until(b'Shutdown is one-way:')
+                    os.write(master, b'\r')
+                else:
+                    pump_until(b'Wake-on-LAN')
+                    os.write(master, b'\r')
+                    time.sleep(0.15)
+                    os.write(master, b'\r')
                 pump_until(b'4. Review')
+                if pi:
+                    pump_until(b'existing settings unchanged.')
                 pump_until(b'Continue to confirmation')
                 os.write(master, b'\r')
                 pump_until(b'Type INSTALL to authorize:')
@@ -258,7 +268,7 @@ def main() -> int:
         parser.error('absolute test binary path and positive repeat count required')
     modes = ('route', 'cancel', 'resize', 'inspect', 'backup-cancel', 'backup-review', 'backup-approve',
              'configure', 'recover', 'uninstall', 'app-recover', 'app-wol', 'app-install',
-             'result-success', 'result-failure', 'input-ownership')
+             'app-pi-install', 'app-pi-wol', 'result-success', 'result-failure', 'input-ownership')
     for iteration in range(1, args.repeat + 1):
         for mode in modes:
             smoke(args.binary, mode)

@@ -240,20 +240,42 @@ func TestMaintenanceApplicationPTYHarness(t *testing.T) {
 		t.Skip("external PTY harness")
 	}
 	m := fixtureApplication(t)
+	pi := mode == "app-pi-install" || mode == "app-pi-wol"
+	if pi {
+		m.info.Hardware = hardwareFixture("pi")
+		m.menu = newMaintenanceScreen(m.info, "0.4.6-rc.2", "0.4.7-rc.3", true)
+		m.screen = m.menu
+	}
 	prepare := m.prepare
 	m.prepare = func(action string) (*liveSelection, error) {
 		// Make the read-only preparation screen observable in the PTY.
 		time.Sleep(300 * time.Millisecond)
-		return prepare(action)
+		s, err := prepare(action)
+		if pi && err == nil {
+			s.inspection.Hardware = hardwareFixture("pi")
+		}
+		return s, err
 	}
 	result, err := runFramedProgram(m)
 	if err != nil {
 		t.Fatal(err)
 	}
 	final, ok := result.(maintenanceApplication)
-	want := map[string]string{"app-recover": "recover", "app-wol": "wol", "app-install": "install-reviewed"}[mode]
+	want := map[string]string{
+		"app-recover": "recover", "app-wol": "wol", "app-install": "install-reviewed",
+		"app-pi-wol": "wol", "app-pi-install": "install-reviewed",
+	}[mode]
 	if !ok || !final.done || final.action != want || want == "" {
 		t.Fatalf("unexpected application result: %v", final.action)
+	}
+	if mode == "app-pi-install" {
+		if final.selection == nil || !final.selection.finished {
+			t.Fatal("Pi setup did not finish")
+		}
+		req, err := approvedRootRequest(final.selection)
+		if err != nil || req.Power != "preserve" || req.WOLInterface != nil || req.WOLPlanDigest != "" {
+			t.Fatalf("Pi setup handed off an unexpected request: %+v (%v)", req, err)
+		}
 	}
 	fmt.Printf("PTY APP HANDOFF %s\n", final.action)
 	line, err := readConfirmationLine(os.Stdin)

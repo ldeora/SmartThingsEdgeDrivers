@@ -565,3 +565,29 @@ func TestCLIHistoricalWOLRoutesDoNotRequireBoardObservation(t *testing.T) {
 		}
 	}
 }
+
+func TestCLIHardwareRefusalBeforePlannerAndSanitizedObservation(t *testing.T) {
+	// This backend cannot produce a plan. The initial board refusal must
+	// still be specific rather than falling through to a generic error.
+	info, err := fixtureClient(t).inspect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, board := range []string{"pi", "unknown", ""} {
+		info.Hardware = hardwareFixture(board)
+		result, code := executeCLI([]string{"plan", "--action", "upgrade", "--wol-interface", "LAN0"}, false,
+			func(o cliOptions) (cliPrepared, error) {
+				return cliInstallPreflight(o, apiClient{}, info, false)
+			}, nil)
+		if code != 1 || result.PreflightReason != "wol_hardware_unavailable" {
+			t.Fatalf("initial refusal lost: %+v (%d)", result, code)
+		}
+	}
+	info.Hardware = &installerHardware{Board: "private-board", WakeOnLAN: "private-data", Suspend: "private-data"}
+	h := cliObserveHardware(info, "enable")
+	raw, err := json.Marshal(h)
+	if err != nil || h.Board != "unknown" || h.ObservationReported || h.NewWOLPolicyEligible ||
+		strings.Contains(string(raw), "private-") {
+		t.Fatalf("invalid hardware observation leaked: %s (%v)", raw, err)
+	}
+}
