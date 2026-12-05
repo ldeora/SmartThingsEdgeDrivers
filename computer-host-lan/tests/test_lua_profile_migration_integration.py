@@ -12,7 +12,7 @@ class ProfileMigrationIntegrationTests(unittest.TestCase):
         self.run_lua(r"""
           local C=require 'computerhost.constants'
           C.DRIVER_VERSION='0.5.0-beta.3'
-          C.PROFILE_MIGRATION_VERSION=C.DRIVER_VERSION
+          assert(C.PROFILE_MIGRATION_VERSION==nil,'D8c2 must remain inactive until D9 pins a new package')
           local id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
           local source_id='11111111-2222-4333-8444-555555555555'
           local result_id='22222222-3333-4444-8555-666666666666'
@@ -159,9 +159,15 @@ class ProfileMigrationIntegrationTests(unittest.TestCase):
             return d
           end
 
+          -- Without the D9 package pin, observations may persist the restriction
+          -- but must not issue a profile mutation under the frozen beta.1 version.
+          local gated='abababab-abab-4bab-8bab-abababababab'
+          local deferred=run_case(gated,'linux',L,info(gated,'linux','unsupported','unsupported',true),nil,true,true)
+          assert(deferred.persisted[J]==nil and deferred.persisted[R]==gated)
+          C.PROFILE_MIGRATION_VERSION=C.DRIVER_VERSION
           -- A valid marked double denial is the only Linux path selecting nowake.
           local pi='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
-          local d=run_case(pi,'linux',L,info(pi,'linux','unsupported','unsupported',true),N,true,true)
+          local d=run_case(pi,'linux',L,info(pi,'linux','unsupported','unsupported',true),N,true,false)
           assert(d.fields[C.FIELD_WOL_POLICY]=='denied')
           -- A single denial remains on the full Linux profile; WOL is still denied.
           local partial='cccccccc-cccc-4ccc-8ccc-cccccccccccc'
