@@ -9,12 +9,46 @@ from __future__ import annotations
 import fcntl
 import os
 import pty
+import re
 import select
 import signal
 import struct
 import sys
 import termios
 import time
+
+
+# This is a text matcher for newly emitted output, not a terminal emulator.
+# Ignore CSI/OSC controls, frame borders and whitespace at wrapped rows.
+_TERMINAL_ESCAPE = re.compile(rb'\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))')
+
+
+def normalized_terminal_text(data: bytes) -> bytes:
+    text = _TERMINAL_ESCAPE.sub(b'', data)
+    for border in ('│', '┃'):
+        text = text.replace(border.encode(), b' ')
+    return b' '.join(text.split())
+
+
+def verify_warning_matcher() -> None:
+    # Reproduce the 64-column Power and Review output from CI, including
+    # the heavy Huh border at the continuation of the Review warning.
+    warning = b'SmartThings cannot wake this Pi.'
+    power = (b'\x1b[5GMonitoring works without power control. Shutdown is one-\r\n'
+             b'\x1b[5Gway: SmartThings cannot wake this Pi. Arrange a local way\r\n'
+             b'\x1b[5Gto power it on.\x1b[20X')
+    review = (b'\x1b[5GWARNING: Shutdown is one-way: SmartThings cannot wake this\r\n'
+              b'\x1b[3G' + '┃'.encode() + b' Pi. Arrange a local way to power it on.\r\n'
+              b'\x1b[3G' + '┃'.encode() + b'   Wake-on-LAN: unsupported; existing settings unchanged.')
+    consent = ('│'.encode() + b' Shutdown is one-way: SmartThings cannot wake this\r\n'
+               + '│'.encode() + b' Pi. Arrange a local way to power it on.')
+    for frame in (power, review, consent):
+        if warning not in normalized_terminal_text(frame):
+            raise AssertionError('wrapped warning matcher regression')
+    # A previous screen's warning must not satisfy a later screen's check.
+    combined = power + b'\x1b[4;3H4. Review'
+    if warning in normalized_terminal_text(combined[len(power):]):
+        raise AssertionError('warning matcher accepted a previous screen')
 
 
 def resize(fd: int, width: int, height: int) -> None:
@@ -26,7 +60,8 @@ def smoke(binary: str, mode: str) -> None:
     operation = mode in ('configure', 'recover', 'uninstall')
     app = mode.startswith('app-')
     result = mode.startswith('result-')
-    width, height = (60, 20) if mode == 'resize' else ((64, 22) if detail or operation or result else (110, 40) if app else (100, 28))
+    pi = mode in ('app-pi-install', 'app-pi-wol')
+    width, height = (60, 20) if mode == 'resize' else ((64, 22) if detail or operation or result or pi else (110, 40) if app else (100, 28))
     pid, master = pty.fork()
     if pid == 0:
         try:
@@ -59,9 +94,16 @@ def smoke(binary: str, mode: str) -> None:
     child_status = None
     os.set_blocking(master, False)
 
-    def pump_until(needle: bytes, timeout: float = 10) -> None:
+    def pump_until(needle: bytes, timeout: float = 10, *, since: int = 0,
+                   rendered_text: bool = False) -> None:
+        def seen() -> bool:
+            data = collected[since:]
+            if rendered_text:
+                data = normalized_terminal_text(data)
+            return needle in data
+
         deadline = time.monotonic() + timeout
-        while needle not in collected and time.monotonic() < deadline:
+        while not seen() and time.monotonic() < deadline:
             readable, _, _ = select.select([master], [], [], 0.1)
             if readable:
                 try:
@@ -73,8 +115,8 @@ def smoke(binary: str, mode: str) -> None:
                 if not chunk:
                     break
                 collected.extend(chunk)
-        if needle not in collected:
-            raise AssertionError(f'missing terminal output: {needle!r}')
+        if not seen():
+            raise AssertionError(f'missing terminal output: {needle!r} (since byte {since})')
 
     try:
         if mode == 'resize':
@@ -116,9 +158,12 @@ def smoke(binary: str, mode: str) -> None:
                     raise AssertionError('application exited before recovery consent')
                 os.write(master, b'RECOVER\r')
                 pump_until(b'PTY APP HANDOFF recover')
-            elif mode == 'app-wol':
+            elif mode in ('app-wol', 'app-pi-wol'):
                 os.write(master, b'2\r')
                 pump_until(b'Choose what to configure')
+                if pi:
+                    pump_until(b'New Wake-on-LAN settings unavailable.')
+                    pump_until(b'Check or remove saved Wake-on-LAN')
                 os.write(master, b'2\r')
                 pump_until(b'LAN1 (suggested)')
                 if b'\x1b[?1049l' in collected:
@@ -131,16 +176,34 @@ def smoke(binary: str, mode: str) -> None:
                 pump_until(b'1. Welcome')
                 os.write(master, b'\r')
                 pump_until(b'2. SmartThings hub')
+                power_start = len(collected)
                 os.write(master, b'\r')
                 pump_until(b'3. Power control')
-                pump_until(b'Wake-on-LAN')
-                os.write(master, b'\r')
-                time.sleep(0.15)
-                os.write(master, b'\r')
+                if pi:
+                    # Match only this screen's new output. The same safety
+                    # statement must appear independently in all three stages.
+                    warning = b'SmartThings cannot wake this Pi.'
+                    pump_until(warning, since=power_start, rendered_text=True)
+                    review_start = len(collected)
+                    os.write(master, b'\r')
+                else:
+                    pump_until(b'Wake-on-LAN')
+                    os.write(master, b'\r')
+                    time.sleep(0.15)
+                    os.write(master, b'\r')
                 pump_until(b'4. Review')
+                if pi:
+                    pump_until(warning, since=review_start, rendered_text=True)
+                    pump_until(b'existing settings unchanged.', since=review_start,
+                               rendered_text=True)
                 pump_until(b'Continue to confirmation')
+                consent_start = len(collected)
                 os.write(master, b'\r')
-                pump_until(b'Type INSTALL to authorize:')
+                pump_until(b'Type INSTALL to authorize:', since=consent_start)
+                if pi:
+                    # The warning row precedes the literal prompt in the
+                    # frame. Search from the transition, not from the prompt.
+                    pump_until(warning, since=consent_start, rendered_text=True)
                 pump_until(b'Enter Submit | Ctrl+U Clear')
                 if b'\x1b[?1049l' in collected:
                     raise AssertionError('application exited before setup consent')
@@ -258,7 +321,8 @@ def main() -> int:
         parser.error('absolute test binary path and positive repeat count required')
     modes = ('route', 'cancel', 'resize', 'inspect', 'backup-cancel', 'backup-review', 'backup-approve',
              'configure', 'recover', 'uninstall', 'app-recover', 'app-wol', 'app-install',
-             'result-success', 'result-failure', 'input-ownership')
+             'app-pi-install', 'app-pi-wol', 'result-success', 'result-failure', 'input-ownership')
+    verify_warning_matcher()
     for iteration in range(1, args.repeat + 1):
         for mode in modes:
             smoke(args.binary, mode)

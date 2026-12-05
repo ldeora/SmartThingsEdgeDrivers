@@ -99,7 +99,7 @@ func (m maintenanceApplication) open(action string) (tea.Model, tea.Cmd) {
 			rows:  inspectionRows(m.info, m.menu.installed),
 		})
 	case "configure":
-		screen := configurationScreen()
+		screen := configurationScreen(m.info)
 		screen.frame.monochrome = m.menu.monochrome
 		return m.switchScreen(screen)
 	case "wol":

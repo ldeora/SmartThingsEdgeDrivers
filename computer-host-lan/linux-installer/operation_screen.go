@@ -115,8 +115,8 @@ func runOperationScreen(m operationScreen) (string, error) {
 	return "", fmt.Errorf("invalid operation selection")
 }
 
-func configurationScreen() operationScreen {
-	return operationScreen{
+func configurationScreen(info apiInspect) operationScreen {
+	m := operationScreen{
 		title: "CONFIGURE",
 		review: []detailRow{
 			{"Choose what to configure", "header"},
@@ -130,6 +130,12 @@ func configurationScreen() operationScreen {
 			{"0", "", "Cancel"},
 		},
 	}
+	if !info.Hardware.allowsNewWOL() {
+		m.review[1] = detailRow{"Power: review setup using the bundled agent.", "normal"}
+		m.review = append(m.review, detailRow{"New Wake-on-LAN settings unavailable.", "warning"})
+		m.choices[0].label = "Change power settings"
+	}
+	return m
 }
 
 // Continue is the default for non-removal reviews. For removal, select
@@ -180,11 +186,11 @@ func operationReview(accessible bool, reader io.Reader, writer io.Writer, m oper
 	return action == "continue", err
 }
 
-func configurePresentation(accessible bool, reader io.Reader, writer io.Writer, dispatch func(string) error) error {
+func configurePresentation(accessible bool, reader io.Reader, writer io.Writer, info apiInspect, dispatch func(string) error) error {
 	if !detailTerminal(accessible, reader, writer) {
-		return configureMaintenance(reader, writer, dispatch)
+		return configureMaintenance(reader, writer, info, dispatch)
 	}
-	action, err := runOperationScreen(configurationScreen())
+	action, err := runOperationScreen(configurationScreen(info))
 	if err != nil || action == "" {
 		return err
 	}
