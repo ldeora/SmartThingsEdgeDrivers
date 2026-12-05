@@ -558,7 +558,8 @@ func TestCLIHistoricalWOLRoutesDoNotRequireBoardObservation(t *testing.T) {
 				if req.Action != action || req.SchemaVersion != 2 || req.WOLInterface == nil || *req.WOLInterface != "LAN0" || interactive {
 					t.Fatalf("unexpected historical request: %+v", req)
 				}
-				return privilegedResult{SchemaVersion: 2, Operation: action, Status: "passed", WOLStatus: status}, nil
+				// Historical WOL requests use schema 2; root replies use schema 1.
+				return privilegedResult{SchemaVersion: 1, Operation: action, Status: "passed", WOLStatus: status}, nil
 			})
 		if code != 0 || !called || result.Hardware != nil || result.PreflightReason != "" {
 			t.Fatalf("historical WOL route lost: %+v (%d)", result, code)

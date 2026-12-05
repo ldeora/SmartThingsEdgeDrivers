@@ -138,7 +138,10 @@ def smoke(binary: str, mode: str) -> None:
                 os.write(master, b'\r')
                 pump_until(b'3. Power control')
                 if pi:
-                    pump_until(b'Shutdown is one-way:')
+                    # The 64-column renderer wraps "one-way" across rows.
+                    # Wait for the distinctive safety statement, not the
+                    # wrapped prefix (full text is covered by model tests).
+                    pump_until(b'SmartThings cannot wake this Pi.')
                     os.write(master, b'\r')
                 else:
                     pump_until(b'Wake-on-LAN')
