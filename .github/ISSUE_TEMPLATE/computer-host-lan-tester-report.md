@@ -20,4 +20,4 @@ title: "[Computer Host LAN test] "
 
 Attach a cropped SmartThings device-page screenshot showing only the relevant status or version. Hide the device name, room/location and any other identifying information.
 
-For a reproducible fault or unexpected behavior, use the [bug report template](computer-host-lan-bug.md) instead.
+For a reproducible fault or unexpected behavior, use the [bug report template](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/new?template=computer-host-lan-bug.md) instead.
