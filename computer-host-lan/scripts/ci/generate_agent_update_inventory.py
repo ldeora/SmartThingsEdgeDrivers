@@ -15,7 +15,7 @@ import stat
 import subprocess
 from urllib.parse import quote
 from urllib.request import Request, urlopen
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
 
 if __package__:
     from .linux_release_metadata import asset_name, target_notices_name, validate_metadata
@@ -121,6 +121,7 @@ def public_snapshot(manifest, commit, fetch):
     encoded = quote(tag, safe="")
     release = fetch("/releases/tags/" + encoded)
     require(isinstance(release, dict) and release.get("tag_name") == tag
+            and type(release.get("id")) is int and release["id"] > 0
             and release.get("draft") is False
             and release.get("prerelease") is (track == "beta")
             and isinstance(release.get("published_at"), str)
@@ -268,6 +269,11 @@ def verify_publication(manifest, commit, pinned_sums, directory, fetch=public_js
     for runtime, group in groups.items():
         if set(assets) & group:
             require(group <= set(assets), "incomplete published Linux target")
+            # The existing validator checks exact fields and build settings.
+            # Reject duplicate JSON keys before its ordinary JSON decoder.
+            info_path = directory / (asset_name(manifest, runtime) + ".build-info.json")
+            require(info_path.stat().st_size <= MAX_API, "oversized Linux build metadata")
+            strict_json(info_path.read_bytes())
             validate_metadata(directory, manifest, commit, runtime)
             targets.setdefault("linux", {})[runtime.removeprefix("linux-")] = manifest["agent"]
     if set(assets) & windows:
@@ -324,6 +330,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, BadZipFile, subprocess.SubprocessError) as exc:
         # Fixed category; do not emit raw remote JSON or local paths.
         raise SystemExit(f"Update inventory refused: {type(exc).__name__}") from None

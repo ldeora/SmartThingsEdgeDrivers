@@ -66,7 +66,7 @@ class UpdateInventoryTests(unittest.TestCase):
             "BUILD-INFO.json": json.dumps({"integration": self.manifest["integration"],
                 "windows_agent": self.manifest["windows_agent"], "runtime": "win-x64",
                 "source_commit": COMMIT, "unsigned": True, "hardware_validated": False,
-                "release_state": "unsigned-beta-package"}).encode(),
+                "release_state": f"unsigned-{inventory.package_track(self.manifest)}-package"}).encode(),
             "publish/win-x64/ComputerHost.WindowsAgent.exe": b"fixture exe",
             "publish/win-x64/appsettings.json": b"{}",
         }
@@ -102,9 +102,21 @@ class UpdateInventoryTests(unittest.TestCase):
 
     def test_tracked_inventory_is_empty_and_offline(self):
         manifest = json.loads((ROOT / "release.json").read_text())
-        with patch.object(inventory, "public_json", side_effect=AssertionError("network lookup")):
+        with patch.object(inventory, "public_snapshot", side_effect=AssertionError("network lookup")):
+            with patch("sys.argv", ["generate_agent_update_inventory.py", "--check"]):
+                inventory.main()
             self.assertEqual(inventory.TARGET.read_text(),
                              inventory.render(inventory.package_track(manifest), {}))
+            generated = self.directory / "empty.lua"
+            with patch.object(inventory, "TARGET", generated):
+                with patch("sys.argv", ["generate_agent_update_inventory.py", "--empty"]):
+                    inventory.main()
+                self.assertEqual(generated.read_text(),
+                                 inventory.render(inventory.package_track(manifest), {}))
+                generated.write_text('return {track="beta", targets={linux={arm64="0.5.0-beta.3"}}}')
+                with patch("sys.argv", ["generate_agent_update_inventory.py", "--check"]):
+                    with self.assertRaisesRegex(ValueError, "generated and empty"):
+                        inventory.main()
         self.assertNotIn("track =", inventory.render("rc", {}))
         with self.assertRaises(ValueError):
             inventory.render("rc", {"linux": {"arm64": "0.5.0-rc.1"}})
@@ -122,6 +134,25 @@ class UpdateInventoryTests(unittest.TestCase):
         self.assertIn('amd64 = "0.3.0-beta.3"', inventory.render("beta", targets))
         self.tag["object"] = {"type": "tag", "sha": "b" * 40}
         self.assertEqual(self.verify(), targets)
+
+    def test_stable_complete_publication(self):
+        (self.directory / (self.base + "-source.zip")).unlink()
+        for field in ("integration", "agent", "windows_agent", "edge_driver"):
+            self.manifest[field] = self.manifest[field].split("-")[0]
+        self.base = "computer-host-lan-v" + self.manifest["integration"]
+        self.manifest["release_candidate_tag"] = self.base
+        self.tag["ref"] = "refs/tags/" + self.base
+        self.release.update(tag_name=self.base, prerelease=False)
+        with ZipFile(self.directory / (self.base + "-source.zip"), "w") as archive:
+            archive.writestr(self.base + "/release.json", json.dumps(self.manifest))
+        self.linux("linux-amd64")
+        self.linux("linux-arm64")
+        self.windows()
+        self.seal()
+        targets = self.verify()
+        self.assertEqual(targets, {"linux": {"amd64": "0.5.0", "arm64": "0.5.0"},
+                                   "windows": {"amd64": "0.3.0"}})
+        self.assertIn('track = "stable"', inventory.render("stable", targets))
 
     def test_draft_track_tag_pin_and_public_asset_fail_closed(self):
         self.linux("linux-arm64")
@@ -174,9 +205,37 @@ class UpdateInventoryTests(unittest.TestCase):
         self.windows()
         self.seal()
         self.assertEqual(self.verify(), {"windows": {"amd64": "0.3.0-beta.3"}})
+        path = self.directory / (self.base + "-windows-x64-unsigned.zip")
+        with ZipFile(path) as archive:
+            entries = {name: archive.read(name) for name in archive.namelist()}
+        entries["publish/win-x64/ComputerHost.WindowsAgent.exe"] = b"changed inner executable"
+        with ZipFile(path, "w") as archive:
+            for name, data in entries.items():
+                archive.writestr(name, data)
+        self.seal()
+        with self.assertRaisesRegex(ValueError, "Windows internal checksum mismatch"):
+            self.verify()
+        self.windows()
         (self.directory / (self.base + "-windows-x64-unsigned-setup.exe")).unlink()
         self.seal()
         with self.assertRaisesRegex(ValueError, "incomplete published Windows"):
+            self.verify()
+
+    def test_manifest_coverage_and_duplicate_metadata(self):
+        name = self.linux("linux-arm64")
+        self.seal()
+        sums = self.directory / "SHA256SUMS.txt"
+        sums.write_text(sums.read_text() + sums.read_text().splitlines()[0] + "\n")
+        self.pin = digest(sums.read_bytes())
+        for asset in self.release["assets"]:
+            if asset["name"] == sums.name:
+                asset.update(digest="sha256:" + self.pin, size=sums.stat().st_size)
+        with self.assertRaisesRegex(ValueError, "duplicate checksum"):
+            self.verify()
+        info = self.directory / (name + ".build-info.json")
+        info.write_text(info.read_text()[:-1] + ', "runtime": "linux-arm64"}')
+        self.seal()
+        with self.assertRaisesRegex(ValueError, "duplicate JSON"):
             self.verify()
 
     def test_publication_change_and_unsupported_envelope(self):
