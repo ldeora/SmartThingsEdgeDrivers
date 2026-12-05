@@ -12,9 +12,17 @@ fixture source paths were adjusted. Earlier history and issues remain intact.
 | Historical authenticated-input expectation renderer | historical_expectations |
 | Filesystem identity and WOL publication/planning research | wol_fs_acceptance, wol_fs_identity, wol_inspect, wol_plan, wol_preflight, wol_publication |
 
-These are **not** release installation entry points. Do not run these
-scripts against a real host or elevate them. Use disposable environments
-and fixture data only. Research can import production helpers for
+These historical research scripts are **not** release installation entry
+points. Do not run them against a real host or elevate them. Use disposable
+environments and fixture data only.
+
+The separate `pi_migration_standin.py` launcher is a developer-only,
+unprivileged fixture service for isolated real-hub migration qualification.
+Follow the [stand-in procedure](../docs/design/v1.1-profile-migration-standin.md).
+It does not install or control the host and must not reuse production
+agent state, advertise real WOL targets or join a public test channel.
+The explicit private test setup is the only intended live-host use of
+this launcher; the historical research restrictions remain unchanged. Research can import production helpers for
 comparison; production must not import research. The normal installer
 continues using persistent_wol, wol_ownership, historical_snapshot,
 retained_state_eligibility, credential_continuity and the existing

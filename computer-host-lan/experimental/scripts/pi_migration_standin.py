@@ -5,6 +5,8 @@ service or use a production state directory. No real power or WOL target.
 This is not a physical Pi test or a release artifact.
 """
 import argparse
+from contextlib import contextmanager
+import fcntl
 import importlib.util
 import ipaddress
 import os
@@ -26,6 +28,24 @@ def private_directory(path):
             or metadata.st_mode & 0o077):
         raise RuntimeError("stand-in directory must be private and user-owned")
     return path
+
+
+@contextmanager
+def exclusive_run(root):
+    path = root / "standin.lock"
+    fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    try:
+        metadata = os.fstat(fd)
+        if (not stat.S_ISREG(metadata.st_mode) or metadata.st_uid != os.getuid()
+                or metadata.st_nlink != 1 or metadata.st_mode & 0o077):
+            raise RuntimeError("stand-in lock must be a private single-link file")
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise RuntimeError("another stand-in instance is running") from exc
+        yield
+    finally:
+        os.close(fd)
 
 
 def synthetic_tree(root):
@@ -95,7 +115,10 @@ def main(argv=None):
     opts = parser.parse_args(argv)
     if os.getuid() == 0 or os.geteuid() == 0:
         parser.error("run without root/sudo")
-    address = ipaddress.IPv4Address(opts.bind)
+    try:
+        address = ipaddress.IPv4Address(opts.bind)
+    except ValueError:
+        parser.error("bind must be an IPv4 address")
     if address.is_unspecified or address.is_multicast or address.is_reserved:
         parser.error("choose loopback or one explicit trusted LAN IPv4 address")
     source = opts.agent_tree.resolve() / "computer-host-lan/agent/linux_host_agent.py"
@@ -103,6 +126,11 @@ def main(argv=None):
         parser.error("trusted checkout does not contain the regular Linux agent source")
     os.umask(0o077)
     root = private_directory(ROOT)
+    with exclusive_run(root):
+        return run(opts, source, address, root)
+
+
+def run(opts, source, address, root):
     state = private_directory(root / "state")
     # Refuse alias/hard-link state to any other agent and refuse a real helper.
     for name in ("installation-id", "control-token"):
