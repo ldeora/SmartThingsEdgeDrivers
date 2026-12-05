@@ -469,8 +469,9 @@ func TestWOLManagementRequiresSeparateRemovalConsent(t *testing.T) {
 }
 
 func TestFreshWOLDefaultAndUnsupportedCompletion(t *testing.T) {
-	if defaultWOLChoice(false, "LAN0") != "configure" || defaultWOLChoice(true, "LAN0") != "keep" ||
-		defaultWOLChoice(false, "") != "keep" {
+	pc := &installerHardware{Board: "absent", WakeOnLAN: "unknown", Suspend: "unknown"}
+	if defaultWOLChoice(false, "LAN0", pc) != "configure" || defaultWOLChoice(true, "LAN0", pc) != "keep" ||
+		defaultWOLChoice(false, "", pc) != "keep" {
 		t.Fatal("Incorrect fresh/upgrade WOL default")
 	}
 	reply, err := validatedPrivilegedReply([]byte(`{"schema_version":1,"operation":"install","status":"installed","wol_status":"unsupported","secrets_included":false}`), "install")

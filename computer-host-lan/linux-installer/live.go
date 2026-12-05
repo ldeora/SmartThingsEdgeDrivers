@@ -152,6 +152,9 @@ type apiFailure struct {
 type apiError struct{ code string }
 
 func (e apiError) Error() string {
+	if e.code == "wol_hardware_unavailable" {
+		return "new Wake-on-LAN configuration or interface pinning is unavailable on Raspberry Pi or inconclusive board evidence; leave existing WOL settings unchanged"
+	}
 	if e.code == "power_configuration" {
 		return "existing power drop-in is not recognized or cannot be read safely; ask an administrator to inspect enable-power.conf, if safe, move the original file to a protected location outside systemd drop-in directories, and explicitly choose the desired power setting on retry"
 	}
@@ -161,7 +164,7 @@ func (e apiError) Error() string {
 func permittedError(code string) bool {
 	switch code {
 	case "invalid_argument", "unsafe_managed_path", "source_unavailable",
-		"prerequisite_missing", "internal_error", "wol_preview_unavailable", "power_configuration":
+		"prerequisite_missing", "internal_error", "wol_preview_unavailable", "power_configuration", "wol_hardware_unavailable":
 		return true
 	default:
 		return false
@@ -810,8 +813,9 @@ func liveFormGroups(s *liveSelection, installing bool, reviewChoice *bool) []*hu
 	}
 }
 
-func defaultWOLChoice(existing bool, wiredNIC string) string {
-	if !existing && wiredNIC != "" {
+func defaultWOLChoice(existing bool, wiredNIC string, hardware *installerHardware) string {
+	// Missing observations from older read-only backends are inconclusive.
+	if hardware != nil && (hardware.Board == "absent" || hardware.Board == "non_pi") && !existing && wiredNIC != "" {
 		return "configure"
 	}
 	return "keep"
@@ -838,7 +842,7 @@ func newLiveSelectionWithNIC(api apiClient, info apiInspect, hubs []discoveredHu
 	// The suggested NIC is already checked for physical wired Ethernet.
 	// An ordinary user may be unable to query ethtool; don't require
 	// that privilege-dependent observation to select the useful default.
-	s.wolChoice = defaultWOLChoice(info.Installation.Detected || info.Installation.RetainedStatePresent, s.wolNIC)
+	s.wolChoice = defaultWOLChoice(info.Installation.Detected || info.Installation.RetainedStatePresent, s.wolNIC, info.Hardware)
 	return s
 }
 
