@@ -150,7 +150,7 @@ def require_coverage(track, scope, targets):
 
 
 def git(*args):
-    return subprocess.check_output(["git", *args], cwd=ROOT, timeout=60)
+    return subprocess.check_output(["git", "--no-replace-objects", *args], cwd=ROOT, timeout=60)
 
 
 def source_tree(commit):
@@ -281,7 +281,10 @@ def main():
     require(not output.is_relative_to(checkout) and not output.is_relative_to(downloads)
             and not downloads.is_relative_to(output), "stage must be separate from checkout and downloads")
     commit = inventory.clean_source_commit()
-    manifest = inventory.strict_json((ROOT / "release.json").read_bytes())
+    manifest_bytes = git("show", commit + ":computer-host-lan/release.json")
+    require((ROOT / "release.json").read_bytes() == manifest_bytes,
+            "checkout manifest differs from committed source")
+    manifest = inventory.strict_json(manifest_bytes)
     tree, raw, receipt = prepare(manifest, commit, args.evidence_commit,
                                  args.evidence_pr, args.published)
     if args.stage is not None:

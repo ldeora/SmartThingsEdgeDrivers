@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile
 
 import test_agent_update_inventory as fixtures
 from scripts.ci import stage_edge_update_package as stage
@@ -155,6 +156,44 @@ class ApprovedStageTests(unittest.TestCase):
             with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                 self.prepare(fetch=fetch)
 
+    def test_full_stable_stage_and_partial_stable_refusal(self):
+        for path in self.f.directory.iterdir():
+            path.unlink()
+        for field in ("integration", "agent", "windows_agent", "edge_driver"):
+            self.f.manifest[field] = self.f.manifest[field].split("-")[0]
+        self.f.base = "computer-host-lan-v" + self.f.manifest["integration"]
+        self.f.manifest["release_candidate_tag"] = self.f.base
+        self.f.tag["ref"] = "refs/tags/" + self.f.base
+        self.f.release.update(tag_name=self.f.base, prerelease=False)
+        self.path = stage.record_path(self.f.manifest)
+        self.record.update(tag=self.f.base, track="stable", scope="complete")
+        self.tree[stage.INVENTORY_PATH] = ("100644", inventory.render("stable", {}).encode())
+        with ZipFile(self.f.directory / (self.f.base + "-source.zip"), "w") as archive:
+            archive.writestr(self.f.base + "/release.json", json.dumps(self.f.manifest))
+
+        def seal_record():
+            self.f.seal()
+            self.record["manifest_sha256"] = self.f.pin
+            self.record["assets"] = {
+                a["name"]: {"sha256": a["digest"][7:], "size": a["size"]}
+                for a in self.f.release["assets"]}
+
+        self.f.linux("linux-arm64")
+        seal_record()
+        with self.assertRaisesRegex(ValueError, "complete stable/approved"):
+            self.prepare()
+        self.f.linux("linux-amd64")
+        self.f.windows()
+        seal_record()
+        tree, raw, receipt = self.prepare()
+        self.assertEqual(json.loads(receipt)["targets"],
+                         {"linux": {"amd64": "0.5.0", "arm64": "0.5.0"},
+                          "windows": {"amd64": "0.3.0"}})
+        self.assertIn(b'track = "stable"', tree[stage.INVENTORY_PATH][1])
+        output = self.root / "stable-stage"
+        stage.materialize(output, tree, raw, receipt)
+        stage.check_stage(output, *self.prepare())
+
     def test_stable_and_beta_coverage(self):
         full = {"linux": {"amd64": "0.5.0", "arm64": "0.5.0"}, "windows": {"amd64": "0.3.0"}}
         stage.require_coverage("stable", "complete", full)
@@ -187,6 +226,7 @@ class ApprovedStageTests(unittest.TestCase):
         git("init")
         git("config", "user.name", "Fixture")
         git("config", "user.email", "fixture@example.invalid")
+        git("config", "commit.gpgsign", "false")
         for name, (_, data) in self.tree.items():
             path = repo / stage.PREFIX / name
             path.parent.mkdir(parents=True, exist_ok=True)
