@@ -24,8 +24,31 @@ _TERMINAL_ESCAPE = re.compile(rb'\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x0
 
 
 def normalized_terminal_text(data: bytes) -> bytes:
-    text = _TERMINAL_ESCAPE.sub(b'', data).replace('│'.encode(), b' ')
+    text = _TERMINAL_ESCAPE.sub(b'', data)
+    for border in ('│', '┃'):
+        text = text.replace(border.encode(), b' ')
     return b' '.join(text.split())
+
+
+def verify_warning_matcher() -> None:
+    # Reproduce the 64-column Power and Review output from CI, including
+    # the heavy Huh border at the continuation of the Review warning.
+    warning = b'SmartThings cannot wake this Pi.'
+    power = (b'\x1b[5GMonitoring works without power control. Shutdown is one-\r\n'
+             b'\x1b[5Gway: SmartThings cannot wake this Pi. Arrange a local way\r\n'
+             b'\x1b[5Gto power it on.\x1b[20X')
+    review = (b'\x1b[5GWARNING: Shutdown is one-way: SmartThings cannot wake this\r\n'
+              b'\x1b[3G' + '┃'.encode() + b' Pi. Arrange a local way to power it on.\r\n'
+              b'\x1b[3G' + '┃'.encode() + b'   Wake-on-LAN: unsupported; existing settings unchanged.')
+    consent = ('│'.encode() + b' Shutdown is one-way: SmartThings cannot wake this\r\n'
+               + '│'.encode() + b' Pi. Arrange a local way to power it on.')
+    for frame in (power, review, consent):
+        if warning not in normalized_terminal_text(frame):
+            raise AssertionError('wrapped warning matcher regression')
+    # A previous screen's warning must not satisfy a later screen's check.
+    combined = power + b'\x1b[4;3H4. Review'
+    if warning in normalized_terminal_text(combined[len(power):]):
+        raise AssertionError('warning matcher accepted a previous screen')
 
 
 def resize(fd: int, width: int, height: int) -> None:
@@ -299,6 +322,7 @@ def main() -> int:
     modes = ('route', 'cancel', 'resize', 'inspect', 'backup-cancel', 'backup-review', 'backup-approve',
              'configure', 'recover', 'uninstall', 'app-recover', 'app-wol', 'app-install',
              'app-pi-install', 'app-pi-wol', 'result-success', 'result-failure', 'input-ownership')
+    verify_warning_matcher()
     for iteration in range(1, args.repeat + 1):
         for mode in modes:
             smoke(args.binary, mode)
