@@ -28,4 +28,12 @@ function M.select(platform,verified_info,prior_nowake)
   return C.profile_for(platform)
 end
 
+-- Beta/private migration admission is stricter than profile selection.
+-- Unmarked or malformed Linux metadata retains the existing profile. Windows
+-- remains disabled until its real-hub SDK capture and continuity acceptance.
+function M.migration_admissible(info)
+  if type(info)~="table" or info.platform~="linux" then return false end
+  return Hardware.parse(info).policy_valid
+end
+
 return M
