@@ -70,6 +70,89 @@ function M.inspect(profile)
   return nil
 end
 
+local function projection_value(value,uuid,version)
+  local kind=type(value)
+  if kind=="string" then
+    local valid=#value>0 and #value<=128 and value:match("^[%w_.-]+$")
+    if version then valid=valid and value:match("^%d+%.?%d*$") end
+    if uuid then
+      valid=valid and #value==36 and value:match(
+        "^%x%x%x%x%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%x%x%x%x%x%x%x%x$")
+    end
+    return valid and "string:"..value or "string:<redacted>"
+  end
+  if kind=="number" and value==value and value>-1000000000 and value<1000000000 then
+    return "number:"..tostring(value)
+  end
+  if kind=="boolean" then return "boolean:"..tostring(value) end
+  return kind..":<no-value>"
+end
+
+local function projection_rows(profile)
+  if type(profile)~="table" then
+    return {"BEGIN profile="..type(profile),"END incomplete"}
+  end
+  local components=profile.components
+  local rows={"BEGIN profile_id="..projection_value(profile.id,true)..
+    " components="..type(components).." profile_name="..projection_value(profile.name)}
+  if type(components)~="table" then
+    rows[#rows+1]="END incomplete"
+    return rows
+  end
+  local count=0
+  local function add(row)
+    count=count+1
+    if count>96 or #row>640 then error("projection limit") end
+    rows[#rows+1]=row
+  end
+  for key,value in pairs(profile) do
+    if key~="id" and key~="components" then
+      add("TOP profile_key="..projection_value(key).." value_type="..type(value))
+    end
+  end
+  for key,component in pairs(components) do
+    local prefix="component_key="..projection_value(key)
+    if type(component)~="table" then
+      add("COMP "..prefix.." entry="..type(component))
+    else
+      add("COMP "..prefix.." id="..projection_value(component.id)..
+        " capabilities="..type(component.capabilities))
+      if type(component.capabilities)=="table" then
+        for capkey,capability in pairs(component.capabilities) do
+          local cap="CAP "..prefix.." capability_key="..projection_value(capkey)
+          if type(capability)=="table" then
+            add(cap.." id="..projection_value(capability.id)..
+              " version="..projection_value(capability.version,false,true))
+          else
+            add(cap.." entry="..type(capability))
+          end
+        end
+      end
+    end
+  end
+  local sorted={}
+  for n=2,#rows do sorted[#sorted+1]=rows[n] end
+  table.sort(sorted)
+  for n,row in ipairs(sorted) do rows[n+1]=row end
+  rows[#rows+1]="END rows="..count
+  return rows
+end
+
+-- Read-only and deliberately narrow: callers pass only device.profile, never
+-- the device object. The callback receives structural keys/types, not values.
+function M.debug_projection(profile,write)
+  if type(write)~="function" then return false end
+  local ok,rows=pcall(projection_rows,profile)
+  if not ok then
+    pcall(write,"CHL_PROFILE_PROJECTION ERROR projection refused")
+    return false
+  end
+  for _,row in ipairs(rows) do
+    if not pcall(write,"CHL_PROFILE_PROJECTION "..row) then return false end
+  end
+  return true
+end
+
 local function bound_identity(device)
   local id=U.uuid_from_dni(device.device_network_id)
   if id and device:get_field(C.FIELD_UUID)==id then return id end
@@ -188,6 +271,9 @@ function M.reconcile(device,package)
   local restriction=device:get_field(RESTRICTED)
   if restriction~=nil and restriction~=id then return "blocked" end
   local name,final,profile_id=M.inspect(device.profile)
+  -- A temporarily unavailable profile projection is not evidence of a
+  -- different profile. Keep the durable request pending for a later callback.
+  if not profile_id then return "blocked" end
   if name==last.target and final then
     local platform=device:get_field(C.FIELD_PLATFORM)
     if (platform=="windows" and name==WINDOWS)
