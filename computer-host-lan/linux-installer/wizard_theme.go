@@ -496,6 +496,9 @@ func (m installConsentWizard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if token == "REUSE" {
 			rows = append(rows, detailRow{"Reuse the retained installation identity and key.", "warning"})
 		}
+		if warning := m.state.shutdownWarning(); warning != "" {
+			rows = append(rows, detailRow{warning, "warning"})
+		}
 		m.consent = &consentScreen{
 			frame: detailFrame{
 				width: m.wizard.layout.width, height: m.wizard.layout.height,

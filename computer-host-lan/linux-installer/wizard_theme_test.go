@@ -261,6 +261,7 @@ func TestHardwareAwareWizardNavigation(t *testing.T) {
 				}
 				s.inspection.Hardware = &installerHardware{Board: board, WakeOnLAN: capability, Suspend: capability}
 			}
+			s.powerChoice = "enabled"
 			m := newWizardScreen(s, true, true)
 			m.Update(tea.WindowSizeMsg{Width: 110, Height: 40})
 			for _, want := range []string{"hub", "power"} {
@@ -286,6 +287,14 @@ func TestHardwareAwareWizardNavigation(t *testing.T) {
 			}
 			if m.form.GetFocusedField().GetKey() != "review" {
 				t.Fatal("Review not reached")
+			}
+			review := s.installPreview()
+			if !allowed && (!strings.Contains(review, s.inspection.Hardware.powerWarning()) ||
+				!strings.Contains(review, s.inspection.Hardware.wolUnavailable())) {
+				t.Fatal(review)
+			}
+			if !allowed && strings.Contains(review, "Allow shutdown, restart and suspend") {
+				t.Fatal(review)
 			}
 			deliverFormMessage(t, m.form, huh.PrevField())
 			want := "power"

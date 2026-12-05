@@ -659,6 +659,11 @@ func showInstallationOutcome(w io.Writer, s *liveSelection, req privilegedReques
 	} else {
 		fmt.Fprintln(w, "Persistent WOL configuration was left unchanged.")
 	}
+	if warning := s.inspection.Hardware.powerWarning(); warning != "" &&
+		(req.Power == "enable" || (req.Power == "preserve" && s.inspection.Installation.PowerDropin == "present")) {
+		fmt.Fprintln(w, "WARNING:", warning)
+		fmt.Fprintln(w, "The SmartThings preference may mention suspend; the agent only accepts actions it advertises as available.")
+	}
 	switch req.Power {
 	case "enable":
 		fmt.Fprintln(w, "For remote power, turn on Enable shutdown/reboot/suspend (allowPowerCommands) and configure Power control key (64 hex chars) [controlKey] in the SmartThings device if needed.")

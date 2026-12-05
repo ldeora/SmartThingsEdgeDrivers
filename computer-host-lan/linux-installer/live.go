@@ -657,6 +657,13 @@ func livePowerOptions(info apiInspect) []huh.Option[string] {
 	}
 }
 
+func (s *liveSelection) shutdownWarning() string {
+	if s.powerChoice == "enabled" || (s.powerChoice == "keep" && s.inspection.Installation.PowerDropin == "present") {
+		return s.inspection.Hardware.powerWarning()
+	}
+	return ""
+}
+
 func (s *liveSelection) friendlyPower() string {
 	switch s.powerChoice {
 	case "enabled":
@@ -716,8 +723,7 @@ func (s *liveSelection) preview() string {
 	fmt.Fprintln(&b, "Your SmartThings setup")
 	fmt.Fprintln(&b, "  Hub:           "+s.selectedHub())
 	fmt.Fprintln(&b, "  Power control: "+s.friendlyPower())
-	if warning := s.inspection.Hardware.powerWarning(); warning != "" &&
-		(s.powerChoice == "enabled" || (s.powerChoice == "keep" && s.inspection.Installation.PowerDropin == "present")) {
+	if warning := s.shutdownWarning(); warning != "" {
 		fmt.Fprintln(&b, "WARNING: "+warning)
 	}
 	if p.RetainedStateCandidate {
