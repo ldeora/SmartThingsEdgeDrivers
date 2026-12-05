@@ -186,6 +186,11 @@ func (s *liveSelection) installConfirmation() string {
 func approvedRootRequest(s *liveSelection) (privilegedRequest, error) {
 	plan, err := s.currentPlan()
 	if err != nil {
+		// Preserve only this fixed refusal for CLI diagnostics, including
+		// hardware evidence that changed after the initial inspection.
+		if errors.Is(err, apiError{"wol_hardware_unavailable"}) {
+			return privilegedRequest{}, apiError{"wol_hardware_unavailable"}
+		}
 		return privilegedRequest{}, errors.New("read-only installation plan failed")
 	}
 	if !s.inspection.Python.VersionSupported ||

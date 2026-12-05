@@ -117,7 +117,7 @@ func validWOLStatus(r privilegedResult, action string) bool {
 func showWOLStatus(w io.Writer, r privilegedResult) {
 	switch r.WOLStatus {
 	case "managed":
-		fmt.Fprintln(w, "Wake-on-LAN is configured by Computer Host LAN.")
+		fmt.Fprintln(w, "An installer-owned Wake-on-LAN setting is recorded.")
 	case "runtime_only":
 		fmt.Fprintln(w, "Wake-on-LAN was already set up on this computer. Computer Host LAN did not change its persistent setting.")
 	case "review_required":
@@ -135,7 +135,7 @@ func runWOLManagement(reader io.Reader, writer io.Writer, method string, remove 
 
 func manageWOL(reader io.Reader, writer io.Writer, remove bool, authorize func(privilegedRequest) (privilegedResult, error)) error {
 	fmt.Fprintln(writer, "Configure — Wake-on-LAN")
-	fmt.Fprintln(writer, "Check or remove the saved Wake-on-LAN setting. To enable WOL, use Configure → Change power or Wake-on-LAN.")
+	fmt.Fprintln(writer, "Check or remove saved installer-owned Wake-on-LAN settings; this does not enable WOL.")
 	nic := suggestedNIC("")
 	fmt.Fprintf(writer, "Wired interface [%s] (or quit): ", nic)
 	value, err := readConfirmationLine(reader)

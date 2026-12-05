@@ -30,6 +30,11 @@ prompts or provider retries. No hub discovery, pairing or firewall changes.
 For persistent WOL, first run plan --wol configure --wol-interface IFNAME,
 then pass its wol_policy.digest as --wol-plan-digest to install/upgrade/repair.
 Keep/leave preserve network policy. A bare --wol-interface pins the interface only.
+New WOL settings are unavailable on Raspberry Pi or inconclusive board evidence.
+Saved installer-owned WOL can still be checked or removed with wol-check/wol-remove.
+Review preflight_hardware and its shutdown_warning before enabling/preserving power.
+These are unprivileged observations, not proof of wake support or authorization.
+A hardware refusal returns preflight_failed with preflight_reason wol_hardware_unavailable.
 To reinstall over retained rc.2 state, review cli plan --action install,
 then use cli install --confirm REUSE (not INSTALL). No credential is reset.
 Review cli backups before restoring a local backup. Restore preserves the current
@@ -168,24 +173,56 @@ func cliInstallRequest(o cliOptions, api apiClient, info apiInspect) (privileged
 	return prepared.request, err
 }
 
+// Fixed public enums only: do not copy the optional reported model or
+// subprocess diagnostics into script output. The observation is preflight
+// evidence, not a protected result or proof of electrical wake.
+type cliHardwareObservation struct {
+	Board                string `json:"board"`
+	ObservationReported  bool   `json:"observation_reported"`
+	WakeOnLAN            string `json:"wake_on_lan"`
+	Suspend              string `json:"suspend"`
+	NewWOLPolicyEligible bool   `json:"new_wol_policy_eligible"`
+	ShutdownWarning      string `json:"shutdown_warning,omitempty"`
+}
+
+func cliObserveHardware(info apiInspect, power string) *cliHardwareObservation {
+	h := info.Hardware
+	if !h.valid() {
+		h = nil
+	}
+	out := &cliHardwareObservation{Board: "unknown", WakeOnLAN: "unknown", Suspend: "unknown"}
+	if h != nil {
+		out.Board, out.WakeOnLAN, out.Suspend = h.Board, h.WakeOnLAN, h.Suspend
+		out.ObservationReported = true
+		out.NewWOLPolicyEligible = h.allowsNewWOL()
+	}
+	if power == "enable" || (power == "preserve" && info.Installation.PowerDropin == "present") {
+		out.ShutdownWarning = h.powerWarning()
+	}
+	return out
+}
+
 type cliPrepared struct {
-	request privilegedRequest
-	plan    *apiPlan
-	network *networkObservation
-	checks  []apiCheck
+	request  privilegedRequest
+	plan     *apiPlan
+	network  *networkObservation
+	checks   []apiCheck
+	hardware *cliHardwareObservation
 }
 
 type cliResult struct {
 	privilegedResult
-	PlannedAction string              `json:"planned_action,omitempty"`
-	Plan          *apiPlan            `json:"plan,omitempty"`
-	Network       *networkObservation `json:"preflight_network,omitempty"`
-	Onboarding    string              `json:"onboarding,omitempty"`
-	Checks        []apiCheck          `json:"checks,omitempty"`
+	PlannedAction   string                  `json:"planned_action,omitempty"`
+	Plan            *apiPlan                `json:"plan,omitempty"`
+	Network         *networkObservation     `json:"preflight_network,omitempty"`
+	Onboarding      string                  `json:"onboarding,omitempty"`
+	Checks          []apiCheck              `json:"checks,omitempty"`
+	Hardware        *cliHardwareObservation `json:"preflight_hardware,omitempty"`
+	PreflightReason string                  `json:"preflight_reason,omitempty"`
 }
 
 func cliInstallPreflight(o cliOptions, api apiClient, info apiInspect, firewallActive bool) (cliPrepared, error) {
-	prepared := cliPrepared{checks: preflightChecks(info)}
+	prepared := cliPrepared{checks: preflightChecks(info), hardware: cliObserveHardware(info, o.power)}
 	if len(prepared.checks) == 0 {
 		return prepared, errors.New("invalid preflight checks")
 	}
@@ -207,6 +244,9 @@ func cliInstallPreflight(o cliOptions, api apiClient, info apiInspect, firewallA
 	case "preserve":
 	default:
 		return prepared, errors.New("invalid power setting")
+	}
+	if (o.nic != "" || o.wol == "configure") && !prepared.hardware.NewWOLPolicyEligible {
+		return prepared, apiError{"wol_hardware_unavailable"}
 	}
 	if o.nic != "" {
 		s.wolChoice, s.wolNIC = "pin", o.nic
@@ -298,6 +338,10 @@ func executeCLI(args []string, root bool,
 	if err != nil || req.Action != wantAction || req.validate() != nil {
 		result := cliFailure(o.action, "preflight_failed")
 		result.Checks = prepared.checks
+		result.Hardware = prepared.hardware
+		if errors.Is(err, apiError{"wol_hardware_unavailable"}) {
+			result.PreflightReason = "wol_hardware_unavailable"
+		}
 		if o.action == "plan" {
 			result.PlannedAction = wantAction
 		}
@@ -313,7 +357,7 @@ func executeCLI(args []string, root bool,
 				PrivilegedTransactionState: "unknown", IdentityPreserved: "not_verified",
 			},
 			PlannedAction: wantAction, Plan: prepared.plan, Network: prepared.network,
-			Checks: prepared.checks,
+			Checks: prepared.checks, Hardware: prepared.hardware,
 		}, 0
 	}
 	// A CLI request is noninteractive even if stdout/stdin happen to be
@@ -331,7 +375,7 @@ func executeCLI(args []string, root bool,
 		// A lost response is not evidence that no mutation occurred.
 		return cliFailure(o.action, "outcome_unknown"), 1
 	}
-	result := cliResult{privilegedResult: safe, Network: prepared.network, Checks: prepared.checks}
+	result := cliResult{privilegedResult: safe, Network: prepared.network, Checks: prepared.checks, Hardware: prepared.hardware}
 	if safe.Status == "error" {
 		if safe.ErrorCode == "recovery_required" || safe.ErrorCode == "recovery_helper_missing" ||
 			(safe.ErrorCode == "unsafe_managed_parent" && safe.PrivilegedTransactionState == "recovery_required") {

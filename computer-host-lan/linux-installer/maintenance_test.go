@@ -89,7 +89,7 @@ func TestConfigureMenuDispatchesOnlyExplicitChoice(t *testing.T) {
 	} {
 		calls := 0
 		var out bytes.Buffer
-		err := configureMaintenance(strings.NewReader(tc.input), &out, func(action string) error {
+		err := configureMaintenance(strings.NewReader(tc.input), &out, apiInspect{Hardware: hardwareFixture("absent")}, func(action string) error {
 			calls++
 			if tc.want == "" || action != tc.want {
 				t.Fatalf("Unexpected Configure route: %s", action)
@@ -163,5 +163,42 @@ func TestInstalledVersionUsesOnlyExpectedProtocolAndVersion(t *testing.T) {
 		if got := agentVersionFromSource([]byte(data)); got != "unknown" {
 			t.Fatalf("Unexpected source accepted: %s", got)
 		}
+	}
+}
+
+func TestHardwareConfigureRoutesPreserveHistoricalWOL(t *testing.T) {
+	for _, board := range []string{"absent", "non_pi", "pi", "unknown", ""} {
+		t.Run(board, func(t *testing.T) {
+			info := existingMenuFixture()
+			info.Hardware = hardwareFixture(board)
+			allowed := board == "absent" || board == "non_pi"
+			m := newMaintenanceScreen(info, "0.4.6-rc.2", "0.4.7-rc.3", true)
+			if !m.choices[1].enabled || m.choices[1].action != "configure" ||
+				strings.Contains(m.choices[1].title, "and Wake-on-LAN") != allowed {
+				t.Fatal("incorrect maintenance route or label")
+			}
+			for _, tc := range []struct{ key, action string }{{"1", "upgrade"}, {"2", "wol"}} {
+				var out bytes.Buffer
+				called := 0
+				err := configureMaintenance(strings.NewReader(tc.key+"\n"), &out, info, func(action string) error {
+					called++
+					if action != tc.action {
+						t.Fatalf("unexpected action %s", action)
+					}
+					return nil
+				})
+				if err != nil || called != 1 || strings.Contains(out.String(), "Change power or Wake-on-LAN") != allowed ||
+					!strings.Contains(out.String(), "Check or remove saved Wake-on-LAN") ||
+					strings.Contains(out.String(), "New Wake-on-LAN settings unavailable") == allowed {
+					t.Fatalf("wrong plain Configure: %v\n%s", err, out.String())
+				}
+			}
+			info.Installation.Detected = false
+			info.Installation.RetainedStatePresent = true
+			opts := maintenanceOptions(info)
+			if opts[1].key != "2" || opts[1].action != "wol" {
+				t.Fatal("retained-state historical WOL route lost")
+			}
+		})
 	}
 }

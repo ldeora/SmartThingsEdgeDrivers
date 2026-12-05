@@ -431,3 +431,137 @@ func TestCLIUnsafeParentBlockedRecoveryRetainsExitThree(t *testing.T) {
 		t.Fatalf("blocked recovery lost its diagnosis or pending state: %+v %d", result, code)
 	}
 }
+
+func TestCLIHardwarePolicyAndWarnings(t *testing.T) {
+	for _, board := range []string{"absent", "non_pi", "pi", "unknown", ""} {
+		t.Run(board, func(t *testing.T) {
+			api := fixtureClient(t)
+			info, err := api.inspect()
+			if err != nil {
+				t.Fatal(err)
+			}
+			info.Hardware = hardwareFixture(board)
+			if info.Hardware != nil {
+				info.Hardware.Model = "private-fixture-model"
+			}
+			allowed := board == "absent" || board == "non_pi"
+			for _, action := range []string{"install", "upgrade", "repair"} {
+				info.Installation.Detected = action != "install"
+				info.Installation.PowerDropin = "absent"
+				if info.Installation.Detected {
+					info.Installation.PowerDropin = "present"
+				}
+				for _, power := range []string{"enable", "preserve", "disable"} {
+					for _, wol := range []string{"keep", "leave", "pin", "configure"} {
+						for _, preview := range []bool{false, true} {
+							args := []string{action, "--confirm", strings.ToUpper(action)}
+							if preview {
+								args = []string{"plan", "--action", action}
+							}
+							args = append(args, "--power", power)
+							if wol == "pin" || wol == "configure" {
+								args = append(args, "--wol-interface", "LAN0")
+								if wol == "configure" {
+									args = append(args, "--wol", "configure")
+									if !preview {
+										args = append(args, "--wol-plan-digest", strings.Repeat("a", 64))
+									}
+								}
+							} else {
+								args = append(args, "--wol", wol)
+							}
+							refused := !allowed && (wol == "pin" || wol == "configure")
+							calls := 0
+							result, code := executeCLI(args, false, func(o cliOptions) (cliPrepared, error) {
+								return cliInstallPreflight(o, api, info, false)
+							}, func(req privilegedRequest, interactive bool, method string) (privilegedResult, error) {
+								calls++
+								if refused || preview || interactive || req.Power != power ||
+									(req.WOLInterface != nil) != (wol == "pin" || wol == "configure") ||
+									(req.WOLPlanDigest != "") != (wol == "configure") {
+									t.Fatalf("unexpected authorization: %+v", req)
+								}
+								return privilegedResult{SchemaVersion: 1, Operation: action, Status: "installed", IdentityPreserved: "verified"}, nil
+							})
+							h := result.Hardware
+							wantBoard := board
+							if board == "" {
+								wantBoard = "unknown"
+							}
+							if h == nil || h.Board != wantBoard || h.ObservationReported != (board != "") ||
+								h.NewWOLPolicyEligible != allowed || result.SecretsIncluded {
+								t.Fatalf("wrong hardware evidence: %+v", result)
+							}
+							wantWarning := ""
+							if !allowed && (power == "enable" || (power == "preserve" && info.Installation.Detected)) {
+								wantWarning = "Wake and suspend are not confirmed."
+								if board == "pi" {
+									wantWarning = "Shutdown is one-way:"
+								}
+							}
+							if (wantWarning == "" && h.ShutdownWarning != "") ||
+								(wantWarning != "" && !strings.HasPrefix(h.ShutdownWarning, wantWarning)) {
+								t.Fatalf("wrong warning: %+v", h)
+							}
+							raw, err := json.Marshal(result)
+							if err != nil || strings.Contains(string(raw), "private-fixture-model") {
+								t.Fatalf("unsafe hardware result: %s (%v)", raw, err)
+							}
+							if refused {
+								if code != 1 || result.ErrorCode != "preflight_failed" || result.PreflightReason != "wol_hardware_unavailable" || calls != 0 || result.Plan != nil {
+									t.Fatalf("hardware request not refused: %+v code=%d calls=%d", result, code, calls)
+								}
+							} else if code != 0 || result.PreflightReason != "" ||
+								(preview && (calls != 0 || result.Plan == nil)) || (!preview && calls != 1) {
+								t.Fatalf("valid path failed: %+v code=%d calls=%d", result, code, calls)
+							}
+						}
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestCLIHardwareRefusalFromFreshPlanIsNotSwallowed(t *testing.T) {
+	api := scriptClient(t, `#!/bin/sh
+printf '%s\n' '{"schema_version":1,"operation":"plan","mode":"read_only","error":{"code":"wol_hardware_unavailable"}}' >&2
+exit 2
+`)
+	info, err := fixtureClient(t).inspect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, code := executeCLI([]string{"plan", "--action", "upgrade", "--wol-interface", "LAN0"}, false,
+		func(o cliOptions) (cliPrepared, error) { return cliInstallPreflight(o, api, info, false) },
+		func(privilegedRequest, bool, string) (privilegedResult, error) {
+			t.Fatal("refusal reached authorization")
+			return privilegedResult{}, nil
+		})
+	if code != 1 || result.ErrorCode != "preflight_failed" || result.PreflightReason != "wol_hardware_unavailable" || result.Plan != nil {
+		t.Fatalf("fresh refusal was lost: %+v (%d)", result, code)
+	}
+}
+
+func TestCLIHistoricalWOLRoutesDoNotRequireBoardObservation(t *testing.T) {
+	for _, action := range []string{"wol-check", "wol-remove"} {
+		args := []string{action, "--wol-interface", "LAN0"}
+		status := "managed"
+		if action == "wol-remove" {
+			args = append(args, "--confirm", "WOL-REMOVE")
+			status = "removed"
+		}
+		called := false
+		result, code := executeCLI(args, false, prepareCLIRequest,
+			func(req privilegedRequest, interactive bool, method string) (privilegedResult, error) {
+				called = true
+				if req.Action != action || req.SchemaVersion != 2 || req.WOLInterface == nil || *req.WOLInterface != "LAN0" || interactive {
+					t.Fatalf("unexpected historical request: %+v", req)
+				}
+				return privilegedResult{SchemaVersion: 2, Operation: action, Status: "passed", WOLStatus: status}, nil
+			})
+		if code != 0 || !called || result.Hardware != nil || result.PreflightReason != "" {
+			t.Fatalf("historical WOL route lost: %+v (%d)", result, code)
+		}
+	}
+}
