@@ -130,10 +130,16 @@ local function journal(device,id)
     count=count+1; max_index=math.max(max_index,k)
     for field in pairs(entry) do
       if field~="id" and field~="package" and field~="target"
-          and field~="source" and field~="state" and field~="result" then return nil end
+          and field~="source" and field~="source_name" and field~="source_final"
+          and field~="state" and field~="result" then return nil end
     end
     if entry.id~=id or not package_valid(entry.package) or not target_valid(entry.target)
         or not U.uuid_valid(entry.source)
+        or (entry.source_name~=BASIC and entry.source_name~=LINUX and entry.source_name~=WINDOWS)
+        or type(entry.source_final)~="boolean"
+        or (entry.source_name==WINDOWS and entry.target~=WINDOWS)
+        or (entry.source_name==LINUX and entry.target==WINDOWS)
+        or (entry.source_name==entry.target and entry.source_final)
         or (entry.state~="requested" and entry.state~="failed" and entry.state~="complete")
         or (entry.state=="complete" and not U.uuid_valid(entry.result))
         or (entry.state~="complete" and entry.result~=nil) then return nil end
@@ -141,7 +147,8 @@ local function journal(device,id)
     if seen[key] then return nil end
     seen[key]=true
     copy[k]={id=entry.id,package=entry.package,target=entry.target,
-      source=entry.source,state=entry.state,result=entry.result}
+      source=entry.source,source_name=entry.source_name,source_final=entry.source_final,
+      state=entry.state,result=entry.result}
   end
   if count~=max_index then return nil end
   for k=1,count-1 do
@@ -167,6 +174,8 @@ function M.reconcile(device,package)
   if last.state~="requested" then return last.state end
   if last.package~=package then return "blocked" end
   if Policy.endpoint_error(device) then return "blocked" end
+  local restriction=device:get_field(RESTRICTED)
+  if restriction~=nil and restriction~=id then return "blocked" end
   local name,final,profile_id=M.inspect(device.profile)
   if name==last.target and final then
     local platform=device:get_field(C.FIELD_PLATFORM)
@@ -179,7 +188,9 @@ function M.reconcile(device,package)
   end
   -- Same source ID may simply mean the asynchronous cloud request has not
   -- taken effect. Any different unexpected profile is a terminal mismatch.
-  if profile_id==last.source then return "requested" end
+  if profile_id==last.source and name==last.source_name and final==last.source_final then
+    return "requested"
+  end
   last.state="failed"; save(device,entries)
   return "failed"
 end
@@ -212,7 +223,8 @@ function M.ensure(device,info,package)
     if entry.package==package and entry.target==target then return "blocked" end
   end
   if type(device.try_update_metadata)~="function" then return "blocked" end
-  local entry={id=id,package=package,target=target,source=profile_id,state="requested"}
+  local entry={id=id,package=package,target=target,source=profile_id,
+    source_name=name,source_final=final,state="requested"}
   entries[#entries+1]=entry
   -- Durable consumption before mutation, including a crash or SDK throw.
   save(device,entries)
@@ -224,6 +236,9 @@ function M.ensure(device,info,package)
     if latest and latest.package==package and latest.target==target
         and latest.state=="requested" then
       latest.state="failed"; save(device,current)
+    elseif latest and latest.package==package and latest.target==target
+        and latest.state=="complete" then
+      return "complete"
     end
     return "failed"
   end

@@ -1,5 +1,4 @@
 """D8c1: actual Lua controller; profile shapes derived from existing YAML."""
-from copy import deepcopy
 from pathlib import Path
 import unittest
 
@@ -236,6 +235,17 @@ class ProfileMigrationTests(unittest.TestCase):
           assert(M.ensure(e,pi(),version)=='requested')
           e.profile=shape(L,true,result_id)
           assert(M.reconcile(e,version)=='failed')
+          local f=device(L,false)
+          assert(M.ensure(f,pi(),version)=='requested')
+          -- Same ID but unexpected changed shape is not the original source.
+          f.profile=shape(W,true,source_id)
+          assert(M.reconcile(f,version)=='failed')
+          local g=device(L,false)
+          assert(M.ensure(g,pi(),version)=='requested')
+          g.fields[R]=other
+          g.profile=shape(N,true,result_id)
+          assert(M.reconcile(g,version)=='blocked')
+          assert(g.persisted[J][1].state=='requested')
         """)
 
     def test_bounded_history_and_corruption(self):
@@ -254,7 +264,8 @@ class ProfileMigrationTests(unittest.TestCase):
           assert(d.calls==16)
           for _,bad in ipairs({false,'bad',{[2]=d.persisted[J][1]},
               {d.persisted[J][1],d.persisted[J][1]},
-              {{id=other,package=version,target=N,source=source_id,state='requested'}}}) do
+              {{id=other,package=version,target=N,source=source_id,
+                source_name=L,source_final=false,state='requested'}}}) do
             local corrupt=device(L,false)
             corrupt.fields[J]=bad
             assert(M.ensure(corrupt,pi(),version)=='blocked')
@@ -273,6 +284,14 @@ class ProfileMigrationTests(unittest.TestCase):
           end
           assert(M.ensure(d,pi(),version)=='complete')
           assert(d.calls==1 and d.persisted[J][1].state=='complete')
+          local e=device(L,false)
+          e.on_request=function(self)
+            self.profile=shape(N,true,result_id)
+            assert(M.reconcile(self,version)=='complete')
+            error('late SDK failure')
+          end
+          assert(M.ensure(e,pi(),version)=='complete')
+          assert(e.calls==1 and e.persisted[J][1].state=='complete')
         """)
 
 
