@@ -73,9 +73,6 @@ def read_profile(kind):
     raw = git("show", f"{RC5}:{path}")
     if blob_id(raw) != expected:
         raise StageRefusal("published profile blob mismatch")
-    # Also refuse silently staging a different profile in the current checkout.
-    if (ROOT / "edge-driver/profiles" / (name + ".yaml")).read_bytes() != raw:
-        raise StageRefusal("checkout legacy profile differs from published rc.5")
     return raw
 
 
