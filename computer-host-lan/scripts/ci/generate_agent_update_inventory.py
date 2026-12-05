@@ -1,4 +1,4 @@
-"""D8b1: build a bounded Edge inventory from independently verified publication.
+"""D8b1/D9: build a bounded Edge inventory from independently verified publication.
 
 Default/check mode is offline and empty. Nonempty output requires an explicit
 public GitHub release lookup, exact clean source, downloaded direct assets and
@@ -36,6 +36,12 @@ SHA = re.compile(r"[0-9a-f]{64}")
 COMMIT = re.compile(r"[0-9a-f]{40}")
 ASSET = re.compile(r"[A-Za-z0-9._-]+")
 MAX_API = 2 * 1024 * 1024
+
+# These tools must ship in the exact source archive they are used to qualify.
+UPDATE_TOOL_PATHS = (
+    "scripts/ci/generate_agent_update_inventory.py",
+    "scripts/ci/stage_edge_update_package.py",
+)
 
 
 def require(condition, message):
@@ -216,6 +222,33 @@ def zip_json(archive, members, name):
     return strict_json(archive.read(members[name]))
 
 
+def verify_source_archive_tools(archive, members, top_dir):
+    """Require both update tools from this exact checkout in the published source ZIP."""
+    prefix = top_dir + "/"
+    manifest_name = prefix + "FILES.sha256"
+    require(manifest_name in members and members[manifest_name].file_size <= MAX_API,
+            "published source archive checksum manifest missing or oversized")
+    entries = checksum_entries(archive.read(members[manifest_name]), nested=True)
+    require(all(name.startswith(prefix) for name in members),
+            "published source archive root mismatch")
+    for relative in UPDATE_TOOL_PATHS:
+        member_name = prefix + relative
+        require(member_name in members, "published source archive missing update tooling")
+        member = members[member_name]
+        require(member.file_size <= MAX_API, "published source update tool oversized")
+        source = ROOT / relative
+        require(source.is_file() and not source.is_symlink(),
+                "exact source update tooling missing")
+        raw = archive.read(member)
+        require(entries.get(relative) == hashlib.sha256(raw).hexdigest(),
+                "published source archive update tool checksum mismatch")
+        # The CLI has already required a clean checkout and resolved its exact
+        # HEAD commit. Comparing the archived bytes to that checkout prevents a
+        # later verifier from retroactively qualifying an older source tag.
+        require(raw == source.read_bytes(),
+                "published source archive update tool does not match exact source commit")
+
+
 def verify_windows(path, manifest, commit, track):
     with ZipFile(path) as archive:
         members = zip_members(archive)
@@ -294,8 +327,11 @@ def verify_publication(manifest, commit, pinned_sums, directory, fetch=public_js
                                  (docs, "computer-host-lan-docs-v" + manifest["integration"] + "/release.json")):
             if filename in assets:
                 with ZipFile(directory / filename) as archive:
-                    embedded = zip_json(archive, zip_members(archive), member)
+                    archive_members = zip_members(archive)
+                    embedded = zip_json(archive, archive_members, member)
                     require(embedded == manifest, "published source/documentation manifest mismatch")
+                    if filename == source:
+                        verify_source_archive_tools(archive, archive_members, base)
         targets = {}
         for runtime, group in groups.items():
             if set(assets) & group:
