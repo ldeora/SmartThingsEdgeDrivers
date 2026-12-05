@@ -216,8 +216,8 @@ function M.ensure(device,info,package)
   entries[#entries+1]=entry
   -- Durable consumption before mutation, including a crash or SDK throw.
   save(device,entries)
-  local ok,result=pcall(device.try_update_metadata,device,{profile=target})
-  if not ok or result==false then
+  local ok,result,err=pcall(device.try_update_metadata,device,{profile=target})
+  if not ok or result==false or (result==nil and err~=nil) then
     -- Re-read to avoid overwriting a reentrant completion callback.
     local current=journal(device,id)
     local latest=current and current[#current]
