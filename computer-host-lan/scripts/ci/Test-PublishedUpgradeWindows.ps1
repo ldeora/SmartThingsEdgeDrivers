@@ -1,5 +1,5 @@
 # Disposable Windows runner only; no physical power action.
-param([Parameter(Mandatory)][string]$Integration,[Parameter(Mandatory)][string]$AgentVersion,[Parameter(Mandatory)][ValidateSet('rc.3','rc.4')][string]$Baseline)
+param([Parameter(Mandatory)][string]$Integration,[Parameter(Mandatory)][string]$AgentVersion,[Parameter(Mandatory)][ValidateSet('rc.3','rc.4','rc.5')][string]$Baseline)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Disposable hosted runner required' }
 $programs = Join-Path $env:ProgramFiles 'Computer Host Agent'
@@ -9,7 +9,11 @@ if ((Get-Service ComputerHostAgent -ErrorAction SilentlyContinue) -or (Test-Path
 switch ($Baseline) {
   'rc.3' { $oldVersion = '0.2.8-rc.3'; $oldDigest = 'fdc7e183f12750a91b44fe80b7d14ac9bcb2344b8fccd5ecbfafddce0759c4e6' }
   'rc.4' { $oldVersion = '0.2.9-rc.4'; $oldDigest = '636b6d9e213866d9af9663c3fd9bcfbee9376a4baeb4c700ae96083362e06c16' }
+  'rc.5' { $oldVersion = '0.2.10-rc.5'; $oldDigest = '792d05a00b2e5284b73c016121d3003145f8869747ed620d3d72670a668a9708' }
   default { throw 'Unsupported historical baseline' }
+}
+if ($AgentVersion -eq $oldVersion -and $Integration -ne '1.0.0-rc.5') {
+  throw 'Candidate agent version must differ from the historical baseline outside the pre-promotion main manifest'
 }
 $oldName = "computer-host-lan-v1.0.0-$Baseline-windows-x64-unsigned-setup.exe"
 $old = Join-Path $env:RUNNER_TEMP $oldName
