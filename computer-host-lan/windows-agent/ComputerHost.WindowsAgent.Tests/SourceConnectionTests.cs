@@ -37,7 +37,9 @@ internal static class SourceConnectionTests
         await pipeline(excess);
         Check(entered == 5, "released slot is reusable");
         foreach (var context in contexts) await context.DisposeAsync();
-        await excess.DisposeAsync();
+        // Do not dispose excess: the limiter rejected it with Abort(), which
+        // cancels ConnectionClosed later on the thread pool. If that runs after
+        // DisposeAsync(), Cancel() throws there and the test process crashes.
 
         // Real Kestrel TCP pipeline with incomplete HTTP requests. A test-only
         // outer middleware signals arrival; the production limiter is unchanged.

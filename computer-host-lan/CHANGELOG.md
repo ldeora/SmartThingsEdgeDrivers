@@ -8,11 +8,20 @@
   first successful health poll refreshes metadata. Verified offline
   Wake-on-LAN remains independent of HTTP endpoint confirmation.
 
-## v1.1.0-beta.1 — controlled pilot candidate
+## v1.1.0-beta.1 — Raspberry Pi-only pilot published 2026-12-03 UTC
 
 - Native Linux ARM64 installer builds, architecture-specific notices and build metadata, and exact assembled lifecycle/noexec and fresh monitoring-only qualification. AMD64/Windows release coverage remains in place.
-- Stage A: Raspberry Pi OS Lite 64-bit monitoring-only, explicit WOL Keep, existing public rc.5 Edge driver; physical acceptance pending. See [pilot guide](docs/raspberry-pi-pilot.md) and the matching v1.1.0-beta.1 candidate notes included in the documentation and Windows archives.
-- Version identifiers only in the agent/driver/Windows runtime. No public release or channel assignment for the pilot.
+- Stage A: Raspberry Pi OS Lite 64-bit monitoring-only, explicit WOL Keep, public rc.5 Edge driver at pilot publication (now stable 0.4.9); physical qualification remains separate. See [pilot guide](docs/raspberry-pi-pilot.md) and the matching v1.1.0-beta.1 candidate notes included in the documentation and Windows archives.
+- Version identifiers only in the original pilot agent/driver/Windows runtime. The published prerelease contains only the ARM64 pilot ZIP; no beta Edge assignment or general PC release. Preserve existing pilot installations for migration.
+
+## v1.0.0 — published 2026-12-06 UTC
+
+[Published release notes](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0) · [Qualification record](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217)
+
+- Stable version-only promotion of the rc.5 implementation: integration 1.0.0, Linux agent and Edge driver 0.4.9, Windows agent 0.2.10; protocol v2 is unchanged.
+- Includes the rc.5 Linux installer protected executable handoff, noexec temporary-storage support and managed-parent safety checks. No functional Windows agent or Edge driver changes were introduced after rc.4; their rc.5 changes were version identifiers only.
+- Qualification: the public rc.5 soak was ended early by explicit maintainer decision on 2026-12-06. Positive Windows field reports were accepted in place of dedicated physical Windows acceptance; physical Debian/Ubuntu noexec coverage was waived. Exact evidence and residual limitations are recorded in [issue #217](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217).
+- Publication: exact-main CI, both rc.5-to-stable upgrade lanes, reproducibility, all nine release assets and the private V4 smoke were accepted. GitHub Latest and public Edge assignment are complete; see the [publication record](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217#issuecomment-7458467387).
 
 ## v1.0.0-rc.5 — published 2026-12-03 UTC
 

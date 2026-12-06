@@ -1,6 +1,6 @@
 # Raspberry Pi pilot — Computer Host LAN v1.1.0-beta.1
 
-**Stage A: monitoring only.** This is a controlled, unsigned pilot, not a public release or a declaration of Raspberry Pi support. Use only the exact beta package provided directly by the maintainer after qualification. Ordinary Linux and Windows installations should stay on their published release.
+**Stage A: monitoring only.** This is a controlled, unsigned Raspberry Pi pilot, not a general v1.1 release or a declaration of Raspberry Pi support. Use only the exact qualified pilot ZIP from the published beta.1 release. Ordinary Linux and Windows installations should stay on stable v1.0.0. Existing pilot participants must keep their current agent, power and WOL settings unchanged; do not run another installer until migration instructions are provided.
 
 ## 1. Scope and prerequisites
 
@@ -32,7 +32,7 @@ Report Ethernet or Wi-Fi separately; do not use ip link in shared output. If the
 
 ## 2. Verify the supplied package
 
-The maintainer supplies the ARM64 executable, its SHA-256 sidecar, build-info JSON, target-specific notices, unified SHA256SUMS.txt and this guide in a private handoff. Confirm the expected source commit and installer SHA-256 through the maintainer's trusted communication channel. A checksum supplied with an unsigned executable is integrity evidence, not proof of publisher identity.
+The published pilot ZIP supplies the ARM64 executable, its SHA-256 sidecar, build-info JSON, target-specific notices, checksum manifest and matching pilot guide. Confirm the expected source commit and installer SHA-256 through the maintainer's trusted communication channel. A checksum supplied with an unsigned executable is integrity evidence, not proof of publisher identity.
 
 In a private download directory, run as your ordinary user:
 
@@ -78,7 +78,7 @@ If installation reports a refusal or uncertain result, stop, retain state and co
 
 ## 4. SmartThings
 
-Use the existing public Computer Host LAN Edge driver (0.4.9-rc.5 during the soak), not the candidate Edge package. See the [SmartThings setup guide](smartthings.md) for channel enrollment and discovery. Scan nearby once for the new host. Do not delete/re-pair an existing device. Leave Enable shutdown/reboot/suspend off and the power key and WOL MAC override unset.
+Use the existing public Computer Host LAN Edge driver (stable 0.4.9), not the candidate Edge package. See the [SmartThings setup guide](smartthings.md) for channel enrollment and discovery. Scan nearby once for the new host. Do not delete/re-pair an existing device. Leave Enable shutdown/reboot/suspend off and the power key and WOL MAC override unset.
 
 **Do not use On, Off, Wake, Restart or Sleep or create routines invoking them.** The current public driver can still send a magic packet and display Starting when On/Wake is requested despite disabled power commands. This is a known limitation; Stage A does not test remote power.
 

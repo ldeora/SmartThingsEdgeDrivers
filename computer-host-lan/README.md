@@ -5,13 +5,13 @@ local Edge driver and lightweight host agent. No additional broker, cloud
 account or Home Assistant installation is required; SmartThings itself
 uses its platform services.
 
-**v1.1.0-beta.1 — controlled Raspberry Pi pilot candidate.**
-The public release and public SmartThings Edge driver remain at rc.5 during
-the soak. Use the existing published packages for ordinary PC installations.
-Only selected Raspberry Pi participants receive the separately verified
-ARM64 pilot package directly from the maintainer. See the [pilot guide](docs/raspberry-pi-pilot.md).
-The [reserved v1.1.0-beta.1 release page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.1) is a future public destination,
-not an available download for this pilot. GitHub release availability and
+**v1.1 development — based on the published v1.0.0 stable release.**
+Ordinary PC users should use the stable release and matching documentation.
+The [v1.1.0-beta.1 release page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.1)
+contains only the controlled Raspberry Pi monitoring-only pilot, not the
+current development build or general PC installers. Existing pilot users
+must preserve their installation; see the [pilot guide](docs/raspberry-pi-pilot.md).
+The public Edge driver remains 0.4.9. GitHub release availability and
 SmartThings driver assignment are separate.
 
 ## Get started

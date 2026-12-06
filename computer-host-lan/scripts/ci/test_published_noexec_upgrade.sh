@@ -12,12 +12,24 @@ test "$#" = 1
 baseline="$1"
 case "$baseline" in
   rc.3)
+    old_tag=computer-host-lan-v1.0.0-rc.3
     old_version=0.4.7-rc.3
     old_digest=4334d16bf147f43fca4adc9f9a2c22d4e97855853915c9acdde063bd977a84bf
     ;;
   rc.4)
+    old_tag=computer-host-lan-v1.0.0-rc.4
     old_version=0.4.8-rc.4
     old_digest=7ca83d7c66c4fdc44bbeb80289f28807553c53910f76cba1eacefd1acbf6965a
+    ;;
+  rc.5)
+    old_tag=computer-host-lan-v1.0.0-rc.5
+    old_version=0.4.9-rc.5
+    old_digest=711e65bb98bb005c52311245f650a35814c8f8d0ba24f98473ae797e9d62040d
+    ;;
+  v1.0.0)
+    old_tag=computer-host-lan-v1.0.0
+    old_version=0.4.9
+    old_digest=d89aa89584e06a0962fa1dadb839d7406fb318bab5f87b746c166d7e962b84df
     ;;
   *) exit 2 ;;
 esac
@@ -28,12 +40,12 @@ if [ "$version" = "$old_version" ]; then
   exit 1
 fi
 candidate="$RUNNER_TEMP/qualified-candidate/computer-host-lan-v$integration-linux-x64-unsigned-installer"
-old_name="computer-host-lan-v1.0.0-$baseline-linux-x64-unsigned-installer"
+old_name="$old_tag-linux-x64-unsigned-installer"
 old="$RUNNER_TEMP/$old_name"
 test ! -e "$old"
 test ! -L "$old"
 curl --fail --location --retry 3 --silent --show-error \
-  "https://github.com/ldeora/SmartThingsEdgeDrivers/releases/download/computer-host-lan-v1.0.0-$baseline/$old_name" -o "$old"
+  "https://github.com/ldeora/SmartThingsEdgeDrivers/releases/download/$old_tag/$old_name" -o "$old"
 printf '%s  %s\n' "$old_digest" "$old" | sha256sum -c -
 (cd "$RUNNER_TEMP/qualified-candidate"; sha256sum -c SHA256SUMS.txt)
 for binary in "$old" "$candidate"; do
@@ -205,7 +217,7 @@ for _ in range(25):
         assert health["status"] == "running" and health["id"] == info["id"]
         assert metrics["id"] == info["id"] and metrics["platform"] == "linux"
         assert metrics["memory_total_bytes"] > 0 and metrics["disk_root_total_bytes"] > 0
-        expected = {"shutdown", "reboot", "suspend"} if sys.argv[1] in ("0.4.7-rc.3", "0.4.8-rc.4") else {"shutdown", "reboot"}
+        expected = {"shutdown", "reboot", "suspend"} if sys.argv[1] in ("0.4.7-rc.3", "0.4.8-rc.4", "0.4.9-rc.5", "0.4.9") else {"shutdown", "reboot"}
         assert set(info["power_actions"]) == expected
         assert get("challenge")["nonce"]
         break
@@ -348,8 +360,9 @@ check_clean
 test "$(fingerprint "$dropin")" = "$old_dropin"
 test "$(fingerprint "$unit")" = "$old_unit"
 test "$(fingerprint "$agent")" = "$old_agent"
-# Restore agent files, not the historical privileged helper.
+# Restore agent files, not the historical privileged helpers.
 cmp -s "$helper/installer_transaction.py" "$checkout/computer-host-lan/linux-installer/bundle/scripts/installer_transaction.py"
+cmp -s "$helper/installer_root.py" "$checkout/computer-host-lan/linux-installer/bundle/scripts/installer_root.py"
 check_reply "$candidate" upgrade installed --confirm UPGRADE --power preserve --wol keep
 check_runtime "$version"
 check_continuity
