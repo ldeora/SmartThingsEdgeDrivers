@@ -147,7 +147,7 @@ backups for reinstall. For upgrade, repair, historical restore, interrupted
 recovery and intentional fresh identity, see [maintenance](upgrade.md).
 There is no supported automatic Linux purge of all recovery components.
 Do not manually delete protected journals, transaction staging files, helpers
-or backups to bypass refusal. In rc.5, interrupted handoff copies may survive
+or backups to bypass refusal. In v1.0.0, interrupted handoff copies may survive
 uninstall and reboot; they are not reused or automatically reclaimed. See
 [administrator inspection of abandoned handoffs](troubleshooting.md#abandoned-linux-installer-handoffs)
 for the separate, limited cleanup procedure. Seek support if you require
@@ -184,7 +184,7 @@ See [maintenance](upgrade.md) for backup and reuse choices.
 The CLI reports one redacted JSON result (except help). Exit 0 means
 completed, 1 failure or unknown outcome, 2 invalid invocation, 3
 outstanding transaction or cleanup. Status may initialize coordination
-locks and (introduced in rc.5; retained in v1.0.0) the private executable handoff directory but does not install. A plan's privileged state is unknown;
+locks and the private executable handoff directory (introduced in rc.5 and retained in v1.0.0) but does not install. A plan's privileged state is unknown;
 it does not establish hub reachability or runtime health. Do not recover
 an active transaction simply because status returns 3. Lost or uncertain
 results require status inspection before deciding on recovery, not
