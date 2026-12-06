@@ -19,6 +19,10 @@ case "$baseline" in
     old_version=0.4.8-rc.4
     old_digest=7ca83d7c66c4fdc44bbeb80289f28807553c53910f76cba1eacefd1acbf6965a
     ;;
+  rc.5)
+    old_version=0.4.9-rc.5
+    old_digest=711e65bb98bb005c52311245f650a35814c8f8d0ba24f98473ae797e9d62040d
+    ;;
   *) exit 2 ;;
 esac
 integration=$(python3 -c 'import json; print(json.load(open("computer-host-lan/release.json"))["integration"])')
