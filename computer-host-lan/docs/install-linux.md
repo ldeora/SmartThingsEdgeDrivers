@@ -4,7 +4,7 @@ Use the instructions matching the package you downloaded. Use only a trusted ver
 
 For public installations, use the versioned release page below. If unavailable, use the last published release and its matching guide.
 
-The rc.3 and rc.4 installers require executable `/run` for the privileged handoff. The rc.5 installer changes this requirement as described below; rc.5 behavior does not apply to older binaries. See [filesystem troubleshooting](troubleshooting.md#linux-installer-filesystem-refusal).
+The rc.3 and rc.4 installers require executable `/run` for the privileged handoff. The v1.0.0 installer includes the protected handoff correction described below; this behavior does not apply to older rc.3/rc.4 binaries. See [filesystem troubleshooting](troubleshooting.md#linux-installer-filesystem-refusal).
 
 ## 1. Prepare your computer
 
@@ -16,7 +16,7 @@ forward the agent port to the Internet. See
 [Avahi and firewall troubleshooting](troubleshooting.md#firewall-and-avahi)
 for distribution-specific instructions. See the [support table](../README.md#platforms-and-requirements).
 
-For rc.5, normal `noexec` mounts on `/run` and temporary storage
+For v1.0.0, normal `noexec` mounts on `/run` and temporary storage
 (e.g. `/tmp`) are supported by the bundled installer. Keep those mount
 policies in place. The privileged installer instead needs protected,
 writable, executable storage under `/usr/libexec`, including for status
@@ -28,8 +28,8 @@ flags to bypass the check.
 
 ## 2. Download and verify the installer
 
-Download `computer-host-lan-v1.0.0-rc.5-linux-x64-unsigned-installer`
-and `SHA256SUMS.txt` from the [v1.0.0-rc.5 release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.5)
+Download `computer-host-lan-v1.0.0-linux-x64-unsigned-installer`
+and `SHA256SUMS.txt` from the [v1.0.0 release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0)
 into a private download directory. From that directory run:
 
 ```sh
@@ -119,7 +119,7 @@ not be present on every computer.
 | `/var/lib/linux-host-agent-installer/protocol` | Installer ownership/protocol marker | Retained |
 | `/var/backups/linux-host-agent` | Private snapshots and recovery material | Retained |
 | `/usr/libexec/computer-host-lan`, `/var/lib/computer-host-installer` | Trusted recovery helper, transaction and payload staging material | Retained as required for safe recovery |
-| `/usr/libexec/computer-host-lan-handoff` (rc.5) | Root-private executable handoff directory (0700), separate from recovery data | Directory retained, normally empty; interrupted copies may remain on disk |
+| `/usr/libexec/computer-host-lan-handoff` (introduced in rc.5; retained in v1.0.0) | Root-private executable handoff directory (0700), separate from recovery data | Directory retained, normally empty; interrupted copies may remain on disk |
 | NetworkManager profile or per-MAC systemd .link rule | Persistent wired WOL, if configured | Retained unless separately authorized for removal |
 
 The installer does not install firewall software, change firewall rules or start
@@ -184,7 +184,7 @@ See [maintenance](upgrade.md) for backup and reuse choices.
 The CLI reports one redacted JSON result (except help). Exit 0 means
 completed, 1 failure or unknown outcome, 2 invalid invocation, 3
 outstanding transaction or cleanup. Status may initialize coordination
-locks and (rc.5) the private executable handoff directory but does not install. A plan's privileged state is unknown;
+locks and (introduced in rc.5; retained in v1.0.0) the private executable handoff directory but does not install. A plan's privileged state is unknown;
 it does not establish hub reachability or runtime health. Do not recover
 an active transaction simply because status returns 3. Lost or uncertain
 results require status inspection before deciding on recovery, not
