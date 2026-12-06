@@ -2,11 +2,11 @@
 
 Use the instructions matching the version of the package you downloaded.
 
-This candidate is for controlled ARM64 pilot delivery only; Windows packages are built for CI regression coverage. For public Windows installations, use the last published release and matching guide until the reserved page below is available.
+The published beta.1 release is for the controlled ARM64 pilot only; Windows development packages are built for qualification and regression coverage. For ordinary Windows installations, use stable v1.0.0 and its matching guide.
 
 ## 1. Prepare and download
 
-Use Windows 11 x64 and a SmartThings hub on the same trusted private LAN. When public downloads are available, download `computer-host-lan-v1.1.0-beta.1-windows-x64-unsigned-setup.exe` and SHA256SUMS.txt from the [reserved v1.1.0-beta.1 release page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.1). Do not substitute ordinary CI artifacts. In PowerShell in the download directory:
+Use Windows 11 x64 and a SmartThings hub on the same trusted private LAN. For authorized candidate qualification, obtain the exact qualified `computer-host-lan-v1.1.0-beta.1-windows-x64-unsigned-setup.exe` and SHA256SUMS.txt from the maintainer. The [v1.1.0-beta.1 release page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.1) contains only the Pi pilot ZIP. Do not substitute ordinary CI artifacts. In PowerShell in the download directory:
 
 ```powershell
 Get-FileHash -Algorithm SHA256 -LiteralPath '.\computer-host-lan-v1.1.0-beta.1-windows-x64-unsigned-setup.exe'
@@ -90,7 +90,7 @@ See [Windows uptime and Fast Startup](troubleshooting.md#uptime-looks-too-long-w
 ## PowerShell fallback
 
 Prefer graphical Setup on Windows x64. When public downloads are available,
-if Setup cannot be used, download the matching Windows ZIP from the [reserved release page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.1), verify the ZIP checksum,
+if Setup cannot be used during authorized qualification, obtain the exact matching Windows ZIP from the maintainer, verify the ZIP checksum,
 extract it and open Windows PowerShell as Administrator in its directory:
 
 ```powershell

@@ -47,7 +47,7 @@ not interrupted-transaction recovery. If a transaction is pending, choose
 interrupted work or finishes terminal cleanup; it does not resume a historical
 operation. If the protected helper/journal cannot be verified, stop and retain
 all evidence; never delete journal, transaction staging or backup files to force progress.
-For rc.5 filesystem-specific refusal or abandoned executable handoff copies,
+For v1.0.0 protected-handoff or managed-parent refusal, or abandoned executable handoff copies,
 see [Linux filesystem troubleshooting](troubleshooting.md#linux-installer-filesystem-refusal).
 An abandoned handoff is not a pending transaction; it must not be used to
 resume an operation. Do not retry a modifying action until the previous

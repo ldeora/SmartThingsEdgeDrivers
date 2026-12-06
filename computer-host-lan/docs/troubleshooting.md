@@ -144,12 +144,12 @@ Stop and preserve installation identity, credentials, rollback material and jour
 
 The published rc.3 and rc.4 installers can report `outcome_unknown`
 before installing anything when `/run` is mounted `noexec`. On an affected
-host, use the corrected rc.5 release when available; do not make `/run`
+host, use the v1.0.0 release; do not make `/run`
 or temporary storage executable as a workaround. Keep the existing agent,
 identity, credentials and recovery material. A version-matched installer
 must be obtained from the trusted release page, not an ordinary CI build.
 
-The rc.5 installer supports `noexec` on `/run` and its bundled temporary
+The v1.0.0 installer supports `noexec` on `/run` and its bundled temporary
 storage, but the fixed protected executable handoff location under
 `/usr/libexec/computer-host-lan-handoff` must be writable and executable.
 The following refusal codes distinguish problems:
@@ -183,7 +183,7 @@ the verified path and retry **Recover**, not Upgrade or Install.
 
 ### Abandoned Linux installer handoffs
 
-In rc.5, the installer creates a root-owned 0700 directory
+The v1.0.0 installer creates a root-owned 0700 directory
 `/usr/libexec/computer-host-lan-handoff`. It normally contains no files
 after an operation. Abrupt termination or shutdown may leave a
 `handoff-<32 lowercase hexadecimal digits>/installer` entry (a full or
@@ -340,6 +340,6 @@ See the [volunteer checklist](testing.md) for useful test cases.
 
 An upgrade refuses an unrecognized or unsafe `enable-power.conf` rather than
 silently overwriting administrator settings. Keep the original file and check
-its ownership, permissions and contents. See [power configuration compatibility](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0-rc.5/computer-host-lan/docs/reference/linux-installer.md#power-configuration-compatibility)
+its ownership, permissions and contents. See [power configuration compatibility](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/docs/reference/linux-installer.md#power-configuration-compatibility)
 for the recognized templates and safe administrative review. Do not delete
 private state, credentials or backups to work around the refusal.
