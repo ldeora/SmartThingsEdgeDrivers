@@ -34,7 +34,7 @@ from typing import NamedTuple
 import uuid
 
 PROTOCOL = "computer-host-agent"
-VERSION = "0.5.0-beta.1"
+VERSION = "0.5.0-beta.2"
 API_VERSION = 2
 PLATFORM = "linux"
 ALLOWED_ACTIONS = frozenset(("shutdown", "reboot", "suspend"))

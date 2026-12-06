@@ -5,12 +5,13 @@ local Edge driver and lightweight host agent. No additional broker, cloud
 account or Home Assistant installation is required; SmartThings itself
 uses its platform services.
 
-**v1.1 development — based on the published v1.0.0 stable release.**
-Ordinary PC users should use the stable release and matching documentation.
-The [v1.1.0-beta.1 release page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.1)
-contains only the controlled Raspberry Pi monitoring-only pilot, not the
-current development build or general PC installers. Existing pilot users
-must preserve their installation; see the [pilot guide](docs/raspberry-pi-pilot.md).
+**v1.1.0-beta.2 — development candidate.**
+Ordinary PC users should use the [stable v1.0.0 release and matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md).
+The [versioned beta.2 release page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.2)
+is the intended destination for explicitly approved beta.2 release assets.
+Do not install unapproved CI builds. The separately published beta.1
+Raspberry Pi monitoring-only pilot remains unchanged; existing participants
+must preserve their installation and follow the [pilot guide](docs/raspberry-pi-pilot.md).
 The public Edge driver remains 0.4.9. GitHub release availability and
 SmartThings driver assignment are separate.
 
@@ -25,7 +26,7 @@ SmartThings driver assignment are separate.
 | [Troubleshooting](docs/troubleshooting.md) | Network, power, metrics, diagnostics and support |
 | [Volunteer testing](docs/testing.md) | Practical acceptance checklist |
 | [Security and privacy](SECURITY.md) | Trust model, credentials, limitations, security reporting |
-| [Release notes](docs/release-notes/v1.1.0-beta.1.md) | Candidate scope and limitations |
+| [Release notes](docs/release-notes/v1.1.0-beta.2.md) | Candidate scope and limitations |
 | [Raspberry Pi pilot](docs/raspberry-pi-pilot.md) | Controlled 64-bit ARM monitoring-only test |
 
 **Upgrading?** Run the new installer over the existing installation. Keep
@@ -40,9 +41,9 @@ the port to the Internet. See [security](SECURITY.md).
 
 | Platform | Requirements and qualification |
 | --- | --- |
-| Linux | x86-64, systemd, Python 3.10+, Avahi for discovery. The exact rc.5 installer passed physical Gentoo upgrade, monitoring, power, five suspend/wake cycles, repair, historical restore and retained-state reinstall with a real hub. Native Ubuntu CI verifies non-executable /run and temporary storage and historical rc.3/rc.4 upgrade and restore; protected /usr/libexec staging must be writable and executable. Physical Gentoo used executable /run and /tmp; naturally occurring noexec Debian/Ubuntu hardware coverage remains outstanding. |
+| Linux | x86-64, systemd, Python 3.10+, Avahi for discovery. The exact rc.5 installer passed physical Gentoo upgrade, monitoring, power, five suspend/wake cycles, repair, historical restore and retained-state reinstall with a real hub. Native Ubuntu CI verifies non-executable /run and temporary storage and published rc.3/rc.4/rc.5 and stable v1.0.0 upgrade and restore; protected /usr/libexec staging must be writable and executable. Physical Gentoo used executable /run and /tmp; naturally occurring noexec Debian/Ubuntu hardware coverage remains outstanding. |
 | Linux ARM64 | Controlled Raspberry Pi OS Lite 64-bit pilot only; native reproducible builds, Debian container smoke and hosted systemd qualification. Physical Pi acceptance pending; use the pilot guide, monitoring-only. |
-| Windows | Windows 11 x64 target; self-contained .NET runtime. Automated Windows Server CI includes installer, service, protocol and published rc.3 and rc.4 upgrade/rollback checks. Earlier volunteer hardware tests are positive; version-specific physical Windows acceptance remains unverified unless recorded in the qualification tracker. |
+| Windows | Windows 11 x64 target; self-contained .NET runtime. Automated Windows Server CI includes installer, service, protocol and published rc.3, rc.4, rc.5 and stable v1.0.0 upgrade/rollback checks. Earlier volunteer hardware tests are positive; version-specific physical Windows acceptance remains unverified unless recorded in the qualification tracker. |
 | Windows ARM64 | Cross-build only, no qualified ARM64 graphical installer. |
 
 WOL depends on Ethernet adapter, firmware, network and OS power state;
@@ -51,7 +52,7 @@ publication establishes every computer's power-state compatibility.
 
 ## Release and source
 
-Integration 1.1.0-beta.1; Linux agent/candidate Edge 0.5.0-beta.1; Windows agent 0.3.0-beta.1;
+Integration 1.1.0-beta.2; Linux agent/candidate Edge 0.5.0-beta.2; Windows agent 0.3.0-beta.2;
 protocol v2. See [release history](CHANGELOG.md) and the [release qualification record](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217) and [historical stable gates](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119).
 The packages are unsigned: verify SHA-256 against the trusted versioned
 release; checksums do not authenticate the publisher. The source ZIP is

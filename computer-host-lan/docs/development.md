@@ -285,16 +285,31 @@ prototype requires twelve checksummed assets plus the checksum manifest
 (thirteen publication assets; intermediate CI evidence is separate). Verify the precise workflow contract, not this
 summary alone. For redistribution see [notices](THIRD-PARTY-NOTICES.md).
 
-The isolated Raspberry Pi qualification branch combines the rc.5 safety
-baseline and reviewed ARM64 prototype. The historical rc.5-labelled
-qualification builds remain internal evidence and must not be distributed.
-The 1.1.0-beta.1 candidate uses distinct integration and component versions;
-the last published rc.5 metadata remains historical. Exact-build CI,
-independent review and maintainer checksum verification/approval are
-required for controlled direct distribution to selected pilot testers.
-The pilot may run during the rc.5 soak, before stable v1.0.0 publication.
-No public v1.1 release, tag or SmartThings channel change is part of the
-pilot; public release remains gated on stable v1.0.0 publication.
+The isolated Raspberry Pi qualification branch combined the rc.5 safety
+baseline and reviewed ARM64 prototype. Its immutable beta.1 pilot was
+published on 2026-12-03, without a beta Edge assignment. The historical
+rc.5-labelled qualification builds remain internal evidence and must not
+be distributed. Ordinary PC users use stable v1.0.0. The v1.1.0-beta.2
+development candidate has distinct integration and component versions.
+Keep both architecture targets, published upgrade baselines, the empty
+update inventory and the disabled migration-version gate. Exact-build CI,
+independent review, private acceptance and explicit approval are required
+before delivery. Preserve the existing beta.1 Pi installation until
+migration instructions are provided; do not replace the published pilot ZIP.
+
+### D9 physical PC acceptance
+
+On hydra, establish the actual published stable v1.0.0 agent baseline,
+verify advertised suspend, preserve identity/key/power preference, upgrade
+in place to the exact qualified beta.2 candidate and verify effective
+suspend evidence and `power_actions`. Run one supervised SmartThings
+suspend/WOL cycle on the private development hub and confirm Running and
+telemetry recovery. The hosted Linux upgrade lane suppresses suspend
+intentionally on virtualized hardware; it does not qualify this physical
+path. After #250, require equivalent supported Windows physical
+suspend/wake acceptance and record actual sleep-state evidence. Do not
+bypass hardware policy to pass a test. Keep migration activation and
+update advertising separate from the version bump, as recorded in #270.
 
 ### Raspberry Pi Stage A — monitoring-only qualification
 
@@ -320,8 +335,8 @@ actual source SHA in the assembled build-info, the complete checksum
 manifest and the ARM64 executable digest; record the source SHA, run ID and
 verified digest in issue #216. Testers must not elevate anything other than
 the qualified, checksum-verified beta supplied by the maintainer. The public
-rc.5 Edge driver (0.4.9-rc.5) remains the Stage A driver during the soak;
-the candidate 0.5.0-beta.1 driver is not deployed. Record actual mixed-version
+Edge driver was 0.4.9-rc.5 at pilot publication and is now stable 0.4.9;
+the development beta driver is not publicly deployed. Record actual mixed-version
 hub compatibility from the pilot. See the [pilot guide](raspberry-pi-pilot.md).
 If the candidate bytes change after pilot distribution, use a new beta
 version for further distribution; do not reuse the version for different

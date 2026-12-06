@@ -1,6 +1,6 @@
 # Volunteer testing checklist
 
-For ordinary PC testing, use stable v1.0.0 and its matching guide. The [versioned beta.1 release page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.1) contains only the Raspberry Pi pilot ZIP. Selected Raspberry Pi participants must follow the [Stage A pilot checklist](raspberry-pi-pilot.md) instead of the power tests below. Use the matching agent and
+For ordinary PC testing, use [stable v1.0.0 and its matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md). Authorized beta.2 qualification uses exact matching assets from the maintainer or the [versioned beta.2 release page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.2) when explicitly published. The original beta.1 Raspberry Pi pilot remains separate. Selected Raspberry Pi participants must follow the [Stage A pilot checklist](raspberry-pi-pilot.md) instead of the power tests below. Use the matching agent and
 [SmartThings driver](smartthings.md#add-a-computer). This is a practical
 volunteer checklist, not a claim that every test has passed. If the release page is unavailable, use the matching previous published documentation. No special
 hardware is needed for monitoring; optional power requires physical access.

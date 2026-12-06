@@ -1,12 +1,13 @@
 # Computer Host LAN — release history
 
-## Unreleased — v1.1 development
+## Unreleased — v1.1.0-beta.2 development candidate
 
 - Edge power commands now require an exact advertised action from verified
   agent metadata. Missing or malformed `power_actions` grants no HTTP
   power actions. Existing rc.5 cached advertisements remain usable; the
   first successful health poll refreshes metadata. Verified offline
   Wake-on-LAN remains independent of HTTP endpoint confirmation.
+- Distinct beta.2 component versions for private qualification; preserve the immutable beta.1 Pi pilot. Published stable Linux/Windows upgrades are covered by checksum-pinned CI lanes. Profile migration and published-agent update advertising remain inactive.
 
 ## v1.1.0-beta.1 — Raspberry Pi-only pilot published 2026-12-03 UTC
 
