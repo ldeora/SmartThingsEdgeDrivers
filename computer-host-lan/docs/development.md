@@ -311,6 +311,35 @@ suspend/wake acceptance and record actual sleep-state evidence. Do not
 bypass hardware policy to pass a test. Keep migration activation and
 update advertising separate from the version bump, as recorded in #270.
 
+### D9 private hub rollback acceptance
+
+Before installing beta.2, record the installed stable 0.4.9 package
+(`2026-12-06T13:08:03.245167826`), its channel availability, and the
+existing Computer Host LAN device pages, device identities, routines
+and preferences on the development hub. The hub is also used for everyday
+operation: a same-driver package update affects all its Computer Host LAN
+devices. Confirm the rollback package is available before proceeding.
+Keep the public channel unchanged and do not delete, re-pair or recreate
+devices or routines. Do not expose private keys or identifiers in reports.
+
+After private beta.2 acceptance, reinstall the exact known-good stable
+0.4.9 package from the existing channel on this hub only. Verify the
+actual installed package and allow normal presentation refresh. Check
+that every existing Computer Host LAN device returns to the stable
+layout (including removal of the beta firmware tile), retains its
+identity and preferences, and continues monitoring and working with
+its existing routines. Check mixed-version compatibility with the
+beta.2 agent left installed; do not conflate driver rollback with
+agent rollback. Record PASS/FAIL/NOT TESTED per affected device and
+routine, with any cached or persistent presentation differences.
+Do not declare rollback successful merely because the package install
+succeeded. If the stable presentation or continuity does not recover,
+stop, preserve evidence and investigate; do not force recovery by
+re-pairing, resetting preferences or deleting routines. Only return
+the hub to beta.2 after a successful rollback or an explicitly
+reviewed disposition. No public assignment or automatic migration
+activation is part of this test.
+
 ### Raspberry Pi Stage A — monitoring-only qualification
 
 The Stage A release job uses a checksum-verified assembled ARM64 installer
