@@ -12,6 +12,9 @@ switch ($Baseline) {
   'rc.5' { $oldVersion = '0.2.10-rc.5'; $oldDigest = '792d05a00b2e5284b73c016121d3003145f8869747ed620d3d72670a668a9708' }
   default { throw 'Unsupported historical baseline' }
 }
+if ($AgentVersion -eq $oldVersion -and $Integration -ne '1.0.0-rc.5') {
+  throw 'Candidate agent version must differ from the historical baseline outside the pre-promotion main manifest'
+}
 $oldName = "computer-host-lan-v1.0.0-$Baseline-windows-x64-unsigned-setup.exe"
 $old = Join-Path $env:RUNNER_TEMP $oldName
 Invoke-WebRequest -Uri "https://github.com/ldeora/SmartThingsEdgeDrivers/releases/download/computer-host-lan-v1.0.0-$Baseline/$oldName" -OutFile $old
