@@ -1,12 +1,13 @@
 {
-  "integration": "1.0.0-rc.5",
-  "agent": "0.4.9-rc.5",
-  "edge_driver": "0.4.9-rc.5",
+  "integration": "1.0.0",
+  "agent": "0.4.9",
+  "edge_driver": "0.4.9",
   "agent_protocol": 2,
-  "release_stage": "rc-published-v1.0.0-rc.5",
+  "release_stage": "stable-candidate-v1.0.0",
   "hardware_validated": [
     "Exact rc.4 Gentoo physical acceptance: upgrade from rc.3, identity/key continuity, systemd migration, CPU load and suspend recovery, reboot/shutdown/WOL, repair/restore/re-upgrade, uninstall and fresh-identity discovery/monitoring/power opt-in. F6: one observed rc.4 suspend/resume and CPU-window recovery; four further cycles explicitly waived for rc.4, no rc.4 command-to-status timings or five-cycle repeatability established. D2 app full-load observation and final J observations (including fresh-identity post-reboot WOL persistence (J6 record gap), recreated routine and final presentation/duplicate/error checks) not separately reported. Physical Windows and broader platform scope remain unverified. https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217. Historical rc.3 evidence: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119#issuecomment-7228856669.",
-    "Exact rc.5 Gentoo physical A–G acceptance on frozen Linux installer and private Edge package: mixed-version rc.4 agent baseline, interactive upgrade, root:root 0700 handoff on writable executable /usr Btrfs, normal cleanup, byte-identical credentials, clean recovery, repair, rc.4 historical restore and rc.5 re-upgrade, restart/shutdown/WOL, five suspend/wake cycles (22–24 s to Suspended, 6–7 s to Running), CPU recovery, retained-state monitoring-only reinstall and power re-enable, reboot/WOL continuity. Maintainer-reported physical evidence: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217#issuecomment-7364939100. /run and /tmp executable on hydra; naturally occurring noexec Debian/Ubuntu physical coverage, fresh-identity-specific rc.5 evidence and additional physical Windows coverage remain outstanding. Independent reviewer disposition reported by maintainer accepts native Linux CI plus Gentoo for rc.5 prerelease only: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217#issuecomment-7364992194."
+    "Exact rc.5 Gentoo physical A–G acceptance on frozen Linux installer and private Edge package: mixed-version rc.4 agent baseline, interactive upgrade, root:root 0700 handoff on writable executable /usr Btrfs, normal cleanup, byte-identical credentials, clean recovery, repair, rc.4 historical restore and rc.5 re-upgrade, restart/shutdown/WOL, five suspend/wake cycles (22–24 s to Suspended, 6–7 s to Running), CPU recovery, retained-state monitoring-only reinstall and power re-enable, reboot/WOL continuity. Maintainer-reported physical evidence: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217#issuecomment-7364939100. /run and /tmp executable on hydra; naturally occurring noexec Debian/Ubuntu physical coverage, fresh-identity-specific rc.5 evidence and additional physical Windows coverage remain outstanding. Independent reviewer disposition reported by maintainer accepts native Linux CI plus Gentoo for rc.5 prerelease only: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217#issuecomment-7364992194.",
+    "Stable v1.0.0 disposition (2026-12-06): dedicated physical Windows acceptance was not performed; positive Windows field reports and verified rc.4-to-rc.5 version-only continuity were accepted as substitute evidence. Physical Debian/Ubuntu noexec coverage was not performed and was waived; native noexec CI plus physical Gentoo rc.5 acceptance were accepted. These are explicit waivers, not physical PASS claims. Downloads are upper bounds, not installation counts. Decision and evidence: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217."
   ],
   "ci_validated": [
     "Exact published source ad2e15e65033529291a55593f6feb74229669a9e: six successful workflows (46732848497, 46732848159, 46732848357, 46732848130, 46732848259, 46737066345), including reproducible Linux installer and native published rc.3 to assembled rc.4 Linux/Windows lifecycle qualification. Windows hosted-runner tests do not establish physical power operation. https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217.",
@@ -18,7 +19,7 @@
   "power_control_default": "disabled",
   "redistribution_license": "Apache-2.0",
   "linux_reference_baseline": "Gentoo physical rc.5 acceptance: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217#issuecomment-7364939100; historical rc.4 scope in https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217; historical rc.3 evidence in https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119#issuecomment-7228856669",
-  "windows_agent": "0.2.10-rc.5",
+  "windows_agent": "0.2.10",
   "windows_power_control": "Opt-in best effort; WOL hardware dependent; see qualification record for version-specific physical results.",
   "smartthings_beta_channel": {
     "name": "ARoedl SmartThings Edge Drivers",
@@ -29,16 +30,17 @@
   },
   "github_prerelease": "https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.5",
   "field_reports": [
-    "Historical field reports and stable gates: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119. rc.4 field reports: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217."
+    "Historical field reports and stable gates: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119. rc.4 field reports: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217.",
+    "Computer Host LAN SmartThings Community thread: https://community.smartthings.com/t/st-edge-computer-host-lan-bring-windows-and-linux-computers-into-smartthings-public-beta/312605. Public earlier Windows 11 reports include successful upgrade/device continuity, telemetry, service recovery, power controls and WOL; later rc.4/rc.5 fresh-install and upgrade feedback is maintainer-reported."
   ],
-  "release_candidate_tag": "computer-host-lan-v1.0.0-rc.5",
+  "release_candidate_tag": "computer-host-lan-v1.0.0",
   "linux_installer": {
     "runtime": "linux-amd64",
     "go_version": "1.25.14",
     "unsigned": true,
     "reproducible_build_required": true
   },
-  "candidate_acceptance": "Exact rc.5 source and nine frozen assets verified, private Edge and physical Gentoo qualification complete, remaining physical coverage disposition accepted for prerelease only, GitHub publication and public assignment separately authorized and verified. https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217#issuecomment-7365269886, https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217#issuecomment-7365328569. Public Edge package 2026-12-03T01:26:23.283399092 assigned 2026-12-03T02:18:01.381986012Z; renewed seven-day soak earliest completion 2026-12-10T02:18:01.381986012Z, conditional on remaining stable gates. rc.4 version-only promotion NO-GO. Historical stable gates: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119. No stable approval. Main's publication metadata is not the source of the immutable rc.5 binaries.",
+  "candidate_acceptance": "Stable v1.0.0 candidate is a version-only promotion of the exact published rc.5 implementation. Maintainer ended the public rc.5 soak early on 2026-12-06 after approximately 3 days and 8 hours, accepting positive field reports and rc.4-to-rc.5 Windows/Edge version-only code continuity. Physical Windows acceptance was waived in favor of field evidence; physical Debian/Ubuntu noexec coverage was waived in favor of native CI and physical Gentoo evidence. These are documented risk dispositions, not claims that waived tests passed. Exact-head stable-candidate CI and reproducible AMD64 build are required. Published rc.5-to-stable Linux noexec and Windows upgrade/rollback qualification is added by #272 and must pass on this exact stable candidate head. The exact published rc.5 Gentoo physical acceptance is the Linux host physical acceptance baseline for v1.0.0; no repeated physical acceptance on hydra is required because runtime and installer behavior are unchanged. A brief supervised SmartThings V4 hub smoke of the assembled stable Edge package (authenticated power commands and one WOL check) remains required before public assignment. The independent GitHub environment approver requirement under #171 was removed as a v1.0.0 prerequisite by maintainer decision on 2026-12-06; explicit maintainer go/no-go remains required. The automated fail-closed promotion diff gate is deferred for v1.0.0; the maintainer and independent reviewer manual rc.5-tag-to-promotion audits are retained, and the automated gate must be implemented on main before the next stable release. Formal signing, artifact attestation and independent publisher authentication are deferred to v1.2 under #84. No signature, attestation or authenticated publisher-provenance claim is made for v1.0.0. Historical evidence and decisions: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217; authentication deferral: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/84; historical rc.2/rc.3 tracker: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119.",
   "last_published": {
     "tag": "computer-host-lan-v1.0.0-rc.5",
     "source_commit": "e543e59735151ad785f3bff8111453810b3da089",

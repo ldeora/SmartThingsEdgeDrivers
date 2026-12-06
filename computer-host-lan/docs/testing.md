@@ -1,6 +1,6 @@
 # Volunteer testing checklist
 
-Use only the trusted, version-matched [versioned release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.5) and
+Use only the trusted, version-matched [versioned release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0) and
 [SmartThings driver](smartthings.md#add-a-computer). This is a practical
 volunteer checklist, not a claim that every test has passed. If the release page is unavailable, use the matching previous published documentation. No special
 hardware is needed for monitoring; optional power requires physical access.
