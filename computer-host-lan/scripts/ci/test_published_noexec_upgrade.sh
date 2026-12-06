@@ -19,12 +19,20 @@ case "$baseline" in
     old_version=0.4.8-rc.4
     old_digest=7ca83d7c66c4fdc44bbeb80289f28807553c53910f76cba1eacefd1acbf6965a
     ;;
+  rc.5)
+    old_version=0.4.9-rc.5
+    old_digest=711e65bb98bb005c52311245f650a35814c8f8d0ba24f98473ae797e9d62040d
+    ;;
   *) exit 2 ;;
 esac
 integration=$(python3 -c 'import json; print(json.load(open("computer-host-lan/release.json"))["integration"])')
 version=$(python3 -c 'import json; print(json.load(open("computer-host-lan/release.json"))["agent"])')
-if [ "$version" = "$old_version" ]; then
-  echo 'Candidate agent version must differ from the historical baseline' >&2
+# On main, release.json remains at rc.5 until the stable-promotion PR
+# is incorporated. Permit this one baseline to run there as a same-version
+# lifecycle check; on PR #271 the same lane becomes rc.5 -> stable (0.4.9).
+# Keep the guard for rc.3 and rc.4 so their candidate must remain newer.
+if [ "$version" = "$old_version" ] && [ "$integration" != 1.0.0-rc.5 ]; then
+  echo 'Candidate agent version must differ from the historical baseline outside the pre-promotion main manifest' >&2
   exit 1
 fi
 candidate="$RUNNER_TEMP/qualified-candidate/computer-host-lan-v$integration-linux-x64-unsigned-installer"
@@ -281,6 +289,7 @@ old_dropin=$(fingerprint "$dropin")
 old_unit=$(fingerprint "$unit")
 old_agent=$(fingerprint "$agent")
 old_helper=$(fingerprint "$helper/installer_transaction.py")
+old_root_helper=$(fingerprint "$helper/installer_root.py")
 if [ "$baseline" = rc.3 ]; then
   grep -q '^ExecStart=.*--enable-power-control$' "$dropin"
 else
@@ -315,7 +324,15 @@ check_runtime "$version"
 check_continuity
 check_clean
 check_candidate_payload
-test "$(fingerprint "$helper/installer_transaction.py")" != "$old_helper"
+if [ "$baseline" = rc.5 ]; then
+  # rc.5 -> stable is a version-only promotion: both privileged helpers
+  # must remain byte-identical to the published rc.5 installation.
+  test "$(fingerprint "$helper/installer_transaction.py")" = "$old_helper"
+  test "$(fingerprint "$helper/installer_root.py")" = "$old_root_helper"
+else
+  # rc.3/rc.4 -> candidate includes the protected-handoff helper correction.
+  test "$(fingerprint "$helper/installer_transaction.py")" != "$old_helper"
+fi
 grep -Fxq 'Environment=LINUX_HOST_ENABLE_POWER=1' "$dropin"
 if grep -q '^ExecStart=' "$dropin"; then
   echo 'Legacy ExecStart override remains after upgrade' >&2
