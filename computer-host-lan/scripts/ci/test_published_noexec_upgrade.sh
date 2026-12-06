@@ -217,6 +217,7 @@ for _ in range(25):
         assert health["status"] == "running" and health["id"] == info["id"]
         assert metrics["id"] == info["id"] and metrics["platform"] == "linux"
         assert metrics["memory_total_bytes"] > 0 and metrics["disk_root_total_bytes"] > 0
+        # v1.1 intentionally hides suspend on the virtualized hosted runner.
         expected = {"shutdown", "reboot", "suspend"} if sys.argv[1] in ("0.4.7-rc.3", "0.4.8-rc.4", "0.4.9-rc.5", "0.4.9") else {"shutdown", "reboot"}
         assert set(info["power_actions"]) == expected
         assert get("challenge")["nonce"]

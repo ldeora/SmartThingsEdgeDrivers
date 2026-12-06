@@ -1,6 +1,6 @@
 local M = {}
 M.DRIVER_NAME = "Computer Host LAN"
-M.DRIVER_VERSION = "0.5.0-beta.1"
+M.DRIVER_VERSION = "0.5.0-beta.2"
 -- Set only in a separately qualified migration-capable package. It must
 -- exactly equal DRIVER_VERSION; nil disables migration requests/reconciliation.
 -- Verified no-wake observation and safe new-device profile selection remain active.

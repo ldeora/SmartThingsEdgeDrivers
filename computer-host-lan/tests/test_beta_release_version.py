@@ -95,8 +95,18 @@ class ReleaseVersionTests(unittest.TestCase):
                     self.assertIn(tag, tags, release_url)
                 for found in tags:
                     self.assertEqual(found, tag, "stale release download link")
+                # The separately published Stage A guide documents the immutable
+                # beta.1 pilot, not a current candidate download. All other
+                # user guides must use the current manifest's version.
+                expected_asset_version = (
+                    "1.1.0-beta.1" if name == "docs/raspberry-pi-pilot.md"
+                    else version
+                )
                 for found in asset_names.findall(content):
-                    self.assertEqual(found, version, "stale installer filename")
+                    self.assertEqual(found, expected_asset_version, "stale installer filename")
+                if name == "docs/raspberry-pi-pilot.md":
+                    self.assertIn("computer-host-lan-v1.1.0-beta.1-linux-arm64-unsigned-installer",
+                                  content, name)
         for name, suffix in (
             ("docs/install-linux.md", "linux-x64-unsigned-installer"),
             ("docs/install-windows.md", "windows-x64-unsigned-setup.exe"),
