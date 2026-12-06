@@ -8,11 +8,11 @@
   first successful health poll refreshes metadata. Verified offline
   Wake-on-LAN remains independent of HTTP endpoint confirmation.
 
-## v1.1.0-beta.1 — controlled pilot candidate
+## v1.1.0-beta.1 — Raspberry Pi-only pilot published 2026-12-03 UTC
 
 - Native Linux ARM64 installer builds, architecture-specific notices and build metadata, and exact assembled lifecycle/noexec and fresh monitoring-only qualification. AMD64/Windows release coverage remains in place.
-- Stage A: Raspberry Pi OS Lite 64-bit monitoring-only, explicit WOL Keep, existing public rc.5 Edge driver; physical acceptance pending. See [pilot guide](docs/raspberry-pi-pilot.md) and the matching v1.1.0-beta.1 candidate notes included in the documentation and Windows archives.
-- Version identifiers only in the agent/driver/Windows runtime. No public release or channel assignment for the pilot.
+- Stage A: Raspberry Pi OS Lite 64-bit monitoring-only, explicit WOL Keep, public rc.5 Edge driver at pilot publication (now stable 0.4.9); physical qualification remains separate. See [pilot guide](docs/raspberry-pi-pilot.md) and the matching v1.1.0-beta.1 candidate notes included in the documentation and Windows archives.
+- Version identifiers only in the original pilot agent/driver/Windows runtime. The published prerelease contains only the ARM64 pilot ZIP; no beta Edge assignment or general PC release. Preserve existing pilot installations for migration.
 
 ## v1.0.0 — published 2026-12-06 UTC
 
