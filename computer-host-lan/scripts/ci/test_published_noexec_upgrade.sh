@@ -27,7 +27,11 @@ case "$baseline" in
 esac
 integration=$(python3 -c 'import json; print(json.load(open("computer-host-lan/release.json"))["integration"])')
 version=$(python3 -c 'import json; print(json.load(open("computer-host-lan/release.json"))["agent"])')
-if [ "$version" = "$old_version" ]; then
+# On main, release.json remains at rc.5 until the stable-promotion PR
+# is incorporated. Permit this one baseline to run there as a same-version
+# lifecycle check; on PR #271 the same lane becomes rc.5 -> stable (0.4.9).
+# Keep the guard for rc.3 and rc.4 so their candidate must remain newer.
+if [ "$version" = "$old_version" ] && [ "$baseline" != rc.5 ]; then
   echo 'Candidate agent version must differ from the historical baseline' >&2
   exit 1
 fi
