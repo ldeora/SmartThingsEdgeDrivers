@@ -1,5 +1,14 @@
 # Computer Host LAN — release history
 
+## v1.0.0 — stable promotion
+
+[Release notes](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0) · [Qualification record](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217)
+
+- Stable version-only promotion of the rc.5 implementation: integration 1.0.0, Linux agent and Edge driver 0.4.9, Windows agent 0.2.10; protocol v2 is unchanged.
+- Includes the rc.5 Linux installer protected executable handoff, noexec temporary-storage support and managed-parent safety checks. No functional Windows agent or Edge driver changes were introduced after rc.4; their rc.5 changes were version identifiers only.
+- Qualification: the public rc.5 soak was ended early by explicit maintainer decision on 2026-12-06. Positive Windows field reports were accepted in place of dedicated physical Windows acceptance; physical Debian/Ubuntu noexec coverage was waived. Exact evidence and residual limitations are recorded in [issue #217](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217).
+
+
 ## v1.0.0-rc.5 — published 2026-12-03 UTC
 
 [Published release notes](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.5) · [Qualification record](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/229)
