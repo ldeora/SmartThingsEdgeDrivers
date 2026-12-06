@@ -464,3 +464,25 @@ the frozen set. [Public Edge assignment](https://github.com/ldeora/SmartThingsEd
 Renewed seven-day soak starts at that timestamp; earliest completion
 2026-12-10T02:18:01.381986012Z subject to remaining stable gates.
 No stable approval, rebuild, repackage or tag/asset change.
+
+## Published v1.0.0 qualification
+
+The stable tag resolves to `bdf7f78a59b1bce5a9b165784f67aa17217d9592`.
+The [17-job release workflow](https://github.com/ldeora/SmartThingsEdgeDrivers/actions/runs/47650680235)
+and all 39 exact-main checks passed. Both rc.5-to-stable upgrade lanes passed,
+including combined noexec Linux upgrade/restore/re-upgrade, byte-identical
+privileged helpers, and Windows Setup/ZIP rollback with retained identity,
+key and settings. PR #273 corrected a test-only cancellation/disposal race.
+The rc.5 physical Gentoo acceptance is retained as the host baseline; the
+maintainer reported a successful supervised stable V4 hub smoke. Dedicated
+physical Windows and naturally occurring Debian/Ubuntu noexec acceptance
+were not performed and were explicitly waived as documented in #217.
+
+[Publication evidence](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217#issuecomment-7458467387):
+GitHub Latest was published at 2026-12-06T13:44:50Z and all nine remote
+asset digests matched the verified set. The exact smoke-tested public Edge
+package `2026-12-06T13:08:03.245167826` was assigned and read back by the
+maintainer (channel last modified 2026-12-06T13:46:12.524018148Z).
+The published tag and assets remain immutable; this post-publication
+record on main is not their build source. No additional host acceptance,
+independent signing or authenticated provenance is claimed.
