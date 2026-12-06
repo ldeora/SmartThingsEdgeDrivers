@@ -289,6 +289,7 @@ old_dropin=$(fingerprint "$dropin")
 old_unit=$(fingerprint "$unit")
 old_agent=$(fingerprint "$agent")
 old_helper=$(fingerprint "$helper/installer_transaction.py")
+old_root_helper=$(fingerprint "$helper/installer_root.py")
 if [ "$baseline" = rc.3 ]; then
   grep -q '^ExecStart=.*--enable-power-control$' "$dropin"
 else
@@ -323,7 +324,15 @@ check_runtime "$version"
 check_continuity
 check_clean
 check_candidate_payload
-test "$(fingerprint "$helper/installer_transaction.py")" != "$old_helper"
+if [ "$baseline" = rc.5 ]; then
+  # rc.5 -> stable is a version-only promotion: both privileged helpers
+  # must remain byte-identical to the published rc.5 installation.
+  test "$(fingerprint "$helper/installer_transaction.py")" = "$old_helper"
+  test "$(fingerprint "$helper/installer_root.py")" = "$old_root_helper"
+else
+  # rc.3/rc.4 -> candidate includes the protected-handoff helper correction.
+  test "$(fingerprint "$helper/installer_transaction.py")" != "$old_helper"
+fi
 grep -Fxq 'Environment=LINUX_HOST_ENABLE_POWER=1' "$dropin"
 if grep -q '^ExecStart=' "$dropin"; then
   echo 'Legacy ExecStart override remains after upgrade' >&2
