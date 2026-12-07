@@ -138,7 +138,7 @@ not be present on every computer.
 | `/var/lib/linux-host-agent-installer/protocol` | Installer ownership/protocol marker | Retained |
 | `/var/backups/linux-host-agent` | Private snapshots and recovery material | Retained |
 | `/usr/libexec/computer-host-lan`, `/var/lib/computer-host-installer` | Trusted recovery helper, transaction and payload staging material | Retained as required for safe recovery |
-| `/usr/libexec/computer-host-lan-handoff` (rc.5) | Root-private executable handoff directory (0700), separate from recovery data | Directory retained, normally empty; interrupted copies may remain on disk |
+| `/usr/libexec/computer-host-lan-handoff` (v1.0.0 and later) | Root-private executable handoff directory (0700), separate from recovery data | Directory retained, normally empty; interrupted copies may remain on disk |
 | NetworkManager profile or per-MAC systemd .link rule | Persistent wired WOL, if configured | Retained unless separately authorized for removal |
 
 The installer does not install firewall software, change firewall rules or start
