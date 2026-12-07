@@ -19,7 +19,7 @@ class UserDocsContract(unittest.TestCase):
                 title, name, default, explanation = match.groups()
                 self.assertNotIn(name, rows)
                 rows[name] = title, default.strip(), explanation.strip()
-        for platform in ("linux", "windows"):
+        for platform in ("linux", "linux-nowake", "windows"):
             profile = yaml.safe_load(
                 (ROOT / f"edge-driver/profiles/computer-host-{platform}.yaml").read_text())
             prefs = {p["name"]: p for p in profile["preferences"]}
@@ -36,6 +36,55 @@ class UserDocsContract(unittest.TestCase):
                     if pref["preferenceType"] == "integer":
                         self.assertTrue(explanation.startswith(
                             f'{definition["minimum"]}–{definition["maximum"]};'))
+
+    def test_no_wake_profile_and_documentation(self):
+        profile = yaml.safe_load(
+            (ROOT / "edge-driver/profiles/computer-host-linux-nowake.yaml").read_text())
+        components = {component["id"]: component for component in profile["components"]}
+        self.assertEqual(set(components), {"main", "reboot"})
+        main_caps = {cap["id"] for cap in components["main"]["capabilities"]}
+        self.assertIn("switch", main_caps)
+        self.assertIn("firmwareUpdate", main_caps)
+        self.assertNotIn("wake", components)
+        self.assertNotIn("suspend", components)
+        self.assertEqual(
+            {cap["id"] for cap in components["reboot"]["capabilities"]},
+            {"momentary"},
+        )
+        guide = GUIDE.read_text(encoding="utf-8")
+        section = guide.split("## Linux hardware profiles and available controls", 1)[1]
+        section = section.split("## Agent version and manual updates", 1)[0]
+        for phrase in (
+            "computer-host-linux-nowake",
+            "both Wake-on-LAN and suspend as unsupported",
+            "Switch On is rejected",
+            "without sending a magic packet or publishing Starting",
+            "Shutdown and reboot remain governed by host power opt-in",
+            "not active in the public stable 0.4.9 driver",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
+
+    def test_firmware_update_documentation_matches_profiles_and_inventory(self):
+        for profile_name in ("computer-host", "computer-host-linux",
+                             "computer-host-linux-nowake", "computer-host-windows"):
+            profile = yaml.safe_load(
+                (ROOT / f"edge-driver/profiles/{profile_name}.yaml").read_text())
+            main = next(component for component in profile["components"]
+                        if component["id"] == "main")
+            self.assertIn("firmwareUpdate",
+                          {cap["id"] for cap in main["capabilities"]},
+                          profile_name)
+        inventory = (ROOT / "edge-driver/src/computerhost/agent_update_targets.lua").read_text()
+        self.assertRegex(inventory, r"targets\s*=\s*\{\s*\}")
+        guide = GUIDE.read_text(encoding="utf-8")
+        section = guide.split("## Agent version and manual updates", 1)[1]
+        section = section.split("## Host Status and the switch", 1)[0]
+        for phrase in ("inventory is intentionally empty", "no update offer is expected",
+                       "does not download or install an agent",
+                       "manual acknowledgement only"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
 
     def test_all_host_status_values(self):
         section = GUIDE.read_text(encoding="utf-8").split("## Host Status and the switch", 1)[1]
