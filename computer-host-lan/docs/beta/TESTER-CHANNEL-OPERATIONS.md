@@ -17,7 +17,7 @@ The intended arrangement is:
 | --- | --- | --- |
 | Existing public channel | Public stable v1.0.0 / Edge driver 0.4.9 | Leave its assignment and invitation unchanged. Never assign a v1.1 candidate here. |
 | Existing private development channel | Maintainer's hydra and internal stand-in qualification | Keep internal. Do not share its invitation or use it for external testers. |
-| **Computer Host LAN - Beta Testers** | A new, separate invitation-controlled channel for approved external testers | Create only after the prerequisites below are satisfied. Keep it limited to this integration. |
+| **Computer Host LAN - Beta Testers** | A separate, publicly shareable invitation-based channel for the v1.1 beta | Create only after the prerequisites below are satisfied. Keep it limited to this integration. |
 
 A channel has an active driver package version. Once a newer package is
 uploaded and made available in that channel, SmartThings Cloud automatically
@@ -44,8 +44,8 @@ enroll an eligible hub.
 All of the following are required before an external tester is enrolled:
 
 - The exact candidate package, source commit, package version and asset
-  digests have been independently checked and explicitly approved for that
-  tester's scope.
+  digests have been independently checked and explicitly approved for public
+  beta distribution.
 - The tester has local recovery access and has agreed to the specific,
   platform-specific test scope. Do not use a critical production host.
 - **Raspberry Pi scope:** before any beta.4 agent upgrade, the read-only
@@ -92,7 +92,7 @@ A minimal channel definition is:
 ```json
 {
   "name": "Computer Host LAN - Beta Testers",
-  "description": "Invitation-controlled qualification channel for explicitly approved Computer Host LAN v1.1 beta testers.",
+  "description": "Public invitation-based beta channel for Computer Host LAN v1.1; users may enroll their SmartThings hubs by accepting the shared-channel invitation.",
   "type": "DRIVER"
 }
 ```
@@ -158,8 +158,9 @@ that match the intended public beta audience and the Computer Host LAN driver.
 The resulting invitation URL is the channel's shareable enrollment link. For
 this public beta, it may be published in the SmartThings Community, Reddit,
 the project README or release announcement. Anyone holding the link can
-accept it with a Samsung account and enroll an eligible hub, so the link
-should be accompanied by the beta version, supported-platform scope and
+accept it with a Samsung account and enroll an eligible hub, subject to the
+sharing options selected when the invitation is created. The link should be
+accompanied by the beta version, supported-platform scope and
 qualification status. It is not a credential for accessing a tester's hub or
 host.
 
@@ -247,7 +248,8 @@ this section is a release blocker, not a rollback instruction.
 - Private development channel: unchanged and internal.
 - Separate beta tester channel: not yet created.
 - Beta.4 assignment to a tester channel: not authorized.
-- Invitation creation or distribution: not authorized.
+- Invitation creation or distribution: not yet authorized; when created, the
+  link is intended for public sharing.
 - External beta.4 enrollment or Pi upgrade: not authorized.
 - Return/rollback procedure: open pending the 0.4.9 behavior qualification.
 
