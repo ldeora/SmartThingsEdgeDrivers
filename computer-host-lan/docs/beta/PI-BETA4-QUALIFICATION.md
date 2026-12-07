@@ -126,27 +126,41 @@ evidence to the maintainer. Do not proceed to installation.
 
 ## 5. Coordinated upgrade sequence — not yet authorized
 
-The intended sequence for a future, explicitly approved pilot is:
+**Use driver-first ordering: install the beta.4 Edge driver while the existing
+beta.1 agent is still running, then upgrade the agent.** This matches the
+real-hub sequence recorded in [PR #282](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/282):
+the beta.3 driver first ran with the legacy beta.1 agent, retaining the full
+Linux profile and monitoring; after the same stand-in was switched to the
+marked beta.2 agent, the hardware metadata read triggered the no-wake
+migration. That evidence qualifies driver-first legacy-agent admission and
+the subsequent migration on a real hub using an inert AMD64 stand-in. It
+does not qualify physical Raspberry Pi hardware or the exact beta.4 ARM64
+Pi upgrade, which remain open gates.
+
+The intended sequence for a future, explicitly approved physical Pi pilot is:
 
 1. The maintainer confirms the exact beta.4 ARM64 installer digest, package
-   build metadata, tester scope and recovery plan.
-2. The participant upgrades the host agent first, in place, using the
-   approved beta.4 installer and the maintainer's version-matched procedure.
-   Preserve the existing identity and key. Keep remote power disabled and
-   retain the existing WOL policy (WOL Keep); do not change either setting.
-3. Verify agent version 0.5.0-beta.4, normal monitoring, service recovery
+   build metadata, tester scope and recovery plan, and assigns the exact
+   beta.4 Edge package to the separate beta tester channel.
+2. The participant accepts the beta invitation, enrolls the intended hub in
+   that channel and installs Computer Host LAN from **Available Drivers**.
+   Keep the existing beta.1 agent unchanged. Verify the original device
+   remains online with monitoring and the full Linux profile; no profile
+   migration should occur while the legacy agent supplies no v1.1 hardware
+   record. Do not issue power commands.
+3. Only after that driver-first check, upgrade the host agent in place using
+   the approved beta.4 installer and the maintainer's version-matched
+   procedure. Preserve the existing identity and key. Keep remote power
+   disabled and retain the existing WOL policy (WOL Keep); do not change
+   either setting.
+4. Verify agent version 0.5.0-beta.4, normal monitoring, service recovery
    after an ordinary local reboot, identity continuity and the absence of
    unintended power/WOL configuration changes.
-4. Only after the agent check, the maintainer coordinates assignment of the
-   exact private beta.4 Edge package through an explicitly supplied channel
-   instruction. The public invitation is not a substitute.
-5. With the Linux agent reporting the v1.1 hardware record with both WOL
-   and suspend explicitly unsupported, the beta.4 driver is designed to
-   select the computer-host-linux-nowake profile for a new Pi device or
-   request the qualified one-time migration for an existing Linux device. This
-   driver/profile transition has been tested with inert stand-ins on a real
-   hub, not yet with a physical Pi. Observe the actual device/profile and
-   preserve the existing device identity; do not delete or re-pair it.
+5. Observe the beta.4 driver's response to the v1.1 hardware record with
+   both WOL and suspend explicitly unsupported. The driver should request
+   the qualified one-time migration to the computer-host-linux-nowake
+   profile. Confirm the original device identity, expected profile and
+   monitoring; do not delete or re-pair the device.
 
 Do not perform steps 2–5 until the maintainer explicitly authorizes them.
 The exact physical Pi beta.1-to-beta.4 upgrade and migration remain open
