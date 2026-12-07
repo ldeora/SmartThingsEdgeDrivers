@@ -1,13 +1,14 @@
 # Computer Host LAN — release history
 
-## Unreleased — v1.1.0-beta.2 development candidate
+## Unreleased — v1.1.0-beta.3 private migration qualification
 
 - Edge power commands now require an exact advertised action from verified
   agent metadata. Missing or malformed `power_actions` grants no HTTP
   power actions. Existing rc.5 cached advertisements remain usable; the
   first successful health poll refreshes metadata. Verified offline
   Wake-on-LAN remains independent of HTTP endpoint confirmation.
-- Distinct beta.2 component versions for private qualification; preserve the immutable beta.1 Pi pilot. Published stable Linux/Windows upgrades are covered by checksum-pinned CI lanes. Profile migration and published-agent update advertising remain inactive.
+- Distinct beta.2 host versions for private qualification; preserve the immutable beta.1 Pi pilot. Published stable Linux/Windows upgrades are covered by checksum-pinned CI lanes.
+- Beta.3 enables the exact-version Linux migration gate for private real-hub qualification; host agent code and versions remain beta.2. Update advertising remains inactive. Distinguish disabled, ineligible and source-profile deferral diagnostics.
 
 ## v1.1.0-beta.1 — Raspberry Pi-only pilot published 2026-12-03 UTC
 
