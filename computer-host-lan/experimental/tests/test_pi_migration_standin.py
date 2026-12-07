@@ -1,5 +1,6 @@
 """Developer-only stand-in fixtures: no real server, root helper or network."""
 import importlib.util
+from dataclasses import replace
 import ipaddress
 import os
 from pathlib import Path
@@ -110,6 +111,73 @@ class StandinTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "helper socket must not exist"):
                 standin.run(SimpleNamespace(mode="legacy"), source,
                             ipaddress.IPv4Address("127.0.0.1"), root)
+
+    def test_fresh_fixture_is_fixed_and_separate(self):
+        migration = standin.MIGRATION_FIXTURE
+        fresh = standin.FRESH_FIXTURE
+        self.assertEqual((migration.root, migration.port, migration.name),
+                         (standin.ROOT, 8766, standin.NAME))
+        self.assertEqual(fresh.root.parent, migration.root.parent)
+        self.assertEqual(fresh.root.name, "computer-host-lan-pi-fresh-standin")
+        self.assertEqual(fresh.port, 8767)
+        self.assertNotEqual(fresh.name, migration.name)
+        with tempfile.TemporaryDirectory() as directory:
+            migration_root = standin.private_directory(Path(directory) / "migration")
+            fresh_root = standin.private_directory(Path(directory) / "fresh")
+            with standin.exclusive_run(migration_root):
+                with standin.exclusive_run(fresh_root):
+                    with self.assertRaisesRegex(RuntimeError, "another stand-in"):
+                        with standin.exclusive_run(fresh_root):
+                            self.fail("duplicate fresh lock acquired")
+
+    def test_fresh_cli_dispatch_and_legacy_refusal(self):
+        fresh = standin.FRESH_FIXTURE
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = replace(fresh, root=Path(directory) / "fresh")
+            args = ["--agent-tree", str(PROJECT.parent), "--fixture", "fresh"]
+            with mock.patch.dict(standin.FIXTURES, {"fresh": fixture}), \
+                    mock.patch.object(standin.os, "getuid", return_value=os.getuid()), \
+                    mock.patch.object(standin.os, "geteuid", return_value=os.geteuid()):
+                with self.assertRaises(SystemExit) as failure:
+                    standin.main(args + ["--mode", "legacy"])
+                self.assertEqual(failure.exception.code, 2)
+                self.assertFalse(fixture.root.exists())
+            # Patch the directory/lock functions to avoid root-dependent
+            # permissions when exercising only the CLI dispatch.
+            with mock.patch.dict(standin.FIXTURES, {"fresh": fixture}), \
+                    mock.patch.object(standin.os, "getuid", return_value=1000), \
+                    mock.patch.object(standin.os, "geteuid", return_value=1000), \
+                    mock.patch.object(standin.os, "umask"), \
+                    mock.patch.object(standin, "private_directory", return_value=fixture.root) as private, \
+                    mock.patch.object(standin, "exclusive_run"), \
+                    mock.patch.object(standin, "run", return_value=0) as run:
+                self.assertEqual(standin.main(args + ["--mode", "marked"]), 0)
+                private.assert_called_once_with(fixture.root)
+                self.assertEqual(run.call_args.args[2], ipaddress.IPv4Address("127.0.0.1"))
+                self.assertEqual(run.call_args.args[3], fixture.root)
+                self.assertEqual(run.call_args.kwargs["fixture"], fixture)
+
+    def test_fresh_run_has_distinct_fixed_endpoint_and_state(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "marked.py"
+            source.write_text(
+                "VERSION='fixture'\n"
+                "DT_ROOTS=()\n"
+                "HARDWARE_FEATURE='hardware-capabilities-v1'\n"
+                "class AgentState:\n"
+                "    enable_power=False\n"
+                "    def info(self): return {'power_actions': []}\n"
+                "def main(argv):\n"
+                "    return argv, AgentState().info()\n")
+            args, info = standin.run(SimpleNamespace(mode="marked"), source,
+                                    ipaddress.IPv4Address("127.0.0.1"), root,
+                                    fixture=standin.FRESH_FIXTURE)
+            self.assertEqual(args, ["--bind", "127.0.0.1", "--port", "8767",
+                                   "--state-dir", str(root / "state"),
+                                   "--helper-socket", str(root / "never-create-power.sock")])
+            self.assertEqual(info["hostname"], "Pi fresh stand-in")
+            self.assertEqual(info["power_actions"], [])
 
     def test_symlink_state_refused_and_mode_checked(self):
         with tempfile.TemporaryDirectory() as directory:
