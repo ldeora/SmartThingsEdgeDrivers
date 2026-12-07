@@ -128,6 +128,18 @@ See [Host Status and the switch](smartthings.md#host-status-and-the-switch). An 
 
 Refresh the existing device and check service health using the commands above. Confirm the installed agent and driver versions. Some fields are optional on older protocol-v2 agents. Windows does not fabricate CPU temperature or Linux load averages. Linux filesystem available space may exclude reserved blocks; Used + Available need not equal Total.
 
+## Firmware version tile shows no update
+
+The v1.1.0-beta.4 candidate reports the verified installed agent version
+through SmartThings' firmwareUpdate capability, but its packaged update
+inventory is intentionally empty. The current and available versions
+therefore match and updateAvailable is false; no update offer is expected.
+This is not an installation failure. The capability does not download or
+install an agent, and there is no automatic privileged updater. Do not
+substitute a CI artifact or create a local update target. A real published
+update offer and end-to-end manual installation lifecycle remain separate
+qualification work.
+
 ## Wake or Sleep controls are missing
 
 The v1.1 Linux driver can assign the computer-host-linux-nowake profile
@@ -199,7 +211,7 @@ the verified path and retry **Recover**, not Upgrade or Install.
 
 ### Abandoned Linux installer handoffs
 
-The v1.0.0 installer creates a root-owned 0700 directory
+The v1.0.0 and later candidate installers create a root-owned 0700 directory
 `/usr/libexec/computer-host-lan-handoff`. It normally contains no files
 after an operation. Abrupt termination or shutdown may leave a
 `handoff-<32 lowercase hexadecimal digits>/installer` entry (a full or
