@@ -319,15 +319,23 @@ migration instructions are provided; do not replace the published pilot ZIP.
 
 ### D9 physical PC acceptance
 
-The earlier beta.2 Gentoo power acceptance and beta.3 real-hub
-migration/recovery evidence are historical; see the current release
-notes for the consolidated beta.4 procedure. Preserve existing
-installation identities, control keys, profile associations and
-preferences. Verify driver-first mixed-version operation and the
-exact rebuilt host agents, #193/#41, suspend/WOL on supported Linux
-hardware and ordinary monitoring recovery. The hosted Linux upgrade
-lane intentionally suppresses suspend on virtualized hardware; it
-does not qualify physical sleep. Windows retains v1.0 suspend behavior
+The beta.4 hydra physical acceptance is complete and recorded in
+[PR #290](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/290)
+and the [hydra evidence record](design/v1.1-beta4-hydra-physical-acceptance.md).
+The exact beta.4 Linux AMD64 installer upgraded hydra in place; identity,
+control-token continuity, existing device/preferences, persistent WOL and
+power choice were preserved; agent version and monitoring were verified.
+Both #193 B1/B2 physical Restart checks passed. The maintainer accepted
+the #41 physical qualification for the explicit-IP and empty-host paths
+and recovery. The unauthorized mDNS name was not resolved by the hub,
+so no live HTTP 421 was observed.
+
+This closes the hydra beta.4 physical scope only. It does not claim that
+the beta.2 suspend/WOL cycles were repeated on beta.4, or that physical
+Windows beta.4 regression, beta.4 Pi preflight/upgrade/migration or a
+real firmware-update offer lifecycle is complete. The hosted Linux
+upgrade lane intentionally suppresses suspend on virtualized hardware;
+it does not qualify physical sleep. Windows retains v1.0 suspend behavior
 per #287; #250 remains draft. Windows monitoring, same-name profile
 update and supported power regression remain separate physical gates.
 Do not bypass hardware policy to pass a test. Keep migration and update
