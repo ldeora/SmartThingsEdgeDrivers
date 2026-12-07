@@ -22,6 +22,16 @@ installation state between machines. Different protocol-v2 agent versions
 are intended to coexist on one hub; older versions may lack some optional
 metrics. Upgrade agents individually and retain existing devices.
 
+### Driver channels and qualification builds
+
+The invitation above installs the **public stable Edge driver 0.4.9**. It is
+not a beta.4 invitation. The v1.1.0-beta.4 candidate remains private and
+unpublished, with no general tester enrollment. Authorized beta.4 participants
+must use the exact private-channel instructions supplied by the maintainer;
+do not enroll a production hub through an unrelated development invitation.
+The published beta.1 Raspberry Pi Stage A pilot continues to use the public
+stable driver and its [immutable pilot guide](raspberry-pi-pilot.md).
+
 ## What is measured?
 
 | Metric | Linux | Windows |
@@ -37,14 +47,63 @@ GiB uses 1024³ bytes. Available filesystem space may exclude reserved space;
 Used + Available need not equal Total. Values update on polling, not as an
 instantaneous stream.
 
-With rc.4 agents, CPU utilization reflects the latest ten-second rolling
-window on either operating system, regardless of how often the hub or
-another client reads metrics. It is unavailable during initial warm-up
-or after a sampling interruption until the agent has a valid window.
+Current protocol-v2 agents with the rolling sampler (introduced in rc.4)
+report CPU utilization from the latest ten-second rolling window on either
+operating system, regardless of how often the hub or another client reads
+metrics. It is unavailable during initial warm-up or after a sampling
+interruption until the agent has a valid window.
 The app may continue displaying the last known reading while data is
 unavailable. Existing CPU-based routines may see different readings:
 review thresholds and timing after upgrading. The hub's polling interval
 is unchanged.
+
+## Linux hardware profiles and available controls
+
+The v1.1 driver has separate Linux profiles so the app does not offer Wake
+or Sleep controls when verified hardware policy explicitly reports both
+Wake-on-LAN and suspend as unsupported.
+
+| Profile | Main controls | Selection |
+| --- | --- | --- |
+| Linux full | Switch, Wake, Restart and Sleep | Normal Linux profile when the agent does not report the explicit double-unsupported policy. |
+| Linux no-wake | Switch and Restart; no Wake or Sleep component | Selected only from a valid Linux hardware-capability report with both Wake-on-LAN and suspend explicitly unsupported, or retained identity-bound no-wake restriction. Raspberry Pi is the current target. |
+| Windows | Switch, Wake, Restart and Sleep | Windows profile; Windows retains its existing power behavior in v1.1. |
+| Basic fallback | Basic monitoring and Switch | Used only when the platform-specific profile cannot yet be selected. |
+
+The no-wake profile is **not** a blanket declaration that shutdown and
+reboot are unsupported. The Linux agent may still advertise shutdown and
+reboot when host power is explicitly enabled; the driver checks the exact
+advertised action list, host opt-in and matching key. Wake-on-LAN is denied
+by the explicit hardware policy, and suspend is not advertised for a
+confirmed Pi. Switch On is rejected without sending a magic packet or
+publishing Starting. Switch Off can request shutdown, and Restart can run,
+only when the corresponding action is advertised and power is enabled.
+
+A new marked Linux device can receive the no-wake profile during discovery.
+An existing Linux device can migrate only through the exact migration-capable
+driver version, after verified identity/current-endpoint metadata and the
+final source profile are observed. The no-wake restriction is durable and
+is not automatically reversed by missing or contradictory metadata. These
+migration behaviors are in the private beta.4 qualification candidate; they
+are not active in the public stable 0.4.9 driver. Existing beta.1 Pi pilot
+participants must not attempt a self-service upgrade; see the
+[beta.4 Pi preflight and coordinated qualification guide](beta/PI-BETA4-QUALIFICATION.md).
+
+## Agent version and manual updates
+
+The v1.1 profiles include SmartThings' standard firmwareUpdate capability.
+It reports the agent's verified installed version and any eligible version
+in the driver's packaged publication inventory. The beta.4 candidate's
+inventory is intentionally empty, so the current and available versions
+match and updateAvailable is false; no update offer is expected.
+
+This capability is not an automatic updater. The driver does not download
+or install an agent, invoke a privileged installer, or change host software.
+If a future qualified inventory advertises an update, the app's Update
+command is only a manual acknowledgement; the user must obtain and run the
+matching installer on the computer. No automatic or privileged agent
+updater is included. A displayed firmware/version tile by itself does not
+mean an update is available.
 
 ## Host Status and the switch
 
@@ -76,12 +135,19 @@ See [troubleshooting](troubleshooting.md) if the state seems wrong.
 
 ### Routines
 
-Use Switch On to request wake and Switch Off to request shutdown if power
-control is enabled. The separate Wake, Restart and Sleep buttons offer
-the corresponding operations. When the last health poll succeeded, Switch
-On and (beginning with rc.4) momentary Wake verify health instead of sending
-another magic packet or displaying Starting. If that poll fails, a later
-explicit Wake can request transmission; the same command does not retry.
+On the full Linux and Windows profiles, Switch On requests Wake-on-LAN
+when the target is eligible; Switch Off requests shutdown when that action
+is advertised and power control is enabled. The separate Wake, Restart and
+Sleep buttons appear only on profiles that contain those components, and
+the driver still checks the exact advertised action before sending a
+command. The Linux no-wake profile has no Wake or Sleep button: Switch On
+is rejected without a magic packet or Starting state, while Switch Off and
+Restart remain subject to host opt-in and the agent's advertised actions.
+
+When the last health poll succeeded, Switch On and momentary Wake on a
+full profile verify health instead of sending another magic packet or
+displaying Starting. If that poll fails, a later explicit Wake can request
+transmission; the same command does not retry.
 Use **Host Status = Running** for a routine
 that needs a responding agent; use **Stopped** as an inferred shutdown
 outcome, not a safety interlock. Unreachable alone does not distinguish
@@ -95,7 +161,8 @@ Enable power on the host using its installer, then enable **Enable
 shutdown/reboot/suspend** and enter its private **Power control key (64 hex
 chars)** in SmartThings device settings. Monitoring does not require this
 key. Wake-on-LAN does not use it; it needs supported hardware and network
-settings. Never share keys or screenshots containing them. After enabling
+settings. A no-wake profile records explicit hardware denial and does not
+offer Wake even if the power preference is enabled. Never share keys or screenshots containing them. After enabling
 power on a previously monitoring-only computer, the driver may need time
 to learn the available actions (about one minute observed on Gentoo, not a
 guaranteed maximum). Refresh and verify settings; never blindly repeat a
