@@ -128,9 +128,37 @@ See [Host Status and the switch](smartthings.md#host-status-and-the-switch). An 
 
 Refresh the existing device and check service health using the commands above. Confirm the installed agent and driver versions. Some fields are optional on older protocol-v2 agents. Windows does not fabricate CPU temperature or Linux load averages. Linux filesystem available space may exclude reserved blocks; Used + Available need not equal Total.
 
+## Firmware version tile shows no update
+
+The v1.1.0-beta.4 candidate reports the verified installed agent version
+through SmartThings' firmwareUpdate capability, but its packaged update
+inventory is intentionally empty. The current and available versions
+therefore match and updateAvailable is false; no update offer is expected.
+This is not an installation failure. The capability does not download or
+install an agent, and there is no automatic privileged updater. Do not
+substitute a CI artifact or create a local update target. A real published
+update offer and end-to-end manual installation lifecycle remain separate
+qualification work.
+
+## Wake or Sleep controls are missing
+
+The v1.1 Linux driver can assign the computer-host-linux-nowake profile
+when the agent reports a valid hardware-capability record with both
+Wake-on-LAN and suspend explicitly unsupported. This profile retains
+monitoring, Switch and Restart, but deliberately omits Wake and Sleep.
+It is not a preference that can be changed in the app, and manually
+switching profiles is not a supported workaround.
+
+On a confirmed Pi, Switch On is rejected without sending a magic packet
+or publishing Starting. Shutdown and reboot may still be advertised if
+host power is explicitly enabled; Stage A pilot installations keep power
+disabled and must not send remote power commands. Existing beta.1 Pi
+participants must not upgrade or change driver channels without the
+[coordinated beta.4 instructions](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/b6fe796752ba31a62ff27e0f52bb4b0dc319f765/computer-host-lan/docs/beta/PI-BETA4-QUALIFICATION.md).
+
 ## Sleep or Wake-on-LAN not working
 
-Check the NIC's wake support, firmware settings, supported sleep states, and network connectivity. On Windows, `powercfg /a` reports supported sleep states. On Linux, `cat /sys/power/mem_sleep` can show available suspend modes. WOL is best effort; Modern Standby, hibernate, Fast Startup and S5 wake vary by device. On Linux, choose maintenance 2 → change power or WOL settings, then Configure on a wired adapter. Fresh setup suggests Configure for wired Ethernet, upgrades retain the existing policy. Ordinary-user ethtool may report permission denied; hardware support is checked after authorization. If ethtool is missing or support cannot be checked, the agent can install without WOL and shows a warning. Install ethtool if missing and retry setup. If a network policy or ownership conflict is reported, leave it unchanged and investigate NetworkManager or /etc/systemd/network. Windows NIC WOL remains manual. Verify that the running agent has supplied WOL metadata and retain physical recovery access. Do not assume every advertised power action succeeds on every host.
+Check the NIC's wake support, firmware settings, supported sleep states, and network connectivity. On Windows, `powercfg /a` reports supported sleep states. On Linux, `cat /sys/power/mem_sleep` can show available suspend modes. WOL is best effort; Modern Standby, hibernate, Fast Startup and S5 wake vary by device. A confirmed Raspberry Pi reports WOL unsupported: do not try to configure it, and retain WOL Keep. On other Linux hosts, choose maintenance 2 → change power or WOL settings, then Configure on a supported wired adapter. Fresh setup suggests Configure only after positive non-Pi hardware classification; upgrades retain the existing policy. Ordinary-user ethtool may report permission denied; hardware support is checked after authorization. If ethtool is missing or support cannot be checked, the agent can install without WOL and shows a warning. Install ethtool if missing and retry setup. If a network policy or ownership conflict is reported, leave it unchanged and investigate NetworkManager or /etc/systemd/network. Windows NIC WOL remains manual. Verify that the running agent has supplied WOL metadata and retain physical recovery access. Do not assume every advertised power action succeeds on every host.
 
 ## Uptime looks too long (Windows)
 
@@ -149,9 +177,11 @@ or temporary storage executable as a workaround. Keep the existing agent,
 identity, credentials and recovery material. A version-matched installer
 must be obtained from the trusted release page, not an ordinary CI build.
 
-The v1.0.0 installer supports `noexec` on `/run` and its bundled temporary
-storage, but the fixed protected executable handoff location under
-`/usr/libexec/computer-host-lan-handoff` must be writable and executable.
+Stable v1.0.0 and the private beta.4 candidate support `noexec` on `/run`
+and their bundled temporary storage, but the fixed protected executable
+handoff location under `/usr/libexec/computer-host-lan-handoff` must be
+writable and executable. Beta.4 remains unpublished; use it only when
+explicitly supplied by the maintainer.
 The following refusal codes distinguish problems:
 
 | Code | What to check |
@@ -183,7 +213,7 @@ the verified path and retry **Recover**, not Upgrade or Install.
 
 ### Abandoned Linux installer handoffs
 
-The v1.0.0 installer creates a root-owned 0700 directory
+The v1.0.0 and later candidate installers create a root-owned 0700 directory
 `/usr/libexec/computer-host-lan-handoff`. It normally contains no files
 after an operation. Abrupt termination or shutdown may leave a
 `handoff-<32 lowercase hexadecimal digits>/installer` entry (a full or
@@ -351,8 +381,18 @@ may be refused even if DNS resolves correctly. After the configured
 failure threshold, Host Status can show **Unknown**; the hub log shows
 `HTTP status 421 (agent rejected host name; use the IP address or configure an agent host alias)`.
 This is an HTTP refusal, not evidence that the computer is off or
-suspended. Use the computer's IP address or authorize its exact
-trusted DNS alias in the agent settings
+suspended. However, the hub may fail to resolve the configured name
+before it sends any HTTP request. A resolver/transport failure can also
+lead to Unknown, but it is not an HTTP 421 and does not prove that the
+agent received an unauthorized Host value. The hydra beta.4 physical
+qualification encountered this limitation: the hub could not resolve
+the attempted mDNS name, so no live 421 was observed; the maintainer
+accepted the overall physical qualification alongside automated 421
+rejection coverage. See the
+[beta.4 acceptance record](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/e1a2d74f6f514f63dfa8c946429e388aeed05d49/computer-host-lan/docs/design/v1.1-beta4-hydra-physical-acceptance.md).
+
+Use the computer's IP address or authorize its exact trusted DNS alias
+in the agent settings
 ([Linux](install-linux.md#static-host-address-using-a-custom-dns-name-v11),
 [Windows](install-windows.md#static-host-address-using-a-custom-dns-name-v11)).
 Do not delete the device, reset its identity/key, or disable firewall

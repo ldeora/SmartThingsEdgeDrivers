@@ -75,6 +75,8 @@ class ReleaseVersionTests(unittest.TestCase):
         release_url = (
             "https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/" + tag
         )
+        releases_index = "https://github.com/ldeora/SmartThingsEdgeDrivers/releases"
+        published = manifest["release_stage"] == f"{release_kind(version)}-published-v{version}"
         required = {
             "SECURITY.md", "docs/install-linux.md",
             "docs/install-windows.md", "docs/testing.md",
@@ -97,9 +99,19 @@ class ReleaseVersionTests(unittest.TestCase):
                 content = (ROOT / name).read_text(encoding="utf-8")
                 tags = release_links.findall(content)
                 if name in required or name == "README.md":
-                    self.assertIn(tag, tags, release_url)
+                    if published:
+                        self.assertIn(tag, tags, release_url)
+                    else:
+                        self.assertIn(releases_index, content, name)
+                        self.assertNotIn(tag, tags, "unpublished candidate release link")
+                # The separately published Stage A guide remains pinned to
+                # beta.1. Other historical release-tag links are not current
+                # download instructions and are rejected here.
+                allowed_tags = {"computer-host-lan-v1.1.0-beta.1"} if name == "docs/raspberry-pi-pilot.md" else set()
+                if published:
+                    allowed_tags.add(tag)
                 for found in tags:
-                    self.assertEqual(found, tag, "stale release download link")
+                    self.assertIn(found, allowed_tags, "stale or unpublished release download link")
                 # The separately published Stage A guide documents the immutable
                 # beta.1 pilot, not a current candidate download. All other
                 # user guides must use the current manifest's version.
@@ -133,19 +145,27 @@ class ReleaseVersionTests(unittest.TestCase):
             self.assertNotIn("not yet published", opening, name)
             self.assertNotIn("unpublished", opening, name)
 
-    def test_current_notes_are_stage_neutral_and_packaged_verbatim(self):
-        """Current docs reflect publication status and are packaged exactly."""
+    def test_current_notes_reflect_publication_stage_and_package_verbatim(self):
+        """Current notes distinguish a private candidate from a published release."""
         manifest = json.loads((ROOT / "release.json").read_text(encoding="utf-8"))
         version = manifest["integration"]
+        kind = release_kind(version)
+        published = manifest["release_stage"] == f"{kind}-published-v{version}"
         notes_path = ROOT / release_notes(version)
         notes = notes_path.read_text(encoding="utf-8")
         release_url = (f"https://github.com/ldeora/SmartThingsEdgeDrivers/"
                        f"releases/tag/computer-host-lan-v{version}")
-        self.assertIn(release_url, notes)
-        self.assertNotRegex(notes.lower(), r"not (?:yet )?published|planned rc\.|once rc\.3 is published")
+        releases_index = "https://github.com/ldeora/SmartThingsEdgeDrivers/releases"
+        if published:
+            self.assertIn(release_url, notes)
+            self.assertNotIn("unpublished", "\n".join(notes.splitlines()[:8]).lower())
+        else:
+            self.assertNotIn(release_url, notes)
+            self.assertIn(releases_index, notes)
+            self.assertIn("unpublished private candidate", notes.lower())
+            self.assertIn("not open for general tester enrollment", notes.lower())
         self.assertIn("separate", notes.lower())
-        for stale in ("not yet published", "not published yet",
-                      "after this RC is published", "no GitHub release"):
+        for stale in ("planned rc.", "once rc.3 is published"):
             self.assertNotIn(stale.lower(), notes.lower())
 
         # The Windows fallback ZIP contains precisely this file, not a
@@ -203,7 +223,11 @@ class ReleaseVersionTests(unittest.TestCase):
         url = f"https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/{tag}"
         self.assertEqual(manifest["release_candidate_tag"], tag)
         notes = (ROOT / release_notes(version)).read_text(encoding="utf-8")
-        self.assertIn(url, notes)
+        if manifest["release_stage"] == f"{kind}-published-v{version}":
+            self.assertIn(url, notes)
+        else:
+            self.assertNotIn(url, notes)
+            self.assertIn("https://github.com/ldeora/SmartThingsEdgeDrivers/releases", notes)
         self.assertIn("separate", notes.lower())
         for field in ("agent", "edge_driver", "windows_agent"):
             self.assertIn(manifest[field], notes, field)

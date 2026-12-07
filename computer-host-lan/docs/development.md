@@ -6,6 +6,25 @@ For contributors and maintainers. End users should start with the
 reference](reference/linux-installer.md). Keep user instructions current;
 put open design work in issues, not historical narratives in user guides.
 
+## Current v1.1 qualification status
+
+The v1.1.0-beta.4 candidate is private and unpublished; stable v1.0.0
+remains the public release and Edge driver 0.4.9 remains on the public
+SmartThings channel. The exact beta.4 private package and Linux AMD64
+upgrade were accepted on hydra. The maintainer-accepted #193 B1/B2 checks
+and #41 physical Host-validation qualification are recorded in
+[PR #290](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/290)
+and the [hydra evidence record](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/e1a2d74f6f514f63dfa8c946429e388aeed05d49/computer-host-lan/docs/design/v1.1-beta4-hydra-physical-acceptance.md).
+The unauthorized mDNS name was not resolved by the hub, so no live HTTP
+421 was observed.
+
+The published beta.1 Raspberry Pi Stage A pilot remains immutable.
+Physical beta.4 Pi preflight/upgrade/migration and exact beta.4 Windows
+acceptance remain open; the beta.4 firmware-update inventory is empty and
+no real update offer is qualified. There is no general beta.4 tester
+enrollment or public beta channel. The current status tracker is maintained
+in [PR #280](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/280).
+
 ## Build and test
 
 Work from the computer-host-lan directory in the monorepo. Use separate
@@ -300,15 +319,23 @@ migration instructions are provided; do not replace the published pilot ZIP.
 
 ### D9 physical PC acceptance
 
-The earlier beta.2 Gentoo power acceptance and beta.3 real-hub
-migration/recovery evidence are historical; see the current release
-notes for the consolidated beta.4 procedure. Preserve existing
-installation identities, control keys, profile associations and
-preferences. Verify driver-first mixed-version operation and the
-exact rebuilt host agents, #193/#41, suspend/WOL on supported Linux
-hardware and ordinary monitoring recovery. The hosted Linux upgrade
-lane intentionally suppresses suspend on virtualized hardware; it
-does not qualify physical sleep. Windows retains v1.0 suspend behavior
+The beta.4 hydra physical acceptance is complete and recorded in
+[PR #290](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/290)
+and the [hydra evidence record](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/e1a2d74f6f514f63dfa8c946429e388aeed05d49/computer-host-lan/docs/design/v1.1-beta4-hydra-physical-acceptance.md).
+The exact beta.4 Linux AMD64 installer upgraded hydra in place; identity,
+control-token continuity, existing device/preferences, persistent WOL and
+power choice were preserved; agent version and monitoring were verified.
+Both #193 B1/B2 physical Restart checks passed. The maintainer accepted
+the #41 physical qualification for the explicit-IP and empty-host paths
+and recovery. The unauthorized mDNS name was not resolved by the hub,
+so no live HTTP 421 was observed.
+
+This closes the hydra beta.4 physical scope only. It does not claim that
+the beta.2 suspend/WOL cycles were repeated on beta.4, or that physical
+Windows beta.4 regression, beta.4 Pi preflight/upgrade/migration or a
+real firmware-update offer lifecycle is complete. The hosted Linux
+upgrade lane intentionally suppresses suspend on virtualized hardware;
+it does not qualify physical sleep. Windows retains v1.0 suspend behavior
 per #287; #250 remains draft. Windows monitoring, same-name profile
 update and supported power regression remain separate physical gates.
 Do not bypass hardware policy to pass a test. Keep migration and update

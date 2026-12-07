@@ -16,9 +16,11 @@ on Windows, follow the documented recovery procedure or seek support.
 Follow the [Linux installation guide](install-linux.md) or
 [Windows installation guide](install-windows.md). Each computer has its own identity and
 key; do not copy private state to another computer. Monitoring is the default.
-On Linux, a suggested physical wired NIC defaults to Configure WOL; power
-management is a separate opt-in. If the optional WOL check is unavailable the
-agent can still install, with WOL left unchanged. Confirm the plan with INSTALL.
+On Linux, a positively classified non-Pi host with a suggested wired NIC
+defaults to Configure WOL; a confirmed Raspberry Pi is not configured for
+WOL, and existing settings are kept. Power management is a separate opt-in.
+If the optional WOL check is unavailable the agent can still install, with
+WOL left unchanged. Confirm the plan with INSTALL.
 In SmartThings scan nearby once for each new computer. Check monitoring first.
 
 ## Add another computer
@@ -27,10 +29,13 @@ See [adding a computer](smartthings.md#add-a-computer). Keep each host's private
 
 ## Upgrade in place
 
-Linux: run the verified standalone installer as your normal user and choose
-**1 — Upgrade** (highlight, then Enter in the full-screen menu). An existing rc.2 v2 installation is eligible for migration
-without uninstalling. Keep power and WOL unless intentionally changing them.
-Python 3.10+ is selected automatically; no elevated interpreter override.
+Linux: run the verified, version-matched standalone installer as your normal
+user and choose **1 — Upgrade** (highlight, then Enter in the full-screen
+menu). Current v1.0.0 installations upgrade in place; do not uninstall or
+delete retained state first. Keep power and WOL unless intentionally
+changing them. Python 3.10+ is selected automatically; no elevated
+interpreter override. The special retained-state migration for an rc.2
+v2 installation is described separately below.
 Review and type INSTALL. Windows: run the newer Setup over the existing
 Setup/ZIP installation. Keep valid current scope and power settings; select
 Change settings if needed. Do not uninstall first. On both platforms preserve
@@ -161,12 +166,36 @@ For permanent retirement rather than reinstall, stop after supported uninstall a
 
 Follow the [Linux configuration instructions](install-linux.md#enable-power-or-wake-on-lan-later) or [Windows Setup instructions](install-windows.md#2-run-setup). Keep working credentials and network scope. A Linux interface pin selects the agent's reported WOL interface, not persistent NIC wake by itself. Disable power in SmartThings too when disabling it on the host.
 
+## v1.1.0-beta.4 and the existing Raspberry Pi pilot
+
+The v1.1.0-beta.4 candidate is private and unpublished. It is not a general
+upgrade target and there is no public beta.4 enrollment channel. Ordinary
+users should remain on stable v1.0.0 and public Edge driver 0.4.9.
+
+Existing beta.1 Raspberry Pi Stage A participants must keep their published
+beta.1 agent, existing device and stable public driver unchanged until the
+maintainer provides explicit, version-matched instructions. The
+[beta.1 pilot guide](raspberry-pi-pilot.md) remains immutable. The separate
+[beta.4 Pi qualification guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/b6fe796752ba31a62ff27e0f52bb4b0dc319f765/computer-host-lan/docs/beta/PI-BETA4-QUALIFICATION.md) currently
+permits read-only preflight and preview only; it does not authorize an
+agent upgrade, driver assignment, power change or rollback.
+
+If a future physical Pi upgrade is authorized, its special sequence is
+agent-first, followed by the exact migration-capable beta.4 Edge package.
+Do not infer that order from ordinary release upgrades, do not use a
+development-channel invitation on your own, and do not install an older
+agent or driver as an improvised rollback. Preserve the existing device
+and state and contact the maintainer if anything is uncertain.
+
 ## Driver updates
 
-Agent and Edge releases are separate. A driver update should preserve the
-existing device, preferences and routines. Refresh each existing device
-and check monitoring and any previously enabled power controls. Protocol-v2
-agents are intended to coexist; simultaneous upgrades are not required.
+Agent and Edge releases are separate. Follow the versioned release notes
+for the exact package order and compatibility requirements; ordinary
+protocol-v2 coexistence does not imply that every agent/driver combination
+supports profile migration. A driver update should preserve the existing
+device, preferences and routines. Refresh each existing device and check
+monitoring and any previously enabled power controls. Protocol-v2 agents
+are intended to coexist; simultaneous upgrades are not generally required.
 
 See [troubleshooting](troubleshooting.md) for refusals and connectivity.
 Report exact versions and redacted symptoms. Never publish identity, key,

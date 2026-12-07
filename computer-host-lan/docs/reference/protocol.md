@@ -75,9 +75,12 @@ See [driver state model](architecture.md#state-and-power-transitions).
 
 An exact `hardware-capabilities-v1` token in `features` identifies the
 additive `hardware` object. Protocol remains v2; agents without the
-marker are legacy. Linux v1.1 development emits the marker even before
-the first sample, with unknown evidence. Windows producers will be
-qualified separately; older Windows/Linux agents do not need to change.
+marker are legacy. The beta.4 Linux agent emits the marker even before
+the first sample, with unknown evidence. The current Windows agent does
+not emit this extension and remains legacy for hardware-profile migration;
+the update resolver retains its explicit legacy-Windows x64 compatibility
+rule when a complete verified inventory exists. Windows profile migration
+is held. Older Windows/Linux agents do not need to change.
 
 | Field | Wire contract |
 | --- | --- |
@@ -122,6 +125,15 @@ the explicit denial. Never use a contradictory target to clear it.
 Monitoring-only Linux retries unknown Pi classification in the existing
 background worker using local observations only, not repeated policy
 subprocesses or privileged queries.
+
+The Edge driver's Linux no-wake profile is selected only when a valid
+marked Linux response explicitly reports both WOL and suspend unsupported,
+or when the corresponding identity-bound restriction was already recorded.
+The profile removes Wake and Sleep controls; it does not change the
+protocol's power_actions contract. Shutdown and reboot remain governed by
+the exact advertised action list, host opt-in and HMAC checks. Switch On
+is rejected when verified WOL is unsupported and must not send a magic
+packet or publish Starting.
 
 Example fragment, monitoring-only confirmed Pi (synthetic label):
 
