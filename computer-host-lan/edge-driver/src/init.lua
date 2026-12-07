@@ -233,7 +233,7 @@ poll=function(driver,device,reason)
         if not migration_ok then
           log.error("Computer Host profile migration evaluation failed")
         elseif migration_state=="requested" then
-          log.info("Computer Host profile update awaiting observed profile change")
+          log.info("Computer Host profile update pending; awaiting observed profile change")
         elseif migration_state=="disabled" and U.debug(device) then
           log.debug("Computer Host profile migration disabled by package version gate")
         elseif migration_state=="ineligible" and U.debug(device) then
