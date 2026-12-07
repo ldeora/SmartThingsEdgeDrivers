@@ -69,7 +69,7 @@ Wake-on-LAN and suspend as unsupported.
 | Linux full | Switch, Wake, Restart and Sleep | Normal Linux profile when the agent does not report the explicit double-unsupported policy. |
 | Linux no-wake | Switch and Restart; no Wake or Sleep component | Selected only from a valid Linux hardware-capability report with both Wake-on-LAN and suspend explicitly unsupported, or retained identity-bound no-wake restriction. Raspberry Pi is the current target. |
 | Windows | Switch, Wake, Restart and Sleep | Windows profile; Windows retains its existing power behavior in v1.1. |
-| Basic fallback | Basic monitoring and Switch | Used only when the platform-specific profile cannot yet be selected. |
+| Basic fallback | Basic telemetry with Switch, Wake, Restart and Sleep components | Compatibility profile when a platform-specific profile cannot yet be selected. |
 
 The no-wake profile is **not** a blanket declaration that shutdown and
 reboot are unsupported. The Linux agent may still advertise shutdown and
