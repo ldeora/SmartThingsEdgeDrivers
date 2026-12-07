@@ -1,6 +1,21 @@
 # Computer Host LAN — release history
 
-## Unreleased — v1.1.0-beta.3 private migration qualification
+## Unreleased — v1.1.0-beta.4 private consolidated qualification
+
+- Manual Refresh and cached-negative HTTP power commands obtain one
+  verified metadata read when needed; recheck authorization before the
+  single power POST. No automatic POST retry or added periodic reads (#193).
+- Linux and Windows agents validate HTTP Host authorities before processing
+  requests; the Edge driver explains HTTP 421. Explicit custom hostname
+  aliases are supported (#41). See the platform installation guides.
+- Advance Linux agent and Edge to 0.5.0-beta.4 and Windows agent to
+  0.3.0-beta.4; rebuild all three installer targets. Pin the migration
+  gate to the new Edge version without resetting existing journals.
+- Retain the empty update inventory, private qualification scope and
+  immutable published beta.1 pilot. Windows suspend behavior is unchanged;
+  Modern Standby enforcement and German Setup are deferred (#287).
+
+## v1.1.0-beta.2 / beta.3 — historical private qualification
 
 - Edge power commands now require an exact advertised action from verified
   agent metadata. Missing or malformed `power_actions` grants no HTTP

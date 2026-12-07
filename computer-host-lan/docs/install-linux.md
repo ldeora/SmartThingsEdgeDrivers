@@ -2,7 +2,7 @@
 
 Use the instructions matching the package you downloaded. Use only a trusted version-matched release installer, not a development source archive or ordinary CI artifact.
 
-For ordinary PC installations, use [stable v1.0.0 and its matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md). The separately published beta.1 Raspberry Pi pilot remains unchanged; follow the [pilot guide](raspberry-pi-pilot.md), not general PC power-control instructions. The x64 candidate instructions below are for authorized beta.3 qualification only.
+For ordinary PC installations, use [stable v1.0.0 and its matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md). The separately published beta.1 Raspberry Pi pilot remains unchanged; follow the [pilot guide](raspberry-pi-pilot.md), not general PC power-control instructions. The x64 candidate instructions below are for authorized beta.4 qualification only.
 
 The rc.3 and rc.4 installers require executable `/run` for the privileged handoff. The rc.5 installer changes this requirement as described below; rc.5 behavior does not apply to older binaries. See [filesystem troubleshooting](troubleshooting.md#linux-installer-filesystem-refusal).
 
@@ -28,8 +28,8 @@ flags to bypass the check.
 
 ## 2. Download and verify the installer
 
-For authorized x64 candidate qualification, obtain the exact qualified `computer-host-lan-v1.1.0-beta.3-linux-x64-unsigned-installer`
-and `SHA256SUMS.txt` from the maintainer, or from the [versioned beta.3 release page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.3) when those assets are explicitly published. Do not substitute ordinary CI artifacts.
+For authorized x64 candidate qualification, obtain the exact qualified `computer-host-lan-v1.1.0-beta.4-linux-x64-unsigned-installer`
+and `SHA256SUMS.txt` from the maintainer, or from the [versioned beta.4 release page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.4) when those assets are explicitly published. Do not substitute ordinary CI artifacts.
 Place the qualified x64 files into a private download directory. From that directory run:
 
 ```sh
@@ -195,6 +195,8 @@ blindly retrying a modifying operation.
 
 Agents with Host validation (#41) accept IP literals, localhost, the
 computer's own hostname, locally known FQDN and short-name.local.
+Local names are determined at startup; restart the agent after renaming
+the computer or changing its DNS domain.
 If your SmartThings Static host address uses a different DNS alias,
 use the IP address instead or explicitly authorize that exact trusted
 name on the computer before upgrading. For a managed Linux service,

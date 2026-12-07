@@ -285,5 +285,40 @@ class ProfileMigrationIntegrationTests(unittest.TestCase):
         """)
 
 
+    def test_beta3_completed_history_survives_beta4(self):
+        self.run_lua(r"""
+          C.DRIVER_VERSION='0.5.0-beta.4'
+          C.PROFILE_MIGRATION_VERSION=C.DRIVER_VERSION
+          local uuid='16161616-1616-4616-8616-161616161616'
+          local d=make_device(uuid,'linux',shape(N,true,result_id),true)
+          local old={id=uuid,package='0.5.0-beta.3',target=N,
+            source=source_id,source_name=L,source_final=true,
+            state='complete',result=result_id}
+          d.fields[J]={old}; d.persisted[J]=d.fields[J]
+          d.fields[R]=uuid; d.persisted[R]=uuid
+          local journal=d.fields[J]
+          active_id=uuid; active_info=pi(uuid); devices={d}
+          template.lifecycle_handlers.init(driver,d)
+          template.capability_handlers.refresh.refresh(driver,d)
+          active_info.agent_version='0.5.0-beta.4'
+          template.capability_handlers.refresh.refresh(driver,d)
+          assert(d.calls==0 and d.request==nil)
+          assert(d.fields[J]==journal and d.persisted[J]==journal)
+          assert(#journal==1 and journal[1]==old and old.package=='0.5.0-beta.3')
+          assert(old.state=='complete' and old.result==result_id)
+          assert(d.profile.id==result_id and d.fields[R]==uuid)
+          assert(table.concat(logs,'\n'):find('migration journal records completion',1,true))
+
+          -- Fresh final no-wake devices do not acquire a migration entry
+          -- merely because the package version changes.
+          local fresh='17171717-1717-4717-8717-171717171717'
+          local f=make_device(fresh,'linux',shape(N,true,result_id),false)
+          active_id=fresh; active_info=pi(fresh); devices={f}
+          template.lifecycle_handlers.init(driver,f)
+          template.capability_handlers.refresh.refresh(driver,f)
+          assert(f.calls==0 and f.persisted[J]==nil and f.fields[R]==fresh)
+        """)
+
+
 if __name__ == '__main__':
     unittest.main()

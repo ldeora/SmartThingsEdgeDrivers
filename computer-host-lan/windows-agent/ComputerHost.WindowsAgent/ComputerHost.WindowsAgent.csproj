@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
     <AssemblyName>ComputerHost.WindowsAgent</AssemblyName>
     <RootNamespace>ComputerHost.WindowsAgent</RootNamespace>
-    <Version>0.3.0-beta.2</Version>
+    <Version>0.3.0-beta.4</Version>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
