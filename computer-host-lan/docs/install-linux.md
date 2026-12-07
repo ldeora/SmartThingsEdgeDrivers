@@ -1,10 +1,23 @@
 # Install on Linux
 
-Use the instructions matching the package you downloaded. Use only a trusted version-matched release installer, not a development source archive or ordinary CI artifact.
+Use the instructions matching the exact package you downloaded. Use only a
+trusted, version-matched release installer, not a development source archive
+or ordinary CI artifact.
 
-For ordinary PC installations, use [stable v1.0.0 and its matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md). The separately published beta.1 Raspberry Pi pilot remains unchanged; follow the [pilot guide](raspberry-pi-pilot.md), not general PC power-control instructions. The x64 candidate instructions below are for authorized beta.4 qualification only.
+For ordinary PC installations, use [stable v1.0.0 and its matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md).
+The v1.1.0-beta.4 candidate is private and unpublished; authorized
+qualification assets are supplied directly by the maintainer. The beta.4
+instructions below are not general download or installation authorization.
+The separately published beta.1 Raspberry Pi pilot remains unchanged; follow
+the [immutable pilot guide](raspberry-pi-pilot.md), not general PC
+power-control instructions. For the separate beta.4 Pi preflight, see
+[Pi beta.4 qualification](beta/PI-BETA4-QUALIFICATION.md).
 
-The rc.3 and rc.4 installers require executable `/run` for the privileged handoff. The rc.5 installer changes this requirement as described below; rc.5 behavior does not apply to older binaries. See [filesystem troubleshooting](troubleshooting.md#linux-installer-filesystem-refusal).
+The published rc.3 and rc.4 installers require executable `/run` for the
+privileged handoff. Stable v1.0.0 and the beta.4 candidate support `noexec`
+on `/run` and temporary storage; the protected staging location under
+`/usr/libexec` must still be writable and executable. See
+[filesystem troubleshooting](troubleshooting.md#linux-installer-filesystem-refusal).
 
 ## 1. Prepare your computer
 
@@ -28,8 +41,11 @@ flags to bypass the check.
 
 ## 2. Download and verify the installer
 
-For authorized x64 candidate qualification, obtain the exact qualified `computer-host-lan-v1.1.0-beta.4-linux-x64-unsigned-installer`
-and `SHA256SUMS.txt` from the maintainer, or from the [versioned beta.4 release page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.4) when those assets are explicitly published. Do not substitute ordinary CI artifacts.
+For authorized x64 candidate qualification, obtain the exact
+`computer-host-lan-v1.1.0-beta.4-linux-x64-unsigned-installer` and
+`SHA256SUMS.txt` directly from the maintainer. Beta.4 has no published
+GitHub release or downloadable release page at this stage. Do not substitute
+ordinary CI artifacts or an older installer.
 Place the qualified x64 files into a private download directory. From that directory run:
 
 ```sh
