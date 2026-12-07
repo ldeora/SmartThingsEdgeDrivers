@@ -12,7 +12,7 @@ older published guide or installer for a beta.4 candidate.
 The original beta.1 Raspberry Pi pilot remains separate. Existing Pi
 participants must follow the [immutable Stage A pilot guide](raspberry-pi-pilot.md);
 the beta.4 Pi preflight is a separate, maintainer-coordinated procedure
-([Pi beta.4 qualification](beta/PI-BETA4-QUALIFICATION.md)).
+([Pi beta.4 qualification](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/b6fe796752ba31a62ff27e0f52bb4b0dc319f765/computer-host-lan/docs/beta/PI-BETA4-QUALIFICATION.md)).
 Use the matching agent and SmartThings driver. This is a practical
 qualification checklist, not a claim that every test has passed. No special
 hardware is needed for monitoring; optional power requires physical access.
