@@ -59,8 +59,10 @@ publication establishes every computer's power-state compatibility.
 
 Integration 1.1.0-beta.4; Linux agent 0.5.0-beta.4; candidate Edge 0.5.0-beta.4; Windows agent 0.3.0-beta.4;
 protocol v2. See [release history](CHANGELOG.md) and the [release qualification record](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217) and [historical stable gates](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119).
-The packages are unsigned: verify SHA-256 against the trusted versioned
-release; checksums do not authenticate the publisher. The source ZIP is
+The packages are unsigned. For published releases, verify SHA-256
+against the versioned release manifest; for authorized private beta.4
+qualification, use only the exact manifest and digest supplied by the
+maintainer. Checksums do not authenticate the publisher. The source ZIP is
 source only, not a Linux installer. Do not mix protocol-v1 Linux Host LAN
 agents/drivers with Computer Host LAN.
 
