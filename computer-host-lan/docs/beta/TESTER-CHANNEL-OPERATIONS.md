@@ -17,10 +17,17 @@ The intended arrangement is:
 | Existing private development channel | Maintainer's hydra and internal stand-in qualification | Keep internal. Do not share its invitation or use it for external testers. |
 | **Computer Host LAN - Beta Testers** | A new, separate invitation-controlled channel for approved external testers | Create only after the prerequisites below are satisfied. Keep it limited to this integration. |
 
-A channel assignment pins a particular driver package version. Publishing a
-new package does not automatically update the version installed on an enrolled
-hub. The maintainer must assign the new exact version to the channel and the
-tester must install it. See the official
+A channel has an active driver package version. Once a newer package is
+uploaded and made available in that channel, SmartThings Cloud automatically
+distributes the update to hubs that are already enrolled in the channel and
+have that driver installed. No manual reinstall is normally required for
+subsequent versions; allow the cloud rollout time to complete (up to 24 hours
+for this project's operational guidance).
+
+A hub joining this separate beta channel for the first time is different: its
+owner must accept the invitation, enroll the hub, and install Computer Host
+LAN once from **Available Drivers**. After that initial installation, later
+versions assigned to the channel are delivered automatically. See the official
 [SmartThings Driver Channels documentation](https://developer.smartthings.com/docs/devices/hub-connected/driver-channels/).
 
 Do not put channel IDs, invitation URLs, hub/device IDs, installation IDs,
@@ -111,10 +118,16 @@ Read back the channel assignment and verify all of the following:
 
 - The channel is **Computer Host LAN - Beta Testers**.
 - The driver ID is the Computer Host LAN driver.
-- The assigned package version is exactly the approved version.
+- The active package version is exactly the approved version.
 - No unrelated driver is present in the tester channel.
 - The public stable and private development channel assignments are
   unchanged.
+
+SmartThings Cloud distributes the newly available version automatically to
+hubs that are already enrolled in this channel and have Computer Host LAN
+installed. Allow up to 24 hours for the rollout. The tester's first install
+from this new channel is the one manual installation described in §6; do not
+turn each later package assignment into a manual reinstall campaign.
 
 ## 5. Create and distribute an invitation
 
@@ -146,12 +159,16 @@ uses the invitation as follows:
 3. Select the intended SmartThings Hub and enroll that hub in the shared
    channel.
 4. Open **Available Drivers** for that hub, select **Computer Host LAN**, and
-   install the assigned driver version.
+   install the driver from the beta tester channel once. This initial
+   installation is required because the hub is newly joining this channel.
 5. Install or upgrade the host agent only when the maintainer's separate,
    version-matched host procedure authorizes it. For the Pi beta.4 pilot,
    the planned order is agent first, then the coordinated driver transition.
 6. Verify the actual installed driver version, agent version, existing device
-   identity, profile and monitoring before any further test.
+   identity, profile and monitoring before any further test. For later driver
+   versions assigned to this channel, SmartThings Cloud normally updates the
+   already-enrolled hub automatically; allow up to 24 hours rather than
+   asking the tester to reinstall manually.
 
 The official
 [shared-channel enrollment instructions](https://developer.smartthings.com/docs/devices/hub-connected/enroll-in-a-shared-channel)
@@ -166,9 +183,13 @@ explicitly authorizes that exact test.
 ## 7. Updates, stop conditions and return
 
 For every subsequent tester build, record the source commit, driver package
-version and digest. Assign the new exact version to the tester channel and
-coordinate the tester's explicit installation; a channel assignment alone
-does not update an already installed driver.
+version and digest. Make the exact approved version available in the tester
+channel. SmartThings Cloud automatically distributes that update to hubs
+already enrolled in the channel with Computer Host LAN installed; the tester
+does not normally need to perform another installation. Allow up to 24 hours,
+then verify the installed version on the hub before proceeding. If the hub
+has not updated after that window, stop and investigate its channel
+enrollment and driver state rather than improvising a reinstall.
 
 Stop and preserve the current state if the package/version does not match,
 the device duplicates or changes identity, the expected profile is absent,
