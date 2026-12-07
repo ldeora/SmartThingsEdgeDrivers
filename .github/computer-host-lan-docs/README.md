@@ -11,12 +11,20 @@ Released tags/assets are unchanged.
 ## Current ownership
 
 Start at [Computer Host LAN](../../computer-host-lan/README.md).
-The six user guides own installation, SmartThings usage, upgrade/maintenance,
-troubleshooting and volunteer testing. SECURITY owns trust and historic
-security advisories. The three technical references and development guide
-own implementation contracts, build, release and account-level changes.
-Release-specific notes live in docs/release-notes; current manifest and
-qualification issue #119 carry distinct publication and hardware evidence.
+The canonical user documentation set includes the Linux and Windows
+installation guides, SmartThings device reference, upgrade/maintenance,
+troubleshooting, volunteer testing and the immutable beta.1 Raspberry Pi
+Stage A pilot guide. SECURITY owns trust and historic security advisories.
+The technical references and development guide own implementation
+contracts, build, release and account-level changes. Release-specific
+notes live in docs/release-notes; the current manifest and qualification
+records carry distinct publication and hardware evidence.
+
+The beta.4 Pi preflight in
+[docs/beta/PI-BETA4-QUALIFICATION.md](../../computer-host-lan/docs/beta/PI-BETA4-QUALIFICATION.md)
+is maintainer-coordinated qualification material, not a general user guide.
+It is deliberately excluded from user archives and does not authorize an
+upgrade or tester enrollment.
 
 Keep a few short main-path compatibility pages for previously linked user
 entry points; they are navigation only and not included in the docs ZIP.
