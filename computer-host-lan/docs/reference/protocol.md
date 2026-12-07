@@ -24,10 +24,14 @@ Current wire contract for Computer Host LAN. Integration and agent versions are 
 
 Agents with #41 require one valid HTTP Host authority before processing
 requests. Literal IPv4 and bracketed IPv6 (unscoped), localhost, the
-machine's own hostname, its locally known fully qualified name and
-short-name.local are accepted. Names are case-insensitive, an optional
-final DNS dot and valid port are accepted, and up to 16 explicitly
-configured exact DNS aliases are allowed. No wildcard, arbitrary DNS
+configured machine hostname, its short form and short-name.local are
+accepted. On Linux, only the configured kernel hostname is read; the
+managed numeric-address HTTP listener and authority setup perform no
+DNS lookups. A different full DNS name requires an explicit alias.
+Windows also uses the locally configured DNS hostname/domain suffix.
+Names are case-insensitive, an optional final DNS dot and valid port
+are accepted, and up to 16 explicitly configured exact DNS aliases
+are allowed. No wildcard, arbitrary DNS
 resolution of request input, forwarded-host trust, or browser-header
 exception. An untrusted authority returns HTTP 421 (malformed HTTP may
 be rejected earlier by the HTTP server). No monitoring data, challenge

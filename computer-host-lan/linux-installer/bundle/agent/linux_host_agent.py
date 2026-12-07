@@ -859,6 +859,13 @@ class BoundedHTTPServer(ThreadingHTTPServer):
         self.header_timeout = header_timeout
         super().__init__(server_address, request_handler_class)
 
+    def server_bind(self):
+        # HTTPServer.server_bind would call socket.getfqdn() after binding,
+        # before listen(). Keep TCPServer's socket options and bind semantics,
+        # but populate the HTTPServer attributes without a reverse lookup.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
     def get_request(self):
         sock, addr = super().get_request()
         sock.settimeout(self.io_timeout)
@@ -1293,17 +1300,11 @@ class HostAuthority:
 
     @classmethod
     def for_local_machine(cls):
-        hostname = socket.gethostname()
-        local_names = [hostname]
-        # Resolve only the machine's own name at startup. Do not trust an
-        # unrelated reverse-DNS alias or resolve a client-supplied authority.
-        try:
-            fqdn = socket.getfqdn(hostname)
-            if fqdn.split(".")[0].lower() == hostname.split(".")[0].lower():
-                local_names.append(fqdn)
-        except OSError:
-            pass
-        return cls(local_names, os.environ.get("LINUX_HOST_ALLOWED_HOST_ALIASES", ""))
+        # The configured kernel hostname is local and does not require DNS.
+        # Other DNS names must be explicit aliases; startup must not wait
+        # for a resolver or change the allowlist based on boot-time DNS.
+        return cls([socket.gethostname()],
+                   os.environ.get("LINUX_HOST_ALLOWED_HOST_ALIASES", ""))
 
     def allows(self, authority: str | None) -> bool:
         if not authority or len(authority) > 260:

@@ -194,10 +194,13 @@ blindly retrying a modifying operation.
 ### Static host address using a custom DNS name (v1.1)
 
 Agents with Host validation (#41) accept IP literals, localhost, the
-computer's own hostname, locally known FQDN and short-name.local.
-Local names are determined at startup; restart the agent after renaming
-the computer or changing its DNS domain.
-If your SmartThings Static host address uses a different DNS alias,
+configured Linux hostname (including a full name if the hostname itself
+is set to that name), its short form and short-name.local. There is no
+DNS lookup to expand the hostname at startup. For any other full DNS
+name or alias, including a router-provided DNS suffix, configure an
+explicit alias or use the IP address. Restart the agent after renaming
+the computer or changing its configured aliases.
+If your SmartThings Static host address uses another DNS name,
 use the IP address instead or explicitly authorize that exact trusted
 name on the computer before upgrading. For a managed Linux service,
 create a separate administrator-owned drop-in using
