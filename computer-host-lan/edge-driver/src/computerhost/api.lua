@@ -168,6 +168,9 @@ local function request_json(host,port,path,method,headers)
   if not ok then return nil,"HTTP transport exception: "..tostring(success) end
   if not success then return nil,"HTTP transport failed: "..tostring(code or transport_error) end
   response_code=tonumber(code)
+  if response_code==421 then
+    return nil,"HTTP status 421 (agent rejected host name; use the IP address or configure an agent host alias)",response_code
+  end
   if response_code~=200 and response_code~=202 then
     return nil,"HTTP status "..tostring(code).." ("..tostring(status)..")",response_code
   end

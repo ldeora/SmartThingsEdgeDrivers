@@ -81,7 +81,7 @@ Settings → Apps → Installed apps → "Computer Host LAN - Windows Agent" →
 
 ### Is Setup available in German?
 
-Not yet. The device capabilities include German translations; Setup itself is English. A German Setup is planned after the stable release ([#210](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/210)).
+Not yet. The device capabilities include German translations; Setup itself is English. A German Setup is planned for v1.2 ([#210](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/210)).
 
 ### Why does the uptime show several days although I shut the PC down?
 
@@ -126,3 +126,31 @@ installed maintenance script from elevated PowerShell, replacing the IP:
 ```
 
 See [firewall troubleshooting](troubleshooting.md#firewall-and-avahi).
+
+
+### Static host address using a custom DNS name (v1.1)
+
+Agents with Host validation (#41) accept IP literals, localhost, the
+computer's own hostname, locally known FQDN and short-name.local.
+If your SmartThings Static host address uses a different DNS alias,
+use the IP address instead or authorize the exact trusted name before
+upgrading. As an administrator, add the following property inside the
+existing `HostAgent` object in the installed
+`appsettings.json` (preserve other settings):
+
+```json
+"AllowedHostAliases": "media.lan,backup-pc.lan"
+```
+
+Restart the ComputerHostAgent service after editing. Setup/ZIP upgrades
+preserve existing appsettings values; keep a copy for uninstall or
+historical restore. Only exact DNS names you control are allowed, up to
+16 comma-separated names, no wildcards, URLs or ports. Invalid alias
+configuration prevents startup. Firewall and HMAC requirements remain
+unchanged.
+
+### Known Sleep limitation
+
+On Windows Modern Standby (S0 low-power idle) PCs, Sleep may be offered
+but may not work. v1.1 retains the existing Windows power behavior;
+hardware-specific Windows suspend enforcement remains deferred (#125).

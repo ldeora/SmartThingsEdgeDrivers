@@ -189,3 +189,29 @@ it does not establish hub reachability or runtime health. Do not recover
 an active transaction simply because status returns 3. Lost or uncertain
 results require status inspection before deciding on recovery, not
 blindly retrying a modifying operation.
+
+
+### Static host address using a custom DNS name (v1.1)
+
+Agents with Host validation (#41) accept IP literals, localhost, the
+computer's own hostname, locally known FQDN and short-name.local.
+If your SmartThings Static host address uses a different DNS alias,
+use the IP address instead or explicitly authorize that exact trusted
+name on the computer before upgrading. For a managed Linux service,
+create a separate administrator-owned drop-in using
+`systemctl edit --drop-in=91-host-aliases.conf linux-host-agent.service`
+(or create the file directly under
+`/etc/systemd/system/linux-host-agent.service.d/`):
+
+```ini
+[Service]
+Environment="LINUX_HOST_ALLOWED_HOST_ALIASES=media.lan,backup-pc.lan"
+```
+
+Reload systemd configuration and restart the agent. Do not change
+the installer-managed power or WOL drop-ins. The separate alias file
+is not part of the managed configuration; retain a copy if uninstalling
+or restoring. Specify only DNS names you control; no wildcards, URLs,
+ports or more than 16 comma-separated names. Invalid alias configuration
+prevents startup rather than allowing all names. The firewall and power
+authentication requirements remain unchanged.

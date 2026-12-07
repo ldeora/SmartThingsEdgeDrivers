@@ -1245,7 +1245,95 @@ class AgentState:
                         hardware=hardware, **network)
 
 
-def make_handler(state: AgentState):
+def _dns_host_name(value: str) -> str | None:
+    if value.endswith("."):
+        value = value[:-1]
+    if not 1 <= len(value) <= 253 or not value.isascii():
+        return None
+    for label in value.split("."):
+        if (not 1 <= len(label) <= 63 or not label[0].isalnum()
+                or not label[-1].isalnum()
+                or any(not (c.isalnum() or c == "-") for c in label)):
+            return None
+    return value.lower()
+
+
+def _valid_host_port(suffix: str) -> bool:
+    return (2 <= len(suffix) <= 6 and suffix.startswith(":")
+            and suffix[1:].isascii() and suffix[1:].isdigit()
+            and 1 <= int(suffix[1:]) <= 65535)
+
+
+class HostAuthority:
+    """Exact local HTTP authority allowlist; never resolve a request's Host."""
+
+    def __init__(self, local_names, aliases: str = ""):
+        names = {"localhost"}
+        for value in local_names:
+            name = _dns_host_name(value)
+            if name is None:
+                continue
+            short = name.split(".")[0]
+            names.update((name, short, short + ".local"))
+        if aliases.strip():
+            entries = aliases.split(",")
+            if len(entries) > 16:
+                raise ValueError("At most 16 HTTP host aliases may be configured")
+            for entry in entries:
+                name = _dns_host_name(entry.strip())
+                if name is None:
+                    raise ValueError("Invalid HTTP host alias; use exact DNS names without ports")
+                try:
+                    ipaddress.IPv4Address(name)
+                except ValueError:
+                    names.add(name)
+                else:
+                    raise ValueError("Invalid HTTP host alias; use exact DNS names without ports")
+        self.names = frozenset(names)
+
+    @classmethod
+    def for_local_machine(cls):
+        hostname = socket.gethostname()
+        local_names = [hostname]
+        # Resolve only the machine's own name at startup. Do not trust an
+        # unrelated reverse-DNS alias or resolve a client-supplied authority.
+        try:
+            fqdn = socket.getfqdn(hostname)
+            if fqdn.split(".")[0].lower() == hostname.split(".")[0].lower():
+                local_names.append(fqdn)
+        except OSError:
+            pass
+        return cls(local_names, os.environ.get("LINUX_HOST_ALLOWED_HOST_ALIASES", ""))
+
+    def allows(self, authority: str | None) -> bool:
+        if not authority or len(authority) > 260:
+            return False
+        if authority.startswith("["):
+            end = authority.find("]")
+            if end < 0 or (authority[end + 1:] and not _valid_host_port(authority[end + 1:])):
+                return False
+            literal = authority[1:end]
+            if any(c not in "0123456789abcdefABCDEF:." for c in literal):
+                return False
+            try:
+                ipaddress.IPv6Address(literal)
+                return True
+            except ValueError:
+                return False
+        host, separator, port = authority.partition(":")
+        if separator and not _valid_host_port(separator + port):
+            return False
+        try:
+            ipaddress.IPv4Address(host)
+            return True
+        except ValueError:
+            name = _dns_host_name(host)
+            return name is not None and name in self.names
+
+
+def make_handler(state: AgentState, host_authority: HostAuthority | None = None):
+    authority = host_authority if host_authority is not None else HostAuthority.for_local_machine()
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "LinuxHostAgent/" + VERSION
         sys_version = ""
@@ -1322,7 +1410,7 @@ def make_handler(state: AgentState):
 
         def parse_request(self):
             try:
-                return super().parse_request()
+                parsed = super().parse_request()
             except OSError:
                 # A peer disconnect or deadline shutdown during header parsing
                 # is connection-local and must not escape the handler thread.
@@ -1332,6 +1420,14 @@ def make_handler(state: AgentState):
                 # Stop the timer immediately after the headers are parsed,
                 # before endpoint processing or response generation.
                 self._finish_header_read()
+            if not parsed or self._header_deadline_expired:
+                return False
+            hosts = self.headers.get_all("Host", [])
+            if len(hosts) != 1 or not authority.allows(hosts[0]):
+                self.close_connection = True
+                self.reply({"error": "HTTP host not allowed"}, 421)
+                return False
+            return True
 
         def do_GET(self):
             if self.path == "/v2/info":

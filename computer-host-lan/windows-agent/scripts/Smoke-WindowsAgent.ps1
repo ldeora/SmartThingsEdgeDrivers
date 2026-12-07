@@ -8,6 +8,7 @@ $state = Join-Path $env:TEMP "computerhost-smoke-$([Guid]::NewGuid().ToString('N
 $env:HostAgent__StateDirectory = $state
 $env:HostAgent__Port = '18765'
 $env:HostAgent__DiscoveryEnabled = 'false'
+$env:HostAgent__AllowedHostAliases = 'computerhost-smoke.example.test'
 $base = 'http://127.0.0.1:18765'
 # Test-fixture comparison: ignore Windows' automatic SDDL control flags,
 # but retain protection and every explicit/inherited allow/deny rule.
@@ -21,6 +22,25 @@ function Get-AccessRuleSnapshot($security) {
   [Array]::Sort($sorted, [StringComparer]::Ordinal)
   $protection = if ($security.AreAccessRulesProtected) { 'P|' } else { '|' }
   return ($protection + ($sorted -join ';'))
+}
+# Actual Kestrel route/middleware check, using a fixed loopback destination
+# and an explicit authority (no DNS resolution and no valid power request).
+function Assert-HostStatus([string]$authority, [string]$path, [string]$method, [int]$expected) {
+  Add-Type -AssemblyName System.Net.Http
+  $handler = [System.Net.Http.HttpClientHandler]::new()
+  $handler.UseProxy = $false
+  $client = [System.Net.Http.HttpClient]::new($handler)
+  $client.Timeout = [TimeSpan]::FromSeconds(3)
+  $request = [System.Net.Http.HttpRequestMessage]::new([System.Net.Http.HttpMethod]::new($method), "$base$path")
+  try {
+    $request.Headers.Host = $authority
+    $response = $client.SendAsync($request).GetAwaiter().GetResult()
+    try {
+      if ([int]$response.StatusCode -ne $expected) {
+        throw "Unexpected HTTP host status for $path (expected $expected, got $([int]$response.StatusCode))"
+      }
+    } finally { $response.Dispose() }
+  } finally { $request.Dispose(); $client.Dispose() }
 }
 function Start-Agent {
   $p = Start-Process -FilePath $Executable -PassThru -WindowStyle Hidden
@@ -74,6 +94,14 @@ try {
     if ($health.id -ne $info.id -or $metrics.id -ne $info.id) { throw 'Identity mismatch' }
     if ($info.power_actions.Count -ne 0) { throw 'Power enabled without opt-in' }
     if ($health.status -ne 'running' -or $health.uptime_seconds -le 0) { throw 'Health invalid' }
+    foreach ($path in @('/v2/info','/v2/health','/v2/metrics','/v2/challenge')) {
+      Assert-HostStatus 'untrusted.example.test' $path 'GET' 421
+    }
+    Assert-HostStatus 'untrusted.example.test' '/v2/power/reboot' 'POST' 421
+    Assert-HostStatus 'computerhost-smoke.example.test:18765' '/v2/info' 'GET' 200
+    Assert-HostStatus 'LOCALHOST' '/v2/info' 'GET' 200
+    Assert-HostStatus ([Environment]::MachineName) '/v2/info' 'GET' 200
+    Write-Host 'PASS actual HTTP authority rejection and configured/local alias acceptance'
     if ($metrics.memory_total_bytes -lt 1 -or $metrics.disk_root_usage_percent -lt 0) { throw 'Metrics invalid' }
     if ($null -ne $metrics.cpu_temperature_c) { throw 'Unverified CPU temp was fabricated' }
     try { Invoke-WebRequest -Uri "$base/v2/challenge" -TimeoutSec 3 -ErrorAction Stop | Out-Null; throw 'Challenge unexpectedly allowed' }
@@ -156,6 +184,8 @@ try {
   try {
     $info = Invoke-RestMethod -Uri "$base/v2/info" -TimeoutSec 3
     if (@($info.power_actions).Count -ne 3) { throw 'Power capability not advertised when explicitly enabled' }
+    Assert-HostStatus 'untrusted.example.test' '/v2/challenge' 'GET' 421
+    Assert-HostStatus 'untrusted.example.test' '/v2/power/reboot' 'POST' 421
     $challenge = Invoke-RestMethod -Uri "$base/v2/challenge" -TimeoutSec 3
     Assert-V2Envelope $challenge $info.id
     if ($challenge.nonce.Length -ne 48 -or $challenge.expires_in -ne 30) { throw 'Invalid challenge payload' }
@@ -177,5 +207,6 @@ finally {
   Remove-Item Env:HostAgent__StateDirectory -ErrorAction SilentlyContinue
   Remove-Item Env:HostAgent__Port -ErrorAction SilentlyContinue
   Remove-Item Env:HostAgent__DiscoveryEnabled -ErrorAction SilentlyContinue
+  Remove-Item Env:HostAgent__AllowedHostAliases -ErrorAction SilentlyContinue
   if (Test-Path $state) { Remove-Item -Path $state -Recurse -Force }
 }
