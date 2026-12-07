@@ -37,7 +37,7 @@ unredacted logs out of this repository and public reports. The beta invitation
 URL is deliberately shareable: once the channel is ready, publish it with the
 beta announcement so interested SmartThings users can join. Anyone who can
 open the link and sign in to a Samsung account can accept the invitation and
-enroll an eligible hub.
+enroll an eligible hub, subject to the invitation's sharing options.
 
 ## 2. Preconditions before inviting anyone
 
