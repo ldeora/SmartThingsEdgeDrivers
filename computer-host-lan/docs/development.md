@@ -6,6 +6,25 @@ For contributors and maintainers. End users should start with the
 reference](reference/linux-installer.md). Keep user instructions current;
 put open design work in issues, not historical narratives in user guides.
 
+## Current v1.1 qualification status
+
+The v1.1.0-beta.4 candidate is private and unpublished; stable v1.0.0
+remains the public release and Edge driver 0.4.9 remains on the public
+SmartThings channel. The exact beta.4 private package and Linux AMD64
+upgrade were accepted on hydra. The maintainer-accepted #193 B1/B2 checks
+and #41 physical Host-validation qualification are recorded in
+[PR #290](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/290)
+and the [hydra evidence record](design/v1.1-beta4-hydra-physical-acceptance.md).
+The unauthorized mDNS name was not resolved by the hub, so no live HTTP
+421 was observed.
+
+The published beta.1 Raspberry Pi Stage A pilot remains immutable.
+Physical beta.4 Pi preflight/upgrade/migration and exact beta.4 Windows
+acceptance remain open; the beta.4 firmware-update inventory is empty and
+no real update offer is qualified. There is no general beta.4 tester
+enrollment or public beta channel. The current status tracker is maintained
+in [PR #280](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/280).
+
 ## Build and test
 
 Work from the computer-host-lan directory in the monorepo. Use separate
