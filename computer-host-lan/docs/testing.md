@@ -36,6 +36,24 @@ a working computer.
 | Maintenance | Normal repair, reinstall or uninstall if desired; retained identity reuses existing device. Never manufacture interrupted transactions on a real installation. |
 | Soak | Leave running during normal use and note missed updates, false state changes or service failures. |
 
+## Additional beta.4 checks — authorized participants only
+
+These checks apply only after the maintainer has supplied the exact beta.4
+assets and private-channel instructions. They are not an invitation to enroll
+a hub or install an unpublished candidate.
+
+| Area | Expected result / qualification boundary |
+| --- | --- |
+| #193 power metadata refresh | The maintainer's hydra B1/B2 physical checks are already accepted in [PR #290](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/290). Do not repeat them on an ordinary or critical host. Any separate regression test requires a disposable host, saved work and local recovery. |
+| #41 Host authority | Confirm normal IP and explicitly configured trusted aliases. HTTP 421 is evidence only when the hub resolves the name and the request reaches the agent. A hub-side DNS/mDNS failure is a transport failure, not a 421. Do not change global DNS, router or firewall policy to force this test. |
+| Linux no-wake profile | Only after authorized beta.4 driver assignment, confirm that valid marked metadata with WOL and suspend both unsupported selects the no-wake profile. Wake and Sleep controls are absent; Switch On is refused without a packet or Starting. The existing Pi Stage A pilot remains monitoring-only: do not send remote power commands. |
+| Firmware/version capability | With the beta.4 inventory empty, current and available agent versions match and updateAvailable is false. No offer is expected. The capability does not install an agent; do not invent or manually inject an update target. |
+| Windows beta.4 physical regression | Still open. Perform only with explicit maintainer authorization and record physical behavior separately from CI/Kestrel results. |
+
+The beta.4 Pi guide permits read-only preflight and preview only. Physical
+beta.1-to-beta.4 agent upgrade, profile migration and power qualification
+remain unqualified until separately authorized and observed.
+
 Report PASS / FAIL / NOT TESTED / N/A for each attempted check; unsupported
 hardware wake is not automatically an installer failure. Include exact
 integration, agent and installed driver versions, OS/build, CPU architecture,
