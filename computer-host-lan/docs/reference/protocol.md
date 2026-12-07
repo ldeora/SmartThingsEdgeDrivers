@@ -77,9 +77,10 @@ An exact `hardware-capabilities-v1` token in `features` identifies the
 additive `hardware` object. Protocol remains v2; agents without the
 marker are legacy. The beta.4 Linux agent emits the marker even before
 the first sample, with unknown evidence. The current Windows agent does
-not emit this extension and remains legacy for hardware-profile/update
-eligibility; Windows profile migration is held. Older Windows/Linux
-agents do not need to change.
+not emit this extension and remains legacy for hardware-profile migration;
+the update resolver retains its explicit legacy-Windows x64 compatibility
+rule when a complete verified inventory exists. Windows profile migration
+is held. Older Windows/Linux agents do not need to change.
 
 | Field | Wire contract |
 | --- | --- |
