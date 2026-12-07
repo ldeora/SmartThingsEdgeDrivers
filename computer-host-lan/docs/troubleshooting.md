@@ -154,7 +154,7 @@ or publishing Starting. Shutdown and reboot may still be advertised if
 host power is explicitly enabled; Stage A pilot installations keep power
 disabled and must not send remote power commands. Existing beta.1 Pi
 participants must not upgrade or change driver channels without the
-[coordinated beta.4 instructions](beta/PI-BETA4-QUALIFICATION.md).
+[coordinated beta.4 instructions](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/b6fe796752ba31a62ff27e0f52bb4b0dc319f765/computer-host-lan/docs/beta/PI-BETA4-QUALIFICATION.md).
 
 ## Sleep or Wake-on-LAN not working
 
@@ -389,7 +389,7 @@ qualification encountered this limitation: the hub could not resolve
 the attempted mDNS name, so no live 421 was observed; the maintainer
 accepted the overall physical qualification alongside automated 421
 rejection coverage. See the
-[beta.4 acceptance record](design/v1.1-beta4-hydra-physical-acceptance.md).
+[beta.4 acceptance record](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/e1a2d74f6f514f63dfa8c946429e388aeed05d49/computer-host-lan/docs/design/v1.1-beta4-hydra-physical-acceptance.md).
 
 Use the computer's IP address or authorize its exact trusted DNS alias
 in the agent settings
