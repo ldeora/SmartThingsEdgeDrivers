@@ -7,7 +7,9 @@ uses its platform services.
 
 **Current public release: v1.0.0.** The v1.1.0-beta.4 candidate is an
 unpublished, private qualification build; it is not available from GitHub
-Releases and is not open for general tester enrollment. Ordinary PC users
+Releases and is not open for general tester enrollment. See the
+[GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases)
+for actual published downloads. Ordinary PC users
 should use the [stable v1.0.0 release and matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md).
 For authorized beta.4 qualification, obtain the exact assets and channel
 instructions directly from the maintainer. Do not substitute ordinary CI
