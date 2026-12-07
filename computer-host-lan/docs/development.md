@@ -14,7 +14,7 @@ SmartThings channel. The exact beta.4 private package and Linux AMD64
 upgrade were accepted on hydra. The maintainer-accepted #193 B1/B2 checks
 and #41 physical Host-validation qualification are recorded in
 [PR #290](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/290)
-and the [hydra evidence record](design/v1.1-beta4-hydra-physical-acceptance.md).
+and the [hydra evidence record](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/e1a2d74f6f514f63dfa8c946429e388aeed05d49/computer-host-lan/docs/design/v1.1-beta4-hydra-physical-acceptance.md).
 The unauthorized mDNS name was not resolved by the hub, so no live HTTP
 421 was observed.
 
@@ -321,7 +321,7 @@ migration instructions are provided; do not replace the published pilot ZIP.
 
 The beta.4 hydra physical acceptance is complete and recorded in
 [PR #290](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/290)
-and the [hydra evidence record](design/v1.1-beta4-hydra-physical-acceptance.md).
+and the [hydra evidence record](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/e1a2d74f6f514f63dfa8c946429e388aeed05d49/computer-host-lan/docs/design/v1.1-beta4-hydra-physical-acceptance.md).
 The exact beta.4 Linux AMD64 installer upgraded hydra in place; identity,
 control-token continuity, existing device/preferences, persistent WOL and
 power choice were preserved; agent version and monitoring were verified.
