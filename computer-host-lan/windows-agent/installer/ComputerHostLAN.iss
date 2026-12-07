@@ -2,7 +2,7 @@
 ; Reuses the ZIP installer scripts to manage the service, firewall and protected
 ; ProgramData state, preserving the existing installation identity and retained key.
 ; Native Windows CI tested; hub discovery and power behavior require physical hardware verification.
-#define IntegrationVersion "1.1.0-beta.2"
+#define IntegrationVersion "1.1.0-beta.3"
 ; Must match release.json windows_agent; both CI and Python version tests enforce this.
 #define WindowsAgentVersion "0.3.0-beta.2"
 [Setup]
