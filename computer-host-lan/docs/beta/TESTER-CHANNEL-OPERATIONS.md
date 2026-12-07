@@ -41,11 +41,17 @@ All of the following are required before an external tester is enrolled:
 - The exact candidate package, source commit, package version and asset
   digests have been independently checked and explicitly approved for that
   tester's scope.
-- The beta.4 Pi read-only preflight has passed on the actual target Pi,
-  including the exact model, OS/kernel, 64-bit userspace, installer digest
-  and the required positive **Raspberry Pi** hardware classification.
-- The tester has local recovery access and has agreed to the specific test
-  scope. Do not use a critical production host.
+- The tester has local recovery access and has agreed to the specific,
+  platform-specific test scope. Do not use a critical production host.
+- **Raspberry Pi scope:** before any beta.4 agent upgrade, the read-only
+  preflight must pass on the actual target Pi, including the exact model,
+  OS/kernel, 64-bit userspace, installer digest and the required positive
+  **Raspberry Pi** hardware classification. This is a Pi-upgrade gate, not a
+  prerequisite for enrolling a Windows tester.
+- **Windows scope:** the tester must use a supported physical Windows system
+  with local recovery access. The beta.4 Windows physical regression and
+  driver-first compatibility checks must be explicitly included in the test
+  plan; do not treat Linux or stand-in results as Windows hardware evidence.
 - The existing beta.1 Stage A pilot remains unchanged until the maintainer
   gives explicit, version-matched instructions. Its monitoring-only limits
   continue to apply: power stays disabled, WOL is kept unchanged, and no
