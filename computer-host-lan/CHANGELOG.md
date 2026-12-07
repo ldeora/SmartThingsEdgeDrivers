@@ -1,19 +1,30 @@
 # Computer Host LAN — release history
 
-## Unreleased — v1.1.0-beta.4 private consolidated qualification
+## Unreleased — v1.1.0-beta.4 private qualification
 
 - Manual Refresh and cached-negative HTTP power commands obtain one
   verified metadata read when needed; recheck authorization before the
   single power POST. No automatic POST retry or added periodic reads (#193).
 - Linux and Windows agents validate HTTP Host authorities before processing
   requests; the Edge driver explains HTTP 421. Explicit custom hostname
-  aliases are supported (#41). See the platform installation guides.
-- Advance Linux agent and Edge to 0.5.0-beta.4 and Windows agent to
-  0.3.0-beta.4; rebuild all three installer targets. Pin the migration
-  gate to the new Edge version without resetting existing journals.
-- Retain the empty update inventory, private qualification scope and
-  immutable published beta.1 pilot. Windows suspend behavior is unchanged;
-  Modern Standby enforcement and German Setup are deferred (#287).
+  aliases are supported (#41).
+- Linux and Edge are 0.5.0-beta.4; Windows agent is 0.3.0-beta.4.
+  The Linux no-wake profile is selected only by verified explicit WOL and
+  suspend denial. The exact migration gate is pinned to the beta.4 driver
+  without resetting existing journals; Windows migration remains held.
+- The beta.4 private candidate was upgraded and physically accepted on
+  hydra for identity/preferences continuity, #193 B1/B2 and the
+  maintainer-accepted #41 positive-path/recovery checks. The unauthorized
+  mDNS name was not resolved by the hub; no live HTTP 421 was observed.
+  See [PR #290](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/290)
+  and the [acceptance record](docs/design/v1.1-beta4-hydra-physical-acceptance.md).
+- The update inventory remains empty; no real update offer or automatic
+  agent installation is enabled. Beta.4 is unpublished and not open for
+  general tester enrollment. The public channel remains stable 0.4.9.
+  The immutable beta.1 Pi pilot is unchanged; physical beta.4 Pi upgrade/
+  migration and exact Windows acceptance remain open. Windows suspend
+  behavior is unchanged; Modern Standby enforcement and German Setup are
+  deferred (#287).
 
 ## v1.1.0-beta.2 / beta.3 — historical private qualification
 
