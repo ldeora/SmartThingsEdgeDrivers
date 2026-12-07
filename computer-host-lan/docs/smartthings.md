@@ -12,7 +12,8 @@ uses its own platform services. See [security and privacy](../SECURITY.md).
    Host LAN** under Available Drivers. This is separate from agent installation.
    Do not use the older protocol-v1 Linux Host LAN driver.
 2. With the new computer's agent running, choose **Add device → Scan nearby**
-   in the SmartThings app. The driver selects the Linux or Windows profile.
+   in the SmartThings app. The driver selects the platform profile; a
+verified Linux hardware policy may select the full or no-wake profile.
 3. Check Host Status and metrics. For an existing installation, refresh its
    device; do not scan again or delete it to fix an upgrade.
 
@@ -170,7 +171,8 @@ power request whose acceptance is uncertain.
 
 ## Device settings
 
-Defaults and ranges apply to the current Linux and Windows profiles.
+Defaults and ranges apply to the Linux full, Linux no-wake and Windows
+profiles; the no-wake profile retains the Linux preference set.
 Leave overrides empty unless automatic selection needs an intentional
 correction.
 
