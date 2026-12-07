@@ -5,8 +5,9 @@ Use the instructions matching the version of the package you downloaded.
 The published beta.1 release is for the controlled ARM64 pilot only. The
 beta.4 Windows packages are private, unpublished qualification assets and
 are supplied directly by the maintainer only to authorized participants.
-There is no general beta.4 tester enrollment. For ordinary Windows
-installations, use [stable v1.0.0 and its matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md).
+There is no general beta.4 tester enrollment. See the
+[GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases)
+for actual published downloads. For ordinary Windows installations, use [stable v1.0.0 and its matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md).
 
 ## 1. Prepare and download
 
