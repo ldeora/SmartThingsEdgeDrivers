@@ -45,8 +45,13 @@ class ReleaseVersionTests(unittest.TestCase):
                       (ROOT / "windows-agent/ComputerHost.WindowsAgent/AgentContract.cs").read_text())
         self.assertIn(f'VERSION = "{manifest["agent"]}"',
                       (ROOT / "agent/linux_host_agent.py").read_text())
-        self.assertIn(f'DRIVER_VERSION = "{manifest["edge_driver"]}"',
-                      (ROOT / "edge-driver/src/computerhost/constants.lua").read_text())
+        constants = (ROOT / "edge-driver/src/computerhost/constants.lua").read_text()
+        self.assertIn(f'DRIVER_VERSION = "{manifest["edge_driver"]}"', constants)
+        gate = re.search(r'^M\.PROFILE_MIGRATION_VERSION = (nil|"[^"]+")$', constants, re.M)
+        self.assertIsNotNone(gate, "migration version gate missing")
+        # This release track is migration-capable. Every new package
+        # must explicitly pin the gate to its own exact driver version.
+        self.assertEqual(gate.group(1), f'"{manifest["edge_driver"]}"')
         iss = (ROOT / "windows-agent/installer/ComputerHostLAN.iss").read_text()
         self.assertIn(f'#define IntegrationVersion "{version}"', iss)
         self.assertIn(f'#define WindowsAgentVersion "{manifest["windows_agent"]}"', iss)

@@ -34,7 +34,7 @@ from typing import NamedTuple
 import uuid
 
 PROTOCOL = "computer-host-agent"
-VERSION = "0.5.0-beta.2"
+VERSION = "0.5.0-beta.4"
 API_VERSION = 2
 PLATFORM = "linux"
 ALLOWED_ACTIONS = frozenset(("shutdown", "reboot", "suspend"))
@@ -859,6 +859,13 @@ class BoundedHTTPServer(ThreadingHTTPServer):
         self.header_timeout = header_timeout
         super().__init__(server_address, request_handler_class)
 
+    def server_bind(self):
+        # HTTPServer.server_bind would call socket.getfqdn() after binding,
+        # before listen(). Keep TCPServer's socket options and bind semantics,
+        # but populate the HTTPServer attributes without a reverse lookup.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
     def get_request(self):
         sock, addr = super().get_request()
         sock.settimeout(self.io_timeout)
@@ -1245,7 +1252,89 @@ class AgentState:
                         hardware=hardware, **network)
 
 
-def make_handler(state: AgentState):
+def _dns_host_name(value: str) -> str | None:
+    if value.endswith("."):
+        value = value[:-1]
+    if not 1 <= len(value) <= 253 or not value.isascii():
+        return None
+    for label in value.split("."):
+        if (not 1 <= len(label) <= 63 or not label[0].isalnum()
+                or not label[-1].isalnum()
+                or any(not (c.isalnum() or c == "-") for c in label)):
+            return None
+    return value.lower()
+
+
+def _valid_host_port(suffix: str) -> bool:
+    return (2 <= len(suffix) <= 6 and suffix.startswith(":")
+            and suffix[1:].isascii() and suffix[1:].isdigit()
+            and 1 <= int(suffix[1:]) <= 65535)
+
+
+class HostAuthority:
+    """Exact local HTTP authority allowlist; never resolve a request's Host."""
+
+    def __init__(self, local_names, aliases: str = ""):
+        names = {"localhost"}
+        for value in local_names:
+            name = _dns_host_name(value)
+            if name is None:
+                continue
+            short = name.split(".")[0]
+            names.update((name, short, short + ".local"))
+        if aliases.strip():
+            entries = aliases.split(",")
+            if len(entries) > 16:
+                raise ValueError("At most 16 HTTP host aliases may be configured")
+            for entry in entries:
+                name = _dns_host_name(entry.strip())
+                if name is None:
+                    raise ValueError("Invalid HTTP host alias; use exact DNS names without ports")
+                try:
+                    ipaddress.IPv4Address(name)
+                except ValueError:
+                    names.add(name)
+                else:
+                    raise ValueError("Invalid HTTP host alias; use exact DNS names without ports")
+        self.names = frozenset(names)
+
+    @classmethod
+    def for_local_machine(cls):
+        # The configured kernel hostname is local and does not require DNS.
+        # Other DNS names must be explicit aliases; startup must not wait
+        # for a resolver or change the allowlist based on boot-time DNS.
+        return cls([socket.gethostname()],
+                   os.environ.get("LINUX_HOST_ALLOWED_HOST_ALIASES", ""))
+
+    def allows(self, authority: str | None) -> bool:
+        if not authority or len(authority) > 260:
+            return False
+        if authority.startswith("["):
+            end = authority.find("]")
+            if end < 0 or (authority[end + 1:] and not _valid_host_port(authority[end + 1:])):
+                return False
+            literal = authority[1:end]
+            if any(c not in "0123456789abcdefABCDEF:." for c in literal):
+                return False
+            try:
+                ipaddress.IPv6Address(literal)
+                return True
+            except ValueError:
+                return False
+        host, separator, port = authority.partition(":")
+        if separator and not _valid_host_port(separator + port):
+            return False
+        try:
+            ipaddress.IPv4Address(host)
+            return True
+        except ValueError:
+            name = _dns_host_name(host)
+            return name is not None and name in self.names
+
+
+def make_handler(state: AgentState, host_authority: HostAuthority | None = None):
+    authority = host_authority if host_authority is not None else HostAuthority.for_local_machine()
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "LinuxHostAgent/" + VERSION
         sys_version = ""
@@ -1322,7 +1411,7 @@ def make_handler(state: AgentState):
 
         def parse_request(self):
             try:
-                return super().parse_request()
+                parsed = super().parse_request()
             except OSError:
                 # A peer disconnect or deadline shutdown during header parsing
                 # is connection-local and must not escape the handler thread.
@@ -1332,6 +1421,14 @@ def make_handler(state: AgentState):
                 # Stop the timer immediately after the headers are parsed,
                 # before endpoint processing or response generation.
                 self._finish_header_read()
+            if not parsed or self._header_deadline_expired:
+                return False
+            hosts = self.headers.get_all("Host", [])
+            if len(hosts) != 1 or not authority.allows(hosts[0]):
+                self.close_connection = True
+                self.reply({"error": "HTTP host not allowed"}, 421)
+                return False
+            return True
 
         def do_GET(self):
             if self.path == "/v2/info":

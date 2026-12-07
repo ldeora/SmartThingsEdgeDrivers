@@ -6,6 +6,7 @@ This is not a physical Pi test or a release artifact.
 """
 import argparse
 from contextlib import contextmanager
+from dataclasses import dataclass
 import fcntl
 import importlib.util
 import ipaddress
@@ -13,10 +14,24 @@ import os
 from pathlib import Path
 import stat
 import sys
+import uuid
 
 PORT = 8766
 NAME = "Pi migration stand-in"
 ROOT = Path.home() / ".local" / "state" / "computer-host-lan-pi-standin"
+
+
+@dataclass(frozen=True)
+class Fixture:
+    root: Path
+    port: int
+    name: str
+
+
+MIGRATION_FIXTURE = Fixture(ROOT, PORT, NAME)
+FRESH_FIXTURE = Fixture(ROOT.with_name("computer-host-lan-pi-fresh-standin"),
+                        8767, "Pi fresh stand-in")
+FIXTURES = {"migration": MIGRATION_FIXTURE, "fresh": FRESH_FIXTURE}
 
 
 def private_directory(path):
@@ -74,7 +89,46 @@ def refuse_power(*_args, **_kwargs):
     raise RuntimeError("stand-in power dispatch is disabled")
 
 
-def configure(agent, mode, dt):
+def read_peer_identity(path, *, allow_unreadable=False):
+    """Read an existing identity without creating or changing peer state."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return None
+    except PermissionError:
+        if allow_unreadable:
+            return None
+        raise
+    with os.fdopen(fd, "rb") as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise RuntimeError("peer installation identity must be a regular file")
+        value = stream.read(128).decode("ascii").strip()
+    if str(uuid.UUID(value)) != value:
+        raise RuntimeError("invalid peer installation identity")
+    return value
+
+
+def guard_fresh_identity(agent):
+    # The real agent invokes installation_id before constructing its HTTP
+    # server. Check the actual persisted/generated value, not a prediction.
+    original = agent.installation_id
+
+    def checked(path):
+        identifier = original(path)
+        peers = (
+            (MIGRATION_FIXTURE.root / "state" / "installation-id", False),
+            (Path("/var/lib/linux-host-agent/installation-id"), True),
+            (Path.home() / ".local/state/linux-host-agent/installation-id", True),
+        )
+        for peer, allow_unreadable in peers:
+            if read_peer_identity(peer, allow_unreadable=allow_unreadable) == identifier:
+                raise RuntimeError("fresh fixture installation identity collides with existing agent")
+        return identifier
+
+    agent.installation_id = checked
+
+
+def configure(agent, mode, dt, *, name=NAME):
     """Apply process-local restrictions; never change installed agent files."""
     marked = hasattr(agent, "DT_ROOTS") and hasattr(agent, "HARDWARE_FEATURE")
     if marked != (mode == "marked"):
@@ -99,7 +153,7 @@ def configure(agent, mode, dt):
             raise RuntimeError("stand-in advertised power control")
         if any(value is not None for key, value in info.items() if key.startswith("wol_")):
             raise RuntimeError("stand-in advertised a real WOL target")
-        info["hostname"] = NAME
+        info["hostname"] = name
         return info
 
     agent.AgentState.info = safe_info
@@ -110,9 +164,14 @@ def main(argv=None):
     parser.add_argument("--agent-tree", required=True, type=Path,
                         help="trusted repository checkout (legacy tag or marked development)")
     parser.add_argument("--mode", choices=("legacy", "marked"), required=True)
+    parser.add_argument("--fixture", choices=tuple(FIXTURES), default="migration",
+                        help="fixed separate fresh marked fixture or original migration fixture")
     parser.add_argument("--bind", default="127.0.0.1",
                         help="explicit local IPv4 address on trusted LAN; default loopback")
     opts = parser.parse_args(argv)
+    if opts.fixture == "fresh" and opts.mode != "marked":
+        parser.error("fresh fixture requires marked mode")
+    fixture = FIXTURES[opts.fixture]
     if os.getuid() == 0 or os.geteuid() == 0:
         parser.error("run without root/sudo")
     try:
@@ -125,12 +184,12 @@ def main(argv=None):
     if not source.is_file() or source.is_symlink():
         parser.error("trusted checkout does not contain the regular Linux agent source")
     os.umask(0o077)
-    root = private_directory(ROOT)
+    root = private_directory(fixture.root)
     with exclusive_run(root):
-        return run(opts, source, address, root)
+        return run(opts, source, address, root, fixture=fixture)
 
 
-def run(opts, source, address, root):
+def run(opts, source, address, root, *, fixture=MIGRATION_FIXTURE):
     state = private_directory(root / "state")
     # Refuse alias/hard-link state to any other agent and refuse a real helper.
     for name in ("installation-id", "control-token"):
@@ -154,10 +213,12 @@ def run(opts, source, address, root):
     agent = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = agent
     spec.loader.exec_module(agent)
-    configure(agent, opts.mode, dt)
+    configure(agent, opts.mode, dt, name=fixture.name)
+    if fixture.port == FRESH_FIXTURE.port:
+        guard_fresh_identity(agent)
     print("Private stand-in: mode=" + opts.mode + ", source version=" + agent.VERSION,
           flush=True)
-    return agent.main(["--bind", str(address), "--port", str(PORT),
+    return agent.main(["--bind", str(address), "--port", str(fixture.port),
                        "--state-dir", str(state), "--helper-socket", str(helper)])
 
 

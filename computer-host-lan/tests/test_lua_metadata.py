@@ -122,6 +122,7 @@ class MetadataRecoveryTests(unittest.TestCase):
               return control_result[1],control_result[2]
             end
             for _,advertised in ipairs({'notshutdown','shutdown-extra','reboot,suspend',''}) do
+              info={id=valid,power_actions={advertised}}
               fields[C.FIELD_POWER_ACTIONS]=advertised
               fields[C.FIELD_PENDING_ACTION]=nil
               ok,err=Power.action(dev,'shutdown')
@@ -159,6 +160,133 @@ class MetadataRecoveryTests(unittest.TestCase):
             self.assertEqual(rc, 0, msg)
         finally:
             lib.lua_close(state)
+
+    def test_explicit_command_refreshes_cached_negative_without_replaying(self):
+        import test_lua_hardware_policy as harness
+        harness.HardwarePolicyTests.run_lua(self, r"""
+          local id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+          local other='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+          local a,b='192.0.2.10','192.0.2.20'
+          package.loaded.log={info=function() end,warn=function() end,error=function() end}
+          package.loaded['st.mdns']={discover=function() error('unexpected scan') end}
+          package.loaded['computerhost.wol']={send=function() error('unexpected WOL') end}
+          local info,on_info,on_challenge,read_error,control_error,control_status
+          local reads,challenges,posts=0,0,0
+          package.loaded['computerhost.api']={
+            fetch_info=function(host,port)
+              assert(host==a and port==8765)
+              reads=reads+1
+              if on_info then on_info() end
+              return info,read_error
+            end,
+            control=function(host,port,wanted,key,action,guard)
+              assert(host==a and port==8765 and wanted==id and #key==64)
+              challenges=challenges+1
+              if on_challenge then on_challenge() end
+              local ok,reason=guard()
+              if not ok then return nil,reason end
+              posts=posts+1
+              if control_error then return nil,control_error,control_status end
+              return true
+            end}
+          local C=require 'computerhost.constants'
+          local Power=require 'computerhost.power'
+          local function response(platform,actions)
+            return {id=id,platform=platform,features={'health','metrics'},power_actions=actions}
+          end
+          local function fixture(platform,cached)
+            reads,challenges,posts=0,0,0
+            on_info,on_challenge,read_error,control_error,control_status=nil,nil,nil,nil,nil
+            info=response(platform,{'shutdown','reboot','suspend'})
+            local f={[C.FIELD_HOST]=a,[C.FIELD_PORT]=8765,[C.FIELD_UUID]=id,
+              [C.FIELD_PLATFORM]=platform,[C.FIELD_POWER_ACTIONS]=cached}
+            local d={device_network_id=C.DNI_PREFIX..id,label='fixture',
+              preferences={allowPowerCommands=true,controlKey=string.rep('a',64)}}
+            function d:get_field(k) if f[k]~=nil then return f[k] end end
+            function d:set_field(k,v) f[k]=v end
+            return d,f
+          end
+          local function refused(d,f,action,r,c,p)
+            local ok,reason,status=Power.action(d,action)
+            assert(not ok and type(reason)=='string',tostring(reason))
+            assert(reads==r and challenges==c and posts==p,'unexpected I/O count')
+            assert(not f[C.FIELD_POWER_BUSY] and f[C.FIELD_PENDING_ACTION]==nil)
+            return reason,status
+          end
+          for _,platform in ipairs({'linux','windows'}) do
+            for _,action in ipairs({'shutdown','reboot','suspend'}) do
+              local d,f=fixture(platform,'')
+              assert(Power.action(d,action))
+              assert(reads==1 and challenges==1 and posts==1)
+              assert(f[C.FIELD_PENDING_ACTION]==action and not f[C.FIELD_POWER_BUSY])
+              assert(f[C.FIELD_POWER_ACTIONS]=='shutdown,reboot,suspend')
+            end
+          end
+          local d,f=fixture('linux',nil)
+          assert(Power.action(d,'reboot') and reads==1 and posts==1)
+          d,f=fixture('linux','shutdown')
+          assert(Power.action(d,'shutdown') and reads==0 and posts==1)
+          for _,actions in ipairs({{}, {'reboot'}, {'notshutdown'},
+            {'reboot,shutdown'}, {'shutdown',false}, {[1]='shutdown',[3]='reboot'}, 'shutdown'}) do
+            d,f=fixture('linux','')
+            info.power_actions=actions
+            refused(d,f,'shutdown',1,0,0)
+          end
+          d,f=fixture('linux',''); info.power_actions=nil
+          refused(d,f,'shutdown',1,0,0)
+          d,f=fixture('linux',''); info=nil; read_error='timeout'
+          refused(d,f,'shutdown',1,0,0)
+          d,f=fixture('linux',''); info.id=other
+          refused(d,f,'shutdown',1,0,0)
+          assert(f[C.FIELD_IDENTITY_CONFLICT])
+          d,f=fixture('linux',''); info.platform='windows'
+          refused(d,f,'shutdown',1,0,0)
+          assert(f[C.FIELD_IDENTITY_CONFLICT])
+          d,f=fixture('linux',''); f[C.FIELD_ENDPOINT_UNCONFIRMED]=true
+          refused(d,f,'shutdown',0,0,0)
+          d,f=fixture('linux',''); f[C.FIELD_IDENTITY_CONFLICT]=true
+          refused(d,f,'shutdown',0,0,0)
+          d,f=fixture('linux',''); d.preferences.allowPowerCommands=false
+          refused(d,f,'shutdown',0,0,0)
+          d,f=fixture('linux',''); d.preferences.controlKey='invalid'
+          refused(d,f,'shutdown',0,0,0)
+          d,f=fixture('linux',''); f[C.FIELD_IN_PROGRESS]=true
+          refused(d,f,'shutdown',0,0,0)
+          d,f=fixture('linux','')
+          on_info=function() d.preferences.hostOverride=b..':9876' end
+          refused(d,f,'shutdown',1,0,0)
+          assert(f[C.FIELD_POWER_ACTIONS]=='')
+          d,f=fixture('linux','')
+          on_info=function() d.preferences.allowPowerCommands=false end
+          refused(d,f,'shutdown',1,0,0)
+          d,f=fixture('linux','')
+          on_info=function() d.preferences.controlKey=string.rep('b',64) end
+          refused(d,f,'shutdown',1,0,0)
+          d,f=fixture('linux','')
+          on_info=function()
+            assert(not Power.action(d,'reboot'),'reentrant command must refuse')
+          end
+          assert(Power.action(d,'shutdown') and reads==1 and posts==1)
+          d,f=fixture('linux','')
+          on_challenge=function() d.preferences.allowPowerCommands=false end
+          refused(d,f,'shutdown',1,1,0)
+          d,f=fixture('linux','')
+          on_challenge=function() f[C.FIELD_POWER_ACTIONS]='' end
+          refused(d,f,'shutdown',1,1,0)
+          -- A stale positive is still refused by the host. An uncertain
+          -- POST or any other HTTP failure never triggers another control.
+          for _,status in ipairs({401,403,409,503,0}) do
+            d,f=fixture('linux','shutdown')
+            control_error='fixture rejection or timeout'
+            control_status=status~=0 and status or nil
+            local reason,observed=refused(d,f,'shutdown',0,1,1)
+            assert(reason==control_error and observed==control_status)
+          end
+          d,f=fixture('linux','')
+          control_error='uncertain POST'
+          refused(d,f,'shutdown',1,1,1)
+        """)
+
 
 if __name__ == '__main__':
     unittest.main()

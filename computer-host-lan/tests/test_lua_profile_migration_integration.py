@@ -175,6 +175,8 @@ class ProfileMigrationIntegrationTests(unittest.TestCase):
           local deferred=run_case(gated,'linux',L,
             pi(gated),nil,true,true,false)
           assert(deferred.persisted[J]==nil and deferred.persisted[R]==gated)
+          assert(table.concat(logs,'\n'):find('migration disabled by package version gate',1,true))
+          assert(not table.concat(logs,'\n'):find('deferred until the same-name',1,true))
 
           C.PROFILE_MIGRATION_VERSION=C.DRIVER_VERSION
           -- A final Linux source plus explicit double denial requests no-wake.
@@ -190,7 +192,8 @@ class ProfileMigrationIntegrationTests(unittest.TestCase):
 
           -- Legacy and malformed policy continue monitoring without mutation.
           local legacy='dddddddd-dddd-4ddd-8ddd-dddddddddddd'
-          run_case(legacy,'linux',L,info(legacy,'linux',nil,nil,false),nil,false,false,true)
+          run_case(legacy,'linux',L,info(legacy,'linux',nil,nil,false),nil,false,true,true)
+          assert(table.concat(logs,'\n'):find('migration not admitted by verified hardware/platform policy',1,true))
           -- A historical basic-profile device is not unconditionally promoted
           -- by init; without marked Linux policy it remains untouched.
           local basic='d1d1d1d1-d1d1-41d1-81d1-d1d1d1d1d1d1'
@@ -218,7 +221,7 @@ class ProfileMigrationIntegrationTests(unittest.TestCase):
           local uuid='abababab-abab-4bab-8bab-abababababab'
           active_id=uuid
           active_info=pi(uuid)
-          local d=make_device(uuid,'linux',shape(L,false,source_id),false)
+          local d=make_device(uuid,'linux',shape(L,false,source_id),true)
           d.expected_restricted=true
           devices={d}
 
@@ -227,6 +230,7 @@ class ProfileMigrationIntegrationTests(unittest.TestCase):
           assert(d.persisted[R]==uuid,'hardware restriction must be durable immediately')
           assert(d.calls==0,'legacy source must not race the implicit profile update')
           assert(d.persisted[J]==nil,'deferred source must not create a migration journal')
+          assert(table.concat(logs,'\n'):find('deferred until the same-name source profile is final',1,true))
 
           -- SmartThings completes its same-name profile update. Use a changed
           -- UUID here; the controller must bind the request to the observed
@@ -246,6 +250,7 @@ class ProfileMigrationIntegrationTests(unittest.TestCase):
           assert(d.calls==1)
           assert(d.persisted[J][1].state=='complete')
           assert(d.persisted[J][1].result==final_id)
+          assert(table.concat(logs,'\n'):find('migration journal records completion',1,true))
         """)
 
     def test_reconciliation_on_init_and_discovery_selection(self):
@@ -277,6 +282,41 @@ class ProfileMigrationIntegrationTests(unittest.TestCase):
           devices={}
           D.process_candidate(driver,{host='192.0.2.45',port=8765})
           assert(#devices==1 and devices[1].profile==L)
+        """)
+
+
+    def test_beta3_completed_history_survives_beta4(self):
+        self.run_lua(r"""
+          C.DRIVER_VERSION='0.5.0-beta.4'
+          C.PROFILE_MIGRATION_VERSION=C.DRIVER_VERSION
+          local uuid='16161616-1616-4616-8616-161616161616'
+          local d=make_device(uuid,'linux',shape(N,true,result_id),true)
+          local old={id=uuid,package='0.5.0-beta.3',target=N,
+            source=source_id,source_name=L,source_final=true,
+            state='complete',result=result_id}
+          d.fields[J]={old}; d.persisted[J]=d.fields[J]
+          d.fields[R]=uuid; d.persisted[R]=uuid
+          local journal=d.fields[J]
+          active_id=uuid; active_info=pi(uuid); devices={d}
+          template.lifecycle_handlers.init(driver,d)
+          template.capability_handlers.refresh.refresh(driver,d)
+          active_info.agent_version='0.5.0-beta.4'
+          template.capability_handlers.refresh.refresh(driver,d)
+          assert(d.calls==0 and d.request==nil)
+          assert(d.fields[J]==journal and d.persisted[J]==journal)
+          assert(#journal==1 and journal[1]==old and old.package=='0.5.0-beta.3')
+          assert(old.state=='complete' and old.result==result_id)
+          assert(d.profile.id==result_id and d.fields[R]==uuid)
+          assert(table.concat(logs,'\n'):find('migration journal records completion',1,true))
+
+          -- Fresh final no-wake devices do not acquire a migration entry
+          -- merely because the package version changes.
+          local fresh='17171717-1717-4717-8717-171717171717'
+          local f=make_device(fresh,'linux',shape(N,true,result_id),false)
+          active_id=fresh; active_info=pi(fresh); devices={f}
+          template.lifecycle_handlers.init(driver,f)
+          template.capability_handlers.refresh.refresh(driver,f)
+          assert(f.calls==0 and f.persisted[J]==nil and f.fields[R]==fresh)
         """)
 
 

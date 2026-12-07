@@ -1,0 +1,251 @@
+{
+  "local_names": [
+    "hydra",
+    "hydra.fritz.box"
+  ],
+  "aliases": " media.lan, lab-pc.example.test. ",
+  "cases": [
+    {
+      "host": "127.0.0.1",
+      "allowed": true
+    },
+    {
+      "host": "192.0.2.12:8765",
+      "allowed": true
+    },
+    {
+      "host": "0.0.0.0",
+      "allowed": true
+    },
+    {
+      "host": "255.255.255.255:65535",
+      "allowed": true
+    },
+    {
+      "host": "[::1]",
+      "allowed": true
+    },
+    {
+      "host": "[2001:DB8::1]:8765",
+      "allowed": true
+    },
+    {
+      "host": "[::ffff:192.0.2.1]:8765",
+      "allowed": true
+    },
+    {
+      "host": "localhost",
+      "allowed": true
+    },
+    {
+      "host": "LOCALHOST.:8765",
+      "allowed": true
+    },
+    {
+      "host": "HYDRA",
+      "allowed": true
+    },
+    {
+      "host": "hydra.local:8765",
+      "allowed": true
+    },
+    {
+      "host": "Hydra.Fritz.Box.",
+      "allowed": true
+    },
+    {
+      "host": "MEDIA.LAN:123",
+      "allowed": true
+    },
+    {
+      "host": "lab-pc.example.test",
+      "allowed": true
+    },
+    {
+      "host": "hydra.local.evil.test",
+      "allowed": false
+    },
+    {
+      "host": "other.fritz.box",
+      "allowed": false
+    },
+    {
+      "host": "evil.example.test",
+      "allowed": false
+    },
+    {
+      "host": "media.lan.evil.test",
+      "allowed": false
+    },
+    {
+      "host": "lab-pc",
+      "allowed": false
+    },
+    {
+      "host": "lab-pc.local",
+      "allowed": false
+    },
+    {
+      "host": "",
+      "allowed": false
+    },
+    {
+      "host": null,
+      "allowed": false
+    },
+    {
+      "host": "localhost:",
+      "allowed": false
+    },
+    {
+      "host": "localhost:0",
+      "allowed": false
+    },
+    {
+      "host": "localhost:65536",
+      "allowed": false
+    },
+    {
+      "host": "localhost:+80",
+      "allowed": false
+    },
+    {
+      "host": "localhost:123456",
+      "allowed": false
+    },
+    {
+      "host": "localhost:１２",
+      "allowed": false
+    },
+    {
+      "host": "localhost:80:90",
+      "allowed": false
+    },
+    {
+      "host": "localhost..",
+      "allowed": false
+    },
+    {
+      "host": "localhost,hydra",
+      "allowed": false
+    },
+    {
+      "host": "localhost@evil.test",
+      "allowed": false
+    },
+    {
+      "host": "evil.test@localhost",
+      "allowed": false
+    },
+    {
+      "host": "localhost/path",
+      "allowed": false
+    },
+    {
+      "host": "localhost\\path",
+      "allowed": false
+    },
+    {
+      "host": "http://localhost",
+      "allowed": false
+    },
+    {
+      "host": "localhost%2e",
+      "allowed": false
+    },
+    {
+      "host": " localhost",
+      "allowed": false
+    },
+    {
+      "host": "localhost ",
+      "allowed": false
+    },
+    {
+      "host": "localhost\r\n",
+      "allowed": false
+    },
+    {
+      "host": "localhoſt",
+      "allowed": false
+    },
+    {
+      "host": "*.fritz.box",
+      "allowed": false
+    },
+    {
+      "host": "127.1",
+      "allowed": false
+    },
+    {
+      "host": "2130706433",
+      "allowed": false
+    },
+    {
+      "host": "0177.0.0.1",
+      "allowed": false
+    },
+    {
+      "host": "127.0.0.01",
+      "allowed": false
+    },
+    {
+      "host": "256.0.0.1",
+      "allowed": false
+    },
+    {
+      "host": "::1",
+      "allowed": false
+    },
+    {
+      "host": "[127.0.0.1]",
+      "allowed": false
+    },
+    {
+      "host": "[::1]junk",
+      "allowed": false
+    },
+    {
+      "host": "[::1]:",
+      "allowed": false
+    },
+    {
+      "host": "[::1]:0",
+      "allowed": false
+    },
+    {
+      "host": "[::1]:65536",
+      "allowed": false
+    },
+    {
+      "host": "[fe80::1%25eth0]",
+      "allowed": false
+    },
+    {
+      "host": "[::ffff:192.0.02.1]",
+      "allowed": false
+    },
+    {
+      "host": "[not-an-ip]",
+      "allowed": false
+    },
+    {
+      "host": "[::1",
+      "allowed": false
+    }
+  ],
+  "invalid_aliases": [
+    "*",
+    "*.example.test",
+    "http://media.lan",
+    "media.lan:8765",
+    "media.lan,,other.lan",
+    "media.lan,",
+    "-host",
+    "host-",
+    "a..b",
+    "127.0.0.1",
+    "[::1]",
+    "é.example.test"
+  ]
+}

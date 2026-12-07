@@ -76,7 +76,18 @@ local function wake(device)
   log.info("Computer Host magic packet sent (network identifiers omitted)")
   return true
 end
+local function advertised(device,action)
+  local declared=device:get_field(C.FIELD_POWER_ACTIONS)
+  if type(declared)=="string" then
+    for token in declared:gmatch("[^,]+") do
+      if token==action then return true end
+    end
+  end
+  return false
+end
+
 local function action(device,action)
+  if not C.POWER_ACTIONS[action] then return false,"invalid power action" end
   local blocked=Policy.endpoint_error(device)
   if blocked then return false,blocked end
   if not U.boolean_pref(device,"allowPowerCommands") then
@@ -84,18 +95,49 @@ local function action(device,action)
   end
   local key=U.key(device)
   if not key then return false,"missing/invalid 64-character control key" end
-  local declared=device:get_field(C.FIELD_POWER_ACTIONS)
-  local advertised=false
-  if type(declared)=="string" then
-    for token in declared:gmatch("[^,]+") do
-      if token==action then advertised=true; break end
+  local host,port=address(device)
+  if not U.nonempty(host) then return false,"unknown agent address" end
+  local uuid=U.uuid_from_dni(device.device_network_id)
+  local override=U.host_override(device)
+
+  local function still_allowed()
+    local err=Policy.endpoint_error(device)
+    if err then return false,err end
+    local current,current_port=address(device)
+    if current~=host or current_port~=port or U.host_override(device)~=override
+        or U.uuid_from_dni(device.device_network_id)~=uuid then
+      return false,"endpoint or identity changed during power command"
+    end
+    if not U.boolean_pref(device,"allowPowerCommands") then
+      return false,"power commands disabled in device settings"
+    end
+    if U.key(device)~=key then return false,"control key changed during power command" end
+    if not advertised(device,action) then
+      return false,"agent does not advertise power control: "..action
+    end
+    return true
+  end
+
+  -- A cached negative can outlive an explicit host configuration change.
+  -- One read on this user's command, under the power guard; never scan,
+  -- queue a delayed command, or retry a challenge/POST. The ordinary
+  -- refresh_fields path verifies current endpoint and installation identity
+  -- before saving the exact action allowlist and hardware policy.
+  if not advertised(device,action) then
+    if device:get_field(C.FIELD_IN_PROGRESS) then
+      return false,"metadata polling already in progress; try the command again"
+    end
+    local info,refresh_err=Discovery.refresh_fields(device,host,port)
+    if not info then return false,"power capability refresh failed: "..tostring(refresh_err) end
+    if device:get_field(C.FIELD_IN_PROGRESS) then
+      return false,"metadata polling already in progress; try the command again"
     end
   end
-  if not advertised then return false,"agent does not advertise power control: "..action end
-  local host,port=address(device)
-  if not host then return false,"unknown agent address" end
-  local uuid=U.uuid_from_dni(device.device_network_id)
-  local ok,err,status=API.control(host,port,uuid,key,action)
+  local permitted,reason=still_allowed()
+  if not permitted then return false,reason end
+  -- The challenge yields too; repeat the local checks before the single
+  -- authenticated POST. No POST is sent after a known local revocation.
+  local ok,err,status=API.control(host,port,uuid,key,action,still_allowed)
   if not ok then return false,err,status end
   device:set_field(C.FIELD_PENDING_ACTION,action,{persist=true})
   device:set_field(C.FIELD_PENDING_AT,os.time(),{persist=true})

@@ -289,29 +289,40 @@ The isolated Raspberry Pi qualification branch combined the rc.5 safety
 baseline and reviewed ARM64 prototype. Its immutable beta.1 pilot was
 published on 2026-12-03, without a beta Edge assignment. The historical
 rc.5-labelled qualification builds remain internal evidence and must not
-be distributed. Ordinary PC users use stable v1.0.0. The v1.1.0-beta.2
-development candidate has distinct integration and component versions.
-Keep both architecture targets, published upgrade baselines, the empty
-update inventory and the disabled migration-version gate. Exact-build CI,
+be distributed. Ordinary PC users use stable v1.0.0. Beta.3 enabled the distinct Linux migration gate with beta.2 host
+versions. The v1.1.0-beta.4 private qualification candidate advances
+all component versions, includes #193/#41 and retains the exact-version
+Linux migration gate and prior journal history. Keep both architecture targets, published upgrade
+baselines and the empty update inventory. Exact-build CI,
 independent review, private acceptance and explicit approval are required
 before delivery. Preserve the existing beta.1 Pi installation until
 migration instructions are provided; do not replace the published pilot ZIP.
 
 ### D9 physical PC acceptance
 
-On hydra, establish the actual published stable v1.0.0 agent baseline,
-verify advertised suspend, preserve identity/key/power preference, upgrade
-in place to the exact qualified beta.2 candidate and verify effective
-suspend evidence and `power_actions`. Run one supervised SmartThings
-suspend/WOL cycle on the private development hub and confirm Running and
-telemetry recovery. The hosted Linux upgrade lane suppresses suspend
-intentionally on virtualized hardware; it does not qualify this physical
-path. After #250, require equivalent supported Windows physical
-suspend/wake acceptance and record actual sleep-state evidence. Do not
-bypass hardware policy to pass a test. Keep migration activation and
-update advertising separate from the version bump, as recorded in #270.
+The earlier beta.2 Gentoo power acceptance and beta.3 real-hub
+migration/recovery evidence are historical; see the current release
+notes for the consolidated beta.4 procedure. Preserve existing
+installation identities, control keys, profile associations and
+preferences. Verify driver-first mixed-version operation and the
+exact rebuilt host agents, #193/#41, suspend/WOL on supported Linux
+hardware and ordinary monitoring recovery. The hosted Linux upgrade
+lane intentionally suppresses suspend on virtualized hardware; it
+does not qualify physical sleep. Windows retains v1.0 suspend behavior
+per #287; #250 remains draft. Windows monitoring, same-name profile
+update and supported power regression remain separate physical gates.
+Do not bypass hardware policy to pass a test. Keep migration and update
+advertising separate: a later distinct package must be qualified
+against the verified published inventory.
 
-### D9 private hub rollback acceptance
+### D9 private hub rollback acceptance (historical beta.2 plan)
+
+The maintainer removed the beta.2 driver rollback test from this phase:
+general distribution is driver-first, with matching host installers
+following. Beta.2 rollback was not tested. The following historical
+procedure is retained as a reference, not a pending beta.2 task. A
+migration-capable package has different recovery risks; its rollback
+and reverse-migration gates are not waived.
 
 Before installing beta.2, record the installed stable 0.4.9 package
 (`2026-12-06T13:08:03.245167826`), its channel availability, and the
@@ -335,8 +346,8 @@ routine, with any cached or persistent presentation differences.
 Do not declare rollback successful merely because the package install
 succeeded. If the stable presentation or continuity does not recover,
 stop, preserve evidence and investigate; do not force recovery by
-re-pairing, resetting preferences or deleting routines. Only return
-the hub to beta.2 after a successful rollback or an explicitly
+re-pairing, resetting preferences or deleting routines. For that historical procedure, return
+the hub to beta.2 only after a successful rollback or explicitly
 reviewed disposition. No public assignment or automatic migration
 activation is part of this test.
 

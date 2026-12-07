@@ -20,6 +20,26 @@ Current wire contract for Computer Host LAN. Integration and agent versions are 
 * Identifier prefix: `computer-host:<lowercase UUID>`; normal upgrades preserve the same identity
   and SmartThings device; protocol-v1 identities remain separate.
 
+## HTTP authority validation
+
+Agents with #41 require one valid HTTP Host authority before processing
+requests. Literal IPv4 and bracketed IPv6 (unscoped), localhost, the
+configured machine hostname, its short form and short-name.local are
+accepted. On Linux, only the configured kernel hostname is read; the
+managed numeric-address HTTP listener and authority setup perform no
+DNS lookups. A different full DNS name requires an explicit alias.
+Windows also uses the locally configured DNS hostname/domain suffix.
+Names are case-insensitive, an optional final DNS dot and valid port
+are accepted, and up to 16 explicitly configured exact DNS aliases
+are allowed. No wildcard, arbitrary DNS
+resolution of request input, forwarded-host trust, or browser-header
+exception. An untrusted authority returns HTTP 421 (malformed HTTP may
+be rejected earlier by the HTTP server). No monitoring data, challenge
+or power execution occurs on refusal. See the [Linux installation guide](../install-linux.md)
+and [Windows installation guide](../install-windows.md) for aliases.
+This is defense in depth against DNS rebinding, not client authentication
+or a substitute for trusted-LAN/firewall boundaries and HMAC power control.
+
 ## HTTP routes
 
 | Method | Path | Authentication | Expected outcome |

@@ -1,13 +1,29 @@
 # Computer Host LAN — release history
 
-## Unreleased — v1.1.0-beta.2 development candidate
+## Unreleased — v1.1.0-beta.4 private consolidated qualification
+
+- Manual Refresh and cached-negative HTTP power commands obtain one
+  verified metadata read when needed; recheck authorization before the
+  single power POST. No automatic POST retry or added periodic reads (#193).
+- Linux and Windows agents validate HTTP Host authorities before processing
+  requests; the Edge driver explains HTTP 421. Explicit custom hostname
+  aliases are supported (#41). See the platform installation guides.
+- Advance Linux agent and Edge to 0.5.0-beta.4 and Windows agent to
+  0.3.0-beta.4; rebuild all three installer targets. Pin the migration
+  gate to the new Edge version without resetting existing journals.
+- Retain the empty update inventory, private qualification scope and
+  immutable published beta.1 pilot. Windows suspend behavior is unchanged;
+  Modern Standby enforcement and German Setup are deferred (#287).
+
+## v1.1.0-beta.2 / beta.3 — historical private qualification
 
 - Edge power commands now require an exact advertised action from verified
   agent metadata. Missing or malformed `power_actions` grants no HTTP
   power actions. Existing rc.5 cached advertisements remain usable; the
   first successful health poll refreshes metadata. Verified offline
   Wake-on-LAN remains independent of HTTP endpoint confirmation.
-- Distinct beta.2 component versions for private qualification; preserve the immutable beta.1 Pi pilot. Published stable Linux/Windows upgrades are covered by checksum-pinned CI lanes. Profile migration and published-agent update advertising remain inactive.
+- Distinct beta.2 host versions for private qualification; preserve the immutable beta.1 Pi pilot. Published stable Linux/Windows upgrades are covered by checksum-pinned CI lanes.
+- Beta.3 enables the exact-version Linux migration gate for private real-hub qualification; host agent code and versions remain beta.2. Update advertising remains inactive. Distinguish disabled, ineligible and source-profile deferral diagnostics.
 
 ## v1.1.0-beta.1 — Raspberry Pi-only pilot published 2026-12-03 UTC
 

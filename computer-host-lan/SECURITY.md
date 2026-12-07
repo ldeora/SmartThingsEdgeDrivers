@@ -2,7 +2,7 @@
 
 Computer Host LAN is designed for a trusted private LAN, not an Internet-facing
 service. These are the current protocol-v2 guarantees and limitations. Use the
-[published stable v1.0.0 release and matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md) for ordinary PC installations. Use the [versioned beta.2 release page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.2) only for explicitly approved matching beta.2 assets. The separately published beta.1 Raspberry Pi pilot remains unchanged; selected participants follow the [pilot guide](docs/raspberry-pi-pilot.md). Do not replace an existing pilot installation with development artifacts.
+[published stable v1.0.0 release and matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md) for ordinary PC installations. Use the [versioned beta.4 release page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.4) only for explicitly approved matching beta.4 assets. The separately published beta.1 Raspberry Pi pilot remains unchanged; selected participants follow the [pilot guide](docs/raspberry-pi-pilot.md). Do not replace an existing pilot installation with development artifacts.
 
 ## Network and data
 
@@ -32,8 +32,13 @@ with five-second cumulative header deadlines. The Edge driver uses a
 four-second inactivity timeout and an eight-second cooperative HTTP request
 budget; response size is capped at 32 KiB and redirects are not followed.
 These limits mitigate resource exhaustion, not authentication or protection
-from distributed saturation, shared-source contention, DNS rebinding or
-all LAN interference. The cooperative deadline has a compatibility fallback
+from distributed saturation, shared-source contention or all LAN interference.
+Beta.4 adds exact local Host-authority validation in both agents (#41)
+to reduce browser DNS-rebinding exposure. It does not authenticate LAN
+clients, encrypt monitoring traffic or replace firewall restrictions.
+Custom Static host address aliases require explicit configuration; see
+[Linux](docs/install-linux.md#static-host-address-using-a-custom-dns-name-v11)
+and [Windows](docs/install-windows.md#static-host-address-using-a-custom-dns-name-v11). The cooperative deadline has a compatibility fallback
 to inactivity-only behavior and is not a preemptive DNS/runtime deadline.
 Automatic discovery prefers a responsive known matching endpoint and requires
 health confirmation after migration before power POSTs or WOL metadata

@@ -2,14 +2,14 @@
 
 Use the instructions matching the version of the package you downloaded.
 
-The published beta.1 release is for the controlled ARM64 pilot only. The beta.2 Windows packages are for authorized qualification. For ordinary Windows installations, use [stable v1.0.0 and its matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md).
+The published beta.1 release is for the controlled ARM64 pilot only. The beta.4 Windows packages are for authorized qualification. For ordinary Windows installations, use [stable v1.0.0 and its matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md).
 
 ## 1. Prepare and download
 
-Use Windows 11 x64 and a SmartThings hub on the same trusted private LAN. For authorized candidate qualification, obtain the exact qualified `computer-host-lan-v1.1.0-beta.2-windows-x64-unsigned-setup.exe` and SHA256SUMS.txt from the maintainer or the [versioned beta.2 release page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.2) when those assets are explicitly published. Do not substitute ordinary CI artifacts. In PowerShell in the download directory:
+Use Windows 11 x64 and a SmartThings hub on the same trusted private LAN. For authorized candidate qualification, obtain the exact qualified `computer-host-lan-v1.1.0-beta.4-windows-x64-unsigned-setup.exe` and SHA256SUMS.txt from the maintainer or the [versioned beta.4 release page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.4) when those assets are explicitly published. Do not substitute ordinary CI artifacts. In PowerShell in the download directory:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath '.\computer-host-lan-v1.1.0-beta.2-windows-x64-unsigned-setup.exe'
+Get-FileHash -Algorithm SHA256 -LiteralPath '.\computer-host-lan-v1.1.0-beta.4-windows-x64-unsigned-setup.exe'
 ```
 
 Compare the full hash with the corresponding manifest entry. Stop on mismatch. Windows packages are unsigned; unknown publisher, SmartScreen and Smart App Control may warn or block. A matching checksum is not publisher authentication or a code signature. Do not disable protections to run an untrusted file.
@@ -81,7 +81,7 @@ Settings → Apps → Installed apps → "Computer Host LAN - Windows Agent" →
 
 ### Is Setup available in German?
 
-Not yet. The device capabilities include German translations; Setup itself is English. A German Setup is planned after the stable release ([#210](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/210)).
+Not yet. The device capabilities include German translations; Setup itself is English. A German Setup is planned for v1.2 ([#210](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/210)).
 
 ### Why does the uptime show several days although I shut the PC down?
 
@@ -126,3 +126,33 @@ installed maintenance script from elevated PowerShell, replacing the IP:
 ```
 
 See [firewall troubleshooting](troubleshooting.md#firewall-and-avahi).
+
+
+### Static host address using a custom DNS name (v1.1)
+
+Agents with Host validation (#41) accept IP literals, localhost, the
+computer's own hostname, locally known FQDN and short-name.local.
+Local names are determined at startup; restart the agent after renaming
+the computer or changing its DNS domain.
+If your SmartThings Static host address uses a different DNS alias,
+use the IP address instead or authorize the exact trusted name before
+upgrading. As an administrator, add the following property inside the
+existing `HostAgent` object in the installed
+`appsettings.json` (preserve other settings):
+
+```json
+"AllowedHostAliases": "media.lan,backup-pc.lan"
+```
+
+Restart the ComputerHostAgent service after editing. Setup/ZIP upgrades
+preserve existing appsettings values; keep a copy for uninstall or
+historical restore. Only exact DNS names you control are allowed, up to
+16 comma-separated names, no wildcards, URLs or ports. Invalid alias
+configuration prevents startup. Firewall and HMAC requirements remain
+unchanged.
+
+### Known Sleep limitation
+
+On Windows Modern Standby (S0 low-power idle) PCs, Sleep may be offered
+but may not work. v1.1 retains the existing Windows power behavior;
+hardware-specific Windows suspend enforcement remains deferred (#125).

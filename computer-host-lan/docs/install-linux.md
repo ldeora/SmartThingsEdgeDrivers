@@ -2,7 +2,7 @@
 
 Use the instructions matching the package you downloaded. Use only a trusted version-matched release installer, not a development source archive or ordinary CI artifact.
 
-For ordinary PC installations, use [stable v1.0.0 and its matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md). The separately published beta.1 Raspberry Pi pilot remains unchanged; follow the [pilot guide](raspberry-pi-pilot.md), not general PC power-control instructions. The x64 candidate instructions below are for authorized beta.2 qualification only.
+For ordinary PC installations, use [stable v1.0.0 and its matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md). The separately published beta.1 Raspberry Pi pilot remains unchanged; follow the [pilot guide](raspberry-pi-pilot.md), not general PC power-control instructions. The x64 candidate instructions below are for authorized beta.4 qualification only.
 
 The rc.3 and rc.4 installers require executable `/run` for the privileged handoff. The rc.5 installer changes this requirement as described below; rc.5 behavior does not apply to older binaries. See [filesystem troubleshooting](troubleshooting.md#linux-installer-filesystem-refusal).
 
@@ -28,8 +28,8 @@ flags to bypass the check.
 
 ## 2. Download and verify the installer
 
-For authorized x64 candidate qualification, obtain the exact qualified `computer-host-lan-v1.1.0-beta.2-linux-x64-unsigned-installer`
-and `SHA256SUMS.txt` from the maintainer, or from the [versioned beta.2 release page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.2) when those assets are explicitly published. Do not substitute ordinary CI artifacts.
+For authorized x64 candidate qualification, obtain the exact qualified `computer-host-lan-v1.1.0-beta.4-linux-x64-unsigned-installer`
+and `SHA256SUMS.txt` from the maintainer, or from the [versioned beta.4 release page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.4) when those assets are explicitly published. Do not substitute ordinary CI artifacts.
 Place the qualified x64 files into a private download directory. From that directory run:
 
 ```sh
@@ -189,3 +189,34 @@ it does not establish hub reachability or runtime health. Do not recover
 an active transaction simply because status returns 3. Lost or uncertain
 results require status inspection before deciding on recovery, not
 blindly retrying a modifying operation.
+
+
+### Static host address using a custom DNS name (v1.1)
+
+Agents with Host validation (#41) accept IP literals, localhost, the
+configured Linux hostname (including a full name if the hostname itself
+is set to that name), its short form and short-name.local. There is no
+DNS lookup to expand the hostname at startup. For any other full DNS
+name or alias, including a router-provided DNS suffix, configure an
+explicit alias or use the IP address. Restart the agent after renaming
+the computer or changing its configured aliases.
+If your SmartThings Static host address uses another DNS name,
+use the IP address instead or explicitly authorize that exact trusted
+name on the computer before upgrading. For a managed Linux service,
+create a separate administrator-owned drop-in using
+`systemctl edit --drop-in=91-host-aliases.conf linux-host-agent.service`
+(or create the file directly under
+`/etc/systemd/system/linux-host-agent.service.d/`):
+
+```ini
+[Service]
+Environment="LINUX_HOST_ALLOWED_HOST_ALIASES=media.lan,backup-pc.lan"
+```
+
+Reload systemd configuration and restart the agent. Do not change
+the installer-managed power or WOL drop-ins. The separate alias file
+is not part of the managed configuration; retain a copy if uninstalling
+or restoring. Specify only DNS names you control; no wildcards, URLs,
+ports or more than 16 comma-separated names. Invalid alias configuration
+prevents startup rather than allowing all names. The firewall and power
+authentication requirements remain unchanged.
