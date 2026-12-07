@@ -71,8 +71,9 @@ Wake-on-LAN and suspend as unsupported.
 | Windows | Switch, Wake, Restart and Sleep | Windows profile; Windows retains its existing power behavior in v1.1. |
 | Basic fallback | Basic telemetry with Switch, Wake, Restart and Sleep components | Compatibility profile when a platform-specific profile cannot yet be selected. |
 
-The no-wake profile is **not** a blanket declaration that shutdown and
-reboot are unsupported. The Linux agent may still advertise shutdown and
+The Linux no-wake profile's exact driver profile name is
+`computer-host-linux-nowake`. The no-wake profile is **not** a blanket
+declaration that shutdown and reboot are unsupported. The Linux agent may still advertise shutdown and
 reboot when host power is explicitly enabled; the driver checks the exact
 advertised action list, host opt-in and matching key. Wake-on-LAN is denied
 by the explicit hardware policy, and suspend is not advertised for a
