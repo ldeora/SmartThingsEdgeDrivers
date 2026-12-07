@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 import stat
 import sys
+import uuid
 
 PORT = 8766
 NAME = "Pi migration stand-in"
@@ -86,6 +87,45 @@ def synthetic_tree(root):
 
 def refuse_power(*_args, **_kwargs):
     raise RuntimeError("stand-in power dispatch is disabled")
+
+
+def read_peer_identity(path, *, allow_unreadable=False):
+    """Read an existing identity without creating or changing peer state."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return None
+    except PermissionError:
+        if allow_unreadable:
+            return None
+        raise
+    with os.fdopen(fd, "rb") as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise RuntimeError("peer installation identity must be a regular file")
+        value = stream.read(128).decode("ascii").strip()
+    if str(uuid.UUID(value)) != value:
+        raise RuntimeError("invalid peer installation identity")
+    return value
+
+
+def guard_fresh_identity(agent):
+    # The real agent invokes installation_id before constructing its HTTP
+    # server. Check the actual persisted/generated value, not a prediction.
+    original = agent.installation_id
+
+    def checked(path):
+        identifier = original(path)
+        peers = (
+            (MIGRATION_FIXTURE.root / "state" / "installation-id", False),
+            (Path("/var/lib/linux-host-agent/installation-id"), True),
+            (Path.home() / ".local/state/linux-host-agent/installation-id", True),
+        )
+        for peer, allow_unreadable in peers:
+            if read_peer_identity(peer, allow_unreadable=allow_unreadable) == identifier:
+                raise RuntimeError("fresh fixture installation identity collides with existing agent")
+        return identifier
+
+    agent.installation_id = checked
 
 
 def configure(agent, mode, dt, *, name=NAME):
@@ -174,6 +214,8 @@ def run(opts, source, address, root, *, fixture=MIGRATION_FIXTURE):
     sys.modules[spec.name] = agent
     spec.loader.exec_module(agent)
     configure(agent, opts.mode, dt, name=fixture.name)
+    if fixture.port == FRESH_FIXTURE.port:
+        guard_fresh_identity(agent)
     print("Private stand-in: mode=" + opts.mode + ", source version=" + agent.VERSION,
           flush=True)
     return agent.main(["--bind", str(address), "--port", str(fixture.port),
