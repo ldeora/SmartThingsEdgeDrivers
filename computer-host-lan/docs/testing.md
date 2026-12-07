@@ -2,7 +2,9 @@
 
 For ordinary PC testing, use [stable v1.0.0 and its matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md).
 The v1.1.0-beta.4 candidate is private and unpublished; there is no general
-beta.4 tester enrollment or public beta channel. Only participants explicitly
+beta.4 tester enrollment or public beta channel. See the
+[GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases)
+for actual published downloads. Only participants explicitly
 authorized by the maintainer may use beta.4 assets and the separately supplied
 private-channel instructions. The public [SmartThings invitation](smartthings.md#add-a-computer)
 is the stable channel, not a beta.4 enrollment link. Never substitute an
