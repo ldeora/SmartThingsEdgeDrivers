@@ -5,10 +5,10 @@ local Edge driver and lightweight host agent. No additional broker, cloud
 account or Home Assistant installation is required; SmartThings itself
 uses its platform services.
 
-**v1.1.0-beta.2 — development candidate.**
+**v1.1.0-beta.3 — development candidate.**
 Ordinary PC users should use the [stable v1.0.0 release and matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md).
-The [versioned beta.2 release page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.2)
-is the intended destination for explicitly approved beta.2 release assets.
+The [versioned beta.3 release page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.3)
+is the intended destination for explicitly approved beta.3 release assets.
 Do not install unapproved CI builds. The separately published beta.1
 Raspberry Pi monitoring-only pilot remains unchanged; existing participants
 must preserve their installation and follow the [pilot guide](docs/raspberry-pi-pilot.md).
@@ -26,7 +26,7 @@ SmartThings driver assignment are separate.
 | [Troubleshooting](docs/troubleshooting.md) | Network, power, metrics, diagnostics and support |
 | [Volunteer testing](docs/testing.md) | Practical acceptance checklist |
 | [Security and privacy](SECURITY.md) | Trust model, credentials, limitations, security reporting |
-| [Release notes](docs/release-notes/v1.1.0-beta.2.md) | Candidate scope and limitations |
+| [Release notes](docs/release-notes/v1.1.0-beta.3.md) | Candidate scope and limitations |
 | [Raspberry Pi pilot](docs/raspberry-pi-pilot.md) | Controlled 64-bit ARM monitoring-only test |
 
 **Upgrading?** Run the new installer over the existing installation. Keep
@@ -52,7 +52,7 @@ publication establishes every computer's power-state compatibility.
 
 ## Release and source
 
-Integration 1.1.0-beta.2; Linux agent/candidate Edge 0.5.0-beta.2; Windows agent 0.3.0-beta.2;
+Integration 1.1.0-beta.3; Linux agent 0.5.0-beta.2; candidate Edge 0.5.0-beta.3; Windows agent 0.3.0-beta.2;
 protocol v2. See [release history](CHANGELOG.md) and the [release qualification record](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217) and [historical stable gates](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119).
 The packages are unsigned: verify SHA-256 against the trusted versioned
 release; checksums do not authenticate the publisher. The source ZIP is

@@ -226,15 +226,20 @@ poll=function(driver,device,reason)
           local observed=ProfileMigration.observe(device,info)
           if not observed then return "blocked" end
           local version=migration_package_version()
-          if version and ProfilePolicy.migration_admissible(info) then
-            return ProfileMigration.ensure(device,info,version)
-          end
-          return "deferred"
+          if not version then return "disabled" end
+          if not ProfilePolicy.migration_admissible(info) then return "ineligible" end
+          return ProfileMigration.ensure(device,info,version)
         end)
         if not migration_ok then
           log.error("Computer Host profile migration evaluation failed")
         elseif migration_state=="requested" then
-          log.info("Computer Host profile update requested; awaiting observed profile change")
+          log.info("Computer Host profile update pending; awaiting observed profile change")
+        elseif migration_state=="disabled" and U.debug(device) then
+          log.debug("Computer Host profile migration disabled by package version gate")
+        elseif migration_state=="ineligible" and U.debug(device) then
+          log.debug("Computer Host profile migration not admitted by verified hardware/platform policy")
+        elseif migration_state=="complete" and U.debug(device) then
+          log.debug("Computer Host profile migration journal records completion")
         elseif migration_state=="deferred" and U.debug(device) then
           log.debug("Computer Host profile migration deferred until the same-name source profile is final")
         elseif migration_state=="mismatch" then
@@ -351,6 +356,8 @@ local function reconcile_profile(device,project)
     log.error("Computer Host profile migration stopped: observed profile mismatch")
   elseif state=="failed" then
     log.warn("Computer Host profile update request failed; same-package retry is blocked")
+  elseif state=="complete" and U.debug(device) then
+    log.debug("Computer Host profile migration journal records completion")
   elseif state=="blocked" and U.debug(device) then
     log.debug("Computer Host profile reconciliation blocked")
   end
