@@ -6,8 +6,10 @@ or ordinary CI artifact.
 
 For ordinary PC installations, use [stable v1.0.0 and its matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md).
 The v1.1.0-beta.4 candidate is private and unpublished; authorized
-qualification assets are supplied directly by the maintainer. The beta.4
-instructions below are not general download or installation authorization.
+qualification assets are supplied directly by the maintainer. See the
+[GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases)
+for actual published downloads. The beta.4 instructions below are not
+general download or installation authorization.
 The separately published beta.1 Raspberry Pi pilot remains unchanged; follow
 the [immutable pilot guide](raspberry-pi-pilot.md), not general PC
 power-control instructions. For the separate beta.4 Pi preflight, see
