@@ -50,16 +50,42 @@ endpoint may be selected but must pass normal health confirmation before
 power POSTs or WOL metadata refresh. Keep cached WOL data until then.
 An explicit static host override blocks automatic endpoint replacement.
 Wrong UUID/protocol/platform data must not supply measurements or power
-routing. UUID validation is not authentication. Windows asynchronous DNS-SD
-registration failure is retried with backoff; pending registration is not
-success. Never assume a host's DHCP address is its identity.
+routing. UUID validation is not authentication. Both agents validate the
+HTTP Host authority before processing a request; unapproved authorities
+receive HTTP 421 if the hub reaches the agent. A hub-side DNS/mDNS failure
+can happen earlier and is a transport failure, not a 421 response. Windows
+asynchronous DNS-SD registration failure is retried with backoff; pending
+registration is not success. Never assume a host's DHCP address is its identity.
 
-The Linux and Windows profiles retain the same device/component identifiers
-and shared custom capability IDs; the basic profile is the fallback.
-Linux adds temperature and load averages. Embedded advanced profile
-deviceConfig supplies the Host Status tile and switch action, plus complete
-detail and automation lists. Account-level custom capability changes are
-separate. See [settings and routine guidance](../smartthings.md).
+The Linux full, Linux no-wake and Windows profiles retain the shared
+device/component identifiers and custom capability IDs; the basic profile
+is the compatibility fallback. Linux adds temperature and load averages.
+The no-wake Linux profile is selected only from verified marked metadata
+that explicitly denies both WOL and suspend, or an identity-bound durable
+restriction. It retains monitoring, Switch and Restart while removing
+Wake and Sleep. It does not suppress HTTP shutdown/reboot actions: those
+remain governed by the exact agent-advertised power_actions, host opt-in,
+identity and HMAC. All four final profiles include firmwareUpdate in main.
+Embedded profile deviceConfig supplies the Host Status tile and switch
+action, plus complete detail and automation lists. Account-level custom
+capability changes are separate. See [settings and routine guidance](../smartthings.md).
+
+## Hardware profiles and firmware reporting
+
+The v1.1 Linux hardware extension is additive to protocol v2. A confirmed
+Pi reports WOL and suspend unsupported. The Edge driver uses that explicit
+double denial to select the Linux no-wake profile; model text, architecture,
+missing network metadata or disabled power alone do not select it. Existing
+devices are migrated only by the exact migration-capable driver version
+after identity/current-endpoint verification and final source-profile
+observation. The no-wake restriction is not automatically reversed.
+
+The standard firmwareUpdate capability reports the verified installed
+agent version. Update targets come only from the driver's generated,
+verified publication inventory, never a remote lookup or release manifest
+at runtime. The beta.4 inventory is empty, so no update offer is expected.
+The capability does not download or install an agent; an Update command is
+a manual acknowledgement only.
 
 ## State and power transitions
 
@@ -75,6 +101,7 @@ must not masquerade as power completion.
 | --- | --- | --- |
 | Switch Off, accepted shutdown | Off + Stopping | Repeated host-unreachable evidence → inferred Stopped; responsive agent after 60 s → Running/On; new boot ID clears stale shutdown |
 | Switch On, successful WOL transmission | On + Starting | Matching health → Running; timeout reconciles with observed/inferred state |
+| Switch On, verified no-wake denial | No packet and no Starting acknowledgement | Reassert the known switch state; the explicit WOL denial remains durable |
 | Restart accepted | Rebooting | Changed boot ID, not merely a connectivity gap |
 | Sleep accepted | Suspending | Repeated host-unreachable evidence → inferred Suspended; two failed polls then success can confirm resume; continuously responding agent may return Running after 30 s |
 | Unknown/failed command | No optimistic successful acknowledgement | Reassert appropriate known switch state; never blindly repeat a signed request |
