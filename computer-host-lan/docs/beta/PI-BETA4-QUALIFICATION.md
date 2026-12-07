@@ -19,9 +19,11 @@ sequence planned for a separately authorized pilot upgrade.
 
 ## 1. Scope and prerequisites
 
-The target remains Raspberry Pi OS Lite 64-bit on a supported Raspberry Pi
-model. The exact model, OS release, kernel, userspace ABI and network
-transport of an individual pilot must be recorded before qualification.
+The current target is Raspberry Pi OS Lite 64-bit (Trixie or Legacy
+Bookworm) on a Raspberry Pi 4 or Pi 5. Zero 2 W and other models require
+separate maintainer agreement. The exact model, OS release, kernel,
+userspace ABI and network transport of an individual pilot must be recorded
+before qualification.
 Use a spare/test host with local recovery access and a trusted LAN. Ethernet
 is preferred. Do not use a critical production host.
 
