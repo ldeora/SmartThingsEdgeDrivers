@@ -211,7 +211,7 @@ poll=function(driver,device,reason)
     device:set_field("computerhost_success_count",n)
     -- Missing WOL metadata is not evidence that another immediate read
     -- will help. Preserve periodic recovery and verified endpoint migration.
-    if migrated or n==1 or n%C.METADATA_REFRESH_EVERY_SUCCESSES==0
+    if reason=="manual refresh" or migrated or n==1 or n%C.METADATA_REFRESH_EVERY_SUCCESSES==0
         or Firmware.recovery_needed(device) or Firmware.needs_metadata(device,reason) then
       -- Consume a one-shot recovery attempt before the read; a newly
       -- detected conflict or override change can create a new obligation.

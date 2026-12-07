@@ -111,6 +111,24 @@ class MetadataCadenceTests(unittest.TestCase):
             assert(count_warning('invalid WOL MAC')==0,case.name)
             assert(fields[C.FIELD_LAST_OK],case.name..' monitoring stopped')
           end
+          -- Manual Refresh is a single explicit verified metadata read;
+          -- it neither changes scheduled cadence nor repeats on failure.
+          new_device(marked('unknown'))
+          poll(1); assert(info_calls==1)
+          info.power_actions={'reboot'}
+          template.capability_handlers.refresh.refresh(driver,dev)
+          assert(info_calls==2 and fields[C.FIELD_POWER_ACTIONS]=='reboot')
+          poll(1); assert(info_calls==2)
+          info=nil
+          template.capability_handlers.refresh.refresh(driver,dev)
+          assert(info_calls==3 and fields[C.FIELD_LAST_OK] and fields[C.FIELD_FAILURES]==0)
+          poll(1); assert(info_calls==3)
+          -- Coalesce manual Refresh with the ordinary twentieth success.
+          fields.computerhost_success_count=19
+          info=marked('unknown')
+          template.capability_handlers.refresh.refresh(driver,dev)
+          assert(info_calls==4 and fields[C.FIELD_POWER_ACTIONS]=='')
+          poll(1); assert(info_calls==4)
           -- A later valid MAC is acquired on an ordinary boundary, never
           -- by polling info on every successful health response.
           new_device(marked('unknown'))
