@@ -176,7 +176,7 @@ Existing beta.1 Raspberry Pi Stage A participants must keep their published
 beta.1 agent, existing device and stable public driver unchanged until the
 maintainer provides explicit, version-matched instructions. The
 [beta.1 pilot guide](raspberry-pi-pilot.md) remains immutable. The separate
-[beta.4 Pi qualification guide](beta/PI-BETA4-QUALIFICATION.md) currently
+[beta.4 Pi qualification guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/b6fe796752ba31a62ff27e0f52bb4b0dc319f765/computer-host-lan/docs/beta/PI-BETA4-QUALIFICATION.md) currently
 permits read-only preflight and preview only; it does not authorize an
 agent upgrade, driver assignment, power change or rollback.
 
