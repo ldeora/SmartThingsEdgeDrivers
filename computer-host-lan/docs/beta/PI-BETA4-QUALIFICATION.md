@@ -7,10 +7,9 @@ participants should keep the beta.1 agent, the public stable Edge driver
 0.4.9, their device and all installation settings unchanged until the
 maintainer provides explicit, version-matched upgrade authorization.
 
-The v1.1.0-beta.4 candidate is private and unpublished. There is no general
-beta.4 tester channel or public download. Do not use a private development
-channel invitation unless the maintainer has explicitly supplied it for this
-qualification.
+The v1.1.0-beta.4 candidate is private and unpublished. The separate
+beta tester channel is planned but has not yet been created. Do not use the
+private development channel invitation for external enrollment.
 
 For the original monitoring-only installation, use the
 [beta.1 Stage A pilot guide](../raspberry-pi-pilot.md). This document covers
