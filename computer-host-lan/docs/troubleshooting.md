@@ -343,3 +343,13 @@ silently overwriting administrator settings. Keep the original file and check
 its ownership, permissions and contents. See [power configuration compatibility](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/docs/reference/linux-installer.md#power-configuration-compatibility)
 for the recognized templates and safe administrative review. Do not delete
 private state, credentials or backups to work around the refusal.
+
+### Agent rejects the host name (HTTP 421)
+
+With Host validation enabled in the agent, a custom Static host address
+may be refused even if DNS resolves correctly. Use the computer's IP
+address or authorize its exact trusted DNS alias in the agent settings
+([Linux](install-linux.md#static-host-address-using-a-custom-dns-name-v11),
+[Windows](install-windows.md#static-host-address-using-a-custom-dns-name-v11)).
+Do not delete the device, reset its identity/key, or disable firewall
+protection. After correcting the address or alias, press Refresh.

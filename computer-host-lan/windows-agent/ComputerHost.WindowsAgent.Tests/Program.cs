@@ -30,6 +30,32 @@ static void AssertRestoredRules(string expected, string actual, string message)
         $"{message}\nExpected: {expected}\nObserved: {actual}");
 }
 
+using (var hostFixtures = JsonDocument.Parse(File.ReadAllText(
+    Path.Combine(AppContext.BaseDirectory, "host-authority-fixtures.json"))))
+{
+    var root = hostFixtures.RootElement;
+    var localNames = root.GetProperty("local_names").EnumerateArray().Select(v => v.GetString()!).ToArray();
+    var policy = new HostAuthority(localNames, root.GetProperty("aliases").GetString());
+    foreach (var item in root.GetProperty("cases").EnumerateArray())
+    {
+        var value = item.GetProperty("host").GetString();
+        Assert(policy.Allows(value) == item.GetProperty("allowed").GetBoolean(),
+            "shared HTTP authority fixture " + JsonSerializer.Serialize(value));
+    }
+    foreach (var item in root.GetProperty("invalid_aliases").EnumerateArray())
+    {
+        var rejected = false;
+        try { _ = new HostAuthority(localNames, item.GetString()); }
+        catch (ArgumentException) { rejected = true; }
+        Assert(rejected, "invalid configured HTTP alias " + item.GetString());
+    }
+    var defaultPolicy = new HostAuthority(localNames);
+    Assert(!defaultPolicy.Allows("media.lan") && defaultPolicy.Allows("HYDRA.local"),
+        "aliases require explicit configuration");
+    Assert(!new HostAuthority(Array.Empty<string>()).Allows("example.test"),
+        "missing local names do not open the allowlist");
+}
+
 Assert(AgentContract.Protocol == "computer-host-agent", "protocol name");
 Assert(AgentContract.ApiVersion == 2 && AgentContract.Platform == "windows", "v2 Windows envelope");
 Assert(AgentContract.ServiceType == "_computerhost._tcp.local", "same mDNS service as Linux");

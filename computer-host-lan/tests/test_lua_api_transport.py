@@ -138,6 +138,12 @@ class LuaHTTPTransportTests(unittest.TestCase):
             power_code=409
             ok,err,status=api.control('127.0.0.1',8765,uuid,key,'shutdown')
             assert(not ok and status==409)
+            challenge_code=421
+            local prior=request_count
+            ok,err,status=api.control('127.0.0.1',8765,uuid,key,'shutdown')
+            assert(not ok and status==421 and err:find('configure an agent host alias',1,true))
+            assert(request_count==prior+1,'host rejection must not reach POST')
+            challenge_code=200
             power_code=202
             local before=request_count
             ok,err,status=api.control('127.0.0.1',8765,uuid,key,'shutdown',
