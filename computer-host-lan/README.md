@@ -5,15 +5,18 @@ local Edge driver and lightweight host agent. No additional broker, cloud
 account or Home Assistant installation is required; SmartThings itself
 uses its platform services.
 
-**v1.1.0-beta.4 — private qualification candidate.**
-Ordinary PC users should use the [stable v1.0.0 release and matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md).
-The [versioned beta.4 release page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.4)
-is the intended destination for explicitly approved beta.4 release assets.
-Do not install unapproved CI builds. The separately published beta.1
-Raspberry Pi monitoring-only pilot remains unchanged; existing participants
-must preserve their installation and follow the [pilot guide](docs/raspberry-pi-pilot.md).
-The public Edge driver remains 0.4.9. GitHub release availability and
-SmartThings driver assignment are separate.
+**Current public release: v1.0.0.** The v1.1.0-beta.4 candidate is an
+unpublished, private qualification build; it is not available from GitHub
+Releases and is not open for general tester enrollment. Ordinary PC users
+should use the [stable v1.0.0 release and matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md).
+For authorized beta.4 qualification, obtain the exact assets and channel
+instructions directly from the maintainer. Do not substitute ordinary CI
+artifacts or use the public stable channel as a beta channel.
+The separately published beta.1 Raspberry Pi monitoring-only pilot remains
+unchanged; existing participants must preserve their installation and
+follow the [immutable pilot guide](docs/raspberry-pi-pilot.md). The public
+Edge driver remains 0.4.9. GitHub release publication and SmartThings driver
+assignment are separate actions.
 
 ## Get started
 
@@ -41,9 +44,9 @@ the port to the Internet. See [security](SECURITY.md).
 
 | Platform | Requirements and qualification |
 | --- | --- |
-| Linux | x86-64, systemd, Python 3.10+, Avahi for discovery. The exact rc.5 installer passed physical Gentoo upgrade, monitoring, power, five suspend/wake cycles, repair, historical restore and retained-state reinstall with a real hub. Native Ubuntu CI verifies non-executable /run and temporary storage and published rc.3/rc.4/rc.5 and stable v1.0.0 upgrade and restore; protected /usr/libexec staging must be writable and executable. Physical Gentoo used executable /run and /tmp; naturally occurring noexec Debian/Ubuntu hardware coverage remains outstanding. |
-| Linux ARM64 | Controlled Raspberry Pi OS Lite 64-bit pilot only; native reproducible builds, Debian container smoke and hosted systemd qualification. Physical Pi acceptance pending; use the pilot guide, monitoring-only. |
-| Windows | Windows 11 x64 target; self-contained .NET runtime. Automated Windows Server CI includes installer, service, protocol and published rc.3, rc.4, rc.5 and stable v1.0.0 upgrade/rollback checks. Earlier volunteer hardware tests are positive; version-specific physical Windows acceptance remains unverified unless recorded in the qualification tracker. |
+| Linux | x86-64, systemd, Python 3.10+, Avahi for discovery. Stable v1.0.0 includes the rc.5 protected-handoff/noexec installer baseline. Gentoo physical acceptance covers the published stable baseline and its lifecycle. The exact beta.4 candidate was privately upgraded on hydra; #193 B1/B2 and the maintainer-accepted #41 host-validation checks passed. The attempted unauthorized mDNS name was not resolved by the hub, so no live HTTP 421 was observed. Physical Gentoo used executable /run and /tmp; naturally occurring noexec Debian/Ubuntu hardware coverage remains outstanding. The protected /usr/libexec staging location must be writable and executable. See the [beta.4 acceptance record](docs/design/v1.1-beta4-hydra-physical-acceptance.md). |
+| Linux ARM64 | Controlled Raspberry Pi OS Lite 64-bit pilot only. One physical beta.1 Stage A monitoring installation has been reported by a tester; this does not qualify beta.4 hardware classification, beta.1-to-beta.4 upgrade, profile migration or power/WOL behavior. Existing participants must keep the immutable beta.1 pilot installation and follow the [pilot guide](docs/raspberry-pi-pilot.md). A separate beta.4 preflight procedure is maintainer-coordinated and is not an upgrade authorization. |
+| Windows | Windows 11 x64 target; self-contained .NET runtime. Automated Windows CI covers installer, service, protocol and published rc.3, rc.4, rc.5 and stable v1.0.0 upgrade/rollback paths. Earlier volunteer field reports are positive. Exact beta.4 physical Windows regression, including the new Host-authority validation, remains open; Windows suspend behavior is unchanged from v1.0.0. |
 | Windows ARM64 | Cross-build only, no qualified ARM64 graphical installer. |
 
 WOL depends on Ethernet adapter, firmware, network and OS power state;
