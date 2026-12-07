@@ -67,7 +67,7 @@ Wake-on-LAN and suspend as unsupported.
 | Profile | Main controls | Selection |
 | --- | --- | --- |
 | Linux full | Switch, Wake, Restart and Sleep | Normal Linux profile when the agent does not report the explicit double-unsupported policy. |
-| Linux no-wake | Switch and Restart; no Wake or Sleep component | Selected only from a valid Linux hardware-capability report with both Wake-on-LAN and suspend explicitly unsupported, or retained identity-bound no-wake restriction. Raspberry Pi is the current target. |
+| Linux no-wake | Switch and Restart; no Wake or Sleep component | Selected only when a Linux agent reports the v1.1 hardware record with both Wake-on-LAN and suspend explicitly unsupported, or when an identity-bound no-wake restriction is retained. Raspberry Pi is the current target. |
 | Windows | Switch, Wake, Restart and Sleep | Windows profile; Windows retains its existing power behavior in v1.1. |
 | Basic fallback | Basic telemetry with Switch, Wake, Restart and Sleep components | Compatibility profile when a platform-specific profile cannot yet be selected. |
 
@@ -81,7 +81,7 @@ confirmed Pi. Switch On is rejected without sending a magic packet or
 publishing Starting. Switch Off can request shutdown, and Restart can run,
 only when the corresponding action is advertised and power is enabled.
 
-A new marked Linux device can receive the no-wake profile during discovery.
+A new Linux device whose agent reports the v1.1 hardware record can receive the no-wake profile during discovery.
 An existing Linux device can migrate only through the exact migration-capable
 driver version, after verified identity/current-endpoint metadata and the
 final source profile are observed. The no-wake restriction is durable and
@@ -145,6 +145,9 @@ the driver still checks the exact advertised action before sending a
 command. The Linux no-wake profile has no Wake or Sleep button: Switch On
 is rejected without a magic packet or Starting state, while Switch Off and
 Restart remain subject to host opt-in and the agent's advertised actions.
+If an existing device migrates to the Linux no-wake profile, its Wake and
+Sleep components disappear, so routines that use either component can no
+longer run for that device; update or remove those routine actions.
 
 When the last health poll succeeded, Switch On and momentary Wake on a
 full profile verify health instead of sending another magic packet or
