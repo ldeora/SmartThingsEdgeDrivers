@@ -57,9 +57,10 @@ can happen earlier and is a transport failure, not a 421 response. Windows
 asynchronous DNS-SD registration failure is retried with backoff; pending
 registration is not success. Never assume a host's DHCP address is its identity.
 
-The Linux full, Linux no-wake and Windows profiles retain the shared
-device/component identifiers and custom capability IDs; the basic profile
-is the compatibility fallback. Linux adds temperature and load averages.
+The Linux full, Linux no-wake and Windows profiles share the main
+device identity and custom capability IDs; the no-wake variant intentionally
+omits the Wake and Sleep components. The basic profile is the compatibility
+fallback. Linux adds temperature and load averages.
 The no-wake Linux profile is selected only from verified marked metadata
 that explicitly denies both WOL and suspend, or an identity-bound durable
 restriction. It retains monitoring, Switch and Restart while removing
