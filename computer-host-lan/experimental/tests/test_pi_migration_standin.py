@@ -168,16 +168,57 @@ class StandinTests(unittest.TestCase):
                 "class AgentState:\n"
                 "    enable_power=False\n"
                 "    def info(self): return {'power_actions': []}\n"
+                "def installation_id(path): return 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'\n"
                 "def main(argv):\n"
+                "    installation_id(None)\n"
                 "    return argv, AgentState().info()\n")
-            args, info = standin.run(SimpleNamespace(mode="marked"), source,
-                                    ipaddress.IPv4Address("127.0.0.1"), root,
-                                    fixture=standin.FRESH_FIXTURE)
+            with mock.patch.object(standin, "read_peer_identity", return_value=None):
+                args, info = standin.run(SimpleNamespace(mode="marked"), source,
+                                        ipaddress.IPv4Address("127.0.0.1"), root,
+                                        fixture=standin.FRESH_FIXTURE)
             self.assertEqual(args, ["--bind", "127.0.0.1", "--port", "8767",
                                    "--state-dir", str(root / "state"),
                                    "--helper-socket", str(root / "never-create-power.sock")])
             self.assertEqual(info["hostname"], "Pi fresh stand-in")
             self.assertEqual(info["power_actions"], [])
+
+    def test_fresh_identity_guard_rejects_migration_and_production_duplicates(self):
+        identifier = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        other = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        for peers in ([identifier], [other, identifier], [other, None, identifier]):
+            with self.subTest(peers=peers):
+                agent = SimpleNamespace(installation_id=mock.Mock(return_value=identifier))
+                original = agent.installation_id
+                standin.guard_fresh_identity(agent)
+                with mock.patch.object(standin, "read_peer_identity", side_effect=peers):
+                    with self.assertRaisesRegex(RuntimeError, "identity collides"):
+                        agent.installation_id(Path("fresh-id"))
+                original.assert_called_once_with(Path("fresh-id"))
+        agent = SimpleNamespace(installation_id=lambda _: identifier)
+        standin.guard_fresh_identity(agent)
+        with mock.patch.object(standin, "read_peer_identity",
+                               side_effect=[other, None, None]) as read:
+            self.assertEqual(agent.installation_id(Path("fresh-id")), identifier)
+            self.assertFalse(read.call_args_list[0].kwargs["allow_unreadable"])
+            self.assertTrue(read.call_args_list[1].kwargs["allow_unreadable"])
+
+    def test_read_peer_identity_is_read_only_and_refuses_symlink(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "installation-id"
+            self.assertIsNone(standin.read_peer_identity(path))
+            self.assertFalse(path.exists())
+            identifier = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+            path.write_text(identifier + "\n")
+            self.assertEqual(standin.read_peer_identity(path), identifier)
+            self.assertEqual(path.read_text(), identifier + "\n")
+            link = path.with_name("link")
+            link.symlink_to(path)
+            with self.assertRaises(OSError):
+                standin.read_peer_identity(link)
+            with mock.patch.object(standin.os, "open", side_effect=PermissionError):
+                self.assertIsNone(standin.read_peer_identity(path, allow_unreadable=True))
+                with self.assertRaises(PermissionError):
+                    standin.read_peer_identity(path)
 
     def test_symlink_state_refused_and_mode_checked(self):
         with tempfile.TemporaryDirectory() as directory:
