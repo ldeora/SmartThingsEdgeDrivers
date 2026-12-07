@@ -29,11 +29,10 @@ forward the agent port to the Internet. See
 [Avahi and firewall troubleshooting](troubleshooting.md#firewall-and-avahi)
 for distribution-specific instructions. See the [support table](../README.md#platforms-and-requirements).
 
-For rc.5, normal `noexec` mounts on `/run` and temporary storage
-(e.g. `/tmp`) are supported by the bundled installer. Keep those mount
-policies in place. The privileged installer instead needs protected,
-writable, executable storage under `/usr/libexec`, including for status
-and recovery. Managed agent paths must have real root-owned parent
+Stable v1.0.0 and the beta.4 candidate support normal `noexec` mounts on
+`/run` and temporary storage (e.g. `/tmp`). Keep those mount policies in
+place. The privileged installer instead needs protected, writable,
+executable storage under `/usr/libexec`, including for status and recovery. Managed agent paths must have real root-owned parent
 directories without group or other write permission. If the installer
 refuses an unsafe layout, have an administrator investigate the affected
 path and local policy rather than weakening permissions or changing mount
@@ -74,12 +73,14 @@ initial monitoring; an existing power preference is retained unless changed.
 Review the plan and type **INSTALL** (or **REUSE** for eligible retained rc.2 state) only if you agree to the changes. The
 wizard then requests administrator authorization. You can cancel before
 consent. The installer does not change firewall rules, start Avahi or pair
-a SmartThings device. On a new installation with a suggested wired adapter,
-Configure Wake-on-LAN is selected by default. Existing installations default
-to Keep. Hardware support is checked after authorization; if the adapter
-does not support magic packets or the check is unavailable (for example
-ethtool is missing), the agent installs without configuring WOL and shows a
-warning. If the optional network policy cannot be reviewed on a fresh setup,
+a SmartThings device. On a new installation with a suggested wired adapter and positive
+non-Pi hardware classification, Configure Wake-on-LAN is selected by
+default. Raspberry Pi classification suppresses new WOL configuration;
+existing settings remain unchanged and the installer reports WOL as
+unsupported. Existing installations default to Keep. Hardware support
+is checked after authorization; if the adapter does not support magic
+packets or the check is unavailable (for example ethtool is missing),
+the agent installs without configuring WOL and shows a warning. If the optional network policy cannot be reviewed on a fresh setup,
 the review offers installation with WOL left unchanged. Install ethtool
 if missing and run setup again to enable WOL.
 
