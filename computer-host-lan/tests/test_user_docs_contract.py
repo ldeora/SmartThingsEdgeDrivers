@@ -67,6 +67,16 @@ class UserDocsContract(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
 
+        routines = guide.split("### Routines", 1)[1]
+        routines = routines.split("## Optional power control", 1)[0]
+        for phrase in (
+            "If an existing device migrates to the Linux no-wake profile",
+            "routines that use either component can no",
+            "update or remove those routine actions",
+        ):
+            with self.subTest(routine_phrase=phrase):
+                self.assertIn(phrase, routines)
+
     def test_firmware_update_documentation_matches_profiles_and_inventory(self):
         for profile_name in ("computer-host", "computer-host-linux",
                              "computer-host-linux-nowake", "computer-host-windows"):
