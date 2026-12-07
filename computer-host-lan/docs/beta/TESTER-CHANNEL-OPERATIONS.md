@@ -4,8 +4,10 @@
 driver, issue an invitation, authorize a tester, or authorize a beta upgrade.**
 
 This is a maintainer runbook for preparing a separate SmartThings Edge Driver
-channel for a small, explicitly approved v1.1 pilot. It is not a tester
-installation guide or a release announcement.
+channel for the publicly shareable v1.1 beta. It is not a tester installation
+guide or a release announcement. The beta invitation is intended to be
+shareable with the SmartThings community; this is not a confidential tester
+programme.
 
 ## 1. Keep the three channel roles separate
 
@@ -30,9 +32,12 @@ LAN once from **Available Drivers**. After that initial installation, later
 versions assigned to the channel are delivered automatically. See the official
 [SmartThings Driver Channels documentation](https://developer.smartthings.com/docs/devices/hub-connected/driver-channels/).
 
-Do not put channel IDs, invitation URLs, hub/device IDs, installation IDs,
-control keys, MAC/IP addresses or unredacted logs in this repository. Keep
-channel and invitation details in the maintainer's private records.
+Keep hub/device IDs, installation IDs, control keys, MAC/IP addresses and
+unredacted logs out of this repository and public reports. The beta invitation
+URL is deliberately shareable: once the channel is ready, publish it with the
+beta announcement so interested SmartThings users can join. Anyone who can
+open the link and sign in to a Samsung account can accept the invitation and
+enroll an eligible hub.
 
 ## 2. Preconditions before inviting anyone
 
@@ -70,8 +75,9 @@ gap is closed and the exact return steps are recorded.
 The beta.4 candidate is private and unpublished. Its successful hydra
 qualification in [PR #290](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/290)
 does not qualify physical Raspberry Pi hardware or authorize a Pi upgrade.
-The beta.4 preflight and coordinated-upgrade procedure is tracked in
-[PR #280](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/280).
+The beta.4 preflight and coordinated-upgrade procedure is documented in the
+[Pi beta.4 qualification guide](PI-BETA4-QUALIFICATION.md), merged with
+[PR #291](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/291).
 Follow its explicit stop conditions; this channel runbook does not override
 them.
 
@@ -97,10 +103,12 @@ Create the channel from that file:
 smartthings edge:channels:create -i computer-host-lan-beta-testers-channel.json
 ```
 
-The SmartThings CLI may prompt for a terms-of-service URL. Do not point that
-field at an unrelated page. If the CLI requires a URL and no appropriate
-tester terms page has been approved, stop and settle that separately before
-creating the channel.
+Because this command uses an input file, the CLI submits the supplied JSON
+rather than prompting for missing fields. The `termsOfServiceUrl` property is
+optional; SmartThings describes it as a link to terms you want users to accept
+before accessing the channel. No separate terms page is defined for this
+public beta, so the example intentionally omits it. Add the property only if
+you later decide to present an actual terms page.
 
 Record the returned channel ID in the maintainer's private records, not in
 this repository. Verify the channel name and type before proceeding. Creating
@@ -144,15 +152,27 @@ smartthings edge:channels:invites:create
 smartthings edge:channels:invites
 ```
 
-Inspect the prompts and generated sharing configuration. Select the narrowest
-scope available for the intended pilot. If the available options would create
-a broadly reusable invitation when only one tester is approved, do not
-distribute it until the maintainer has explicitly accepted that exposure.
+Inspect the prompts and generated sharing configuration. Choose the options
+that match the intended public beta audience and the Computer Host LAN driver.
 
-Treat the resulting invitation URL as private access information. Do not
-commit it, put it in release metadata, post it in the SmartThings Community
-or Reddit, or include it in public issue comments. Send it directly only to
-the approved tester, together with the version-matched instructions.
+The resulting invitation URL is the channel's shareable enrollment link. For
+this public beta, it may be published in the SmartThings Community, Reddit,
+the project README or release announcement. Anyone holding the link can
+accept it with a Samsung account and enroll an eligible hub, so the link
+should be accompanied by the beta version, supported-platform scope and
+qualification status. It is not a credential for accessing a tester's hub or
+host.
+
+If public enrollment is later closed, the maintainer may revoke the invitation
+using its ID:
+
+```sh
+smartthings edge:channels:invites
+smartthings edge:channels:invites:delete <INVITATION_ID> -C <TESTER_CHANNEL_ID>
+```
+
+Revocation is optional channel housekeeping, not a prerequisite for running
+the beta.
 
 ## 6. Tester enrollment and installation
 
@@ -167,10 +187,17 @@ uses the invitation as follows:
 4. Open **Available Drivers** for that hub, select **Computer Host LAN**, and
    install the driver from the beta tester channel once. This initial
    installation is required because the hub is newly joining this channel.
-5. Install or upgrade the host agent only when the maintainer's separate,
-   version-matched host procedure authorizes it. For the Pi beta.4 pilot,
-   the planned order is agent first, then the coordinated driver transition.
-6. Verify the actual installed driver version, agent version, existing device
+   Keep the existing host agent unchanged for this driver-first compatibility
+   check.
+5. Verify the existing device identity, monitoring and expected profile with
+   the existing agent. The legacy agent must not trigger an unintended
+   hardware-profile migration.
+6. Only after the driver-first check, install or upgrade the host agent when
+   the maintainer's separate, version-matched procedure authorizes it. For
+   the Pi beta.4 sequence, install the driver first, then upgrade the beta.1
+   agent to beta.4 and observe the expected no-wake migration. The detailed
+   sequence is in the [Pi beta.4 qualification guide](PI-BETA4-QUALIFICATION.md).
+7. Verify the actual installed driver version, agent version, existing device
    identity, profile and monitoring before any further test. For later driver
    versions assigned to this channel, SmartThings Cloud normally updates the
    already-enrolled hub automatically; allow up to 24 hours rather than
@@ -206,8 +233,13 @@ migration-journal reset.
 The tester return procedure must be added here only after its exact sequence
 has been exercised and accepted. It must state the tested driver and agent
 versions, expected profile and routine behavior, how monitoring is verified,
-and what the tester should do if any step fails. Until then, this section is
-a release blocker, not a rollback instruction.
+and what the tester should do if any step fails. It must also document the
+channel transition: a hub may be enrolled in both the beta and public stable
+channels; returning to stable means selecting and installing Computer Host
+LAN from the public stable channel's **Available Drivers**, then verifying
+the installed stable driver version and device behavior. The exact sequence
+must be tested rather than inferred from channel enrollment alone. Until then,
+this section is a release blocker, not a rollback instruction.
 
 ## 8. Current disposition
 
