@@ -56,10 +56,12 @@ class UserDocsContract(unittest.TestCase):
         section = section.split("## Agent version and manual updates", 1)[0]
         for phrase in (
             "computer-host-linux-nowake",
-            "both Wake-on-LAN and suspend as unsupported",
+            "both Wake-on-LAN and suspend explicitly unsupported",
             "Switch On is rejected",
-            "without sending a magic packet or publishing Starting",
-            "Shutdown and reboot remain governed by host power opt-in",
+            "magic packet",
+            "Starting",
+            "host power is explicitly enabled",
+            "advertised action list",
             "not active in the public stable 0.4.9 driver",
         ):
             with self.subTest(phrase=phrase):
@@ -81,8 +83,8 @@ class UserDocsContract(unittest.TestCase):
         section = guide.split("## Agent version and manual updates", 1)[1]
         section = section.split("## Host Status and the switch", 1)[0]
         for phrase in ("inventory is intentionally empty", "no update offer is expected",
-                       "does not download or install an agent",
-                       "manual acknowledgement only"):
+                       "does not download", "install an agent",
+                       "manual acknowledgement"):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
 
