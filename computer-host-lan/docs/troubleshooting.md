@@ -347,8 +347,12 @@ private state, credentials or backups to work around the refusal.
 ### Agent rejects the host name (HTTP 421)
 
 With Host validation enabled in the agent, a custom Static host address
-may be refused even if DNS resolves correctly. Use the computer's IP
-address or authorize its exact trusted DNS alias in the agent settings
+may be refused even if DNS resolves correctly. After the configured
+failure threshold, Host Status can show **Unknown**; the hub log shows
+`HTTP status 421 (agent rejected host name; use the IP address or configure an agent host alias)`.
+This is an HTTP refusal, not evidence that the computer is off or
+suspended. Use the computer's IP address or authorize its exact
+trusted DNS alias in the agent settings
 ([Linux](install-linux.md#static-host-address-using-a-custom-dns-name-v11),
 [Windows](install-windows.md#static-host-address-using-a-custom-dns-name-v11)).
 Do not delete the device, reset its identity/key, or disable firewall

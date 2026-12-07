@@ -76,19 +76,49 @@ class HostAuthorityTests(unittest.TestCase):
         self.assertTrue(default.allows("HYDRA.local"))
         self.assertFalse(agent.HostAuthority([]).allows("example.test"))
 
-    def test_only_local_name_is_resolved_and_no_per_request_lookup(self):
+    def test_local_name_policy_without_dns(self):
+        # A reintroduced resolver call fails immediately, even if a DNS
+        # server would normally answer. Test both configured hostname forms.
+        for hostname, aliases, full_allowed in (
+                ("hydra", "", False),
+                ("hydra", "media.lan,hydra.fritz.box", True),
+                ("hydra.fritz.box", "media.lan", True)):
+            with self.subTest(hostname=hostname, aliases=aliases), \
+                    mock.patch.object(agent.socket, "gethostname", return_value=hostname), \
+                    mock.patch.multiple(agent.socket, **{
+                        name: mock.Mock(side_effect=AssertionError("unexpected DNS lookup"))
+                        for name in ("getfqdn", "gethostbyaddr", "gethostbyname",
+                                     "gethostbyname_ex", "getaddrinfo")}), \
+                    mock.patch.dict(agent.os.environ,
+                                    {"LINUX_HOST_ALLOWED_HOST_ALIASES": aliases}):
+                policy = agent.HostAuthority.for_local_machine()
+                self.assertTrue(policy.allows("HYDRA"))
+                self.assertTrue(policy.allows("hydra.local"))
+                self.assertEqual(policy.allows("hydra.fritz.box"), full_allowed)
+                self.assertEqual(policy.allows("media.lan"), bool(aliases))
+                self.assertFalse(policy.allows("untrusted.example.test"))
+
+    def test_managed_numeric_listener_startup_without_dns(self):
+        # CPython HTTPServer.server_bind also performs getfqdn() before
+        # listen(); exercise the actual production server constructor, not
+        # merely HostAuthority. Numeric binds need no DNS.
         with mock.patch.object(agent.socket, "gethostname", return_value="hydra"), \
-                mock.patch.object(agent.socket, "getfqdn", return_value="hydra.fritz.box") as fqdn, \
-                mock.patch.dict(agent.os.environ, {"LINUX_HOST_ALLOWED_HOST_ALIASES": "media.lan"}):
-            policy = agent.HostAuthority.for_local_machine()
-            self.assertTrue(policy.allows("hydra.fritz.box"))
-            self.assertTrue(policy.allows("media.lan"))
-            self.assertFalse(policy.allows("untrusted.example.test"))
-            fqdn.assert_called_once_with("hydra")
-        with mock.patch.object(agent.socket, "gethostname", return_value="hydra"), \
-                mock.patch.object(agent.socket, "getfqdn", return_value="unrelated.example.test"), \
+                mock.patch.multiple(agent.socket, **{
+                    name: mock.Mock(side_effect=AssertionError("unexpected DNS lookup"))
+                    for name in ("getfqdn", "gethostbyaddr", "gethostbyname",
+                                 "gethostbyname_ex", "getaddrinfo")}), \
                 mock.patch.dict(agent.os.environ, {"LINUX_HOST_ALLOWED_HOST_ALIASES": ""}):
-            self.assertFalse(agent.HostAuthority.for_local_machine().allows("unrelated.example.test"))
+            for bind in ("0.0.0.0", "127.0.0.1"):
+                with self.subTest(bind=bind), agent.BoundedHTTPServer(
+                        (bind, 0), agent.make_handler(mock.Mock())) as server:
+                    self.assertEqual(server.server_address[0], bind)
+                    self.assertEqual(server.server_name, bind)
+                    self.assertEqual(server.server_port, server.socket.getsockname()[1])
+                    self.assertGreater(server.server_port, 0)
+                    self.assertEqual(server.socket.getsockopt(socket.SOL_SOCKET,
+                                                             socket.SO_ACCEPTCONN), 1)
+                    self.assertEqual(server.socket.getsockopt(socket.SOL_SOCKET,
+                                                             socket.SO_REUSEADDR), 1)
 
 
 class LiveHTTPSecurityTests(unittest.TestCase):

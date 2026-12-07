@@ -2,14 +2,14 @@
 
 Use the instructions matching the version of the package you downloaded.
 
-The published beta.1 release is for the controlled ARM64 pilot only. The beta.3 Windows packages are for authorized qualification. For ordinary Windows installations, use [stable v1.0.0 and its matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md).
+The published beta.1 release is for the controlled ARM64 pilot only. The beta.4 Windows packages are for authorized qualification. For ordinary Windows installations, use [stable v1.0.0 and its matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md).
 
 ## 1. Prepare and download
 
-Use Windows 11 x64 and a SmartThings hub on the same trusted private LAN. For authorized candidate qualification, obtain the exact qualified `computer-host-lan-v1.1.0-beta.3-windows-x64-unsigned-setup.exe` and SHA256SUMS.txt from the maintainer or the [versioned beta.3 release page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.3) when those assets are explicitly published. Do not substitute ordinary CI artifacts. In PowerShell in the download directory:
+Use Windows 11 x64 and a SmartThings hub on the same trusted private LAN. For authorized candidate qualification, obtain the exact qualified `computer-host-lan-v1.1.0-beta.4-windows-x64-unsigned-setup.exe` and SHA256SUMS.txt from the maintainer or the [versioned beta.4 release page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.4) when those assets are explicitly published. Do not substitute ordinary CI artifacts. In PowerShell in the download directory:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath '.\computer-host-lan-v1.1.0-beta.3-windows-x64-unsigned-setup.exe'
+Get-FileHash -Algorithm SHA256 -LiteralPath '.\computer-host-lan-v1.1.0-beta.4-windows-x64-unsigned-setup.exe'
 ```
 
 Compare the full hash with the corresponding manifest entry. Stop on mismatch. Windows packages are unsigned; unknown publisher, SmartScreen and Smart App Control may warn or block. A matching checksum is not publisher authentication or a code signature. Do not disable protections to run an untrusted file.
@@ -132,6 +132,8 @@ See [firewall troubleshooting](troubleshooting.md#firewall-and-avahi).
 
 Agents with Host validation (#41) accept IP literals, localhost, the
 computer's own hostname, locally known FQDN and short-name.local.
+Local names are determined at startup; restart the agent after renaming
+the computer or changing its DNS domain.
 If your SmartThings Static host address uses a different DNS alias,
 use the IP address instead or authorize the exact trusted name before
 upgrading. As an administrator, add the following property inside the
