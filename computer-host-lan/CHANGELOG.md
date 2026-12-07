@@ -17,7 +17,7 @@
   maintainer-accepted #41 positive-path/recovery checks. The unauthorized
   mDNS name was not resolved by the hub; no live HTTP 421 was observed.
   See [PR #290](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/290)
-  and the [acceptance record](docs/design/v1.1-beta4-hydra-physical-acceptance.md).
+  and the [acceptance record](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/e1a2d74f6f514f63dfa8c946429e388aeed05d49/computer-host-lan/docs/design/v1.1-beta4-hydra-physical-acceptance.md).
 - The update inventory remains empty; no real update offer or automatic
   agent installation is enabled. Beta.4 is unpublished and not open for
   general tester enrollment. The public channel remains stable 0.4.9.
