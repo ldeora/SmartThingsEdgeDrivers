@@ -199,7 +199,7 @@ function M.fetch_health(host,port)
   return data
 end
 function M.fetch_metrics(host,port) return fetch(host,port,"/v2/metrics") end
-function M.control(host,port,uuid,key,action)
+function M.control(host,port,uuid,key,action,still_allowed)
   if not C.POWER_ACTIONS[action] then return nil,"invalid power action" end
   if not SHA.hmac_hex(key,"") then return nil,"missing/invalid 256-bit control key" end
   local challenge,err,challenge_status=fetch(host,port,"/v2/challenge")
@@ -208,6 +208,10 @@ function M.control(host,port,uuid,key,action)
   local nonce=challenge.nonce
   if type(nonce)~="string" or #nonce~=48 or not nonce:match("^[0-9a-f]+$") then
     return nil,"invalid challenge nonce"
+  end
+  if still_allowed then
+    local allowed,reason=still_allowed()
+    if allowed~=true then return nil,reason or "power command no longer authorized" end
   end
   local path="/v2/power/"..action
   local proof=SHA.hmac_hex(key,"POST\n"..path.."\n"..nonce.."\n")

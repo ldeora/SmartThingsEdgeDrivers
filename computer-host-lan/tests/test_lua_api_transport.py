@@ -139,7 +139,13 @@ class LuaHTTPTransportTests(unittest.TestCase):
             ok,err,status=api.control('127.0.0.1',8765,uuid,key,'shutdown')
             assert(not ok and status==409)
             power_code=202
-            assert(api.control('127.0.0.1',8765,uuid,key,'shutdown'))
+            local before=request_count
+            ok,err,status=api.control('127.0.0.1',8765,uuid,key,'shutdown',
+              function() return false,'local permission changed' end)
+            assert(not ok and err=='local permission changed' and status==nil)
+            assert(request_count==before+1,'challenge only, no POST after revocation')
+            assert(api.control('127.0.0.1',8765,uuid,key,'shutdown',function() return true end))
+            assert(request_count==before+3)
         """)
 
 

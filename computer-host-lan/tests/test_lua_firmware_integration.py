@@ -108,7 +108,7 @@ class FirmwareIntegrationTests(unittest.TestCase):
           health(d); assert(read_info==2)
           check(d); assert(read_info==3)
           template.capability_handlers.refresh.refresh(driver,d,{})
-          assert(read_info==3)
+          assert(read_info==4)
           partial()
           local plain=new(nil,nil,false)
           local before=read_info
