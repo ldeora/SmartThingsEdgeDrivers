@@ -116,8 +116,8 @@ the channel alone does not authorize assignment or invitation.
 
 ## 4. Assign only the approved package
 
-Only after the exact package has been approved for the tester pilot, assign
-that exact driver package version:
+Only after the exact package has been approved for public beta distribution,
+assign that exact driver package version:
 
 ```sh
 smartthings edge:channels:assign <DRIVER_ID> <EXACT_PACKAGE_VERSION> -C <TESTER_CHANNEL_ID>
@@ -177,8 +177,8 @@ the beta.
 
 ## 6. Tester enrollment and installation
 
-Once the maintainer has authorized the exact tester and package, the tester
-uses the invitation as follows:
+Once the public beta channel is open, a participant who chooses to join uses
+the invitation as follows:
 
 1. Open the invitation URL in a browser and sign in to the intended Samsung
    account.
