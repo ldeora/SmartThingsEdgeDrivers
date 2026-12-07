@@ -140,10 +140,10 @@ The intended sequence for a future, explicitly approved pilot is:
 4. Only after the agent check, the maintainer coordinates assignment of the
    exact private beta.4 Edge package through an explicitly supplied channel
    instruction. The public invitation is not a substitute.
-5. With verified marked Linux metadata reporting both WOL and suspend as
-   unsupported, the beta.4 driver is designed to select the
-   computer-host-linux-nowake profile for a new Pi device or request the
-   qualified one-time migration for an existing Linux device. This
+5. With the Linux agent reporting the v1.1 hardware record with both WOL
+   and suspend explicitly unsupported, the beta.4 driver is designed to
+   select the computer-host-linux-nowake profile for a new Pi device or
+   request the qualified one-time migration for an existing Linux device. This
    driver/profile transition has been tested with inert stand-ins on a real
    hub, not yet with a physical Pi. Observe the actual device/profile and
    preserve the existing device identity; do not delete or re-pair it.
