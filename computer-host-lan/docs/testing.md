@@ -1,8 +1,18 @@
 # Volunteer testing checklist
 
-For ordinary PC testing, use [stable v1.0.0 and its matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md). Authorized beta.4 qualification uses exact matching assets from the maintainer or the [versioned beta.4 release page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.4) when explicitly published. The original beta.1 Raspberry Pi pilot remains separate. Selected Raspberry Pi participants must follow the [Stage A pilot checklist](raspberry-pi-pilot.md) instead of the power tests below. Use the matching agent and
-[SmartThings driver](smartthings.md#add-a-computer). This is a practical
-volunteer checklist, not a claim that every test has passed. If the release page is unavailable, use the matching previous published documentation. No special
+For ordinary PC testing, use [stable v1.0.0 and its matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md).
+The v1.1.0-beta.4 candidate is private and unpublished; there is no general
+beta.4 tester enrollment or public beta channel. Only participants explicitly
+authorized by the maintainer may use beta.4 assets and the separately supplied
+private-channel instructions. The public [SmartThings invitation](smartthings.md#add-a-computer)
+is the stable channel, not a beta.4 enrollment link. Never substitute an
+older published guide or installer for a beta.4 candidate.
+The original beta.1 Raspberry Pi pilot remains separate. Existing Pi
+participants must follow the [immutable Stage A pilot guide](raspberry-pi-pilot.md);
+the beta.4 Pi preflight is a separate, maintainer-coordinated procedure
+([Pi beta.4 qualification](beta/PI-BETA4-QUALIFICATION.md)).
+Use the matching agent and SmartThings driver. This is a practical
+qualification checklist, not a claim that every test has passed. No special
 hardware is needed for monitoring; optional power requires physical access.
 Save your work. Do not test unsafe-state or destructive recovery fixtures on
 a working computer.
