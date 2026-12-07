@@ -177,9 +177,11 @@ or temporary storage executable as a workaround. Keep the existing agent,
 identity, credentials and recovery material. A version-matched installer
 must be obtained from the trusted release page, not an ordinary CI build.
 
-The v1.0.0 installer supports `noexec` on `/run` and its bundled temporary
-storage, but the fixed protected executable handoff location under
-`/usr/libexec/computer-host-lan-handoff` must be writable and executable.
+Stable v1.0.0 and the private beta.4 candidate support `noexec` on `/run`
+and their bundled temporary storage, but the fixed protected executable
+handoff location under `/usr/libexec/computer-host-lan-handoff` must be
+writable and executable. Beta.4 remains unpublished; use it only when
+explicitly supplied by the maintainer.
 The following refusal codes distinguish problems:
 
 | Code | What to check |
