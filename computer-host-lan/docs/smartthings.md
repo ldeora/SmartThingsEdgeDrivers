@@ -1,14 +1,16 @@
 # SmartThings setup and device reference
 
 Computer Host LAN uses a SmartThings Edge driver and one agent per computer.
-Install the [Windows](install-windows.md) or [Linux](install-linux.md) agent.
+Choose the stable or beta driver channel below, then install the matching
+[Windows](install-windows.md) or [Linux](install-linux.md) agent.
 The hub and host communicate directly on a trusted LAN; SmartThings still
 uses its own platform services. See [security and privacy](../SECURITY.md).
 
 ## Add a computer
 
-1. Open the [Computer Host LAN channel invitation](https://bestow-regional.api.smartthings.com/invite/1J2Qy7ZkxL20),
-   sign in with your Samsung account, enroll the hub and install **Computer
+1. Choose the [stable invitation](https://bestow-regional.api.smartthings.com/invite/1J2Qy7ZkxL20)
+   for stable v1.0.0, or the [beta tester invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23) for beta.4 (see below),
+   then sign in with your Samsung account, enroll the hub and install **Computer
    Host LAN** under Available Drivers. This is separate from agent installation.
    Do not use the older protocol-v1 Linux Host LAN driver.
 2. With the new computer's agent running, choose **Add device → Scan nearby**
@@ -25,12 +27,12 @@ metrics. Upgrade agents individually and retain existing devices.
 
 ### Driver channels and qualification builds
 
-The invitation above installs the **public stable Edge driver 0.4.9**. It is
-not a beta.4 invitation. The v1.1.0-beta.4 assets remain unpublished; general
-tester enrollment awaits their verified publication. The separate
+The stable invitation installs the **public stable Edge driver 0.4.9**. It is
+not the beta.4 invitation. Do not enroll in the beta until the matching
+prerelease is listed on the [GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases). The separate
 [Computer Host LAN - Beta Testers invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23)
 has been created and verified, and its exact beta.4 package passed the
-maintainer's channel smoke test. For authorized beta.4 testing, enroll the
+maintainer's channel smoke test. For beta.4 testing, enroll the
 intended hub using this beta invitation, install Computer Host LAN from
 that channel and verify driver 0.5.0-beta.4 before upgrading the agent.
 Keep existing devices and their settings. The qualified beta.4 installers
@@ -96,10 +98,10 @@ An existing Linux device can migrate only through the exact migration-capable
 driver version, after verified identity/current-endpoint metadata and the
 final source profile are observed. The no-wake restriction is durable and
 is not automatically reversed by missing or contradictory metadata. These
-migration behaviors are in the private beta.4 qualification candidate; they
+migration behaviors are in beta.4; they
 are not active in the public stable 0.4.9 driver. Existing beta.1 Pi pilot
 participants must not attempt a self-service upgrade; see the
-[beta.4 Pi preflight and coordinated qualification guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/34ad04ce3c45bb683d1555f08edf1ba0e7a9980c/computer-host-lan/docs/beta/PI-BETA4-QUALIFICATION.md).
+[beta.4 Pi preflight and coordinated qualification guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/61cc415c4e6fe0f008ce2811ad82e3978a3aadd8/computer-host-lan/docs/beta/PI-BETA4-QUALIFICATION.md).
 
 ## Agent version and manual updates
 

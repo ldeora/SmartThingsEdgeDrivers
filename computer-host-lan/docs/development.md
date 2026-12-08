@@ -8,9 +8,9 @@ put open design work in issues, not historical narratives in user guides.
 
 ## Current v1.1 qualification status
 
-The v1.1.0-beta.4 candidate is private and unpublished; stable v1.0.0
-remains the public release and Edge driver 0.4.9 remains on the public
-SmartThings channel. The exact beta.4 private package and Linux AMD64
+The v1.1.0-beta.4 candidate has publication-facing guides; the actual
+published status is determined by the verified release record. Stable
+v1.0.0 and Edge 0.4.9 remain on the public stable channel. The exact beta.4 private package and Linux AMD64
 upgrade were accepted on hydra. The maintainer-accepted #193 B1/B2 checks
 and #41 physical Host-validation qualification are recorded in
 [PR #290](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/290)
@@ -21,8 +21,9 @@ The unauthorized mDNS name was not resolved by the hub, so no live HTTP
 The published beta.1 Raspberry Pi Stage A pilot remains immutable.
 Physical beta.4 Pi preflight/upgrade/migration and exact beta.4 Windows
 acceptance remain open; the beta.4 firmware-update inventory is empty and
-no real update offer is qualified. There is no general beta.4 tester
-enrollment or public beta channel. The current status tracker is maintained
+no real update offer is qualified. The separate beta channel and invitation
+have passed the maintainer smoke. External enrollment requires verified
+matching prerelease assets. The current status tracker is maintained
 in [PR #280](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/280).
 
 ## Build and test
@@ -291,9 +292,11 @@ separate. No public assignment or account mutation without explicit approval.
    during preparation of a new candidate. Main's stage describes the
    release version, not the identity of every later CI build. Do not set
    it to published until the exact release is independently verified.
-7. Only after publication and channel approval, assign the previously
-   qualified exact Edge package to public channel; verify separately.
-   Do not repackage the tested driver. Announce both distributions only
+7. For stable releases, only after publication and channel approval, assign
+   the previously qualified exact Edge package to the public stable channel.
+   For opt-in beta.4, the separate beta channel has already passed the
+   maintainer-only assignment and smoke; do not change the stable assignment.
+   Verify the intended channel separately. Do not repackage the tested driver. Announce both distributions only
    when confirmed. Record the actual platform package version separately
    in the qualification issue; never infer public assignment from GitHub.
 

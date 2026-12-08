@@ -162,8 +162,17 @@ class ReleaseVersionTests(unittest.TestCase):
         else:
             self.assertNotIn(release_url, notes)
             self.assertIn(releases_index, notes)
-            self.assertIn("unpublished private candidate", notes.lower())
-            self.assertIn("not open for general tester enrollment", notes.lower())
+            if manifest.get("publication_docs_prepared") is True:
+                self.assertEqual(kind, "beta")
+                normalized = " ".join(notes.lower().split())
+                self.assertIn("do not enroll in the beta until the matching prerelease is listed", normalized)
+                self.assertIn("install the beta driver first", normalized)
+                self.assertIn("embedded stable invitation", normalized)
+                self.assertIn("public opt-in beta", normalized)
+                self.assertNotIn("is now available", normalized)
+            else:
+                self.assertIn("unpublished private candidate", notes.lower())
+                self.assertIn("not open for general tester enrollment", notes.lower())
         self.assertIn("separate", notes.lower())
         for stale in ("planned rc.", "once rc.3 is published"):
             self.assertNotIn(stale.lower(), notes.lower())

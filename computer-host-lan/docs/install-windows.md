@@ -2,21 +2,19 @@
 
 Use the instructions matching the version of the package you downloaded.
 
-The published beta.1 release is for the controlled ARM64 pilot only. The
-beta.4 Windows packages are private, unpublished qualification assets and
-are supplied directly by the maintainer only to authorized participants.
-There is no general beta.4 tester enrollment. See the
-[GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases)
-for actual published downloads. For ordinary Windows installations, use [stable v1.0.0 and its matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md).
+The published beta.1 release is for the controlled ARM64 pilot only.
+For opt-in Windows beta.4 testing, use the matching prerelease on the
+[GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases). Do not enroll until the matching prerelease is
+listed there. Physical beta.4 Windows regression remains open; use a test
+PC with local recovery access. For ordinary Windows installations, use [stable v1.0.0 and its matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md).
 
 ## 1. Prepare and download
 
 Use Windows 11 x64 and a SmartThings hub on the same trusted private LAN.
-For authorized candidate qualification, obtain the exact qualified
+For beta.4 testing, download the exact
 `computer-host-lan-v1.1.0-beta.4-windows-x64-unsigned-setup.exe` and
-`SHA256SUMS.txt` directly from the maintainer. Beta.4 has no published
-GitHub release or downloadable release page at this stage. Do not substitute
-ordinary CI artifacts or an older installer. In PowerShell in the download directory:
+`SHA256SUMS.txt` from the matching beta.4 prerelease on the
+[GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases). Do not substitute ordinary CI artifacts or an older installer. In PowerShell in the download directory:
 
 ```powershell
 Get-FileHash -Algorithm SHA256 -LiteralPath '.\computer-host-lan-v1.1.0-beta.4-windows-x64-unsigned-setup.exe'
@@ -26,16 +24,15 @@ Compare the full hash with the corresponding manifest entry. Stop on mismatch. W
 
 ## 2. Run Setup
 
-For beta.4 qualification, install the driver from the separate
+For beta.4 testing, install the driver from the separate
 [beta tester invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23) first,
-verify existing device operation, and only then upgrade the agent. Windows
+verify existing device operation (if upgrading), and only then upgrade the agent.
+For a fresh installation, install the agent after verifying the beta driver. Windows
 Setup, its installed connection HTML and the fallback ZIP instructions
 retain the embedded stable invitation. Do not follow that link for beta.4.
 If you accidentally return the hub to stable 0.4.9, reinstall Computer Host LAN
 from the beta channel, verify the installed beta.4 driver and check existing
 device monitoring. Do not delete devices or downgrade the agent.
-External enrollment awaits verified release assets.
-
 Run the verified Setup as administrator.
 
 ![Setup welcome page](images/windows-setup/01-welcome.png)
@@ -52,7 +49,8 @@ Run the verified Setup as administrator.
 
 Follow [SmartThings setup](smartthings.md#add-a-computer). Refresh an existing device instead of pairing again.
 
-After a new installation, Setup shows the same steps and the invitation link:
+After a new installation, Setup shows the connection page below. **For beta.4,
+skip its stable-channel link** because you have already installed the beta driver.
 
 ![Connect to SmartThings page](images/windows-setup/04-connect.png)
 
@@ -109,8 +107,10 @@ See [Windows uptime and Fast Startup](troubleshooting.md#uptime-looks-too-long-w
 
 ## PowerShell fallback
 
-Prefer graphical Setup on Windows x64. When public downloads are available,
-if Setup cannot be used during authorized qualification, obtain the exact matching Windows ZIP from the maintainer, verify the ZIP checksum,
+Prefer graphical Setup on Windows x64. If Setup cannot be used, obtain the
+exact matching Windows ZIP from the beta.4 prerelease. Complete beta-channel
+installation first and use this guide rather than the fallback ZIP's embedded
+stable-channel instruction. Verify the ZIP checksum,
 extract it and open Windows PowerShell as Administrator in its directory:
 
 ```powershell
