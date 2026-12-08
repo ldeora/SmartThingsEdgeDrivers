@@ -66,10 +66,10 @@ for the commands below.
 
 ## 3. Run Setup
 
-As your ordinary user (do not prefix the executable with sudo):
+As your ordinary user (do not prefix the executable with sudo), after verifying the download. Use mode 700 rather than only adding execute permission: group- or other-writable installer files are deliberately refused before administrator authorization.
 
 ```sh
-chmod u+x ./computer-host-linux-installer
+chmod 700 ./computer-host-linux-installer
 ./computer-host-linux-installer
 ```
 
