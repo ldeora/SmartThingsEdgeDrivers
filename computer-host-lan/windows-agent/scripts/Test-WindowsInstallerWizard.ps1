@@ -541,7 +541,12 @@ try {
         CaptureWizardPage $window ('04-connect' + $modeSuffix)
 
         ClickWizardButton $window.Handle 'Copy invitation link'
-        WaitForClipboard 'https://bestow-regional.api.smartthings.com/invite/1J2Qy7ZkxL20' 'channel link copying'
+        $manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../release.json') -Raw | ConvertFrom-Json
+        $channel = $manifest.installer_channel
+        if ($channel -notin @('stable', 'beta')) { throw 'Unknown installer channel' }
+        $expectedInvitation = $manifest."smartthings_${channel}_channel".invitation_url
+        if (-not $expectedInvitation) { throw 'Missing installer invitation' }
+        WaitForClipboard $expectedInvitation 'channel link copying'
         ClickWizardButton $window.Handle 'Next'
         if ($MonitoringOnly) {
             WaitForWizardText $window.Handle 'Computer Host LAN is installed' 'monitoring-only skips private key page'

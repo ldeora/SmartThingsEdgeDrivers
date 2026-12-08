@@ -27,6 +27,7 @@
   "linux_reference_baseline": "Gentoo physical rc.5/stable v1.0.0 lifecycle baseline: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217#issuecomment-7364939100; exact beta.4 hydra upgrade, #193 B1/B2 and maintainer-accepted #41 physical qualification: https://github.com/ldeora/SmartThingsEdgeDrivers/pull/290. The unauthorized mDNS name was not resolved by the hub; no live HTTP 421 was observed. Historical rc.4 scope in https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217; historical rc.3 evidence in https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119#issuecomment-7228856669.",
   "windows_agent": "0.3.0-beta.4",
   "windows_power_control": "Opt-in best effort; WOL hardware dependent; beta.4 Windows physical regression remains open. Windows suspend behavior is unchanged from v1.0.0; Modern Standby enforcement remains deferred (#125/#250).",
+  "installer_channel": "beta",
   "smartthings_beta_channel": {
     "name": "Computer Host LAN - Beta Testers",
     "driver_id": "2ab3db0e-3b78-499e-bc3b-bcfa7f62b9f7",

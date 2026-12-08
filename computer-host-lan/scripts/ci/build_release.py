@@ -16,8 +16,10 @@ import zipfile
 
 try:
     from .user_docs import docs_paths, validate_inputs
+    from .generate_installer_channel import check_generated
 except ImportError:  # Direct script invocation
     from user_docs import docs_paths, validate_inputs
+    from generate_installer_channel import check_generated
 
 BASE = Path(__file__).resolve().parents[2]
 VERSION = json.loads((BASE / 'release.json').read_text(encoding='utf-8'))['integration']
@@ -68,6 +70,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--output-dir', required=True, type=Path)
     args = parser.parse_args()
+    check_generated(BASE)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     full = args.output_dir / f'computer-host-lan-v{VERSION}-source.zip'
     guide = args.output_dir / f'computer-host-lan-v{VERSION}-documentation.zip'

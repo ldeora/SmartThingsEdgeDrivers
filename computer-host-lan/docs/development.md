@@ -52,6 +52,7 @@ Linux standalone installer (Go version from release.json; currently
 ```sh
 cd linux-installer
 python3 sync_bundle.py --check
+python3 ../scripts/ci/generate_installer_channel.py --check
 go mod verify
 go test ./...
 go test -race ./...

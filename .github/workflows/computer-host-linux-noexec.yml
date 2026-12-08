@@ -67,6 +67,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -B sync_bundle.py --check
+          python3 -B ../scripts/ci/generate_installer_channel.py --check
           go mod verify
           CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/chl-handoff-test-only" .
           chmod 0700 "$RUNNER_TEMP/chl-handoff-test-only"
@@ -105,6 +106,7 @@ jobs:
           test -z "$(gofmt -l .)"
           go mod verify
           python3 -B sync_bundle.py --check
+          python3 -B ../scripts/ci/generate_installer_channel.py --check
           go test -count=1 ./...
           go vet ./...
           CGO_ENABLED=0 go build -mod=readonly -trimpath -buildvcs=true -o "$RUNNER_TEMP/chl-arm64-NOT-FOR-RELEASE" .

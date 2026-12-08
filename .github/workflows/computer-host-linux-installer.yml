@@ -8,6 +8,7 @@ on:
       - '.github/workflows/computer-host-linux-installer.yml'
       - 'computer-host-lan/scripts/**'
       - 'computer-host-lan/agent/**'
+      - 'computer-host-lan/release.json'
 
 permissions:
   contents: read
@@ -70,7 +71,9 @@ jobs:
       - name: Test embedded bundle generator
         run: python3 -B -m unittest -v test_sync_bundle
       - name: Check generated embedded bundle is current
-        run: python3 -B sync_bundle.py --check
+        run: |
+          python3 -B sync_bundle.py --check
+          python3 -B ../scripts/ci/generate_installer_channel.py --check
       - name: Verify embedded privileged payload matches authoritative source
         run: go test -run 'TestEmbedded' ./...
       - name: Unit tests
