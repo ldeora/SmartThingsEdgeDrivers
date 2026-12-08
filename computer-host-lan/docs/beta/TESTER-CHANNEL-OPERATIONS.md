@@ -1,7 +1,7 @@
 # Computer Host LAN — beta tester channel operations
 
-**Status: channel created and smoke-tested (2026-12-08). External enrollment
-and installer publication remain separate steps.**
+**Status: channel created, smoke-tested and rechecked after GitHub publication
+(2026-12-08). External enrollment remains unreported.**
 
 This is a maintainer runbook for preparing a separate SmartThings Edge Driver
 channel for the publicly shareable v1.1 beta. It is not a tester installation
@@ -71,9 +71,10 @@ for scope and evidence limits. The procedure in §7 was reviewed and merged in [
 The actual beta-channel selection/readback and all six smoke checks have
 since passed on the maintainer's hub; see the
 [channel acceptance record](../design/v1.1-beta4-tester-channel-acceptance.md).
-Invitation distribution and verified installer publication remain separate.
+Verified installer publication is complete; invitation distribution and
+external enrollment remain separate.
 
-The beta.4 candidate is private and unpublished. Its successful hydra
+The [beta.4 prerelease](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.4) is published for opt-in PC testing. Its successful hydra
 qualification in [PR #290](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/290)
 does not qualify physical Raspberry Pi hardware or authorize a Pi upgrade.
 The beta.4 preflight and coordinated-upgrade procedure is documented in the
@@ -291,8 +292,8 @@ behavior on an older driver.
 - Maintainer hub: enrolled; exact installed version and channel verified;
   all six smoke checks PASS.
 - Invitation: created and verified in the CLI listing; [beta invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23). No expiration date was listed. Distribute with matching published assets and tester instructions.
-- External beta.4 enrollment and installer distribution: pending matching
-  publication and tester instructions; Pi upgrade retains its separate gate.
+- External beta.4 enrollment: unreported; matching installer publication and
+  channel readback are complete. Pi upgrade retains its separate gate.
 - Scoped stable-driver return: maintainer-reported PASS; procedure reviewed
   and merged in #293, actual beta-channel smoke PASS. Reverse migration and
   physical Windows/Pi qualification remain separate.

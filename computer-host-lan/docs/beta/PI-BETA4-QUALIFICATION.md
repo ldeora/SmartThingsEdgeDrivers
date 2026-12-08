@@ -10,9 +10,7 @@ maintainer provides explicit, version-matched upgrade authorization.
 The separate v1.1.0-beta.4 beta tester channel and exact driver package
 have passed the maintainer's smoke test. Use the [beta invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23)
 only after the maintainer authorizes the coordinated Pi upgrade. Obtain
-matching assets from the [GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases)
-when the beta.4 prerelease is listed there. Before publication, only the
-maintainer-supplied exact approved preflight assets may be used. Do not
+matching assets from the [beta.4 GitHub prerelease](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.4). Do not
 use the private development channel invitation. Public beta availability
 for PCs does not authorize an upgrade of a Pi pilot.
 
@@ -216,4 +214,4 @@ serial numbers, UUIDs, tokens, keys, room/location labels and raw logs.
 
 This procedure is a controlled qualification aid, not a public support
 claim, general installer guide, release announcement or permission to
-distribute the beta.4 candidate.
+upgrade a Pi without separate authorization.
