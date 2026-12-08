@@ -75,6 +75,14 @@ Only demo/preview or unprivileged test workflows are appropriate for a
 development build. When an authoritative agent/script/unit changes,
 run sync_bundle.py and review the embedded diff in the same commit.
 CI rejects stale payload bytes. Do not edit bundle copies independently.
+For subsequent installers, set the explicit `installer_channel` in `release.json`
+and run `python3 scripts/ci/generate_installer_channel.py` from the project root.
+Commit the generated Go, Inno and connection HTML files together. Stable and
+beta versions must select their matching channel; RC routing is an explicit
+maintainer decision. The Windows fallback README is generated from the same
+selector. Build checks reject drift, invalid metadata or cross-track selection;
+no runtime lookup or channel reassignment is involved. Published beta.4 assets
+retain their historical embedded link; regenerate only for a new candidate.
 Release builds must use the exact CI build flags and clean VCS identity
 rather than treating a local development binary as a distributable.
 Reconcile Linux third-party notices against the actual linked module

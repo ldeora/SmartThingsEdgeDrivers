@@ -15,9 +15,11 @@ from zipfile import ZipFile
 if __package__:
     from .linux_release_metadata import asset_name, target_notices_name, validate_metadata
     from .linux_targets import load_targets
+    from .generate_installer_channel import INVITATION, TEMPLATE, invitation_url, render_generated
 else:
     from linux_release_metadata import asset_name, target_notices_name, validate_metadata
     from linux_targets import load_targets
+    from generate_installer_channel import INVITATION, TEMPLATE, invitation_url, render_generated
 
 
 def validate_bundle(directory: Path, manifest: dict, commit: str) -> None:
@@ -52,6 +54,20 @@ def validate_bundle(directory: Path, manifest: dict, commit: str) -> None:
         for key, value in expected.items():
             if metadata.get(key) != value:
                 raise ValueError(f"Windows BUILD-INFO {key} mismatch: {metadata.get(key)!r} != {value!r}")
+    # Historical manifests predate the channel selector. For the new schema,
+    # verify the selected channel in the assembled source and fallback ZIP.
+    if "installer_channel" in manifest:
+        url = invitation_url(manifest)
+        with ZipFile(directory / f"{name}-source.zip") as archive:
+            template = archive.read(f"{name}/{TEMPLATE}").decode("utf-8").replace("\r\n", "\n")
+            for path, content in render_generated(manifest, template).items():
+                actual = archive.read(f"{name}/{path}").decode("utf-8").replace("\r\n", "\n")
+                if actual != content:
+                    raise ValueError(f"source archive installer channel mismatch: {path}")
+        with ZipFile(directory / f"{name}-windows-x64-unsigned.zip") as archive:
+            readme = archive.read("README.md").decode("utf-8")
+            if INVITATION.findall(readme) != [url]:
+                raise ValueError("Windows fallback invitation mismatch")
     source_name = f"{name}/release.json"
     docs_name = f"computer-host-lan-docs-v{version}/release.json"
     for filename, member in (

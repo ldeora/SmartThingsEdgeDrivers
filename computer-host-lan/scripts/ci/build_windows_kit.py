@@ -111,19 +111,20 @@ Avahi. See the [security model](SECURITY.md).
 1. Check the external release SHA-256 for this ZIP, then extract it.
 2. From the extracted directory run in Windows PowerShell:
    .\\scripts\\Verify-Package.ps1
-3. Open PowerShell as Administrator. Preview, then install:
+3. Use the release-matched SmartThings Edge channel invitation:
+   {channel_url}
+   Sign in, accept, enroll your hub and install Computer Host LAN under
+   Available Drivers if needed. When upgrading, check the existing device
+   with the new driver before upgrading the agent.
+4. Open PowerShell as Administrator. Preview, then install:
    .\\scripts\\Install-WindowsAgent.ps1 -WhatIf -HubIPv4 YOUR_HUB_IPV4
    .\\scripts\\Install-WindowsAgent.ps1 -HubIPv4 YOUR_HUB_IPV4
    Get-Service ComputerHostAgent
    Invoke-RestMethod http://127.0.0.1:8765/v2/info
    Fresh installations require -HubIPv4 or explicit -LocalSubnet (Private only).
    Upgrades keep a validated existing scope and power preference unless explicitly changed.
-4. Use the release-matched SmartThings Edge channel invitation (for beta or
-   release-candidate testing, enroll and install the matching driver first):
-   {channel_url}
-   Sign in, accept, enroll your hub and install Computer Host LAN under Available
-   Drivers. Then use Scan nearby in the SmartThings app.
-   Full instructions: [Install on Windows](docs/install-windows.md).
+5. Refresh the existing device; for a new installation use Scan nearby in
+   the SmartThings app. Full instructions: [Install on Windows](docs/install-windows.md).
 
 ## Optional power (after monitoring is working)
 
