@@ -166,36 +166,40 @@ For permanent retirement rather than reinstall, stop after supported uninstall a
 
 Follow the [Linux configuration instructions](install-linux.md#enable-power-or-wake-on-lan-later) or [Windows Setup instructions](install-windows.md#2-run-setup). Keep working credentials and network scope. A Linux interface pin selects the agent's reported WOL interface, not persistent NIC wake by itself. Disable power in SmartThings too when disabling it on the host.
 
-## v1.1.0-beta.4 and the existing Raspberry Pi pilot
+## v1.1.0-beta.5 candidate and the Raspberry Pi pilot
 
-The opt-in v1.1.0-beta.4 prerelease is a beta test target, not a stable
-upgrade. Use the matching published assets from the
-[beta.4 GitHub prerelease](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.4). For PCs, use the [beta driver-first instructions](smartthings.md#driver-channels-and-qualification-builds)
-before the agent upgrade. Ordinary users should remain on stable v1.0.0
-and public Edge driver 0.4.9.
+The v1.1.0-beta.5 candidate is unpublished and is not open for general
+tester enrollment. The latest published beta remains beta.4; stable v1.0.0
+and public Edge driver 0.4.9 remain the ordinary-use baseline. Wait until
+the matching beta.5 prerelease is listed on the
+[GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases).
+For PCs, use the [beta driver-first instructions](smartthings.md#driver-channels-and-qualification-builds)
+before any beta.5 agent upgrade. Publication and beta-channel assignment
+are separate; verify the exact 0.5.0-beta.5 driver in Available Drivers
+before upgrading an agent.
 
-Existing beta.1 Raspberry Pi Stage A participants must keep their published
-beta.1 agent, existing device and stable public driver unchanged until the
-maintainer provides explicit, version-matched instructions. The
-[beta.1 pilot guide](raspberry-pi-pilot.md) remains immutable. The separate
-[beta.4 Pi qualification guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/61cc415c4e6fe0f008ce2811ad82e3978a3aadd8/computer-host-lan/docs/beta/PI-BETA4-QUALIFICATION.md) currently
-permits read-only preflight and preview only; it does not authorize an
-agent upgrade, driver assignment, power change or rollback.
+The published beta.1 Raspberry Pi Stage A guide remains immutable. A
+coordinated physical beta.4 Raspberry Pi 4 Model B Rev 1.5 monitoring-only
+upgrade and visible no-wake migration passed (#297), with identity and
+control-token continuity plus monitoring observed. Identical preference
+sets were intentional. Direct cloud profile/journal evidence, ordinary
+reboot and optional power were not captured. This evidence does not
+authorize a beta.5 Pi upgrade or general ARM64 distribution. Raspberry Pi
+OS Lite remains a maintainer-coordinated pilot; preserve existing
+installations and wait for explicit, version-matched maintainer
+authorization before any beta.5 Pi change.
 
-If a future physical Pi upgrade is authorized, use the special
-**driver-first** sequence: install the exact migration-capable beta.4 Edge
-package while the existing beta.1 agent is still running, verify that the
-existing device remains online with its full Linux profile and monitoring,
-and only then upgrade the host agent in place using the approved beta.4
-installer. The driver-first order is supported by the real-hub stand-in
-evidence in [PR #282](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/282);
-it does not yet qualify a physical Pi upgrade. Follow the
-[beta.4 Pi qualification guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/61cc415c4e6fe0f008ce2811ad82e3978a3aadd8/computer-host-lan/docs/beta/PI-BETA4-QUALIFICATION.md)
-and wait for explicit, version-matched maintainer authorization before
-doing anything. Do not use a development-channel invitation on your own,
-and do not install an older agent or driver as an improvised rollback.
-Preserve the existing device and state and contact the maintainer if
-anything is uncertain.
+When a future Pi upgrade is explicitly authorized, use the special
+**driver-first** sequence: install the exact migration-capable beta.5 Edge
+package while the existing agent is still running, verify the existing
+device remains online with the expected no-wake profile and monitoring,
+and only then upgrade the host agent in place using the approved beta.5
+installer. The beta.4 physical result is recorded in
+[PR #297](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/297);
+it does not establish beta.5 Pi qualification. Do not use a private
+development-channel invitation, and do not install an older agent or
+driver as an improvised rollback. Preserve the existing device and state
+and contact the maintainer if anything is uncertain.
 
 ## Driver updates
 
