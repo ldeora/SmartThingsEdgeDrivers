@@ -7,10 +7,14 @@ participants should keep the beta.1 agent, the public stable Edge driver
 0.4.9, their device and all installation settings unchanged until the
 maintainer provides explicit, version-matched upgrade authorization.
 
-The v1.1.0-beta.4 candidate is private and unpublished. The separate
-beta tester channel has been created and smoke-tested; external enrollment
-and the matching assets are not yet available. Do not use the
-private development channel invitation for external enrollment.
+The separate v1.1.0-beta.4 beta tester channel and exact driver package
+have passed the maintainer's smoke test. Use the [beta invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23)
+only after the maintainer authorizes the coordinated Pi upgrade. Obtain
+matching assets from the [GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases)
+when the beta.4 prerelease is listed there. Before publication, only the
+maintainer-supplied exact approved preflight assets may be used. Do not
+use the private development channel invitation. Public beta availability
+for PCs does not authorize an upgrade of a Pi pilot.
 
 For the original monitoring-only installation, use the
 [beta.1 Stage A pilot guide](../raspberry-pi-pilot.md). This document covers
@@ -81,9 +85,11 @@ permission checks. Do not alter the system to make a check pass.
 
 ## 4. Verify and preview the exact beta.4 installer
 
-Proceed only after the maintainer supplies the exact approved ARM64 candidate,
+Proceed only after the maintainer confirms the exact approved ARM64 installer,
 its SHA-256 sidecar, build-info JSON and SHA256SUMS.txt, plus the approved
 source commit and installer digest through a trusted communication channel.
+Download these matching files from the beta.4 prerelease when available,
+or use the exact preflight assets supplied by the maintainer.
 The expected installer filename is:
 
 **computer-host-lan-v1.1.0-beta.4-linux-arm64-unsigned-installer**
@@ -140,8 +146,8 @@ Pi upgrade, which remain open gates.
 The intended sequence for a future, explicitly approved physical Pi pilot is:
 
 1. The maintainer confirms the exact beta.4 ARM64 installer digest, package
-   build metadata, tester scope and recovery plan, and assigns the exact
-   beta.4 Edge package to the separate beta tester channel.
+   build metadata, tester scope and recovery plan, and confirms the exact
+   beta.4 Edge package is still assigned to the separate beta tester channel.
 2. The participant accepts the beta invitation, enrolls the intended hub in
    that channel and installs Computer Host LAN from **Available Drivers**.
    Keep the existing beta.1 agent unchanged. Verify the original device

@@ -1,6 +1,6 @@
 # Computer Host LAN — release history
 
-## Unreleased — v1.1.0-beta.4 private qualification
+## v1.1.0-beta.4 — opt-in beta
 
 - Manual Refresh and cached-negative HTTP power commands obtain one
   verified metadata read when needed; recheck authorization before the
@@ -19,8 +19,9 @@
   See [PR #290](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/290)
   and the [acceptance record](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/e1a2d74f6f514f63dfa8c946429e388aeed05d49/computer-host-lan/docs/design/v1.1-beta4-hydra-physical-acceptance.md).
 - The update inventory remains empty; no real update offer or automatic
-  agent installation is enabled. Beta.4 is unpublished and not open for
-  general tester enrollment. The public channel remains stable 0.4.9.
+  agent installation is enabled. The separate beta channel and invitation
+  have passed the maintainer's smoke test. Enroll only when matching assets
+  are listed on GitHub Releases. The public stable channel remains 0.4.9.
   The immutable beta.1 Pi pilot is unchanged; physical beta.4 Pi upgrade/
   migration and exact Windows acceptance remain open. Windows suspend
   behavior is unchanged; Modern Standby enforcement and German Setup are

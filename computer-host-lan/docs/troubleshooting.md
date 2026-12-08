@@ -154,7 +154,7 @@ or publishing Starting. Shutdown and reboot may still be advertised if
 host power is explicitly enabled; Stage A pilot installations keep power
 disabled and must not send remote power commands. Existing beta.1 Pi
 participants must not upgrade or change driver channels without the
-[coordinated beta.4 instructions](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/34ad04ce3c45bb683d1555f08edf1ba0e7a9980c/computer-host-lan/docs/beta/PI-BETA4-QUALIFICATION.md).
+[coordinated beta.4 instructions](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/61cc415c4e6fe0f008ce2811ad82e3978a3aadd8/computer-host-lan/docs/beta/PI-BETA4-QUALIFICATION.md).
 
 ## Sleep or Wake-on-LAN not working
 
@@ -177,11 +177,11 @@ or temporary storage executable as a workaround. Keep the existing agent,
 identity, credentials and recovery material. A version-matched installer
 must be obtained from the trusted release page, not an ordinary CI build.
 
-Stable v1.0.0 and the private beta.4 candidate support `noexec` on `/run`
+Stable v1.0.0 and beta.4 support `noexec` on `/run`
 and their bundled temporary storage, but the fixed protected executable
 handoff location under `/usr/libexec/computer-host-lan-handoff` must be
-writable and executable. Beta.4 remains unpublished; use it only when
-explicitly supplied by the maintainer.
+writable and executable. Use only the matching published release installer;
+for beta.4, follow the separate beta enrollment and download instructions.
 The following refusal codes distinguish problems:
 
 | Code | What to check |
