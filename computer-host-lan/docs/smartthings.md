@@ -45,8 +45,11 @@ If you accidentally return the hub to stable 0.4.9, reinstall Computer Host LAN
 from the beta channel, verify the installed beta driver and check existing
 device monitoring. Do not delete devices or downgrade the agent.
 Do not use the private development channel.
-The published beta.1 Raspberry Pi Stage A pilot continues to use the public
-stable driver and its [immutable pilot guide](raspberry-pi-pilot.md).
+The beta.1 Raspberry Pi Stage A pilot guide remains immutable. One coordinated
+physical beta.4 Pi upgrade passed monitoring-only operation and visible
+no-wake migration (#297). This does not authorize a beta.5 Pi upgrade or
+remote power; keep Pi changes maintainer-coordinated and follow the
+[pilot guide](raspberry-pi-pilot.md).
 
 ## What is measured?
 

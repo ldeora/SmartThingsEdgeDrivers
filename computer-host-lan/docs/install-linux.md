@@ -11,9 +11,8 @@ only after beta.5 is listed. Until then beta.4 remains the latest published
 beta; beta.5 is an unpublished private candidate and is not open for general
 tester enrollment. Keep local recovery access and never substitute ordinary
 CI artifacts.
-The separately published beta.1 Raspberry Pi pilot remains unchanged; follow
-the [immutable pilot guide](raspberry-pi-pilot.md), not general PC
-power-control instructions. The coordinated physical beta.4 Pi monitoring-only
+The beta.1 Raspberry Pi pilot guide remains immutable; follow it rather than
+general PC power-control instructions. The coordinated physical beta.4 Pi monitoring-only
 upgrade and visible no-wake migration passed (#297); ordinary reboot and
 optional power were not captured. Raspberry Pi remains a maintainer-coordinated
 pilot, and this candidate does not authorize a beta.5 Pi upgrade.

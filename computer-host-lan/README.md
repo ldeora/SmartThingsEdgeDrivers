@@ -24,10 +24,12 @@ embedded stable invitation; beta.5 candidate sources generate the beta
 invitation from release metadata across Linux, Windows Setup, installed HTML
 and fallback instructions. See the [channel instructions](docs/smartthings.md#driver-channels-and-qualification-builds).
 Do not use the stable channel for beta testing or substitute CI artifacts.
-The separately published beta.1 Raspberry Pi monitoring-only pilot remains
-unchanged; existing participants must preserve their installation and
-follow the [immutable pilot guide](docs/raspberry-pi-pilot.md) pending explicit
-Pi upgrade authorization. The stable channel remains Edge 0.4.9. GitHub
+The beta.1 Raspberry Pi pilot guide remains immutable. One coordinated
+physical beta.4 upgrade on a Pi 4 passed monitoring-only operation and visible
+no-wake migration (#297); this does not authorize beta.5 Pi upgrades, remote
+power tests or general ARM64 deployment. Existing Pi installations remain
+maintainer-coordinated; follow the [pilot guide](docs/raspberry-pi-pilot.md)
+and await explicit instructions. The stable channel remains Edge 0.4.9. GitHub
 release publication and SmartThings driver assignment are separate actions.
 
 ## Get started
