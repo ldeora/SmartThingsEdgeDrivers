@@ -28,11 +28,11 @@ class PublicBetaPublicationTests(unittest.TestCase):
         for name in ("docs/install-linux.md", "docs/install-windows.md",
                      "docs/smartthings.md", "docs/testing.md"):
             with self.subTest(document=name):
-                content = (BASE / name).read_text(encoding="utf-8")
+                content = " ".join((BASE / name).read_text(encoding="utf-8").split())
                 self.assertIn(BETA_CHANNEL, content)
                 self.assertIn("embedded stable invitation", content)
         for name in ("docs/install-linux.md", "docs/install-windows.md"):
-            content = (BASE / name).read_text(encoding="utf-8")
+            content = " ".join((BASE / name).read_text(encoding="utf-8").split())
             self.assertIn("first,", content)
             self.assertIn("only then upgrade the agent", content)
 

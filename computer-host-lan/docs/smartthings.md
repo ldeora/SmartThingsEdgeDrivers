@@ -35,7 +35,11 @@ intended hub using this beta invitation, install Computer Host LAN from
 that channel and verify driver 0.5.0-beta.4 before upgrading the agent.
 Keep existing devices and their settings. The qualified beta.4 installers
 and Windows fallback instructions contain the embedded stable invitation;
-beta testers must not follow it. Do not use the private development channel.
+beta testers must not follow it.
+If you accidentally return the hub to stable 0.4.9, reinstall Computer Host LAN
+from the beta channel, verify the installed beta.4 driver and check existing
+device monitoring. Do not delete devices or downgrade the agent.
+Do not use the private development channel.
 The published beta.1 Raspberry Pi Stage A pilot continues to use the public
 stable driver and its [immutable pilot guide](raspberry-pi-pilot.md).
 
