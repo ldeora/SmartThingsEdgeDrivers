@@ -113,7 +113,7 @@ Make the supplied installer executable for your user and run only the
 read-only live preview:
 
 ~~~sh
-chmod u+x ./computer-host-lan-v1.1.0-beta.4-linux-arm64-unsigned-installer
+chmod 700 ./computer-host-lan-v1.1.0-beta.4-linux-arm64-unsigned-installer
 ./computer-host-lan-v1.1.0-beta.4-linux-arm64-unsigned-installer -live -preview
 ~~~
 

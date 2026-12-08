@@ -730,3 +730,61 @@ func TestProtectedParentFreshModeIgnoresRestrictiveUmask(t *testing.T) {
 		t.Fatalf("fresh protected parent mode or existing-mode preservation failed: %v %q", err, out)
 	}
 }
+
+func TestRunningExecutableMetadataDownloadPermissions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "installer")
+	if err := os.WriteFile(path, []byte("fixture"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		mode os.FileMode
+		want string
+	}{
+		{"group writable download after chmod u+x", 0o764, "group or other writable"},
+		{"other writable download", 0o702, "group or other writable"},
+		{"not executable", 0o600, "not executable"},
+		{"private executable", 0o700, ""},
+		{"ordinary executable", 0o744, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := os.Chmod(path, tc.mode); err != nil {
+				t.Fatal(err)
+			}
+			info, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			st, err := validateRunningExecutableMetadata(info, os.Getuid())
+			if tc.want == "" {
+				if err != nil || st == nil {
+					t.Fatalf("safe executable refused: %v", err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), tc.want) || st != nil {
+				t.Fatalf("unsafe executable not refused with expected diagnostic: %v", err)
+			}
+		})
+	}
+	// The same file is accepted after correcting the mode, not by weakening
+	// the guard or selecting a different elevation provider.
+	if err := os.Chmod(path, 0o764); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := validateRunningExecutableMetadata(info, os.Getuid()); err == nil {
+		t.Fatal("group-writable executable accepted")
+	}
+	if err := os.Chmod(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	info, err = os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := validateRunningExecutableMetadata(info, os.Getuid()); err != nil {
+		t.Fatalf("corrected executable refused: %v", err)
+	}
+}

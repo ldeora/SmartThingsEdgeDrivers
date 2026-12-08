@@ -66,16 +66,15 @@ for the commands below.
 
 ## 3. Run Setup
 
-As your ordinary user (do not prefix the executable with sudo):
+As your ordinary user (do not prefix the executable with sudo), after verifying the download. Use mode 700 rather than only adding execute permission: group- or other-writable installer files are deliberately refused before administrator authorization. If your download is on a USB stick or network share that cannot enforce Unix file modes, copy it into a private directory on an executable local Linux filesystem (for example under your home directory) and verify its checksum there before setting mode 700.
 
 ```sh
-chmod u+x ./computer-host-linux-installer
+chmod 700 ./computer-host-linux-installer
 ./computer-host-linux-installer
 ```
 
 The full-screen terminal interface keeps setup, review and literal consent together; the actual administrator prompt appears on the ordinary terminal. On completion, review the structured result before exiting. A clean host opens setup directly. On an existing installation choose
-**1 — Upgrade**; for retained data choose **1 — Install / reinstall**. Confirm or enter
-your hub's IPv4, or choose it later. Leave remote power at its default for
+**1 — Upgrade**; for retained data choose **1 — Install / reinstall**. Fresh setup offers hub discovery, manual IPv4 entry or choosing later. An existing installation skips hub selection: no hub IP is needed for an upgrade or repair. The installer does not store a hub address or change the existing SmartThings association. Leave remote power at its default for
 initial monitoring; an existing power preference is retained unless changed.
 Review the plan and type **INSTALL** (or **REUSE** for eligible retained rc.2 state) only if you agree to the changes. The
 wizard then requests administrator authorization. You can cancel before

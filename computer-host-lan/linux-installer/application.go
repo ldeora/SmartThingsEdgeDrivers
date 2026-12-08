@@ -52,7 +52,7 @@ func (m preparingScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m preparingScreen) View() tea.View {
 	v := tea.NewView(m.frame.render("SETUP", []detailRow{
-		{"Searching for SmartThings hubs...", "header"},
+		{"Preparing installation...", "header"},
 		{"Checking the local installation and network.", "normal"},
 	}, "Preparing setup", "Esc Back | Ctrl+C Exit"))
 	v.AltScreen = true
@@ -276,7 +276,7 @@ func runMaintenanceApplication(api apiClient, info apiInspect, reader io.Reader,
 		if (action == "install") == fresh.Installation.Detected {
 			return nil, fmt.Errorf("installation state changed; start setup again")
 		}
-		s := newLiveSelection(api, fresh, discoverHubs())
+		s := newLiveSelection(api, fresh, hubsForInstall(fresh, discoverHubs))
 		s.requestedAction = action
 		s.firewalldActive = firewalldRunning()
 		return s, nil
