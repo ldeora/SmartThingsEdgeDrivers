@@ -160,7 +160,11 @@ smartthings edge:channels:invites
 Inspect the prompts and generated sharing configuration. Choose the options
 that match the intended public beta audience and the Computer Host LAN driver.
 
-The resulting invitation URL is the channel's shareable enrollment link. For
+The resulting invitation URL is the channel's shareable enrollment link.
+The 2026-12-08 CLI readback confirms the
+[Computer Host LAN - Beta Testers invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23)
+is associated with the separate beta channel; no expiration date was listed.
+The original stable invitation remains unchanged. For
 this public beta, it may be published in the SmartThings Community, Reddit,
 the project README or release announcement. Anyone holding the link can
 accept it with a Samsung account and enroll an eligible hub, subject to the
@@ -194,7 +198,9 @@ the invitation as follows:
    install the driver from the beta tester channel once. This initial
    installation is required because the hub is newly joining this channel.
    Keep the existing host agent unchanged for this driver-first compatibility
-   check.
+   check. The qualified beta.4 installers and Windows fallback instructions
+   still contain the original stable invitation. Beta testers must use the
+   separate beta invitation above, not the embedded installer invitation.
 5. Verify the existing device identity, monitoring and expected profile with
    the existing agent. The legacy agent must not trigger an unintended
    hardware-profile migration.
@@ -284,7 +290,7 @@ behavior on an older driver.
 - Separate beta tester channel: created, exact beta.4 package assigned.
 - Maintainer hub: enrolled; exact installed version and channel verified;
   all six smoke checks PASS.
-- Invitation: shareable link still to be supplied and recorded.
+- Invitation: created and verified in the CLI listing; [beta invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23). No expiration date was listed. Distribute with matching published assets and tester instructions.
 - External beta.4 enrollment and installer distribution: pending matching
   publication and tester instructions; Pi upgrade retains its separate gate.
 - Scoped stable-driver return: maintainer-reported PASS; procedure reviewed
