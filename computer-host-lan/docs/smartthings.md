@@ -26,10 +26,20 @@ metrics. Upgrade agents individually and retain existing devices.
 ### Driver channels and qualification builds
 
 The invitation above installs the **public stable Edge driver 0.4.9**. It is
-not a beta.4 invitation. The v1.1.0-beta.4 candidate remains private and
-unpublished, with no general tester enrollment. Authorized beta.4 participants
-must use the exact private-channel instructions supplied by the maintainer;
-do not enroll a production hub through an unrelated development invitation.
+not a beta.4 invitation. The v1.1.0-beta.4 assets remain unpublished; general
+tester enrollment awaits their verified publication. The separate
+[Computer Host LAN - Beta Testers invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23)
+has been created and verified, and its exact beta.4 package passed the
+maintainer's channel smoke test. For authorized beta.4 testing, enroll the
+intended hub using this beta invitation, install Computer Host LAN from
+that channel and verify driver 0.5.0-beta.4 before upgrading the agent.
+Keep existing devices and their settings. The qualified beta.4 installers
+and Windows fallback instructions contain the embedded stable invitation;
+beta testers must not follow it.
+If you accidentally return the hub to stable 0.4.9, reinstall Computer Host LAN
+from the beta channel, verify the installed beta.4 driver and check existing
+device monitoring. Do not delete devices or downgrade the agent.
+Do not use the private development channel.
 The published beta.1 Raspberry Pi Stage A pilot continues to use the public
 stable driver and its [immutable pilot guide](raspberry-pi-pilot.md).
 

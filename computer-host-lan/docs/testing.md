@@ -2,12 +2,16 @@
 
 For ordinary PC testing, use [stable v1.0.0 and its matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md).
 The v1.1.0-beta.4 candidate is private and unpublished; there is no general
-beta.4 tester enrollment or public beta channel. See the
+beta.4 tester enrollment yet. The separate beta channel has passed
+its maintainer smoke test. See the
 [GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases)
 for actual published downloads. Only participants explicitly
 authorized by the maintainer may use beta.4 assets and the separately supplied
-private-channel instructions. The public [SmartThings invitation](smartthings.md#add-a-computer)
-is the stable channel, not a beta.4 enrollment link. Never substitute an
+beta-channel instructions. The separate
+[beta tester invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23)
+is verified, but external enrollment awaits release assets. The embedded
+stable invitation in the beta.4 installers is not the beta invitation.
+Follow the driver-first order in [SmartThings setup](smartthings.md#driver-channels-and-qualification-builds). Never substitute an
 older published guide or installer for a beta.4 candidate.
 The original beta.1 Raspberry Pi pilot remains separate. Existing Pi
 participants must follow the [immutable Stage A pilot guide](raspberry-pi-pilot.md);
@@ -39,7 +43,7 @@ a working computer.
 ## Additional beta.4 checks — authorized participants only
 
 These checks apply only after the maintainer has supplied the exact beta.4
-assets and private-channel instructions. They are not an invitation to enroll
+assets and beta-channel instructions. They are not an invitation to enroll
 a hub or install an unpublished candidate.
 
 | Area | Expected result / qualification boundary |

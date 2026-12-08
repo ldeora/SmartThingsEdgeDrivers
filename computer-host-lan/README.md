@@ -11,9 +11,14 @@ Releases and is not open for general tester enrollment. See the
 [GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases)
 for actual published downloads. Ordinary PC users
 should use the [stable v1.0.0 release and matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md).
-For authorized beta.4 qualification, obtain the exact assets and channel
-instructions directly from the maintainer. Do not substitute ordinary CI
-artifacts or use the public stable channel as a beta channel.
+For authorized beta.4 qualification, obtain the exact assets from the
+maintainer. The separate [beta tester invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23)
+has been created and smoke-tested on the maintainer's hub. General external
+enrollment awaits matching release assets and instructions. Enroll using
+that beta invitation and install the beta driver before the agent; do not
+follow the stable invitation embedded in the qualified beta.4 installers.
+Do not substitute ordinary CI artifacts or use the public stable channel
+as a beta channel.
 The separately published beta.1 Raspberry Pi monitoring-only pilot remains
 unchanged; existing participants must preserve their installation and
 follow the [immutable pilot guide](docs/raspberry-pi-pilot.md). The public

@@ -26,6 +26,16 @@ Compare the full hash with the corresponding manifest entry. Stop on mismatch. W
 
 ## 2. Run Setup
 
+For beta.4 qualification, install the driver from the separate
+[beta tester invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23) first,
+verify existing device operation, and only then upgrade the agent. Windows
+Setup, its installed connection HTML and the fallback ZIP instructions
+retain the embedded stable invitation. Do not follow that link for beta.4.
+If you accidentally return the hub to stable 0.4.9, reinstall Computer Host LAN
+from the beta channel, verify the installed beta.4 driver and check existing
+device monitoring. Do not delete devices or downgrade the agent.
+External enrollment awaits verified release assets.
+
 Run the verified Setup as administrator.
 
 ![Setup welcome page](images/windows-setup/01-welcome.png)

@@ -169,7 +169,8 @@ Follow the [Linux configuration instructions](install-linux.md#enable-power-or-w
 ## v1.1.0-beta.4 and the existing Raspberry Pi pilot
 
 The v1.1.0-beta.4 candidate is private and unpublished. It is not a general
-upgrade target and there is no public beta.4 enrollment channel. Ordinary
+upgrade target. The separate beta channel has passed its smoke test, but
+external enrollment and matching assets are not yet available. Ordinary
 users should remain on stable v1.0.0 and public Edge driver 0.4.9.
 
 Existing beta.1 Raspberry Pi Stage A participants must keep their published
