@@ -1,7 +1,7 @@
 # Computer Host LAN — beta tester channel operations
 
-**Status: preparation only. This document does not create a channel, assign a
-driver, issue an invitation, authorize a tester, or authorize a beta upgrade.**
+**Status: channel created and smoke-tested (2026-12-08). External enrollment
+and installer publication remain separate steps.**
 
 This is a maintainer runbook for preparing a separate SmartThings Edge Driver
 channel for the publicly shareable v1.1 beta. It is not a tester installation
@@ -17,7 +17,7 @@ The intended arrangement is:
 | --- | --- | --- |
 | Existing public channel | Public stable v1.0.0 / Edge driver 0.4.9 | Leave its assignment and invitation unchanged. Never assign a v1.1 candidate here. |
 | Existing private development channel | Maintainer's hydra and internal stand-in qualification | Keep internal. Do not share its invitation or use it for external testers. |
-| **Computer Host LAN - Beta Testers** | A separate, publicly shareable invitation-based channel for the v1.1 beta | Create only after the prerequisites below are satisfied. Keep it limited to this integration. |
+| **Computer Host LAN - Beta Testers** | A separate, publicly shareable invitation-based channel for the v1.1 beta | Created and qualified with Computer Host LAN only; keep it limited to this integration. |
 
 A channel has an active driver package version. Once a newer package is
 uploaded and made available in that channel, SmartThings Cloud automatically
@@ -67,10 +67,11 @@ All of the following are required before an external tester is enrolled:
 The planned beta.4 → public stable 0.4.9 → beta.4 round trip completed
 successfully on the maintainer's hub, covering baseline, stable operation
 and return to beta.4. See the [acceptance record](../design/v1.1-beta4-stable-driver-return-acceptance.md)
-for scope and evidence limits. The procedure in §7 is ready for independent
-review. Before sharing the invitation, verify the channel-selection and
-installed-version readback on the maintainer's hub using the actual new
-beta channel. This does not require repeating the full physical test.
+for scope and evidence limits. The procedure in §7 was reviewed and merged in [#293](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/293).
+The actual beta-channel selection/readback and all six smoke checks have
+since passed on the maintainer's hub; see the
+[channel acceptance record](../design/v1.1-beta4-tester-channel-acceptance.md).
+Invitation distribution and verified installer publication remain separate.
 
 The beta.4 candidate is private and unpublished. Its successful hydra
 qualification in [PR #290](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/290)
@@ -93,22 +94,26 @@ A minimal channel definition is:
 {
   "name": "Computer Host LAN - Beta Testers",
   "description": "Public invitation-based beta channel for Computer Host LAN v1.1; users may enroll their SmartThings hubs by accepting the shared-channel invitation.",
-  "type": "DRIVER"
+  "type": "DRIVER",
+  "termsOfServiceUrl": "https://example.org/replace-with-your-terms"
 }
 ```
 
-Create the channel from that file:
+Replace the example URL with the intended nonempty URL before using the
+file. Create the channel from that file, or use the tested interactive
+command `smartthings edge:channels:create`:
 
 ```sh
 smartthings edge:channels:create -i computer-host-lan-beta-testers-channel.json
 ```
 
 Because this command uses an input file, the CLI submits the supplied JSON
-rather than prompting for missing fields. The `termsOfServiceUrl` property is
-optional; SmartThings describes it as a link to terms you want users to accept
-before accessing the channel. No separate terms page is defined for this
-public beta, so the example intentionally omits it. Add the property only if
-you later decide to present an actual terms page.
+rather than prompting for missing fields. On 2026-12-08, the API rejected
+omission of `termsOfServiceUrl` with HTTP 400: `Channel terms of service must
+not be empty`. Interactive creation succeeded with a nonempty URL. The JSON
+example includes the field to avoid the observed error; the corrected JSON
+form has not itself been rerun. Use the actual intended URL, not the example.
+A URL accepted by the API does not establish that its contents are legal terms.
 
 Record the returned channel ID in the maintainer's private records, not in
 this repository. Verify the channel name and type before proceeding. Creating
@@ -236,9 +241,11 @@ migration-journal reset.
 The maintainer reported a successful driver-only return from private Edge
 0.5.0-beta.4 to public stable 0.4.9 and back, using hydra and the two
 no-wake stand-ins. See the [acceptance record](../design/v1.1-beta4-stable-driver-return-acceptance.md).
-The following procedure is for that limited scope, pending review and the
-new beta channel smoke test. It is not an agent downgrade or reverse
-profile migration procedure.
+The following procedure is for that limited scope. Review and merge of #293
+and the actual beta-channel selection smoke are complete. A full return
+round trip was performed from the private development channel, not repeated
+from the new beta channel. This is not an agent downgrade or reverse profile
+migration procedure.
 
 1. Record the current installed driver version, device pages, preferences
    and routine references. Keep the existing agent and device identity.
@@ -274,12 +281,15 @@ behavior on an older driver.
 
 - Public stable channel: unchanged.
 - Private development channel: unchanged and internal.
-- Separate beta tester channel: not yet created.
-- Beta.4 assignment to a tester channel: not authorized.
-- Invitation creation or distribution: not yet authorized; when created, the
-  link is intended for public sharing.
-- External beta.4 enrollment or Pi upgrade: not authorized.
-- Scoped stable-driver return: maintainer-reported PASS; procedure pending independent review and actual beta-channel smoke test. Reverse migration and physical Windows/Pi qualification remain separate.
+- Separate beta tester channel: created, exact beta.4 package assigned.
+- Maintainer hub: enrolled; exact installed version and channel verified;
+  all six smoke checks PASS.
+- Invitation: shareable link still to be supplied and recorded.
+- External beta.4 enrollment and installer distribution: pending matching
+  publication and tester instructions; Pi upgrade retains its separate gate.
+- Scoped stable-driver return: maintainer-reported PASS; procedure reviewed
+  and merged in #293, actual beta-channel smoke PASS. Reverse migration and
+  physical Windows/Pi qualification remain separate.
 
 This runbook prepares the channel workflow only. It does not publish a
 release, change a SmartThings account, enroll a hub or authorize physical

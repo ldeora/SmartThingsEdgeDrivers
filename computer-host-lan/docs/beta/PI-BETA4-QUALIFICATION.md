@@ -8,7 +8,8 @@ participants should keep the beta.1 agent, the public stable Edge driver
 maintainer provides explicit, version-matched upgrade authorization.
 
 The v1.1.0-beta.4 candidate is private and unpublished. The separate
-beta tester channel is planned but has not yet been created. Do not use the
+beta tester channel has been created and smoke-tested; external enrollment
+and the matching assets are not yet available. Do not use the
 private development channel invitation for external enrollment.
 
 For the original monitoring-only installation, use the
