@@ -9,7 +9,7 @@ put open design work in issues, not historical narratives in user guides.
 ## Current v1.1 qualification status
 
 The v1.1.0-beta.4 opt-in prerelease was published on 2026-12-08; see the
-[verified publication record](design/v1.1-beta4-publication-checklist.md). Stable
+[verified publication record](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/v1.1/development/computer-host-lan/docs/design/v1.1-beta4-publication-checklist.md). Stable
 v1.0.0 and Edge 0.4.9 remain on the public stable channel. The exact beta.4 private package and Linux AMD64
 upgrade were accepted on hydra. The maintainer-accepted #193 B1/B2 checks
 and #41 physical Host-validation qualification are recorded in

@@ -2,7 +2,7 @@
 
 ## v1.1.0-beta.4 — opt-in beta published 2026-12-08 UTC
 
-[Published prerelease](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.4) · [Publication record](docs/design/v1.1-beta4-publication-checklist.md)
+[Published prerelease](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.4) · [Publication record](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/v1.1/development/computer-host-lan/docs/design/v1.1-beta4-publication-checklist.md)
 
 - Manual Refresh and cached-negative HTTP power commands obtain one
   verified metadata read when needed; recheck authorization before the
