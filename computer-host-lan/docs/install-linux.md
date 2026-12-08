@@ -6,15 +6,14 @@ or ordinary CI artifact.
 
 For ordinary PC installations, use [stable v1.0.0 and its matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md).
 For opt-in v1.1.0-beta.4 testing, use the matching prerelease on the
-[GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases). Do not enroll in the beta until the matching
-prerelease is listed there. Keep local recovery access.
+[beta.4 GitHub prerelease](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.4). Keep local recovery access.
 The separately published beta.1 Raspberry Pi pilot remains unchanged; follow
 the [immutable pilot guide](raspberry-pi-pilot.md), not general PC
 power-control instructions. For the separate beta.4 Pi preflight, see
 [Pi beta.4 qualification](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/61cc415c4e6fe0f008ce2811ad82e3978a3aadd8/computer-host-lan/docs/beta/PI-BETA4-QUALIFICATION.md).
 
 The published rc.3 and rc.4 installers require executable `/run` for the
-privileged handoff. Stable v1.0.0 and the beta.4 candidate support `noexec`
+privileged handoff. Stable v1.0.0 and the beta.4 prerelease support `noexec`
 on `/run` and temporary storage; the protected staging location under
 `/usr/libexec` must still be writable and executable. See
 [filesystem troubleshooting](troubleshooting.md#linux-installer-filesystem-refusal).
@@ -29,7 +28,7 @@ forward the agent port to the Internet. See
 [Avahi and firewall troubleshooting](troubleshooting.md#firewall-and-avahi)
 for distribution-specific instructions. See the [support table](../README.md#platforms-and-requirements).
 
-Stable v1.0.0 and the beta.4 candidate support normal `noexec` mounts on
+Stable v1.0.0 and the beta.4 prerelease support normal `noexec` mounts on
 `/run` and temporary storage (e.g. `/tmp`). Keep those mount policies in
 place. The privileged installer instead needs protected, writable,
 executable storage under `/usr/libexec`, including for status and recovery. Managed agent paths must have real root-owned parent
@@ -52,7 +51,7 @@ device monitoring. Do not delete devices or downgrade the agent.
 For beta.4 testing, download the exact
 `computer-host-lan-v1.1.0-beta.4-linux-x64-unsigned-installer` and
 `SHA256SUMS.txt` from the matching beta.4 prerelease on the
-[GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases). Do not substitute ordinary CI artifacts or an older installer.
+[beta.4 GitHub prerelease](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.4). Do not substitute ordinary CI artifacts or an older installer.
 Place the qualified x64 files into a private download directory. From that directory run:
 
 ```sh

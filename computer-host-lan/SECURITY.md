@@ -2,7 +2,7 @@
 
 Computer Host LAN is designed for a trusted private LAN, not an Internet-facing
 service. These are the current protocol-v2 guarantees and limitations. Use the
-[published stable v1.0.0 release and matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md) for ordinary PC installations. For opt-in v1.1.0-beta.4 testing, use the matching prerelease on the [GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases) and the [separate beta channel](docs/smartthings.md#driver-channels-and-qualification-builds). Do not enroll before the matching prerelease is listed there. Keep local recovery access and do not test on a critical host. The separately published beta.1 Raspberry Pi pilot remains unchanged; selected participants follow the [pilot guide](docs/raspberry-pi-pilot.md). Do not replace an existing pilot installation with development artifacts.
+[published stable v1.0.0 release and matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md) for ordinary PC installations. For opt-in v1.1.0-beta.4 testing, use the matching prerelease on the [beta.4 GitHub prerelease](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.4) and the [separate beta channel](docs/smartthings.md#driver-channels-and-qualification-builds). Keep local recovery access and do not test on a critical host. The separately published beta.1 Raspberry Pi pilot remains unchanged; selected participants follow the [pilot guide](docs/raspberry-pi-pilot.md). Do not replace an existing pilot installation with development artifacts.
 
 ## Network and data
 
