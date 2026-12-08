@@ -110,8 +110,8 @@ participants must not attempt a self-service upgrade; see the
 
 The v1.1 profiles include SmartThings' standard firmwareUpdate capability.
 It reports the agent's verified installed version and any eligible version
-in the driver's packaged publication inventory. The beta.4 publication and beta.5 candidate
-inventory are intentionally empty, so the current and available versions
+in the driver's packaged publication inventory. The beta.5 candidate inventory is intentionally empty; the published beta.4
+inventory was also intentionally empty, so the current and available versions
 match and updateAvailable is false; no update offer is expected.
 
 This capability is not an automatic updater. The driver does not download

@@ -8,14 +8,14 @@ beta; beta.5 is an unpublished private candidate and is not open for general
 tester enrollment. The separate
 [beta tester invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23)
 is the beta channel; beta.5 installers generate this invitation from
-release metadata. Follow the driver-first order in
+release metadata. The published beta.4 installers retain the embedded stable
+invitation; beta.5 generated sources select the beta invitation. Follow the driver-first order in
 [SmartThings setup](smartthings.md#driver-channels-and-qualification-builds).
 Never substitute ordinary CI artifacts or an older installer.
 The original beta.1 Raspberry Pi pilot remains separate. The coordinated
 physical beta.4 Pi monitoring-only upgrade and visible no-wake migration
 passed (#297); ordinary reboot and optional power were not captured.
-Existing Pi participants must follow the [immutable Stage A pilot guide]
-(raspberry-pi-pilot.md); beta.5 Pi changes remain maintainer-coordinated
+Existing Pi participants must follow the [immutable Stage A pilot guide](raspberry-pi-pilot.md); beta.5 Pi changes remain maintainer-coordinated
 and require explicit authorization.
 Use the matching agent and SmartThings driver. This is a practical
 qualification checklist, not a claim that every test has passed. No special
