@@ -2,13 +2,12 @@
 
 For ordinary PC testing, use [stable v1.0.0 and its matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md).
 For opt-in beta.4 testing, obtain the matching prerelease on the
-[GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases). Do not enroll until the matching prerelease
-is listed there. The separate
+[beta.4 GitHub prerelease](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.4). The separate
 [beta tester invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23)
 has passed the maintainer's channel smoke test. The embedded
 stable invitation in the beta.4 installers is not the beta invitation.
 Follow the driver-first order in [SmartThings setup](smartthings.md#driver-channels-and-qualification-builds). Never substitute an
-older published guide or installer for a beta.4 candidate.
+older published guide or installer for beta.4.
 The original beta.1 Raspberry Pi pilot remains separate. Existing Pi
 participants must follow the [immutable Stage A pilot guide](raspberry-pi-pilot.md);
 the beta.4 Pi preflight is a separate, maintainer-coordinated procedure

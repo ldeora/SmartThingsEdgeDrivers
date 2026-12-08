@@ -130,7 +130,7 @@ Refresh the existing device and check service health using the commands above. C
 
 ## Firmware version tile shows no update
 
-The v1.1.0-beta.4 candidate reports the verified installed agent version
+The v1.1.0-beta.4 prerelease reports the verified installed agent version
 through SmartThings' firmwareUpdate capability, but its packaged update
 inventory is intentionally empty. The current and available versions
 therefore match and updateAvailable is false; no update offer is expected.

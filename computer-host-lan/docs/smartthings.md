@@ -28,8 +28,7 @@ metrics. Upgrade agents individually and retain existing devices.
 ### Driver channels and qualification builds
 
 The stable invitation installs the **public stable Edge driver 0.4.9**. It is
-not the beta.4 invitation. Do not enroll in the beta until the matching
-prerelease is listed on the [GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases). The separate
+not the beta.4 invitation. Use the matching published assets from the [beta.4 GitHub prerelease](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.4). The separate
 [Computer Host LAN - Beta Testers invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23)
 has been created and verified, and its exact beta.4 package passed the
 maintainer's channel smoke test. For beta.4 testing, enroll the
@@ -107,7 +106,7 @@ participants must not attempt a self-service upgrade; see the
 
 The v1.1 profiles include SmartThings' standard firmwareUpdate capability.
 It reports the agent's verified installed version and any eligible version
-in the driver's packaged publication inventory. The beta.4 candidate's
+in the driver's packaged publication inventory. The beta.4 prerelease's
 inventory is intentionally empty, so the current and available versions
 match and updateAvailable is false; no update offer is expected.
 

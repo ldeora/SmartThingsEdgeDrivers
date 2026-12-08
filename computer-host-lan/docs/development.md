@@ -8,8 +8,8 @@ put open design work in issues, not historical narratives in user guides.
 
 ## Current v1.1 qualification status
 
-The v1.1.0-beta.4 candidate has publication-facing guides; the actual
-published status is determined by the verified release record. Stable
+The v1.1.0-beta.4 opt-in prerelease was published on 2026-12-08; see the
+[verified publication record](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/v1.1/development/computer-host-lan/docs/design/v1.1-beta4-publication-checklist.md). Stable
 v1.0.0 and Edge 0.4.9 remain on the public stable channel. The exact beta.4 private package and Linux AMD64
 upgrade were accepted on hydra. The maintainer-accepted #193 B1/B2 checks
 and #41 physical Host-validation qualification are recorded in
@@ -22,8 +22,8 @@ The published beta.1 Raspberry Pi Stage A pilot remains immutable.
 Physical beta.4 Pi preflight/upgrade/migration and exact beta.4 Windows
 acceptance remain open; the beta.4 firmware-update inventory is empty and
 no real update offer is qualified. The separate beta channel and invitation
-have passed the maintainer smoke. External enrollment requires verified
-matching prerelease assets. The current status tracker is maintained
+have passed the maintainer smoke. Matching prerelease assets and channel assignments are verified;
+external enrollment remains unreported. The current status tracker is maintained
 in [PR #280](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/280).
 
 ## Build and test
@@ -288,7 +288,7 @@ separate. No public assignment or account mutation without explicit approval.
    or replace published assets under the same version.
 6. Record the verified published tag, source commit, UTC publication time,
    URL and manifest digest in release.json last_published, update the
-   published stage and published URL on main, and retain the prior record
+   published stage and published URL on the appropriate development or stable line, and retain the prior record
    during preparation of a new candidate. Main's stage describes the
    release version, not the identity of every later CI build. Do not set
    it to published until the exact release is independently verified.

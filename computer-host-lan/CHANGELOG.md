@@ -1,6 +1,8 @@
 # Computer Host LAN — release history
 
-## v1.1.0-beta.4 — opt-in beta
+## v1.1.0-beta.4 — opt-in beta published 2026-12-08 UTC
+
+[Published prerelease](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.4) · [Publication record](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/v1.1/development/computer-host-lan/docs/design/v1.1-beta4-publication-checklist.md)
 
 - Manual Refresh and cached-negative HTTP power commands obtain one
   verified metadata read when needed; recheck authorization before the
@@ -20,8 +22,8 @@
   and the [acceptance record](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/e1a2d74f6f514f63dfa8c946429e388aeed05d49/computer-host-lan/docs/design/v1.1-beta4-hydra-physical-acceptance.md).
 - The update inventory remains empty; no real update offer or automatic
   agent installation is enabled. The separate beta channel and invitation
-  have passed the maintainer's smoke test. Enroll only when matching assets
-  are listed on GitHub Releases. The public stable channel remains 0.4.9.
+  have passed the maintainer's smoke test. All 13 public assets were
+  verified; the post-publication channel readback matched the approved packages. The public stable channel remains 0.4.9.
   The immutable beta.1 Pi pilot is unchanged; physical beta.4 Pi upgrade/
   migration and exact Windows acceptance remain open. Windows suspend
   behavior is unchanged; Modern Standby enforcement and German Setup are

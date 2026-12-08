@@ -4,8 +4,7 @@ Use the instructions matching the version of the package you downloaded.
 
 The published beta.1 release is for the controlled ARM64 pilot only.
 For opt-in Windows beta.4 testing, use the matching prerelease on the
-[GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases). Do not enroll until the matching prerelease is
-listed there. Physical beta.4 Windows regression remains open; use a test
+[beta.4 GitHub prerelease](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.4). Physical beta.4 Windows regression remains open; use a test
 PC with local recovery access. For ordinary Windows installations, use [stable v1.0.0 and its matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md).
 
 ## 1. Prepare and download
@@ -14,7 +13,7 @@ Use Windows 11 x64 and a SmartThings hub on the same trusted private LAN.
 For beta.4 testing, download the exact
 `computer-host-lan-v1.1.0-beta.4-windows-x64-unsigned-setup.exe` and
 `SHA256SUMS.txt` from the matching beta.4 prerelease on the
-[GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases). Do not substitute ordinary CI artifacts or an older installer. In PowerShell in the download directory:
+[beta.4 GitHub prerelease](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.4). Do not substitute ordinary CI artifacts or an older installer. In PowerShell in the download directory:
 
 ```powershell
 Get-FileHash -Algorithm SHA256 -LiteralPath '.\computer-host-lan-v1.1.0-beta.4-windows-x64-unsigned-setup.exe'

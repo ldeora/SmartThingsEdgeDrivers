@@ -7,8 +7,7 @@ uses its platform services.
 
 **Stable: v1.0.0. Opt-in beta: v1.1.0-beta.4.** For everyday PC use,
 choose [stable v1.0.0 release and matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md).
-For beta testing, use the matching beta.4 prerelease on the [GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases).
-Do not enroll in the beta until the matching prerelease is listed there.
+For beta testing, use the matching beta.4 prerelease on the [beta.4 GitHub prerelease](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.4).
 Windows 11 x64 and Linux x86-64 testers are welcome; physical Windows
 beta.4 qualification is still open. Raspberry Pi OS Lite ARM64 is a
 separate, maintainer-coordinated pilot.
