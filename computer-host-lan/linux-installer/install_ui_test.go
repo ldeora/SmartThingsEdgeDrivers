@@ -323,7 +323,7 @@ func TestInstallationOutcomeUsesIdentityAndPowerChoices(t *testing.T) {
 				text := out.String()
 				for _, phrase := range []string{"refresh", "Scan nearby", "Avahi discovery is not confirmed",
 					"firewalld is active", "Persistent WOL configuration was left unchanged", "-recover",
-					"https://bestow-regional.api.smartthings.com/invite/1J2Qy7ZkxL20",
+					installerChannelInvitation,
 					"Never forward the agent port to the Internet",
 					"pre-install observations, not proof of discovery or connectivity"} {
 					if !strings.Contains(text, phrase) {

@@ -9,15 +9,16 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import re
 from pathlib import Path
 import stat
 import zipfile
 
 try:
     from .user_docs import USER_DOCS, notes_path
+    from .generate_installer_channel import invitation_url, release_kind
 except ImportError:  # Direct script invocation
     from user_docs import USER_DOCS, notes_path
+    from generate_installer_channel import invitation_url, release_kind
 
 ROOT = Path(__file__).resolve().parents[2]
 STAMP = (2026, 11, 16, 12, 0, 0)
@@ -45,17 +46,6 @@ def add_source(entries: dict[str, bytes], target: str, source: Path) -> None:
     entries[target] = source.read_bytes()
 
 
-def release_kind(version: str) -> str:
-    """Return the package stage; fail rather than publish an unknown version."""
-    if re.fullmatch(r"\d+\.\d+\.\d+-beta\.\d+", version):
-        return "beta"
-    if re.fullmatch(r"\d+\.\d+\.\d+-rc\.\d+", version):
-        return "rc"
-    if re.fullmatch(r"\d+\.\d+\.\d+", version):
-        return "stable"
-    raise ValueError(f"Unsupported integration version: {version}")
-
-
 def build(published: Path, output_dir: Path, runtime: str, commit: str) -> Path:
     release = json.loads((ROOT / "release.json").read_text(encoding="utf-8"))
     version = release["integration"]
@@ -65,6 +55,7 @@ def build(published: Path, output_dir: Path, runtime: str, commit: str) -> Path:
         f"{stage}-candidate-v{version}", f"{stage}-published-v{version}"
     ):
         raise ValueError("release_stage is incompatible with integration version")
+    channel_url = invitation_url(release)
     release_label = {"beta": "beta", "rc": "release candidate", "stable": "stable release"}[stage]
     if runtime not in ("win-x64", "win-arm64"):
         raise ValueError("Only win-x64 / win-arm64 builds are supported")
@@ -120,18 +111,20 @@ Avahi. See the [security model](SECURITY.md).
 1. Check the external release SHA-256 for this ZIP, then extract it.
 2. From the extracted directory run in Windows PowerShell:
    .\\scripts\\Verify-Package.ps1
-3. Open PowerShell as Administrator. Preview, then install:
+3. Use the release-matched SmartThings Edge channel invitation:
+   {channel_url}
+   Sign in, accept, enroll your hub and install Computer Host LAN under
+   Available Drivers if needed. When upgrading, check the existing device
+   with the new driver before upgrading the agent.
+4. Open PowerShell as Administrator. Preview, then install:
    .\\scripts\\Install-WindowsAgent.ps1 -WhatIf -HubIPv4 YOUR_HUB_IPV4
    .\\scripts\\Install-WindowsAgent.ps1 -HubIPv4 YOUR_HUB_IPV4
    Get-Service ComputerHostAgent
    Invoke-RestMethod http://127.0.0.1:8765/v2/info
    Fresh installations require -HubIPv4 or explicit -LocalSubnet (Private only).
    Upgrades keep a validated existing scope and power preference unless explicitly changed.
-4. Open the verified SmartThings Edge channel invitation:
-   https://bestow-regional.api.smartthings.com/invite/1J2Qy7ZkxL20
-   Sign in, accept, enroll your hub and install Computer Host LAN under Available
-   Drivers. Then use Scan nearby in the SmartThings app.
-   Full instructions: [Install on Windows](docs/install-windows.md).
+5. Refresh the existing device; for a new installation use Scan nearby in
+   the SmartThings app. Full instructions: [Install on Windows](docs/install-windows.md).
 
 ## Optional power (after monitoring is working)
 

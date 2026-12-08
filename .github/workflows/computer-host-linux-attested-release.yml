@@ -92,6 +92,7 @@ jobs:
           go mod tidy -diff
           python3 -B -m unittest -v test_sync_bundle
           python3 -B sync_bundle.py --check
+          python3 -B ../scripts/ci/generate_installer_channel.py --check
           go test -count=1 ./...
           go vet ./...
           test -z "$(git status --porcelain)"

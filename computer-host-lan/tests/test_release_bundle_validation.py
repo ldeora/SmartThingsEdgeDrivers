@@ -40,6 +40,41 @@ class VersionedBundleTests(unittest.TestCase):
     def test_consistent_bundle(self):
         validate_bundle(self.path, self.manifest, self.commit)
 
+    def test_new_channel_manifest_checks_assembled_sources_and_fallback(self):
+        from scripts.ci.generate_installer_channel import TEMPLATE, PLACEHOLDER, render_generated
+        self.manifest.update({
+            "release_stage": "beta-candidate-v0.5.5-beta.1",
+            "installer_channel": "beta",
+            "smartthings_stable_channel": {
+                "invitation_url": "https://bestow-regional.api.smartthings.com/invite/StableFixture"
+            },
+            "smartthings_beta_channel": {
+                "invitation_url": "https://bestow-regional.api.smartthings.com/invite/BetaFixture"
+            },
+        })
+        prefix = "computer-host-lan-v0.5.5-beta.1/"
+        template = f'<a href="{PLACEHOLDER}">Join</a>\n'
+        rendered = render_generated(self.manifest, template)
+        with ZipFile(self.source, "w") as archive:
+            archive.writestr(prefix + "release.json", json.dumps(self.manifest))
+            archive.writestr(prefix + TEMPLATE, template)
+            for path, content in rendered.items():
+                archive.writestr(prefix + path, content)
+        with ZipFile(self.docs, "w") as archive:
+            archive.writestr("computer-host-lan-docs-v0.5.5-beta.1/release.json",
+                             json.dumps(self.manifest))
+        with ZipFile(self.windows) as archive:
+            metadata = archive.read("BUILD-INFO.json")
+        for track in ("beta", "stable"):
+            with ZipFile(self.windows, "w") as archive:
+                archive.writestr("BUILD-INFO.json", metadata)
+                archive.writestr("README.md", self.manifest[f"smartthings_{track}_channel"]["invitation_url"])
+            if track == "beta":
+                validate_bundle(self.path, self.manifest, self.commit)
+            else:
+                with self.assertRaisesRegex(ValueError, "fallback invitation mismatch"):
+                    validate_bundle(self.path, self.manifest, self.commit)
+
     def test_rejects_wrong_commit_even_if_zips_integrity_is_valid(self):
         with self.assertRaisesRegex(ValueError, "source_commit mismatch"):
             validate_bundle(self.path, self.manifest, "b" * 40)

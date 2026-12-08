@@ -89,6 +89,7 @@ jobs:
           go mod verify
           go mod tidy -diff
           python3 -B sync_bundle.py --check
+          python3 -B ../scripts/ci/generate_installer_channel.py --check
           go test -count=1 ./...
           go vet ./...
           test -z "$(git status --porcelain)"
@@ -247,6 +248,8 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          python scripts/ci/generate_installer_channel.py --check
+          if ($LASTEXITCODE -ne 0) { throw 'Installer channel metadata mismatch' }
           $release = Get-Content release.json -Raw | ConvertFrom-Json
           $iss = Get-Content windows-agent/installer/ComputerHostLAN.iss -Raw
           if (-not $iss.Contains('#define IntegrationVersion "' + $release.integration + '"')) {

@@ -659,7 +659,7 @@ func showInstallationOutcome(w io.Writer, s *liveSelection, req privilegedReques
 		fmt.Fprintln(w, "For first-time onboarding, install the Computer Host LAN Edge driver, then Add device → Scan nearby.")
 	}
 	fmt.Fprintln(w, "If you need the Edge driver, enroll your hub using the channel invitation:")
-	fmt.Fprintln(w, "  https://bestow-regional.api.smartthings.com/invite/1J2Qy7ZkxL20")
+	fmt.Fprintln(w, "  "+installerChannelInvitation)
 	fmt.Fprintln(w, "Keep the hub and computer on a trusted private LAN; allow incoming TCP 8765 (or your configured agent port) from the hub and mDNS where needed. Never forward the agent port to the Internet.")
 	s.showNetworkWarnings(w)
 	fmt.Fprintln(w, "These are pre-install observations, not proof of discovery or connectivity. If warnings appear above, recheck those conditions before relying on Scan nearby.")
