@@ -534,7 +534,7 @@ type liveSelection struct {
 	inspection         apiInspect
 	requestedAction    string // menu repair/upgrade/install intent; empty = existing auto mode
 	hubs               []discoveredHub
-	hubChoice          string // skip, manual, or discovered:<literal IPv4>
+	hubChoice          string // keep, skip, manual, or discovered:<literal IPv4>
 	hubManual          string
 	hubMu              sync.RWMutex // The Review description runs off the UI goroutine.
 	hubConfirmedChoice string
@@ -604,6 +604,8 @@ func (s *liveSelection) hubSnapshot() (choice, ip string) {
 func (s *liveSelection) selectedHub() string {
 	choice, manual := s.hubSnapshot()
 	switch {
+	case choice == "keep":
+		return "Keep existing setup"
 	case choice == "manual":
 		if validHubIPv4(manual) == nil {
 			return manual + " (entered manually)"
@@ -618,6 +620,18 @@ func (s *liveSelection) selectedHub() string {
 		}
 	}
 	return "I'll choose later"
+}
+
+// Existing installations do not need a hub address for an upgrade or repair.
+func (s *liveSelection) skipHubSetup(installing bool) bool {
+	return installing && s.inspection.Installation.Detected
+}
+
+func (s *liveSelection) retainHubSetup() {
+	s.hubChoice = "keep"
+	s.hubManual = ""
+	s.recordHubChoice("keep")
+	s.recordHubManual("")
 }
 
 func defaultHubChoice(hubs []discoveredHub) string {
@@ -765,6 +779,16 @@ func liveFormMode(s *liveSelection, installing bool) *huh.Form {
 
 // Keep one source of truth for both native and framed presentation.
 func liveFormGroups(s *liveSelection, installing bool, reviewChoice *bool) []*huh.Group {
+	skipHub := s.skipHubSetup(installing)
+	powerTitle, reviewGroupTitle := "3. Power control", "4. Review"
+	if skipHub {
+		s.retainHubSetup()
+		powerTitle, reviewGroupTitle = "2. Power control", "3. Review"
+	}
+	hubHelp := "No hub found automatically. Enter its IP address or choose later."
+	if len(s.hubs) > 0 {
+		hubHelp = "A hub found on your network is already selected. Press Enter to continue, or choose another."
+	}
 	nicHelp := "Select the wired Ethernet interface. The persistent policy will be shown before confirmation."
 	if s.wolNIC == "" {
 		nicHelp = "Enter your wired Ethernet interface name (for example enp1s0f0)."
@@ -814,14 +838,14 @@ func liveFormGroups(s *liveSelection, installing bool, reviewChoice *bool) []*hu
 			huh.NewSelect[string]().
 				Key("hub").
 				Title("Which SmartThings hub do you use?").
-				Description("A hub found on your network is already selected. Press Enter to continue, or choose another.").
+				Description(hubHelp).
 				Options(liveHubOptions(s.hubs)...).
 				Validate(func(choice string) error {
 					s.recordHubChoice(choice)
 					return nil
 				}).
 				Value(&s.hubChoice),
-		).Title("2. SmartThings hub"),
+		).Title("2. SmartThings hub").WithHideFunc(func() bool { return skipHub }),
 		huh.NewGroup(
 			huh.NewInput().
 				Key("hub-address").
@@ -836,8 +860,8 @@ func liveFormGroups(s *liveSelection, installing bool, reviewChoice *bool) []*hu
 					return nil
 				}).
 				Value(&s.hubManual),
-		).Title("Hub address").WithHideFunc(func() bool { return s.hubChoice != "manual" }),
-		powerGroup.Title("3. Power control"),
+		).Title("Hub address").WithHideFunc(func() bool { return skipHub || s.hubChoice != "manual" }),
+		powerGroup.Title(powerTitle),
 		huh.NewGroup(
 			huh.NewInput().
 				Key("network").
@@ -869,7 +893,7 @@ func liveFormGroups(s *liveSelection, installing bool, reviewChoice *bool) []*hu
 					}
 					return nil
 				}).Value(reviewChoice),
-		).Title("4. Review"),
+		).Title(reviewGroupTitle),
 	}
 }
 
@@ -962,7 +986,15 @@ func runLiveAccessibleSelection(reader io.Reader, writer io.Writer, s *liveSelec
 	}
 	fmt.Fprintln(writer, "Type back to return to a previous step, or quit to cancel.")
 	scanner := bufio.NewScanner(reader)
-	step := 0
+	firstStep := 0
+	powerHeading := "\n2. Power control"
+	if s.skipHubSetup(installing) {
+		s.retainHubSetup()
+		firstStep = 2
+		powerHeading = "\n1. Power control"
+		fmt.Fprintln(writer, "Existing setup: no hub address is needed for this upgrade or repair.")
+	}
+	step := firstStep
 	for {
 		switch step {
 		case 0:
@@ -985,7 +1017,7 @@ func runLiveAccessibleSelection(reader io.Reader, writer io.Writer, s *liveSelec
 			}
 			fmt.Fprint(writer, "Enter your SmartThings hub IP address: ")
 		case 2:
-			fmt.Fprintln(writer, "\n2. Power control")
+			fmt.Fprintln(writer, powerHeading)
 			fmt.Fprintln(writer, "Monitoring does not require shutdown or restart permissions.")
 			if warning := s.inspection.Hardware.powerWarning(); warning != "" {
 				fmt.Fprintln(writer, "WARNING:", warning)
@@ -1055,7 +1087,7 @@ func runLiveAccessibleSelection(reader io.Reader, writer io.Writer, s *liveSelec
 			}
 			return nil
 		case "back":
-			if step > 0 {
+			if step > firstStep {
 				step--
 			} else {
 				fmt.Fprintln(writer, "Already at the first step.")
@@ -1068,6 +1100,9 @@ func runLiveAccessibleSelection(reader io.Reader, writer io.Writer, s *liveSelec
 			}
 			if step == 1 && s.hubChoice != "manual" {
 				step--
+			}
+			if step < firstStep {
+				step = firstStep
 			}
 			continue
 		}

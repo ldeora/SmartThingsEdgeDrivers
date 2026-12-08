@@ -738,7 +738,7 @@ func runInstallingWizardMode(accessible bool, apiPath string, reader io.Reader, 
 	if action != "" && ((action == "install") == info.Installation.Detected) {
 		return errors.New("installation state changed; start setup again")
 	}
-	hubs := discoverHubs()
+	hubs := hubsForInstall(info, discoverHubs)
 	s := newLiveSelection(api, info, hubs)
 	s.requestedAction = action
 	if accessible {

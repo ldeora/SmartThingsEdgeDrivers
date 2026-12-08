@@ -123,7 +123,7 @@ func TestApplicationSetupRequiresLiteralAfterNativeReview(t *testing.T) {
 		m, _ = appEvent(m, tea.WindowSizeMsg{Width: 110, Height: 40})
 		m, _ = appKey(m, '1')
 		m, prepare := appEvent(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-		if prepare == nil || !strings.Contains(m.View().Content, "Searching for SmartThings hubs") {
+		if prepare == nil || !strings.Contains(m.View().Content, "Preparing installation") {
 			t.Fatal("setup preparation is not a visible command")
 		}
 		m, _ = appEvent(m, prepare())
@@ -131,7 +131,7 @@ func TestApplicationSetupRequiresLiteralAfterNativeReview(t *testing.T) {
 		if !ok || m.done {
 			t.Fatal("setup left the application")
 		}
-		for i := 0; i < 4; i++ {
+		for i := 0; i < 3; i++ {
 			deliverFormMessage(t, wizard.wizard.form, huh.NextField())
 		}
 		if wizard.wizard.form.GetFocusedField().GetKey() != "review" {

@@ -204,6 +204,9 @@ func TestWizardStandardPagesFitEveryWidth(t *testing.T) {
 					if s.inspection.Hardware.allowsNewWOL() {
 						fields = []string{"welcome", "hub", "power", "wol", "review"}
 					}
+					if s.skipHubSetup(installing) {
+						fields = append(fields[:1], fields[2:]...)
+					}
 					m := newWizardScreen(s, installing, mono)
 					m.Update(tea.WindowSizeMsg{Width: 110, Height: 40})
 					for i, field := range fields {
@@ -261,7 +264,11 @@ func TestWizardReviewDefaultAndExplicitCancel(t *testing.T) {
 			_, s := fixtureWizard(t, true)
 			m := newWizardScreen(s, installing, true)
 			m.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
-			for i := 0; i < 4; i++ {
+			steps := 4
+			if s.skipHubSetup(installing) {
+				steps--
+			}
+			for i := 0; i < steps; i++ {
 				deliverFormMessage(t, m.form, huh.NextField())
 			}
 			if m.form.GetFocusedField().GetKey() != "review" || !*m.reviewChoice || s.finished {
@@ -347,5 +354,33 @@ func TestHardwareAwareWizardNavigation(t *testing.T) {
 				t.Fatal("Back reached a hidden field")
 			}
 		})
+	}
+}
+
+func TestUpgradeWizardOmitsHubRegardlessOfDiscovery(t *testing.T) {
+	for _, board := range []string{"pi", "non_pi"} {
+		for _, hubs := range [][]discoveredHub{nil, {{IPv4: "192.168.1.10", Port: 80}}} {
+			_, s := fixtureWizard(t, true)
+			s.inspection.Hardware = hardwareFixture(board)
+			s.hubs = hubs
+			s.hubChoice = defaultHubChoice(hubs)
+			m := newWizardScreen(s, true, true)
+			m.Update(tea.WindowSizeMsg{Width: 110, Height: 40})
+			deliverFormMessage(t, m.form, huh.NextField())
+			if m.form.GetFocusedField().GetKey() != "power" {
+				t.Fatal("upgrade asked for hub instead of power")
+			}
+			view, fits := m.layout.render(m.form)
+			if !fits || !strings.Contains(view, "Step 2 of 3") || strings.Contains(view, "SmartThings hub") {
+				t.Fatalf("unexpected upgrade page: %s", view)
+			}
+			deliverFormMessage(t, m.form, huh.PrevField())
+			if m.form.GetFocusedField().GetKey() != "welcome" {
+				t.Fatal("back navigation entered skipped hub page")
+			}
+			if s.selectedHub() != "Keep existing setup" {
+				t.Fatal("review must disclose retained setup without claiming discovered IP")
+			}
+		}
 	}
 }
