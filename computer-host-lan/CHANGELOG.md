@@ -1,5 +1,27 @@
 # Computer Host LAN — release history
 
+## v1.1.0-beta.5 — unpublished private candidate
+
+The beta.5 candidate is not published and is not open for general tester
+enrollment. The latest published beta remains v1.1.0-beta.4. Do not install
+candidate CI artifacts or enroll until the matching prerelease is listed.
+
+- Linux installer permission diagnostics and existing-install hub-selection
+  bypass are implemented in #298. The original pre-privilege validation is
+  retained; verified downloads require `chmod 700`, and upgrades/repairs no
+  longer prompt for hub discovery or IP entry.
+- #301 derives Linux, Windows Setup, installed HTML and Windows fallback
+  invitations from the explicit `installer_channel` in release.json. Beta.5
+  selects the separate beta invitation; no runtime lookup or channel
+  reassignment occurs.
+- Candidate versions: integration 1.1.0-beta.5; Linux agent and Edge driver
+  0.5.0-beta.5; Windows agent 0.3.0-beta.5. Protocol v2 is unchanged, the
+  migration gate is pinned to the exact beta.5 driver, power remains opt-in,
+  and the update inventory remains empty.
+- Beta.5 is not yet qualified. Exact frozen-source CI, independent
+  verification of all 13 assets and the dedicated pre-publication evidence
+  PR/review remain required. No release or beta-channel assignment is implied.
+
 ## v1.1.0-beta.4 — opt-in beta published 2026-12-08 UTC
 
 [Published prerelease](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.4) · [Publication record](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/v1.1/development/computer-host-lan/docs/design/v1.1-beta4-publication-checklist.md)
@@ -24,10 +46,12 @@
   agent installation is enabled. The separate beta channel and invitation
   have passed the maintainer's smoke test. All 13 public assets were
   verified; the post-publication channel readback matched the approved packages. The public stable channel remains 0.4.9.
-  The immutable beta.1 Pi pilot is unchanged; physical beta.4 Pi upgrade/
-  migration and exact Windows acceptance remain open. Windows suspend
-  behavior is unchanged; Modern Standby enforcement and German Setup are
-  deferred (#287).
+  The immutable beta.1 Pi pilot is unchanged. The coordinated physical
+  beta.4 Raspberry Pi 4 Model B Rev 1.5 monitoring-only upgrade and visible
+  no-wake migration passed (#297); direct cloud profile/journal evidence,
+  ordinary reboot and optional power were not captured. Exact physical
+  Windows regression remains open. Windows suspend behavior is unchanged;
+  Modern Standby enforcement and German Setup are deferred (#287).
 
 ## v1.1.0-beta.2 / beta.3 — historical private qualification
 
