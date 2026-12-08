@@ -130,7 +130,7 @@ Refresh the existing device and check service health using the commands above. C
 
 ## Firmware version tile shows no update
 
-The v1.1.0-beta.4 prerelease reports the verified installed agent version
+The v1.1.0-beta.4 release and beta.5 candidate report the verified installed agent version
 through SmartThings' firmwareUpdate capability, but its packaged update
 inventory is intentionally empty. The current and available versions
 therefore match and updateAvailable is false; no update offer is expected.
@@ -152,9 +152,11 @@ switching profiles is not a supported workaround.
 On a confirmed Pi, Switch On is rejected without sending a magic packet
 or publishing Starting. Shutdown and reboot may still be advertised if
 host power is explicitly enabled; Stage A pilot installations keep power
-disabled and must not send remote power commands. Existing beta.1 Pi
-participants must not upgrade or change driver channels without the
-[coordinated beta.4 instructions](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/61cc415c4e6fe0f008ce2811ad82e3978a3aadd8/computer-host-lan/docs/beta/PI-BETA4-QUALIFICATION.md).
+disabled and must not send remote power commands. The coordinated beta.4 physical Pi monitoring-only upgrade and visible
+no-wake migration passed (#297); ordinary reboot and optional power were not
+captured. No beta.5 Pi upgrade is authorized without explicit maintainer
+coordination. Existing beta.1 pilot participants must preserve their
+installation and follow the [immutable pilot guide](raspberry-pi-pilot.md).
 
 ## Sleep or Wake-on-LAN not working
 
@@ -194,11 +196,11 @@ or temporary storage executable as a workaround. Keep the existing agent,
 identity, credentials and recovery material. A version-matched installer
 must be obtained from the trusted release page, not an ordinary CI build.
 
-Stable v1.0.0 and beta.4 support `noexec` on `/run`
+Stable v1.0.0, beta.4 and the beta.5 candidate support `noexec` on `/run`
 and their bundled temporary storage, but the fixed protected executable
 handoff location under `/usr/libexec/computer-host-lan-handoff` must be
 writable and executable. Use only the matching published release installer;
-for beta.4, follow the separate beta enrollment and download instructions.
+for beta.5, wait until the matching prerelease is published and follow the separate beta enrollment and download instructions.
 The following refusal codes distinguish problems:
 
 | Code | What to check |

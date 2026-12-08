@@ -9,22 +9,27 @@ put open design work in issues, not historical narratives in user guides.
 ## Current v1.1 qualification status
 
 The v1.1.0-beta.4 opt-in prerelease was published on 2026-12-08; see the
-[verified publication record](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/v1.1/development/computer-host-lan/docs/design/v1.1-beta4-publication-checklist.md). Stable
-v1.0.0 and Edge 0.4.9 remain on the public stable channel. The exact beta.4 private package and Linux AMD64
-upgrade were accepted on hydra. The maintainer-accepted #193 B1/B2 checks
-and #41 physical Host-validation qualification are recorded in
-[PR #290](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/290)
+[verified publication record](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/v1.1/development/computer-host-lan/docs/design/v1.1-beta4-publication-checklist.md).
+The v1.1.0-beta.5 candidate is now being prepared on `v1.1/development`
+after the reviewed installer changes in #298 and #301. Its component versions
+are advanced together, but it is not a published or approved release. Stable
+v1.0.0 and Edge 0.4.9 remain on the public stable channel. The exact beta.4
+private package and Linux AMD64 upgrade were accepted on hydra. The
+maintainer-accepted #193 B1/B2 checks and #41 physical Host-validation
+qualification are recorded in [PR #290](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/290)
 and the [hydra evidence record](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/e1a2d74f6f514f63dfa8c946429e388aeed05d49/computer-host-lan/docs/design/v1.1-beta4-hydra-physical-acceptance.md).
 The unauthorized mDNS name was not resolved by the hub, so no live HTTP
 421 was observed.
 
-The published beta.1 Raspberry Pi Stage A pilot remains immutable.
-Physical beta.4 Pi preflight/upgrade/migration and exact beta.4 Windows
-acceptance remain open; the beta.4 firmware-update inventory is empty and
-no real update offer is qualified. The separate beta channel and invitation
-have passed the maintainer smoke. Matching prerelease assets and channel assignments are verified;
-external enrollment remains unreported. The current status tracker is maintained
-in [PR #280](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/280).
+The published beta.1 Raspberry Pi Stage A pilot remains immutable. The
+coordinated physical beta.4 Raspberry Pi 4 Model B Rev 1.5 monitoring-only
+upgrade and visible no-wake migration passed (#297); ordinary reboot and
+optional power were not captured, and direct cloud profile/journal evidence
+was not collected. Exact physical Windows regression remains open. The
+beta.5 update inventory remains empty and no real update offer is qualified.
+The beta channel remains separate from the public stable channel; the
+beta.4 package assignment and external Pi enrollment are confirmed. The
+current status tracker is maintained in [PR #280](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/280).
 
 ## Build and test
 
