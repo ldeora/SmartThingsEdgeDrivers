@@ -172,13 +172,11 @@ def smoke(binary: str, mode: str) -> None:
                 pump_until(b'PTY APP HANDOFF wol')
             else:
                 os.write(master, b'1\r')
-                pump_until(b'Searching for SmartThings hubs')
+                pump_until(b'Preparing installation')
                 pump_until(b'1. Welcome')
-                os.write(master, b'\r')
-                pump_until(b'2. SmartThings hub')
                 power_start = len(collected)
                 os.write(master, b'\r')
-                pump_until(b'3. Power control')
+                pump_until(b'2. Power control')
                 if pi:
                     # Match only this screen's new output. The same safety
                     # statement must appear independently in all three stages.
@@ -191,7 +189,7 @@ def smoke(binary: str, mode: str) -> None:
                     os.write(master, b'\r')
                     time.sleep(0.15)
                     os.write(master, b'\r')
-                pump_until(b'4. Review')
+                pump_until(b'3. Review')
                 if pi:
                     pump_until(warning, since=review_start, rendered_text=True)
                     pump_until(b'existing settings unchanged.', since=review_start,

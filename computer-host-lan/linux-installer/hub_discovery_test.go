@@ -147,3 +147,20 @@ func TestHubReviewSnapshotConcurrentHuhUpdateAndDescription(t *testing.T) {
 		t.Fatalf("last confirmed hub lost: %s", got)
 	}
 }
+
+func TestHubDiscoveryOnlyForFreshInstallation(t *testing.T) {
+	var info apiInspect
+	calls := 0
+	discover := func() []discoveredHub {
+		calls++
+		return []discoveredHub{{IPv4: "192.168.1.10", Port: 80}}
+	}
+	info.Installation.Detected = true
+	if got := hubsForInstall(info, discover); len(got) != 0 || calls != 0 {
+		t.Fatal("existing installation performed hub discovery")
+	}
+	info.Installation.Detected = false
+	if got := hubsForInstall(info, discover); len(got) != 1 || calls != 1 {
+		t.Fatal("fresh installation lost hub discovery")
+	}
+}
