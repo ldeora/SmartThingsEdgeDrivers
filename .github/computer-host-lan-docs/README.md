@@ -21,7 +21,7 @@ notes live in docs/release-notes; the current manifest and qualification
 records carry distinct publication and hardware evidence.
 
 The beta.4 Pi preflight in
-[docs/beta/PI-BETA4-QUALIFICATION.md](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/b6fe796752ba31a62ff27e0f52bb4b0dc319f765/computer-host-lan/docs/beta/PI-BETA4-QUALIFICATION.md)
+[docs/beta/PI-BETA4-QUALIFICATION.md](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/34ad04ce3c45bb683d1555f08edf1ba0e7a9980c/computer-host-lan/docs/beta/PI-BETA4-QUALIFICATION.md)
 is maintainer-coordinated qualification material, not a general user guide.
 It is deliberately excluded from user archives and does not authorize an
 upgrade or tester enrollment.

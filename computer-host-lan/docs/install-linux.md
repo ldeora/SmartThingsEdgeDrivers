@@ -13,7 +13,7 @@ general download or installation authorization.
 The separately published beta.1 Raspberry Pi pilot remains unchanged; follow
 the [immutable pilot guide](raspberry-pi-pilot.md), not general PC
 power-control instructions. For the separate beta.4 Pi preflight, see
-[Pi beta.4 qualification](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/b6fe796752ba31a62ff27e0f52bb4b0dc319f765/computer-host-lan/docs/beta/PI-BETA4-QUALIFICATION.md).
+[Pi beta.4 qualification](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/34ad04ce3c45bb683d1555f08edf1ba0e7a9980c/computer-host-lan/docs/beta/PI-BETA4-QUALIFICATION.md).
 
 The published rc.3 and rc.4 installers require executable `/run` for the
 privileged handoff. Stable v1.0.0 and the beta.4 candidate support `noexec`

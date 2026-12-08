@@ -63,14 +63,14 @@ All of the following are required before an external tester is enrolled:
   On/Off/Wake/Restart/Sleep command or power routine is used.
 - A tested return procedure is written and approved.
 
-**The return-procedure gate is currently open.** The real-hub beta.3
-round-trip in [PR #284](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/284)
-showed that all three devices retained their profiles and migration journal
-when the driver was moved to public stable 0.4.9 and back. However, the
-devices' app presentation, telemetry, Switch behavior and routines while
-running on 0.4.9 were not captured. That behavior remains required before
-rc.1. Do not invite a tester or describe rollback as qualified until this
-gap is closed and the exact return steps are recorded.
+**The scoped stable-driver return test is maintainer-reported PASS.**
+The planned beta.4 → public stable 0.4.9 → beta.4 round trip completed
+successfully on the maintainer's hub, covering baseline, stable operation
+and return to beta.4. See the [acceptance record](../design/v1.1-beta4-stable-driver-return-acceptance.md)
+for scope and evidence limits. The procedure in §7 is ready for independent
+review. Before sharing the invitation, verify the channel-selection and
+installed-version readback on the maintainer's hub using the actual new
+beta channel. This does not require repeating the full physical test.
 
 The beta.4 candidate is private and unpublished. Its successful hydra
 qualification in [PR #290](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/290)
@@ -231,16 +231,44 @@ monitoring does not recover, or the migration state is uncertain. Do not
 improvise an agent downgrade, driver rollback, device deletion, re-pairing or
 migration-journal reset.
 
-The tester return procedure must be added here only after its exact sequence
-has been exercised and accepted. It must state the tested driver and agent
-versions, expected profile and routine behavior, how monitoring is verified,
-and what the tester should do if any step fails. It must also document the
-channel transition: a hub may be enrolled in both the beta and public stable
-channels; returning to stable means selecting and installing Computer Host
-LAN from the public stable channel's **Available Drivers**, then verifying
-the installed stable driver version and device behavior. The exact sequence
-must be tested rather than inferred from channel enrollment alone. Until then,
-this section is a release blocker, not a rollback instruction.
+### Return to the public stable driver
+
+The maintainer reported a successful driver-only return from private Edge
+0.5.0-beta.4 to public stable 0.4.9 and back, using hydra and the two
+no-wake stand-ins. See the [acceptance record](../design/v1.1-beta4-stable-driver-return-acceptance.md).
+The following procedure is for that limited scope, pending review and the
+new beta channel smoke test. It is not an agent downgrade or reverse
+profile migration procedure.
+
+1. Record the current installed driver version, device pages, preferences
+   and routine references. Keep the existing agent and device identity.
+   Do not issue power commands or run power routines during the transition.
+   For a no-wake host, proceed only with remote power disabled and no
+   active power routines; otherwise contact the maintainer before returning.
+2. Keep the hub enrolled in the public stable channel (or enroll it using
+   the existing stable invitation). Select the intended hub in that
+   channel's **Available Drivers**, then select/install Computer Host LAN.
+   Do not delete the installed devices or uninstall the driver first.
+3. Confirm that the actual installed driver is stable 0.4.9; record the
+   time and actual platform package version where available. Enrollment
+   alone does not establish which version is running. Stop if an automatic
+   update or other channel assignment changes the installed version.
+4. Verify the original devices, expected profiles, monitoring, preferences
+   and routine references without firing host power actions. The older
+   driver lacks the v1.1 wake rejection and firmwareUpdate behavior:
+   Switch On on a no-wake device may transmit WOL and display Starting,
+   and the version tile may be stale or absent. These are legacy-code
+   expectations, not specific observations from the return test.
+5. To resume beta testing, select/install the approved Computer Host LAN
+   package from the beta channel's **Available Drivers** on the same hub.
+   Confirm the actual installed beta version, device and profile identity,
+   monitoring, preferences, routine references and version reporting.
+
+If anything differs unexpectedly, stop and contact the maintainer with
+the installed version and a redacted description. Do not re-pair, reset
+migration state, downgrade the agent, or attempt reverse migration.
+Returning to stable is not a way to retain v1.1 hardware-policy or power
+behavior on an older driver.
 
 ## 8. Current disposition
 
@@ -251,7 +279,7 @@ this section is a release blocker, not a rollback instruction.
 - Invitation creation or distribution: not yet authorized; when created, the
   link is intended for public sharing.
 - External beta.4 enrollment or Pi upgrade: not authorized.
-- Return/rollback procedure: open pending the 0.4.9 behavior qualification.
+- Scoped stable-driver return: maintainer-reported PASS; procedure pending independent review and actual beta-channel smoke test. Reverse migration and physical Windows/Pi qualification remain separate.
 
 This runbook prepares the channel workflow only. It does not publish a
 release, change a SmartThings account, enroll a hub or authorize physical

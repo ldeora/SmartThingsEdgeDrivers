@@ -89,7 +89,7 @@ is not automatically reversed by missing or contradictory metadata. These
 migration behaviors are in the private beta.4 qualification candidate; they
 are not active in the public stable 0.4.9 driver. Existing beta.1 Pi pilot
 participants must not attempt a self-service upgrade; see the
-[beta.4 Pi preflight and coordinated qualification guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/b6fe796752ba31a62ff27e0f52bb4b0dc319f765/computer-host-lan/docs/beta/PI-BETA4-QUALIFICATION.md).
+[beta.4 Pi preflight and coordinated qualification guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/34ad04ce3c45bb683d1555f08edf1ba0e7a9980c/computer-host-lan/docs/beta/PI-BETA4-QUALIFICATION.md).
 
 ## Agent version and manual updates
 
