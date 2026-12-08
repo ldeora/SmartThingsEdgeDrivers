@@ -44,10 +44,10 @@ for the commands below.
 
 ## 3. Run Setup
 
-As your ordinary user (do not prefix the executable with sudo):
+As your ordinary user (do not prefix the executable with sudo), after verifying the published SHA-256 checksum. Use mode 700 rather than only adding execute permission: group- or other-writable installer files are deliberately refused before administrator authorization. If your download is on a USB stick or network share that cannot enforce Unix file modes, copy it into a private directory on an executable local Linux filesystem (for example under your home directory) and verify its checksum there before setting mode 700.
 
 ```sh
-chmod u+x ./computer-host-linux-installer
+chmod 700 ./computer-host-linux-installer
 ./computer-host-linux-installer
 ```
 

@@ -140,6 +140,23 @@ The agent reports the time since Windows last really started, the same value as 
 
 Stop and preserve installation identity, credentials, rollback material and journals. Follow [upgrade and recovery](upgrade.md); do not purge state or delete a pending protected journal to bypass refusal. After rc.2 uninstall, use menu option 1 and REUSE before attempting historical restore. If reuse cannot be validated, seek support; a deliberate [completely fresh installation](upgrade.md#start-completely-fresh) creates a different SmartThings device and requires rebuilding routines. Never use that path simply to repair an upgrade.
 
+### Linux installer executable permissions
+
+If Setup stops before administrator authorization with
+`running installer image has unsafe metadata`, verify the installer against
+its published SHA-256 checksum and run `chmod 700` on the verified file,
+then start it again as your ordinary user. On systems with a group-writable
+download default (for example Ubuntu with umask 002), `chmod u+x` alone
+can leave mode 0764, which the protected handoff intentionally refuses.
+
+If the file is on a USB stick or network share that cannot enforce the
+required Unix permissions, download or copy it to a private directory on
+an executable local Linux filesystem (for example under your home
+directory), verify the checksum there, and set mode 700 before running it.
+Do not bypass the check by running the installer as root, changing
+filesystem security policy, or loosening permissions. If the refusal
+persists, report the error and file mode/ownership; do not share keys.
+
 ### Linux installer filesystem refusal
 
 The published rc.3 and rc.4 installers can report `outcome_unknown`
