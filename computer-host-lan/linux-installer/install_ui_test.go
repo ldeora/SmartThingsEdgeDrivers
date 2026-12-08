@@ -46,10 +46,10 @@ func TestAccessibleInstallationRequiresLiteralInstallConfirmation(t *testing.T) 
 		input string
 		run   bool
 	}{
-		{"approved", "s\nk\nk\nINSTALL\n", true},
-		{"unterminated", "s\nk\nk\nINSTALL", false},
-		{"typed ahead", "s\nk\nk\nINSTALL\nnext-line\n", true},
-		{"declined", "s\nk\nk\ny\nquit\n", false},
+		{"approved", "k\nk\nINSTALL\n", true},
+		{"unterminated", "k\nk\nINSTALL", false},
+		{"typed ahead", "k\nk\nINSTALL\nnext-line\n", true},
+		{"declined", "k\nk\ny\nquit\n", false},
 		{"cancelled", "quit\n", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -585,5 +585,28 @@ func TestInstallationOutcomeHardwareShutdownWarning(t *testing.T) {
 				t.Fatal("missing completion warning: " + body)
 			}
 		})
+	}
+}
+
+func TestAccessibleUpgradeDoesNotRequestHub(t *testing.T) {
+	client := fixtureClient(t)
+	info, err := client.inspect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, hubs := range [][]discoveredHub{nil, {{IPv4: "192.168.1.10", Port: 80}}} {
+		var output bytes.Buffer
+		called := false
+		err := runLiveAccessibleWithHubsMode(strings.NewReader("back\nk\nk\nINSTALL\n"), &output, client, info, hubs, true, func(s *liveSelection) error {
+			called = true
+			req, err := approvedRootRequest(s)
+			if err != nil || req.Action != "upgrade" || req.Power != "preserve" || req.WOLInterface != nil || req.WOLPlanDigest != "" {
+				t.Fatalf("unexpected upgrade request: %+v, %v", req, err)
+			}
+			return nil
+		})
+		if err != nil || !called || strings.Contains(output.String(), "Which SmartThings hub") || strings.Contains(output.String(), "Enter your SmartThings hub IP") || !strings.Contains(output.String(), "Keep existing setup") {
+			t.Fatalf("unexpected upgrade flow: %v, %t, %s", err, called, output.String())
+		}
 	}
 }

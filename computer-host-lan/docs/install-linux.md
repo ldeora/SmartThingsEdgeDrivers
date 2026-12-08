@@ -74,8 +74,7 @@ chmod 700 ./computer-host-linux-installer
 ```
 
 The full-screen terminal interface keeps setup, review and literal consent together; the actual administrator prompt appears on the ordinary terminal. On completion, review the structured result before exiting. A clean host opens setup directly. On an existing installation choose
-**1 — Upgrade**; for retained data choose **1 — Install / reinstall**. Confirm or enter
-your hub's IPv4, or choose it later. Leave remote power at its default for
+**1 — Upgrade**; for retained data choose **1 — Install / reinstall**. Fresh setup offers hub discovery, manual IPv4 entry or choosing later. An existing installation skips hub selection: no hub IP is needed for an upgrade or repair. The installer does not store a hub address or change the existing SmartThings association. Leave remote power at its default for
 initial monitoring; an existing power preference is retained unless changed.
 Review the plan and type **INSTALL** (or **REUSE** for eligible retained rc.2 state) only if you agree to the changes. The
 wizard then requests administrator authorization. You can cancel before
