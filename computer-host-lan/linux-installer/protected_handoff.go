@@ -441,9 +441,9 @@ func validateRunningExecutableMetadata(info os.FileInfo, callerUID int) (*syscal
 	case !info.Mode().IsRegular():
 		return nil, errors.New("running installer image has unsafe metadata: not a regular file")
 	case info.Mode().Perm()&0o111 == 0:
-		return nil, errors.New("running installer image has unsafe metadata: not executable; verify the download and set chmod 700")
+		return nil, errors.New("running installer image has unsafe metadata: not executable; use a verified copy on a local executable Linux filesystem and set chmod 700")
 	case info.Mode().Perm()&0o022 != 0:
-		return nil, errors.New("running installer image has unsafe metadata: group or other writable; verify the download and set chmod 700")
+		return nil, errors.New("running installer image has unsafe metadata: group or other writable; use a verified copy on a local executable Linux filesystem and set chmod 700")
 	case int(st.Uid) != 0 && int(st.Uid) != callerUID:
 		return nil, errors.New("running installer image has unsafe metadata: not owned by root or the current user; download a fresh verified copy as your ordinary user")
 	case info.Size() <= 0 || info.Size() > maxHandoffExecutableBytes:
