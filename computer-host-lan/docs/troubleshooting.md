@@ -154,7 +154,7 @@ or publishing Starting. Shutdown and reboot may still be advertised if
 host power is explicitly enabled; Stage A pilot installations keep power
 disabled and must not send remote power commands. Existing beta.1 Pi
 participants must not upgrade or change driver channels without the
-[coordinated beta.4 instructions](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/b6fe796752ba31a62ff27e0f52bb4b0dc319f765/computer-host-lan/docs/beta/PI-BETA4-QUALIFICATION.md).
+[coordinated beta.4 instructions](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/34ad04ce3c45bb683d1555f08edf1ba0e7a9980c/computer-host-lan/docs/beta/PI-BETA4-QUALIFICATION.md).
 
 ## Sleep or Wake-on-LAN not working
 

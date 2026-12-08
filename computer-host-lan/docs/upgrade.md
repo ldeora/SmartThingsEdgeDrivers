@@ -176,7 +176,7 @@ Existing beta.1 Raspberry Pi Stage A participants must keep their published
 beta.1 agent, existing device and stable public driver unchanged until the
 maintainer provides explicit, version-matched instructions. The
 [beta.1 pilot guide](raspberry-pi-pilot.md) remains immutable. The separate
-[beta.4 Pi qualification guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/b6fe796752ba31a62ff27e0f52bb4b0dc319f765/computer-host-lan/docs/beta/PI-BETA4-QUALIFICATION.md) currently
+[beta.4 Pi qualification guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/34ad04ce3c45bb683d1555f08edf1ba0e7a9980c/computer-host-lan/docs/beta/PI-BETA4-QUALIFICATION.md) currently
 permits read-only preflight and preview only; it does not authorize an
 agent upgrade, driver assignment, power change or rollback.
 
@@ -188,7 +188,7 @@ and only then upgrade the host agent in place using the approved beta.4
 installer. The driver-first order is supported by the real-hub stand-in
 evidence in [PR #282](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/282);
 it does not yet qualify a physical Pi upgrade. Follow the
-[beta.4 Pi qualification guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/b6fe796752ba31a62ff27e0f52bb4b0dc319f765/computer-host-lan/docs/beta/PI-BETA4-QUALIFICATION.md)
+[beta.4 Pi qualification guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/34ad04ce3c45bb683d1555f08edf1ba0e7a9980c/computer-host-lan/docs/beta/PI-BETA4-QUALIFICATION.md)
 and wait for explicit, version-matched maintainer authorization before
 doing anything. Do not use a development-channel invitation on your own,
 and do not install an older agent or driver as an improvised rollback.
