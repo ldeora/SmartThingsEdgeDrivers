@@ -169,8 +169,8 @@ Follow the [Linux configuration instructions](install-linux.md#enable-power-or-w
 ## v1.1.0-beta.4 and the existing Raspberry Pi pilot
 
 The opt-in v1.1.0-beta.4 prerelease is a beta test target, not a stable
-upgrade. Do not enroll until matching assets are listed on the
-[GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases). For PCs, use the [beta driver-first instructions](smartthings.md#driver-channels-and-qualification-builds)
+upgrade. Use the matching published assets from the
+[beta.4 GitHub prerelease](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.4). For PCs, use the [beta driver-first instructions](smartthings.md#driver-channels-and-qualification-builds)
 before the agent upgrade. Ordinary users should remain on stable v1.0.0
 and public Edge driver 0.4.9.
 
