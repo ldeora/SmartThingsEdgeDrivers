@@ -5,15 +5,21 @@ trusted, version-matched release installer, not a development source archive
 or ordinary CI artifact.
 
 For ordinary PC installations, use [stable v1.0.0 and its matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md).
-For opt-in v1.1.0-beta.4 testing, use the matching prerelease on the
-[beta.4 GitHub prerelease](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.4). Keep local recovery access.
+For opt-in v1.1.0-beta.5 testing, use the matching prerelease on the
+[GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases)
+only after beta.5 is listed. Until then beta.4 remains the latest published
+beta; beta.5 is an unpublished private candidate and is not open for general
+tester enrollment. Keep local recovery access and never substitute ordinary
+CI artifacts.
 The separately published beta.1 Raspberry Pi pilot remains unchanged; follow
 the [immutable pilot guide](raspberry-pi-pilot.md), not general PC
-power-control instructions. For the separate beta.4 Pi preflight, see
-[Pi beta.4 qualification](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/61cc415c4e6fe0f008ce2811ad82e3978a3aadd8/computer-host-lan/docs/beta/PI-BETA4-QUALIFICATION.md).
+power-control instructions. The coordinated physical beta.4 Pi monitoring-only
+upgrade and visible no-wake migration passed (#297); ordinary reboot and
+optional power were not captured. Raspberry Pi remains a maintainer-coordinated
+pilot, and this candidate does not authorize a beta.5 Pi upgrade.
 
 The published rc.3 and rc.4 installers require executable `/run` for the
-privileged handoff. Stable v1.0.0 and the beta.4 prerelease support `noexec`
+privileged handoff. Stable v1.0.0 and the beta.4 and beta.5 installer baselines support `noexec`
 on `/run` and temporary storage; the protected staging location under
 `/usr/libexec` must still be writable and executable. See
 [filesystem troubleshooting](troubleshooting.md#linux-installer-filesystem-refusal).
@@ -28,7 +34,7 @@ forward the agent port to the Internet. See
 [Avahi and firewall troubleshooting](troubleshooting.md#firewall-and-avahi)
 for distribution-specific instructions. See the [support table](../README.md#platforms-and-requirements).
 
-Stable v1.0.0 and the beta.4 prerelease support normal `noexec` mounts on
+Stable v1.0.0 and the beta.4 and beta.5 installer baselines support normal `noexec` mounts on
 `/run` and temporary storage (e.g. `/tmp`). Keep those mount policies in
 place. The privileged installer instead needs protected, writable,
 executable storage under `/usr/libexec`, including for status and recovery. Managed agent paths must have real root-owned parent
@@ -39,19 +45,21 @@ flags to bypass the check.
 
 ## 2. Download and verify the installer
 
-For beta.4 testing, install the driver from the separate
-[beta tester invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23) first,
-verify existing device operation (if upgrading), and only then upgrade the agent.
-For a fresh installation, install the agent after verifying the beta driver. The
-qualified Linux installer prints the embedded stable invitation at the end;
-ignore that link when testing beta.4.
+For beta.5 testing after publication and channel assignment, install the
+driver from the separate [beta tester invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23)
+first, verify the exact installed driver version and existing device operation
+(if upgrading), and only then upgrade the agent. For a fresh installation,
+install the beta driver before the agent. The beta.5 Linux installer prints
+the release-matched beta invitation at completion; the beta.4 installer
+historically retains its embedded stable invitation.
 If you accidentally return the hub to stable 0.4.9, reinstall Computer Host LAN
-from the beta channel, verify the installed beta.4 driver and check existing
+from the beta channel, verify the installed beta.5 driver and check existing
 device monitoring. Do not delete devices or downgrade the agent.
-For beta.4 testing, download the exact
-`computer-host-lan-v1.1.0-beta.4-linux-x64-unsigned-installer` and
-`SHA256SUMS.txt` from the matching beta.4 prerelease on the
-[beta.4 GitHub prerelease](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.4). Do not substitute ordinary CI artifacts or an older installer.
+For beta.5 testing, download the exact
+`computer-host-lan-v1.1.0-beta.5-linux-x64-unsigned-installer` and
+`SHA256SUMS.txt` from the matching prerelease on the
+[GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases).
+Do not substitute ordinary CI artifacts or an older installer.
 Place the qualified x64 files into a private download directory. From that directory run:
 
 ```sh

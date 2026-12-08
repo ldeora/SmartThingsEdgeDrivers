@@ -9,7 +9,7 @@ uses its own platform services. See [security and privacy](../SECURITY.md).
 ## Add a computer
 
 1. Choose the [stable invitation](https://bestow-regional.api.smartthings.com/invite/1J2Qy7ZkxL20)
-   for stable v1.0.0, or the [beta tester invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23) for beta.4 (see below),
+   for stable v1.0.0, or the [beta tester invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23) for beta.5 after its prerelease is published (see below),
    then sign in with your Samsung account, enroll the hub and install **Computer
    Host LAN** under Available Drivers. This is separate from agent installation.
    Do not use the older protocol-v1 Linux Host LAN driver.
@@ -27,18 +27,22 @@ metrics. Upgrade agents individually and retain existing devices.
 
 ### Driver channels and qualification builds
 
-The stable invitation installs the **public stable Edge driver 0.4.9**. It is
-not the beta.4 invitation. Use the matching published assets from the [beta.4 GitHub prerelease](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.4). The separate
-[Computer Host LAN - Beta Testers invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23)
-has been created and verified, and its exact beta.4 package passed the
-maintainer's channel smoke test. For beta.4 testing, enroll the
-intended hub using this beta invitation, install Computer Host LAN from
-that channel and verify driver 0.5.0-beta.4 before upgrading the agent.
-Keep existing devices and their settings. The qualified beta.4 installers
-and Windows fallback instructions contain the embedded stable invitation;
-beta testers must not follow it.
+The stable invitation installs the **public stable Edge driver 0.4.9**. The
+separate [Computer Host LAN - Beta Testers invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23)
+serves the beta channel. The published beta.4 package passed the maintainer's
+channel smoke test; the beta channel remains on its separately assigned
+package until another exact version is approved and assigned. The beta.5
+candidate driver is 0.5.0-beta.5, but its package is not yet assigned. Do not
+enroll or upgrade to beta.5 until the matching prerelease is published and
+the exact beta.5 driver is available under Available Drivers.
+For beta.5, enroll the intended hub using this beta invitation, install
+Computer Host LAN from that channel, verify driver 0.5.0-beta.5 and existing
+device operation, and only then upgrade the agent. Keep existing devices and
+their settings. Beta.5 installer sources generate the beta invitation for
+Linux, Windows Setup, installed connection HTML and fallback instructions;
+the historical beta.4 assets retain their embedded stable invitation.
 If you accidentally return the hub to stable 0.4.9, reinstall Computer Host LAN
-from the beta channel, verify the installed beta.4 driver and check existing
+from the beta channel, verify the installed beta driver and check existing
 device monitoring. Do not delete devices or downgrade the agent.
 Do not use the private development channel.
 The published beta.1 Raspberry Pi Stage A pilot continues to use the public
@@ -97,7 +101,7 @@ An existing Linux device can migrate only through the exact migration-capable
 driver version, after verified identity/current-endpoint metadata and the
 final source profile are observed. The no-wake restriction is durable and
 is not automatically reversed by missing or contradictory metadata. These
-migration behaviors are in beta.4; they
+migration behaviors are in beta.4 and carried into the beta.5 candidate; they
 are not active in the public stable 0.4.9 driver. Existing beta.1 Pi pilot
 participants must not attempt a self-service upgrade; see the
 [beta.4 Pi preflight and coordinated qualification guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/61cc415c4e6fe0f008ce2811ad82e3978a3aadd8/computer-host-lan/docs/beta/PI-BETA4-QUALIFICATION.md).
@@ -106,8 +110,8 @@ participants must not attempt a self-service upgrade; see the
 
 The v1.1 profiles include SmartThings' standard firmwareUpdate capability.
 It reports the agent's verified installed version and any eligible version
-in the driver's packaged publication inventory. The beta.4 prerelease's
-inventory is intentionally empty, so the current and available versions
+in the driver's packaged publication inventory. The beta.4 publication and beta.5 candidate
+inventory are intentionally empty, so the current and available versions
 match and updateAvailable is false; no update offer is expected.
 
 This capability is not an automatic updater. The driver does not download
