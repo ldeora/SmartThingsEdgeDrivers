@@ -302,3 +302,7 @@ behavior on an older driver.
 This runbook prepares the channel workflow only. It does not publish a
 release, change a SmartThings account, enroll a hub or authorize physical
 testing.
+
+### 2026-12-09 beta.5 follow-up
+
+The earlier package provenance and installed-channel discrepancy were reconciled; the approved private advertising package is now assigned to Development and installed on the maintainer's hub. See [beta.5 advertising acceptance](../design/v1.1-beta5-advertising-acceptance.md) for the actual evidence, remaining checks and proposed scoped beta decision. Do not assign the advertising package to Beta Testers until independent review and explicit scope approval; the stable channel is not part of this proposal.
