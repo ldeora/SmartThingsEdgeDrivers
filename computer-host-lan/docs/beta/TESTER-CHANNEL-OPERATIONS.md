@@ -1,7 +1,6 @@
 # Computer Host LAN — beta tester channel operations
 
-**Status: channel created, smoke-tested and rechecked after GitHub publication
-(2026-12-08). External enrollment remains unreported.**
+**Status: beta.5 advertising package assigned and read back in Beta Testers (2026-12-09). External Pi beta.4 enrollment was recorded on December 8; current external rollout remains unverified.**
 
 This is a maintainer runbook for preparing a separate SmartThings Edge Driver
 channel for the publicly shareable v1.1 beta. It is not a tester installation
@@ -286,15 +285,13 @@ behavior on an older driver.
 
 ## 8. Current disposition
 
-- Public stable channel: unchanged.
-- Private development channel: internal; 2026-12-09 readback still lists the earlier beta.4 package. Do not infer the maintainer's installed package or enrollment from assignment alone.
-- Separate beta tester channel: created and originally assigned exact beta.4. On 2026-12-09 readback showed a newer package timestamp predating beta.5 publication; exact earlier package provenance and actual hub rollout remain unresolved. Keep the newly uploaded advertising package unassigned pending [reconciliation and review](../design/v1.1-beta5-completion-plan.md#post-publication-staging-and-assignment-reconciliation-2026-12-09).
+- Public stable channel: correct pre-assignment readback reported; not targeted by the beta assignment. Separate post-assignment readback remains to be recorded.
+- Private development channel: internal; exact beta.5 advertising package `2026-12-09T13:40:29.453035917` installed on the maintainer's hub before tester distribution. Separate post-assignment channel readback remains to be recorded.
+- Separate beta tester channel: exact beta.5 advertising package `2026-12-09T13:40:29.453035917` assigned and read back on 2026-12-09 after scoped review. [Reconciliation, acceptance and distribution](../design/v1.1-beta5-advertising-acceptance.md).
 - Maintainer hub (beta.4, 2026-12-08): enrolled; exact installed version and
-  channel verified; all six smoke checks PASS. Current beta.5 installed
-  version/channel readback remains separate.
+  channel verified; all six smoke checks PASS. Beta.5 installed version/channel confirmed from Development during private acceptance; no subsequent installed-version readback supplied.
 - Invitation: created and verified in the CLI listing; [beta invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23). No expiration date was listed. Distribute with matching published assets and tester instructions.
-- External beta.4 enrollment: unreported; matching installer publication and
-  channel readback are complete. Pi upgrade retains its separate gate.
+- External Pi beta.4 enrollment recorded in [#297](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/297); current enrollment, notification and installed beta.5 package not established. Pi upgrade retains its separate gate.
 - Scoped stable-driver return: maintainer-reported PASS; procedure reviewed
   and merged in #293, actual beta-channel smoke PASS. Reverse migration and
   physical Windows/Pi qualification remain separate.
@@ -305,4 +302,4 @@ testing.
 
 ### 2026-12-09 beta.5 follow-up
 
-The earlier package provenance and installed-channel discrepancy were reconciled; the approved private advertising package is now assigned to Development and installed on the maintainer's hub. See [beta.5 advertising acceptance](../design/v1.1-beta5-advertising-acceptance.md) for the actual evidence, remaining checks and proposed scoped beta decision. Do not assign the advertising package to Beta Testers until independent review and explicit scope approval; the stable channel is not part of this proposal.
+The earlier package provenance and installed-channel discrepancy were reconciled; private advertising acceptance and the scoped beta decision were reviewed in [#306](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/306). The same advertising package is now assigned to Beta Testers. See [beta.5 advertising acceptance and distribution](../design/v1.1-beta5-advertising-acceptance.md) for the evidence and remaining follow-up. The native update action does not install software; users manually run the matching published installer. Beta.5 installers contain the beta invitation; the historical beta.4 invitation caveat above remains applicable to beta.4.
