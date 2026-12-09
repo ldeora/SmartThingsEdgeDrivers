@@ -5,9 +5,7 @@ Use the instructions matching the version of the package you downloaded.
 The published beta.1 release is for the controlled ARM64 pilot only.
 For opt-in Windows beta.5 testing, use the matching prerelease on the
 [GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases)
-only after beta.5 is listed. Until then beta.4 remains the latest published
-beta; beta.5 is an unpublished private candidate and is not open for general
-tester enrollment. Physical Windows beta regression remains open; use a test
+only after beta.5 is listed and the matching beta driver is available. Physical Windows beta regression remains open; use a test
 PC with local recovery access. For ordinary Windows installations, use
 [stable v1.0.0 and its matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md).
 
@@ -116,8 +114,9 @@ See [Windows uptime and Fast Startup](troubleshooting.md#uptime-looks-too-long-w
 
 Prefer graphical Setup on Windows x64. If Setup cannot be used, obtain the
 exact matching Windows ZIP from the beta.5 prerelease. Complete beta-channel
-installation first and use this guide rather than the fallback ZIP's embedded
-stable-channel instruction. Verify the ZIP checksum,
+installation first and use the matching beta invitation in the beta.5 fallback
+ZIP instructions. The older beta.4 fallback retains its embedded stable
+invitation. Verify the ZIP checksum,
 extract it and open Windows PowerShell as Administrator in its directory:
 
 ```powershell

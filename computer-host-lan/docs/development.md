@@ -10,9 +10,10 @@ put open design work in issues, not historical narratives in user guides.
 
 The v1.1.0-beta.4 opt-in prerelease was published on 2026-12-08; see the
 [verified publication record](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/v1.1/development/computer-host-lan/docs/design/v1.1-beta4-publication-checklist.md).
-The v1.1.0-beta.5 candidate is now being prepared on `v1.1/development`
-after the reviewed installer changes in #298 and #301. Its component versions
-are advanced together, but it is not a published or approved release. Stable
+The v1.1.0-beta.5 versions were aligned in #302 after the reviewed installer
+changes in #298 and #301. Private hydra and existing no-wake stand-in
+acceptance passed on 2026-12-09; the native Windows GUI test passed channel
+link copying. Publication and beta-channel assignment are separate actions. Stable
 v1.0.0 and Edge 0.4.9 remain on the public stable channel. The exact beta.4
 private package and Linux AMD64 upgrade were accepted on hydra. The
 maintainer-accepted #193 B1/B2 checks and #41 physical Host-validation
@@ -26,7 +27,8 @@ coordinated physical beta.4 Raspberry Pi 4 Model B Rev 1.5 monitoring-only
 upgrade and visible no-wake migration passed (#297); ordinary reboot and
 optional power were not captured, and direct cloud profile/journal evidence
 was not collected. Exact physical Windows regression remains open. The
-beta.5 update inventory remains empty and no real update offer is qualified.
+initial beta.5 source inventory remains empty; real update offers require a
+separately verified advertising package.
 The beta channel remains separate from the public stable channel; the
 beta.4 package assignment and external Pi enrollment are confirmed. The
 current status tracker is maintained in [PR #280](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/280).

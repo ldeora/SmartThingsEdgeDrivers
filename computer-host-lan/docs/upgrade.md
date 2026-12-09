@@ -166,11 +166,10 @@ For permanent retirement rather than reinstall, stop after supported uninstall a
 
 Follow the [Linux configuration instructions](install-linux.md#enable-power-or-wake-on-lan-later) or [Windows Setup instructions](install-windows.md#2-run-setup). Keep working credentials and network scope. A Linux interface pin selects the agent's reported WOL interface, not persistent NIC wake by itself. Disable power in SmartThings too when disabling it on the host.
 
-## v1.1.0-beta.5 candidate and the Raspberry Pi pilot
+## v1.1.0-beta.5 and the Raspberry Pi pilot
 
-The v1.1.0-beta.5 candidate is unpublished and is not open for general
-tester enrollment. The latest published beta remains beta.4; stable v1.0.0
-and public Edge driver 0.4.9 remain the ordinary-use baseline. Wait until
+Stable v1.0.0 and public Edge driver 0.4.9 remain the ordinary-use baseline.
+For opt-in beta.5 testing, wait until
 the matching beta.5 prerelease is listed on the
 [GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases).
 For PCs, use the [beta driver-first instructions](smartthings.md#driver-channels-and-qualification-builds)

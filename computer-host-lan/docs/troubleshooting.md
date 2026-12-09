@@ -130,7 +130,7 @@ Refresh the existing device and check service health using the commands above. C
 
 ## Firmware version tile shows no update
 
-The v1.1.0-beta.4 release and beta.5 candidate report the verified installed agent version
+The v1.1.0-beta.4 and beta.5 versions report the verified installed agent version
 through SmartThings' firmwareUpdate capability, but its packaged update
 inventory is intentionally empty. The current and available versions
 therefore match and updateAvailable is false; no update offer is expected.
@@ -196,7 +196,7 @@ or temporary storage executable as a workaround. Keep the existing agent,
 identity, credentials and recovery material. A version-matched installer
 must be obtained from the trusted release page, not an ordinary CI build.
 
-Stable v1.0.0, beta.4 and the beta.5 candidate support `noexec` on `/run`
+Stable v1.0.0, beta.4 and beta.5 support `noexec` on `/run`
 and their bundled temporary storage, but the fixed protected executable
 handoff location under `/usr/libexec/computer-host-lan-handoff` must be
 writable and executable. Use only the matching published release installer;
