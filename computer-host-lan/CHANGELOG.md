@@ -1,10 +1,9 @@
 # Computer Host LAN — release history
 
-## v1.1.0-beta.5 — unpublished private candidate
+## v1.1.0-beta.5 — opt-in beta
 
-The beta.5 candidate is not published and is not open for general tester
-enrollment. The latest published beta remains v1.1.0-beta.4. Do not install
-candidate CI artifacts or enroll until the matching prerelease is listed.
+Do not enroll until the matching prerelease is listed and the matching
+beta driver is available. Do not install ordinary CI artifacts.
 
 - Linux installer permission diagnostics and existing-install hub-selection
   bypass are implemented in #298. The original pre-privilege validation is
@@ -14,13 +13,14 @@ candidate CI artifacts or enroll until the matching prerelease is listed.
   invitations from the explicit `installer_channel` in release.json. Beta.5
   selects the separate beta invitation; no runtime lookup or channel
   reassignment occurs.
-- Candidate versions: integration 1.1.0-beta.5; Linux agent and Edge driver
+- Versions: integration 1.1.0-beta.5; Linux agent and Edge driver
   0.5.0-beta.5; Windows agent 0.3.0-beta.5. Protocol v2 is unchanged, the
   migration gate is pinned to the exact beta.5 driver, power remains opt-in,
   and the update inventory remains empty.
-- Beta.5 is not yet qualified. Exact frozen-source CI, independent
-  verification of all 13 assets and the dedicated pre-publication evidence
-  PR/review remain required. No release or beta-channel assignment is implied.
+- Private beta.5 hydra upgrade and existing no-wake stand-in acceptance passed
+  on 2026-12-09; native Windows GUI clipboard coverage passed. Physical
+  Windows and additional Pi field coverage remain separate. Publication and
+  beta-channel assignment are separate actions.
 
 ## v1.1.0-beta.4 — opt-in beta published 2026-12-08 UTC
 

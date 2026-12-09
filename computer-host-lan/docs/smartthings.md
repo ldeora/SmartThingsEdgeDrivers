@@ -30,15 +30,14 @@ metrics. Upgrade agents individually and retain existing devices.
 The stable invitation installs the **public stable Edge driver 0.4.9**. The
 separate [Computer Host LAN - Beta Testers invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23)
 serves the beta channel. The published beta.4 package passed the maintainer's
-channel smoke test; the beta channel remains on its separately assigned
-package until another exact version is approved and assigned. The beta.5
-candidate driver is 0.5.0-beta.5, but its package is not yet assigned. Do not
+channel smoke test; the beta channel receives separately approved packages.
+The matching beta.5 driver is 0.5.0-beta.5. Do not
 enroll or upgrade to beta.5 until the matching prerelease is published and
 the exact beta.5 driver is available under Available Drivers.
 For beta.5, enroll the intended hub using this beta invitation, install
 Computer Host LAN from that channel, verify driver 0.5.0-beta.5 and existing
 device operation, and only then upgrade the agent. Keep existing devices and
-their settings. Beta.5 installer sources generate the beta invitation for
+their settings. Beta.5 installers generate the beta invitation for
 Linux, Windows Setup, installed connection HTML and fallback instructions;
 the historical beta.4 assets retain their embedded stable invitation.
 If you accidentally return the hub to stable 0.4.9, reinstall Computer Host LAN
@@ -104,7 +103,7 @@ An existing Linux device can migrate only through the exact migration-capable
 driver version, after verified identity/current-endpoint metadata and the
 final source profile are observed. The no-wake restriction is durable and
 is not automatically reversed by missing or contradictory metadata. These
-migration behaviors are in beta.4 and carried into the beta.5 candidate; they
+migration behaviors are in beta.4 and carried into beta.5; they
 are not active in the public stable 0.4.9 driver. Existing beta.1 Pi pilot
 participants must not attempt a self-service upgrade; see the
 [beta.4 Pi preflight and coordinated qualification guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/61cc415c4e6fe0f008ce2811ad82e3978a3aadd8/computer-host-lan/docs/beta/PI-BETA4-QUALIFICATION.md).
@@ -113,7 +112,7 @@ participants must not attempt a self-service upgrade; see the
 
 The v1.1 profiles include SmartThings' standard firmwareUpdate capability.
 It reports the agent's verified installed version and any eligible version
-in the driver's packaged publication inventory. The beta.5 candidate inventory is intentionally empty; the published beta.4
+in the driver's packaged publication inventory. The initial beta.5 source inventory is intentionally empty; the published beta.4
 inventory was also intentionally empty, so the current and available versions
 match and updateAvailable is false; no update offer is expected.
 
