@@ -287,8 +287,8 @@ behavior on an older driver.
 ## 8. Current disposition
 
 - Public stable channel: unchanged.
-- Private development channel: unchanged and internal.
-- Separate beta tester channel: created, exact beta.4 package assigned.
+- Private development channel: internal; 2026-12-09 readback still lists the earlier beta.4 package. Do not infer the maintainer's installed package or enrollment from assignment alone.
+- Separate beta tester channel: created and originally assigned exact beta.4. On 2026-12-09 readback showed a newer package timestamp predating beta.5 publication; exact earlier package provenance and actual hub rollout remain unresolved. Keep the newly uploaded advertising package unassigned pending [reconciliation and review](../design/v1.1-beta5-completion-plan.md#post-publication-staging-and-assignment-reconciliation-2026-12-09).
 - Maintainer hub: enrolled; exact installed version and channel verified;
   all six smoke checks PASS.
 - Invitation: created and verified in the CLI listing; [beta invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23). No expiration date was listed. Distribute with matching published assets and tester instructions.
