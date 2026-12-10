@@ -8,10 +8,14 @@ The release workflow runs the gate on its exact checkout and requires success
 before assembling assets. This workflow builds candidates; it does not
 publish or authorize a stable release.
 
-Before freezing the next RC, merge this gate and its release workflow
-integration into the development line. All changes to the gate, workflows,
-tests and build tools must be present in the qualified RC. For stable
-promotion, add the following object to release.json (values are illustrative):
+Before freezing the next RC, merge current main (including this gate and
+its release workflow integration) into the development line. All changes
+to the gate, workflows, tests and build tools must be present in the
+qualified RC. The comparison covers the entire repository, including the
+other drivers and their workflows. Once the RC is frozen, do not land
+unrelated changes on main until the stable release is promoted; if they
+must land, reconcile them before qualifying a new RC. For stable promotion,
+add the following object to release.json (values are illustrative):
 
 ```json
 {
@@ -28,12 +32,19 @@ files with the expected line replacements (including an enabled migration
 version pin; a disabled pin stays disabled). The generated invitation
 assets must equal the deterministic output for each version, and channel
 identities/URLs and the generator/template must remain unchanged.
-The tracked update inventory cannot change during promotion. Any later
-advertising package remains subject to its separate inventory-only policy
-and stable target qualification.
+The tracked update inventory must change from the exact generated empty RC
+file (no track field) to the exact generated empty stable file (stable
+track field). Both sides are compared byte for byte; any populated targets,
+extra content or missing file are rejected. The historical v1.0.0 replay
+predates this file. Any later advertising package remains subject to its
+separate inventory-only policy and stable target qualification.
 
 Only explicitly named release-facing Markdown files, the new stable
 release-notes file and selected release metadata fields may change.
+Finalize all other documentation before freezing the RC, including
+`docs/raspberry-pi-pilot.md`, `docs/THIRD-PARTY-NOTICES.md`, screenshots,
+`docs/beta/*` and `docs/design/*`. These paths cannot be updated at
+promotion, even when included in the release archives.
 The reviewer must still verify documentation/metadata accuracy, RC identity,
 scope and release evidence. No arbitrary test or CI exemption is granted for
 future releases. If a necessary functional/build/test change cannot be
