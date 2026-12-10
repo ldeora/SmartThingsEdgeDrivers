@@ -285,8 +285,8 @@ behavior on an older driver.
 
 ## 8. Current disposition
 
-- Public stable channel: correct pre-assignment readback reported; not targeted by the beta assignment. Separate post-assignment readback remains to be recorded.
-- Private development channel: internal; exact beta.5 advertising package `2026-12-09T13:40:29.453035917` installed on the maintainer's hub before tester distribution. Separate post-assignment channel readback remains to be recorded.
+- Public stable channel: unchanged at `2026-12-06T13:08:03.245167826`; post-assignment correctness confirmed by the maintainer on 2026-12-10.
+- Private development channel: internal; exact beta.5 advertising package `2026-12-09T13:40:29.453035917` installed on the maintainer's hub before tester distribution. Post-assignment correctness confirmed by the maintainer on 2026-12-10.
 - Separate beta tester channel: exact beta.5 advertising package `2026-12-09T13:40:29.453035917` assigned and read back on 2026-12-09 after scoped review. [Reconciliation, acceptance and distribution](../design/v1.1-beta5-advertising-acceptance.md).
 - Maintainer hub (beta.4, 2026-12-08): enrolled; exact installed version and
   channel verified; all six smoke checks PASS. Beta.5 installed version/channel confirmed from Development during private acceptance; no subsequent installed-version readback supplied.
