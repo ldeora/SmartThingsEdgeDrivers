@@ -17,6 +17,39 @@ on:
 permissions:
   contents: read
 jobs:
+  stable-promotion-diff:
+    name: Stable promotion diff gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Test promotion rules and replay historical stable promotion
+        env:
+          CHL_HISTORICAL_PROMOTION_REPLAY: '1'
+        run: python3 -m unittest discover -s computer-host-lan/tests -p test_stable_promotion_gate.py
+      - name: Verify exact release head
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 computer-host-lan/scripts/ci/stable_promotion_gate.py \
+            --workflow --promotion-sha "$GITHUB_SHA" \
+            --evidence "$RUNNER_TEMP/stable-promotion-diff.json"
+          python3 computer-host-lan/scripts/ci/stable_promotion_gate.py \
+            --historical-replay --candidate-tag computer-host-lan-v1.0.0-rc.5 \
+            --candidate-sha e543e59735151ad785f3bff8111453810b3da089 \
+            --promotion-sha bdf7f78a59b1bce5a9b165784f67aa17217d9592 \
+            --evidence "$RUNNER_TEMP/historical-promotion-diff.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: computer-host-stable-promotion-diff
+          path: |
+            ${{ runner.temp }}/stable-promotion-diff.json
+            ${{ runner.temp }}/historical-promotion-diff.json
+          if-no-files-found: error
+          retention-days: 7
   linux-source:
     runs-on: ubuntu-latest
     steps:
@@ -330,7 +363,7 @@ jobs:
           retention-days: 1
   assemble:
     name: Validate release asset set (no publication)
-    needs: [linux-source, linux-installer-compare, windows-x64]
+    needs: [stable-promotion-diff, linux-source, linux-installer-compare, windows-x64]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
