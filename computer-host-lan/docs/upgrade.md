@@ -197,8 +197,9 @@ installer. The beta.4 physical result is recorded in
 [PR #297](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/297);
 it does not establish beta.5 Pi qualification. Do not use a private
 development-channel invitation, and do not install an older agent or
-driver as an improvised rollback. Preserve the existing device and state
-and contact the maintainer if anything is uncertain.
+driver manually as an improvised rollback. See [Going back to stable v1.0.0](#going-back-to-stable-v100)
+for the supported channel-based driver return and Linux Restore path. Preserve
+the existing device and state and contact the maintainer if anything is uncertain.
 
 ## Going back to stable v1.0.0
 
