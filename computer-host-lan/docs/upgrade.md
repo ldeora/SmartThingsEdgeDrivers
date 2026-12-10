@@ -182,34 +182,23 @@ coordinated physical beta.4 Raspberry Pi 4 Model B Rev 1.5 monitoring-only
 upgrade and visible no-wake migration passed (#297), with identity and
 control-token continuity plus monitoring observed. Identical preference
 sets were intentional. Direct cloud profile/journal evidence, ordinary
-reboot and optional power were not captured. This evidence does not
-authorize a beta.5 Pi upgrade or general ARM64 distribution. Raspberry Pi
-OS Lite remains a maintainer-coordinated pilot; preserve existing
-installations and wait for explicit, version-matched maintainer
-authorization before any beta.5 Pi change.
+reboot and optional power were not captured. The beta.5 offer was displayed,
+but the tester did not request or install it. The maintainer has decided to
+skip a beta.5 Pi update; the tester will receive the final v1.1.0 release
+after publication, with the exact package and installation sequence
+coordinated directly. Keep the existing beta.4 installation unchanged until
+then. Do not use a private development-channel invitation or attempt an
+independent downgrade, uninstall/re-pair or profile reversal. Preserve the
+existing device and state; contact the maintainer if anything unexpected
+happens.
 
-When a future Pi upgrade is explicitly authorized, use the special
-**driver-first** sequence: install the exact migration-capable beta.5 Edge
-package while the existing agent is still running, verify the existing
-device remains online with the expected no-wake profile and monitoring,
-and only then upgrade the host agent in place using the approved beta.5
-installer. The beta.4 physical result is recorded in
-[PR #297](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/297);
-it does not establish beta.5 Pi qualification. Do not use a private
-development-channel invitation, and do not install an older agent or
-driver manually as an improvised rollback. See [Going back to stable v1.0.0](#going-back-to-stable-v100)
-for the supported channel-based driver return and Linux Restore path. Preserve
-the existing device and state and contact the maintainer if anything is uncertain.
+## If an upgrade needs attention
 
-## Going back to stable v1.0.0
-
-The supported v1.1 rollback is a **driver-only return** to the public stable Computer Host LAN Edge driver 0.4.9. For a beta tester, switch the hub back to the Stable channel and install the stable driver; see [driver channels](smartthings.md#driver-channels-and-qualification-builds). Leave the host agent installed. On a full-profile device, the existing SmartThings device, identity, preferences and routines are retained; monitoring continues and power behavior returns to the stable driver's behavior.
-
-If a Linux agent must also return to an earlier version, use **4 — Restore** or the documented [Restore operation](#restore-an-earlier-linux-backup) to restore an eligible local backup. Do not run an older Linux installer over a newer installation. Windows agents are not downgraded; the Windows installer's automatic restore applies only when recovering from a failed upgrade.
-
-**Migrated no-wake devices (including the Raspberry Pi pilot):** stable 0.4.9 retains the migrated profile and monitoring but does not enforce v1.1's no-wake rejection. Switch On can send a Wake-on-LAN packet and show Starting until it times out. This rollback is accepted only with remote power disabled in SmartThings and no active power routines. Disable remote power and any such routines before changing channels; do not rely on Switch On to wake a Pi. The `firmwareUpdate` tile may remain visible but is not handled by 0.4.9.
-
-Unsupported paths are reverse migration from no-wake to full Linux; deleting/re-pairing a device or resetting its migration journal as rollback; assigning a package without the no-wake profile (including the beta.1 Pi pilot or pre-1.0 packages) to a migrated no-wake device; running an older Linux installer over a newer installation; and downgrading the Windows agent. Preserve the existing device, identity and journal. If the required conditions for a migrated no-wake device cannot be met, stop and contact the maintainer.
+If a beta tester encounters an unexpected result, stop and contact the
+maintainer directly. Do not independently downgrade the host agent, uninstall
+or re-pair the SmartThings device, reset migration state or attempt to reverse
+a profile migration. Preserve the existing installation; any necessary
+driver or agent recovery will be coordinated with the tester case by case.
 
 ## Driver updates
 
