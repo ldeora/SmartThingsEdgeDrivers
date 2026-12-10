@@ -200,6 +200,16 @@ development-channel invitation, and do not install an older agent or
 driver as an improvised rollback. Preserve the existing device and state
 and contact the maintainer if anything is uncertain.
 
+## Going back to stable v1.0.0
+
+The supported v1.1 rollback is a **driver-only return** to the public stable Computer Host LAN Edge driver 0.4.9. For a beta tester, switch the hub back to the Stable channel and install the stable driver; see [driver channels](smartthings.md#driver-channels-and-qualification-builds). Leave the host agent installed. On a full-profile device, the existing SmartThings device, identity, preferences and routines are retained; monitoring continues and power behavior returns to the stable driver's behavior.
+
+If a Linux agent must also return to an earlier version, use **4 — Restore** or the documented [Restore operation](#restore-an-earlier-linux-backup) to restore an eligible local backup. Do not run an older Linux installer over a newer installation. Windows agents are not downgraded; the Windows installer's automatic restore applies only when recovering from a failed upgrade.
+
+**Migrated no-wake devices (including the Raspberry Pi pilot):** stable 0.4.9 retains the migrated profile and monitoring but does not enforce v1.1's no-wake rejection. Switch On can send a Wake-on-LAN packet and show Starting until it times out. This rollback is accepted only with remote power disabled in SmartThings and no active power routines. Disable remote power and any such routines before changing channels; do not rely on Switch On to wake a Pi. The `firmwareUpdate` tile may remain visible but is not handled by 0.4.9.
+
+Unsupported paths are reverse migration from no-wake to full Linux; deleting/re-pairing a device or resetting its migration journal as rollback; assigning a package without the no-wake profile (including the beta.1 Pi pilot or pre-1.0 packages) to a migrated no-wake device; running an older Linux installer over a newer installation; and downgrading the Windows agent. Preserve the existing device, identity and journal. If the required conditions for a migrated no-wake device cannot be met, stop and contact the maintainer.
+
 ## Driver updates
 
 Agent and Edge releases are separate. Follow the versioned release notes
