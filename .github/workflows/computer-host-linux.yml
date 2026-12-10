@@ -16,7 +16,7 @@ permissions:
   contents: read
 jobs:
   python-tests:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       COMPUTER_HOST_REQUIRE_LUA: '1'
     defaults:
