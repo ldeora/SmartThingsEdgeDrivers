@@ -27,7 +27,7 @@ curl -fsS http://127.0.0.1:8765/v2/health
 avahi-browse -rt _computerhost._tcp
 ```
 
-Use the actual configured port if different. A successful local health request does not establish hub reachability. Windows Setup opens a Private-profile rule scoped to the hub or explicitly selected LocalSubnet. Only change the network to Private if it is genuinely trusted. Linux does not automatically change firewall rules or start Avahi. Check the trusted LAN's firewall zone and allow agent TCP only from the hub where practical, plus the required local mDNS traffic. Verify Avahi is running and advertising; if the directory was absent at install time, install/start Avahi according to your distribution and repair the agent installation.
+Use the actual configured port if different. A successful local health request does not establish hub reachability. Windows Setup opens a Private-profile rule scoped to the hub or explicitly selected LocalSubnet. Only change the network to Private if it is genuinely trusted. This TCP rule is created in Windows Defender Firewall only; Setup does not configure a third-party firewall or open mDNS. If a third-party security suite supplies the active firewall, it may ignore the Windows rule. Add an equivalent inbound allow rule in that suite for TCP 8765 (or the configured agent port), limited to the SmartThings hub's IP, and permit local multicast DNS/DNS-SD traffic on UDP 5353 on the trusted LAN. Keep both limited to the trusted network; do not disable the firewall, broadly open the agent port or expose it to the Internet. Linux does not automatically change firewall rules or start Avahi. Check the trusted LAN's firewall zone and allow agent TCP only from the hub where practical, plus the required local mDNS traffic. Verify Avahi is running and advertising; if the directory was absent at install time, install/start Avahi according to your distribution and repair the agent installation.
 
 ### Avahi / mDNS
 
@@ -130,15 +130,7 @@ Refresh the existing device and check service health using the commands above. C
 
 ## Firmware version tile shows no update
 
-The v1.1.0-beta.4 and beta.5 versions report the verified installed agent version
-through SmartThings' firmwareUpdate capability, but its packaged update
-inventory is intentionally empty. The current and available versions
-therefore match and updateAvailable is false; no update offer is expected.
-This is not an installation failure. The capability does not download or
-install an agent, and there is no automatic privileged updater. Do not
-substitute a CI artifact or create a local update target. A real published
-update offer and end-to-end manual installation lifecycle remain separate
-qualification work.
+The checked-in beta.5 release source keeps its update-target inventory empty. A separate, verified beta.5 advertising Edge package is assigned to the Beta Testers channel and includes targets for the published beta.5 agent; eligible beta.4 hosts can receive a manual offer. The SmartThings Update action only acknowledges the offer and starts a pending request. It does not download, run or install the agent. Download the matching published installer, verify its SHA-256, and run it manually after confirming the correct beta driver is installed. Do not substitute a CI artifact or create a local update target. The physical Pi tester displayed an offer while still on the beta.4 agent but did not request or install it; physical Pi update execution remains unqualified. The physical Windows offer lifecycle is also unqualified. No automatic privileged updater is present.
 
 ## Wake or Sleep controls are missing
 
