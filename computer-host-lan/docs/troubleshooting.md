@@ -130,7 +130,7 @@ Refresh the existing device and check service health using the commands above. C
 
 ## Firmware version tile shows no update
 
-The checked-in beta.5 release source keeps its update-target inventory empty. A separate, verified beta.5 advertising Edge package is assigned to the Beta Testers channel and includes targets for the published beta.5 agent; eligible beta.4 hosts can receive a manual offer. The SmartThings Update action only acknowledges the offer and starts a pending request. It does not download, run or install the agent. Download the matching published installer, verify its SHA-256, and run it manually after confirming the correct beta driver is installed. Do not substitute a CI artifact or create a local update target. The physical Pi tester displayed an offer while still on the beta.4 agent but did not request or install it; physical Pi update execution remains unqualified. The physical Windows offer lifecycle is also unqualified. No automatic privileged updater is present.
+The checked-in beta.5 release source keeps its update-target inventory empty. A separate, verified beta.5 advertising Edge package is assigned to the Beta Testers channel and includes targets for the published beta.5 agent; eligible beta.4 hosts can receive a manual offer. The SmartThings Update action only acknowledges the offer and starts a pending request. It does not download, run or install the agent. Download the matching published installer, verify its SHA-256, and run it manually after confirming the correct beta driver is installed. Do not substitute a CI artifact or create a local update target. The physical Pi tester displayed an offer while still on the beta.4 agent but did not request or install it; the maintainer has intentionally deferred the beta.5 Pi update and will provide the final v1.1.0 release directly after publication. The physical Windows offer lifecycle is also unqualified. No automatic privileged updater is present.
 
 ## Wake or Sleep controls are missing
 
@@ -146,8 +146,9 @@ or publishing Starting. Shutdown and reboot may still be advertised if
 host power is explicitly enabled; Stage A pilot installations keep power
 disabled and must not send remote power commands. The coordinated beta.4 physical Pi monitoring-only upgrade and visible
 no-wake migration passed (#297); ordinary reboot and optional power were not
-captured. No beta.5 Pi upgrade is authorized without explicit maintainer
-coordination. Existing beta.1 pilot participants must preserve their
+captured. No beta.5 Pi upgrade is planned. The pilot tester will receive the final
+v1.1.0 release after publication with installation coordinated directly by
+the maintainer. Existing beta.1 pilot participants must preserve their
 installation and follow the [immutable pilot guide](raspberry-pi-pilot.md).
 
 ## Sleep or Wake-on-LAN not working
