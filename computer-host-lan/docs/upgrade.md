@@ -189,8 +189,7 @@ after publication, with the exact package and installation sequence
 coordinated directly. Keep the existing beta.4 installation unchanged until
 then. Do not use a private development-channel invitation or attempt an
 independent downgrade, uninstall/re-pair or profile reversal. Preserve the
-existing device and state; contact the maintainer if anything unexpected
-happens.
+existing device and state.
 
 ## If an upgrade needs attention
 
