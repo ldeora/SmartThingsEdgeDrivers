@@ -69,6 +69,10 @@ class PublicBetaPublicationTests(unittest.TestCase):
         self.assertEqual(MANIFEST["power_control_default"], "disabled")
         self.assertIsNotNone(INVITATION.fullmatch(STABLE_CHANNEL))
         self.assertIsNotNone(INVITATION.fullmatch(BETA_CHANNEL))
+        # Independent pins prevent a typo or swapped channels in release.json
+        # from propagating consistently through all generated files and docs.
+        self.assertEqual(STABLE_CHANNEL, "https://bestow-regional.api.smartthings.com/invite/1J2Qy7ZkxL20")
+        self.assertEqual(BETA_CHANNEL, "https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23")
         self.assertNotEqual(STABLE_CHANNEL, BETA_CHANNEL)
         self.assertEqual(MANIFEST["smartthings_stable_channel"]["driver_id"],
                          MANIFEST["smartthings_beta_channel"]["driver_id"])

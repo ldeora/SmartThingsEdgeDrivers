@@ -153,7 +153,7 @@ and Wake handling; Private-network warnings and recovery improvements.
 
 Release candidate installation/upgrade readiness and cross-platform
 packaging. Later security fixes are not in rc.1: see
-[rc.1 security notice](SECURITY.md#known-issues-in-the-published-rc1).
+[v1.0.0-rc.1 security notice](SECURITY.md#known-issues-in-the-published-v100-rc1).
 [Tagged documentation](https://github.com/ldeora/SmartThingsEdgeDrivers/tree/computer-host-lan-v1.0.0-rc.1/computer-host-lan).
 
 ## v0.5.x betas

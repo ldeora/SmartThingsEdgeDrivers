@@ -25,7 +25,7 @@ def asset_versions(content):
     return re.findall(
         r"computer-host-lan-v(\d+\.\d+\.\d+(?:-(?:beta|rc)\.\d+)?)-"
         r"(?:linux-(?:x64|arm64)-(?:unsigned-installer|third-party-notices\.txt)"
-        r"|windows-x64-unsigned-(?:setup\.exe|zip)|source\.zip|documentation\.zip)",
+        r"|windows-x64-unsigned(?:-setup\.exe|\.zip)|source\.zip|documentation\.zip)",
         content,
     )
 
