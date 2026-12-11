@@ -5,8 +5,8 @@ trusted, version-matched release installer, not a development source archive
 or ordinary CI artifact.
 
 For ordinary PC installations, use [stable v1.0.0 and its matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md).
-For opt-in v1.1.0-beta.5 testing, use the published prerelease on the
-[GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases) and verify that the matching beta driver is available before installation.
+For opt-in v1.1.0-rc.1 testing, use the matching prerelease only when published on the
+[GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases) and verify that the matching RC driver 0.5.0-rc.1 is available before installation.
 Keep local recovery access and never substitute ordinary CI artifacts.
 Raspberry Pi OS Lite ARM64 remains a maintainer-coordinated pilot; existing
 participants should retain their installation and await final v1.1.0.
@@ -33,18 +33,18 @@ flags to bypass the check.
 
 ## 2. Download and verify the installer
 
-For beta.5 testing, install the
+For RC1 testing, install the
 driver from the separate [beta tester invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23)
 first, verify the exact installed driver version and existing device operation
 (if upgrading), and only then upgrade the agent. For a fresh installation,
-install the beta driver before the agent. The installer prints the matching
+install the RC driver before the agent. The installer prints the matching
 beta invitation at completion. For older packages, use the invitation in the
 matching release guide.
 If you accidentally return the hub to stable 0.4.9, reinstall Computer Host LAN
-from the beta channel, verify the installed beta.5 driver and check existing
+from the beta channel, verify the installed RC driver 0.5.0-rc.1 and check existing
 device monitoring. Do not delete devices or downgrade the agent.
-For beta.5 testing, download the exact
-`computer-host-lan-v1.1.0-beta.5-linux-x64-unsigned-installer` and
+For RC1 testing, download the exact
+`computer-host-lan-v1.1.0-rc.1-linux-x64-unsigned-installer` and
 `SHA256SUMS.txt` from the matching prerelease on the
 [GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases).
 Do not substitute ordinary CI artifacts or an older installer.

@@ -8,30 +8,33 @@ put open design work in issues, not historical narratives in user guides.
 
 ## Current v1.1 qualification status
 
-The v1.1.0-beta.4 opt-in prerelease was published on 2026-12-08; see the
-[verified publication record](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/v1.1/development/computer-host-lan/docs/design/v1.1-beta4-publication-checklist.md).
-The v1.1.0-beta.5 versions were aligned in #302 after the reviewed installer
-changes in #298 and #301. Private hydra and existing no-wake stand-in
-acceptance passed on 2026-12-09; the native Windows GUI test passed channel
-link copying. Publication and beta-channel assignment are separate actions. Stable
-v1.0.0 and Edge 0.4.9 remain on the public stable channel. The exact beta.4
-private package and Linux AMD64 upgrade were accepted on hydra. The
-maintainer-accepted #193 B1/B2 checks and #41 physical Host-validation
-qualification are recorded in [PR #290](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/290)
-and the [hydra evidence record](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/e1a2d74f6f514f63dfa8c946429e388aeed05d49/computer-host-lan/docs/design/v1.1-beta4-hydra-physical-acceptance.md).
-The unauthorized mDNS name was not resolved by the hub, so no live HTTP
-421 was observed.
+The last verified public prerelease is v1.1.0-beta.5 (2026-12-09);
+the separately verified advertising package was assigned to Beta Testers.
+Stable v1.0.0 and Edge 0.4.9 remain the ordinary-use baseline. See the
+[beta.5 acceptance and distribution record](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/297fa943860c156ccec8f271c104fcb8659473de/computer-host-lan/docs/design/v1.1-beta5-advertising-acceptance.md).
 
-The published beta.1 Raspberry Pi Stage A pilot remains immutable. The
-coordinated physical beta.4 Raspberry Pi 4 Model B Rev 1.5 monitoring-only
-upgrade and visible no-wake migration passed (#297); ordinary reboot and
-optional power were not captured, and direct cloud profile/journal evidence
-was not collected. Exact physical Windows regression remains open. The
-initial beta.5 source inventory remains empty; real update offers require a
-separately verified advertising package.
-The beta channel remains separate from the public stable channel; the
-beta.4 package assignment and external Pi enrollment are confirmed. The
-current status tracker is maintained in [PR #280](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/280).
+The source now prepares the unpublished v1.1.0-rc.1 candidate with
+protocol v2, an exact driver migration pin, beta installer routing and
+the canonical empty RC update inventory. No RC publication or assignment
+is implied. RC advertising requires complete separately approved publication
+evidence and private package qualification before Beta Testers assignment.
+The public stable channel remains unchanged. See the
+[RC1 completion plan](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/v1.1/development/computer-host-lan/docs/design/v1.1-rc1-completion-plan.md)
+for exact-source freeze, field dispositions and release sequencing.
+
+Hydra beta.5 private acceptance and the existing no-wake stand-in passed;
+the physical Pi beta.4 upgrade, no-wake migration and later Restart/Shutdown
+and recovery passed within recorded limits. Direct cloud profile/journal
+evidence was not collected. The Pi beta.5 update was not requested or
+installed; the existing participant stays on beta.4 until final v1.1.0.
+The scoped Windows beta.5 fresh installation passed Setup, discovery,
+telemetry and optional power. Same-device upgrade continuity is not
+applicable to the first-time tester; Windows Modern Standby enforcement
+remains deferred. The live unauthorized mDNS-name attempt on hydra did
+not reach HTTP 421; automated rejection tests are separate.
+PR #319's 36/36 release jobs passed on beta.5 source, including six published
+beta.4/beta.5 native upgrade/replacement lanes; all must pass again on
+the exact RC source. The immutable beta.1 pilot remains unchanged.
 
 ## Build and test
 
@@ -310,9 +313,11 @@ separate. No public assignment or account mutation without explicit approval.
    it to published until the exact release is independently verified.
 7. For stable releases, only after publication and channel approval, assign
    the previously qualified exact Edge package to the public stable channel.
-   For opt-in beta.4, the separate beta channel has already passed the
-   maintainer-only assignment and smoke; do not change the stable assignment.
-   Verify the intended channel separately. Do not repackage the tested driver. Announce both distributions only
+   For RC1, stage the separately verified complete advertising inventory
+   after publication, qualify the inventory-only package privately, notify
+   the Pi tester in advance and obtain separate approval for Beta Testers.
+   Verify all channel assignments; leave stable unchanged. Do not repackage
+   the tested driver after acceptance. Announce both distributions only
    when confirmed. Record the actual platform package version separately
    in the qualification issue; never infer public assignment from GitHub.
 

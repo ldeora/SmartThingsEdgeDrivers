@@ -1,12 +1,12 @@
 # Volunteer testing checklist
 
 For ordinary PC testing, use [stable v1.0.0 and its matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md).
-For opt-in beta.5 testing, use the published prerelease on the
+For opt-in v1.1.0-rc.1 testing, use the matching prerelease only when published on the
 [GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases) and the separate
 [beta tester invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23).
 Follow the driver-first order in
 [SmartThings setup](smartthings.md#driver-channels-and-qualification-builds).
-Use the invitation in the matching release guide. The beta.5 installer uses
+Use the invitation in the matching release guide. The RC1 installer uses
 the beta invitation. Never substitute ordinary CI artifacts.
 Existing Raspberry Pi pilot participants should retain their installation;
 the final v1.1.0 upgrade will be coordinated directly with the maintainer.
@@ -39,8 +39,8 @@ a working computer.
 
 Use only the matching published assets and verify each downloaded file
 against its entry in SHA256SUMS.txt. Begin with the driver-first check on an
-existing installation: keep the current agent, install the exact beta.5
-driver, record its version, verify telemetry, status, device identity,
+existing installation: keep the current agent, install the exact RC driver
+0.5.0-rc.1, record its version, verify telemetry, status, device identity,
 settings and routine references, then upgrade the agent in place and repeat
 those checks. On a fresh installation verify discovery with monitoring only.
 Confirm Linux and Windows installer invitation links resolve to the beta
@@ -60,7 +60,7 @@ tests retain their separate maintainer-coordinated scope.
 | Firmware/version capability | Check that the installed agent version is correct. If an eligible update is offered, the Update button only acknowledges it; the agent is updated manually using the verified published installer. |
 | Windows installation | Report any difficulty with the installer, discovery, monitoring, optional power or third-party firewall configuration. Keep the firewall enabled and use the [troubleshooting instructions](troubleshooting.md#firewall-and-avahi). |
 
-The coordinated beta.4 Pi upgrade, no-wake migration, monitoring, Restart, Shutdown and recovery passed. No beta.5 Pi upgrade is planned; no new Pi test is requested.
+The coordinated beta.4 Pi upgrade, no-wake migration, monitoring, Restart, Shutdown and recovery passed. No beta.5 or RC1 Pi agent upgrade is planned; no new Pi test is requested.
 
 Report PASS / FAIL / NOT TESTED / N/A for each attempted check; unsupported
 hardware wake is not automatically an installer failure. Include exact
