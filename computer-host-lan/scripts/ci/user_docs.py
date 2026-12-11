@@ -16,7 +16,12 @@ USER_DOCS = (
     "docs/raspberry-pi-pilot.md",
     "docs/THIRD-PARTY-NOTICES.md",
     "docs/images/windows-setup/01-welcome.png",
+    "docs/images/windows-setup/02-hub-address.png",
+    "docs/images/windows-setup/02-hub-local-network-option.png",
+    "docs/images/windows-setup/02-hub-retained-address.png",
     "docs/images/windows-setup/02-upgrade.png",
+    "docs/images/windows-setup/03-power-enabled.png",
+    "docs/images/windows-setup/03-power-monitoring-only.png",
     "docs/images/windows-setup/04-connect.png",
 )
 

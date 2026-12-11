@@ -37,30 +37,52 @@ from the beta channel, verify the installed beta.5 driver and check existing
 device monitoring. Do not delete devices or downgrade the agent.
 Run the verified Setup as administrator.
 
-![Setup welcome page](images/windows-setup/01-welcome.png)
+The screenshots below show the actual Windows Setup from v1.1.0-beta.5,
+captured automatically on a Windows CI runner in
+[workflow run 48292781622](https://github.com/ldeora/SmartThingsEdgeDrivers/actions/runs/48292781622)
+on 9 December 2026. They illustrate the wizard; your downloaded Setup will
+show its own version and release-specific invitation. The example hub address
+192.0.2.20 is reserved for documentation; use your own hub address instead.
+
+![Setup welcome page (v1.1.0-beta.5)](images/windows-setup/01-welcome.png)
 
 **Upgrading?** Run Setup directly over the previous Setup or ZIP installation; do not uninstall or purge state first. An existing installation shows a keep-current-settings summary when its hub/firewall scope and power preference are valid. Click Next to keep them; choose Change settings only when needed. Missing or ambiguous scope requires an explicit selection. See [upgrade](upgrade.md).
 
-![Upgrade page that keeps the current settings](images/windows-setup/02-upgrade.png)
+![Upgrade page that keeps the current settings (v1.1.0-beta.5)](images/windows-setup/02-upgrade.png)
 
 **SmartThings hub.** Confirm the discovered hub, use Search again, or type its IP address; the status line then shows the address Setup will use. Give the hub a fixed IP address in your router. Prefer the hub-only Private firewall rule; choose the local-network option under Advanced options only if necessary.
 
+![Hub address entered manually, with Advanced options expanded](images/windows-setup/02-hub-address.png)
+
+If you cannot determine the hub address, the [local-network option](images/windows-setup/02-hub-local-network-option.png) permits devices on the trusted Private network to connect instead. During an upgrade, [the previous hub address can be retained](images/windows-setup/02-hub-retained-address.png).
+
 **Power management.** Leave "Allow SmartThings to shut down, restart and put this PC to sleep" off for first-time monitoring. To switch the PC on from SmartThings, enable Wake-on-LAN in the network adapter's properties and in the BIOS/UEFI; Setup does not change these settings.
+
+![Monitoring-only installation, with optional power control left unchecked](images/windows-setup/03-power-monitoring-only.png)
+
+If you intend to use shutdown, restart or sleep, [enable the optional power-control checkbox](images/windows-setup/03-power-enabled.png). Existing installations retain their power-control setting unless you change it.
 
 ## 3. Connect to SmartThings
 
 Follow [SmartThings setup](smartthings.md#add-a-computer). Refresh an existing device instead of pairing again.
 
-After a new installation, Setup shows the connection page below. Its
-invitation points to the matching beta channel.
+After a new installation, Setup shows the connection page below. Use the
+**Open driver channel** or **Copy invitation link** button in your actual
+Setup, or the matching invitation above.
 
-![Connect to SmartThings page](images/windows-setup/04-connect.png)
+The example shows the beta.5 Beta Testers invitation. For your release,
+use the invitation in your own Setup or its matching installation guide.
+Do not copy the address from the image.
 
-If you allowed power control, the next page shows the power control key; keep it private.
+![Connect to SmartThings page (v1.1.0-beta.5 Beta Testers channel)](images/windows-setup/04-connect.png)
+
+If you enabled power control, Setup can show the private power control key.
+A successful upgrade skips the connection page; if the existing power key
+was retained, Setup also skips the key page. Keep the existing key private.
 
 ## 4. Check operation
 
-Verify CPU, RAM, disk, uptime and host status. Windows ARM64 packages are cross-built but not physically qualified; this guide is for x64. If a valid retained key was kept, no new key setup is needed. If monitoring is not working, check [troubleshooting](troubleshooting.md). Optional remote power requires host opt-in, Enable shutdown/reboot/suspend and the matching private 64-hex Power control key in device settings. Save work and keep physical access before testing. Sleep and Wake-on-LAN depend on hardware.
+Verify CPU, RAM, disk, uptime and host status. Windows ARM64 is not a supported installer target; this guide is for Windows x64. If a valid retained key was kept, no new key setup is needed. If monitoring is not working, check [troubleshooting](troubleshooting.md). Optional remote power requires host opt-in, Enable shutdown/reboot/suspend and the matching private 64-hex Power control key in device settings. Save work and keep physical access before testing. Sleep and Wake-on-LAN depend on hardware.
 
 See [upgrade and recovery](upgrade.md).
 

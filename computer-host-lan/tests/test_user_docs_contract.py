@@ -98,6 +98,35 @@ class UserDocsContract(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
 
+    def test_manual_update_acknowledgement_timeout_documented(self):
+        firmware = (ROOT / "edge-driver/src/computerhost/firmware.lua").read_text(
+            encoding="utf-8")
+        timeout = re.search(r"M\.REQUEST_TIMEOUT\s*=\s*(\d+)\s*\*\s*60\b", firmware)
+        self.assertIsNotNone(timeout, "Update timeout must match documentation")
+        guide = " ".join(GUIDE.read_text(encoding="utf-8").split())
+        self.assertIn(f"about {int(timeout.group(1))} minutes", guide)
+        self.assertIn("this is not a completed update", guide)
+
+    def test_setup_screenshots_have_provenance_and_are_packaged(self):
+        from scripts.ci.user_docs import USER_DOCS
+
+        guide = (ROOT / "docs/install-windows.md").read_text(encoding="utf-8")
+        prose = " ".join(guide.split())
+        self.assertIn("Windows Setup from v1.1.0-beta.5", prose)
+        self.assertIn("actions/runs/48292781622", prose)
+        self.assertIn("192.0.2.20 is reserved for documentation", prose)
+        self.assertIn("Do not copy the address from the image.", prose)
+        referenced = {"docs/" + name for name in re.findall(
+            r"\((images/windows-setup/[^)]+\.png)\)", guide)}
+        packaged = {name for name in USER_DOCS
+                    if name.startswith("docs/images/windows-setup/")}
+        self.assertEqual(len(referenced), 8)
+        self.assertEqual(referenced, packaged)
+        for name in referenced:
+            with self.subTest(screenshot=name):
+                self.assertTrue((ROOT / name).read_bytes().startswith(
+                    b"\x89PNG\r\n\x1a\n"))
+
     def test_all_host_status_values(self):
         section = GUIDE.read_text(encoding="utf-8").split("## Host Status and the switch", 1)[1]
         section = section.split("### Routines", 1)[0]

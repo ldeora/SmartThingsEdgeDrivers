@@ -232,7 +232,7 @@ the verified path and retry **Recover**, not Upgrade or Install.
 
 ### Abandoned Linux installer handoffs
 
-The v1.0.0 and later candidate installers create a root-owned 0700 directory
+The v1.0.0 and later installers create a root-owned 0700 directory
 `/usr/libexec/computer-host-lan-handoff`. It normally contains no files
 after an operation. Abrupt termination or shutdown may leave a
 `handoff-<32 lowercase hexadecimal digits>/installer` entry (a full or

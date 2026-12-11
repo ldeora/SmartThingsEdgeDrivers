@@ -107,7 +107,10 @@ agent software, not the computer's hardware firmware. If no update is offered, t
 Updating is manual: download the matching published installer, verify its
 checksum, and run it on the computer after confirming the matching driver.
 The app's Update button acknowledges the notice; it does not download or
-install an agent. Refresh the existing device rather than pairing again.
+install an agent. If you acknowledge the notice but do not install the newer
+agent, the pending state expires after about 30 minutes; this is not a
+completed update. The notice can remain available. Refresh the existing
+device rather than pairing again.
 See [upgrade and maintenance](upgrade.md). Raspberry Pi pilot upgrades
 remain coordinated directly with the maintainer.
 

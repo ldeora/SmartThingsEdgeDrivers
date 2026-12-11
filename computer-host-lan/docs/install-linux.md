@@ -87,13 +87,14 @@ the review offers installation with WOL left unchanged. Install ethtool
 if missing and run setup again to enable WOL.
 
 For plain-text prompts, run `./computer-host-linux-installer -accessible`.
-For a real read-only plan, use `./computer-host-linux-installer -live -preview`.
-For an inert simulated wizard, use `-demo` (or `-demo -accessible` for
-plain-text prompts). Use `-preview` alone for a simulated plan. These modes
-perform no real inspection, discovery, installation, WOL configuration or
-runtime verification. The real read-only plan and simulated modes never
-elevate; the accessible installation wizard still requires explicit
-consent and administrator authorization.
+For read-only inspection and a real installation plan, use
+`./computer-host-linux-installer -live -preview`. This checks the actual
+host without administrator authorization, but does not install the agent,
+change WOL settings or establish runtime health. For an inert simulated
+wizard, use `-demo` (or `-demo -accessible` for plain-text prompts).
+Use `-preview` alone for a simulated plan; the simulated modes do not
+inspect or discover real hosts. The accessible installation wizard still
+requires explicit consent and administrator authorization.
 
 ## 4. Connect to SmartThings
 
@@ -203,7 +204,7 @@ See [maintenance](upgrade.md) for backup and reuse choices.
 The CLI reports one redacted JSON result (except help). Exit 0 means
 completed, 1 failure or unknown outcome, 2 invalid invocation, 3
 outstanding transaction or cleanup. Status may initialize coordination
-locks and (rc.5) the private executable handoff directory but does not install. A plan's privileged state is unknown;
+locks and the private executable handoff directory (v1.0.0-rc.5 and later) but does not install. A plan's privileged state is unknown;
 it does not establish hub reachability or runtime health. Do not recover
 an active transaction simply because status returns 3. Lost or uncertain
 results require status inspection before deciding on recovery, not
