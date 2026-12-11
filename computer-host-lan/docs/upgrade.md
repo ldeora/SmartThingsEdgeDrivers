@@ -182,23 +182,22 @@ coordinated physical beta.4 Raspberry Pi 4 Model B Rev 1.5 monitoring-only
 upgrade and visible no-wake migration passed (#297), with identity and
 control-token continuity plus monitoring observed. Identical preference
 sets were intentional. Direct cloud profile/journal evidence, ordinary
-reboot and optional power were not captured. This evidence does not
-authorize a beta.5 Pi upgrade or general ARM64 distribution. Raspberry Pi
-OS Lite remains a maintainer-coordinated pilot; preserve existing
-installations and wait for explicit, version-matched maintainer
-authorization before any beta.5 Pi change.
+reboot and optional power were not captured. The beta.5 offer was displayed,
+but the tester did not request or install it. The maintainer has decided to
+skip a beta.5 Pi update; the tester will receive the final v1.1.0 release
+after publication, with the exact package and installation sequence
+coordinated directly. Keep the existing beta.4 installation unchanged until
+then. Do not use a private development-channel invitation or attempt an
+independent downgrade, uninstall/re-pair or profile reversal. Preserve the
+existing device and state.
 
-When a future Pi upgrade is explicitly authorized, use the special
-**driver-first** sequence: install the exact migration-capable beta.5 Edge
-package while the existing agent is still running, verify the existing
-device remains online with the expected no-wake profile and monitoring,
-and only then upgrade the host agent in place using the approved beta.5
-installer. The beta.4 physical result is recorded in
-[PR #297](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/297);
-it does not establish beta.5 Pi qualification. Do not use a private
-development-channel invitation, and do not install an older agent or
-driver as an improvised rollback. Preserve the existing device and state
-and contact the maintainer if anything is uncertain.
+## If an upgrade needs attention
+
+If a beta tester encounters an unexpected result, stop and contact the
+maintainer directly. Do not independently downgrade the host agent, uninstall
+or re-pair the SmartThings device, reset migration state or attempt to reverse
+a profile migration. Preserve the existing installation; any necessary
+driver or agent recovery will be coordinated with the tester case by case.
 
 ## Driver updates
 
