@@ -156,7 +156,7 @@ host power is explicitly enabled; both actions have been tested on the
 physical beta.4 Raspberry Pi pilot. Wake and Suspend are not supported.
 Existing Stage A installations remain monitoring-only unless the maintainer
 has explicitly coordinated power opt-in. The pilot tester will receive
-final v1.1.0 directly; no beta.5 Pi upgrade is planned.
+final v1.1.0 directly; no beta.5 or RC1 Pi agent upgrade is planned.
 
 ## Sleep or Wake-on-LAN not working
 
@@ -196,11 +196,11 @@ or temporary storage executable as a workaround. Keep the existing agent,
 identity, credentials and recovery material. A version-matched installer
 must be obtained from the trusted release page, not an ordinary CI build.
 
-Stable v1.0.0, beta.4 and beta.5 support `noexec` on `/run`
+Stable v1.0.0 and the v1.1 beta.4, beta.5 and RC1 installers support `noexec` on `/run`
 and their bundled temporary storage, but the fixed protected executable
 handoff location under `/usr/libexec/computer-host-lan-handoff` must be
 writable and executable. Use only the matching published release installer;
-for beta.5, use the published matching prerelease and follow the separate beta enrollment and download instructions.
+for RC1, use the matching prerelease only when published and follow the separate Beta Testers enrollment and download instructions.
 The following refusal codes distinguish problems:
 
 | Code | What to check |

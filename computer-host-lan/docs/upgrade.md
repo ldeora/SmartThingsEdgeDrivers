@@ -168,12 +168,14 @@ For permanent retirement rather than reinstall, stop after supported uninstall a
 
 Follow the [Linux configuration instructions](install-linux.md#enable-power-or-wake-on-lan-later) or [Windows Setup instructions](install-windows.md#2-run-setup). Keep working credentials and network scope. A Linux interface pin selects the agent's reported WOL interface, not persistent NIC wake by itself. Disable power in SmartThings too when disabling it on the host.
 
-## v1.1.0-beta.5 and the Raspberry Pi pilot
+<a id="v110-beta5-and-the-raspberry-pi-pilot"></a>
+
+## v1.1.0-rc.1 and the Raspberry Pi pilot
 
 Stable v1.0.0 and public Edge driver 0.4.9 remain the ordinary-use baseline.
-For the published beta.5 prerelease, use the [GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases)
+For RC1, use the matching prerelease only when published on the [GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases)
 and the [beta driver-first instructions](smartthings.md#driver-channels-and-qualification-builds).
-Verify driver 0.5.0-beta.5 and existing-device operation before upgrading the agent.
+Verify driver 0.5.0-rc.1 and existing-device operation before upgrading the agent.
 
 Raspberry Pi OS Lite ARM64 remains a maintainer-coordinated pilot. The
 existing pilot tester should keep beta.4 until the final v1.1.0 release is
@@ -183,7 +185,7 @@ reverse a profile migration.
 
 ## If an upgrade needs attention
 
-If a beta tester encounters an unexpected result, stop and contact the
+If a prerelease tester encounters an unexpected result, stop and contact the
 maintainer directly. Do not independently downgrade the host agent, uninstall
 or re-pair the SmartThings device, reset migration state or attempt to reverse
 a profile migration. Preserve the existing installation; any necessary

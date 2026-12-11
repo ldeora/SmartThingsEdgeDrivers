@@ -9,7 +9,7 @@ uses its own platform services. See [security and privacy](../SECURITY.md).
 ## Add a computer
 
 1. Choose the [stable invitation](https://bestow-regional.api.smartthings.com/invite/1J2Qy7ZkxL20)
-   for stable v1.0.0, or the [beta tester invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23) for the published beta.5 prerelease (see below),
+   for stable v1.0.0, or the [beta tester invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23) for v1.1.0-rc.1 when the matching release and driver are available (see below),
    then sign in with your Samsung account, enroll the hub and install **Computer
    Host LAN** under Available Drivers. This is separate from agent installation.
    Do not use the older protocol-v1 Linux Host LAN driver.
@@ -27,11 +27,11 @@ metrics. Upgrade agents individually and retain existing devices.
 
 ### Driver channels and qualification builds
 
-The [stable invitation](https://bestow-regional.api.smartthings.com/invite/1J2Qy7ZkxL20) installs the public stable driver 0.4.9 for v1.0.0. The separate [Computer Host LAN - Beta Testers invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23) provides the beta driver 0.5.0-beta.5 for the published beta.5 prerelease.
+The [stable invitation](https://bestow-regional.api.smartthings.com/invite/1J2Qy7ZkxL20) installs the public stable driver 0.4.9 for v1.0.0. The separate [Computer Host LAN - Beta Testers invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23) is the channel for the RC driver 0.5.0-rc.1. Check that the matching RC release and driver are both available before proceeding.
 
-For beta testing, install the matching driver from the beta channel first,
+For RC1 testing, install the matching driver from Beta Testers first,
 verify its version and existing-device operation, and only then upgrade the
-agent. Keep existing devices and their settings. The beta.5 installers supply
+agent. Keep existing devices and their settings. The RC1 installers supply
 the matching beta invitation. For older packages, always follow the invitation
 in the version-matched release guide.
 If you accidentally return the hub to stable 0.4.9, reinstall Computer Host LAN
