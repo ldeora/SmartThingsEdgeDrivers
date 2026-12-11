@@ -219,6 +219,54 @@ class ApprovedStageTests(unittest.TestCase):
         stage.materialize(output, tree, raw, receipt)
         stage.check_stage(output, *self.prepare())
 
+    def test_complete_rc_stage_and_partial_refusal(self):
+        self.f.make_rc()
+        self.path = stage.record_path(self.f.manifest)
+        self.record.update(tag=self.f.base, track="rc", scope="complete")
+        self.tree[stage.INVENTORY_PATH] = ("100644", inventory.render("rc", {}).encode())
+
+        def seal_record():
+            self.f.seal()
+            self.record["manifest_sha256"] = self.f.pin
+            self.record["assets"] = {
+                a["name"]: {"sha256": a["digest"][7:], "size": a["size"]}
+                for a in self.f.release["assets"]}
+
+        self.f.linux("linux-arm64")
+        seal_record()
+        with self.assertRaisesRegex(ValueError, "complete RC publication"):
+            self.prepare()
+        self.f.linux("linux-amd64")
+        self.f.windows()
+        seal_record()
+        tree, raw, receipt = self.prepare()
+        result = json.loads(receipt)
+        self.assertEqual(result["track"], "rc")
+        self.assertEqual(result["targets"],
+                         {"linux": {"amd64": "0.5.0-rc.1", "arm64": "0.5.0-rc.1"},
+                          "windows": {"amd64": "0.3.0-rc.1"}})
+        self.assertEqual({name for name in tree if tree[name] != self.tree[name]},
+                         {stage.INVENTORY_PATH})
+        self.assertIn(b'track = "rc"', tree[stage.INVENTORY_PATH][1])
+        output = self.root / "rc-stage"
+        stage.materialize(output, tree, raw, receipt)
+        stage.check_stage(output, *self.prepare())
+        for field, value in (("scope", "partial-beta"), ("track", "beta")):
+            old = self.record[field]
+            self.record[field] = value
+            try:
+                with self.assertRaises(ValueError):
+                    self.prepare()
+            finally:
+                self.record[field] = old
+        self.f.manifest["installer_channel"] = "stable"
+        with self.assertRaisesRegex(ValueError, "Beta Testers"):
+            self.prepare()
+        self.f.manifest["installer_channel"] = "beta"
+        self.tree[stage.INVENTORY_PATH] = tree[stage.INVENTORY_PATH]
+        with self.assertRaisesRegex(ValueError, "committed inventory"):
+            self.prepare()
+
     def test_stable_and_beta_coverage(self):
         full = {"linux": {"amd64": "0.5.0", "arm64": "0.5.0"}, "windows": {"amd64": "0.3.0"}}
         stage.require_coverage("stable", "complete", full)

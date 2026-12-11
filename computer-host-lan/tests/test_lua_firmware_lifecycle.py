@@ -137,6 +137,35 @@ class FirmwareLifecycleTests(unittest.TestCase):
           assert(d.status.state=='normalOperation' and d.persisted[REQ]==nil)
         """)
 
+    def test_rc_replaces_beta_offer_and_acknowledges_manual_upgrade(self):
+        self.run_lua(r"""
+          partial()
+          local d=device()
+          observe(d,info('0.5.0-beta.2'))
+          F.request(nil,d,{})
+          assert(d.status.state=='updateInProgress')
+          targets.track='rc'
+          targets.targets={linux={amd64='0.5.0-rc.1',arm64='0.5.0-rc.1'},
+            windows={amd64='0.3.0-rc.1'}}
+          local restarted=device('linux',d.persisted)
+          assert(F.publish(restarted,true))
+          assert(restarted.status.updateAvailable and restarted.status.availableVersion=='0.5.0-rc.1')
+          assert(restarted.status.state=='normalOperation' and restarted.persisted[REQ]==nil)
+          observe(restarted,info('0.5.0-beta.4'))
+          F.request(nil,restarted,{})
+          assert(restarted.status.state=='updateInProgress')
+          assert(restarted.persisted[REQ]==id..':linux:0.5.0-rc.1:'..now)
+          observe(restarted,info('0.5.0-rc.1'))
+          assert(restarted.status.currentVersion=='0.5.0-rc.1')
+          assert(not restarted.status.updateAvailable and restarted.persisted[REQ]==nil)
+          assert(restarted.status.state=='normalOperation')
+          local w=device('windows')
+          observe(w,info('0.3.0-beta.5','amd64','windows'))
+          assert(w.status.updateAvailable and w.status.availableVersion=='0.3.0-rc.1')
+          observe(w,info('0.3.0','amd64','windows'))
+          assert(not w.status.updateAvailable)
+        """)
+
     def test_hardware_invalidates_offer_without_losing_version(self):
         self.run_lua(r"""
           partial()
