@@ -612,6 +612,40 @@ jobs:
         env:
           MOUNT_POLICY: ${{ matrix.policy }}
         run: bash computer-host-lan/scripts/ci/test_published_arm64_pilot_upgrade.sh "$MOUNT_POLICY"
+  published-beta-linux-upgrade:
+    name: Published ${{ matrix.baseline }} -> assembled ${{ matrix.runtime }} monitoring-only lifecycle
+    needs: assemble
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        baseline: [beta.4, beta.5]
+        runtime: [linux-amd64, linux-arm64]
+        include:
+          - runtime: linux-amd64
+            runner: ubuntu-24.04
+            machine: x86_64
+          - runtime: linux-arm64
+            runner: ubuntu-24.04-arm
+            machine: aarch64
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: computer-host-lan-complete-unsigned-candidate
+          path: ${{ runner.temp }}/qualified-candidate
+      - name: Prepare disposable systemd VM
+        shell: bash
+        env:
+          MACHINE: ${{ matrix.machine }}
+        run: bash computer-host-lan/scripts/ci/prepare_disposable_vm.sh "$MACHINE"
+      - name: Qualify exact published beta upgrade and restore
+        shell: bash
+        env:
+          BASELINE: ${{ matrix.baseline }}
+          RUNTIME: ${{ matrix.runtime }}
+        run: bash computer-host-lan/scripts/ci/test_published_arm64_pilot_upgrade.sh noexec "$BASELINE" "$RUNTIME"
   candidate-arm64-stage-a:
     name: Exact ARM64 fresh monitoring-only and WOL Keep
     needs: assemble
@@ -640,7 +674,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        baseline: [rc.3, rc.4, rc.5, v1.0.0]
+        baseline: [rc.3, rc.4, rc.5, v1.0.0, beta.4, beta.5]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8

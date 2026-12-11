@@ -1,38 +1,89 @@
 #!/bin/bash
-# CI-only published beta.1 ARM64 pilot -> exact assembled source candidate.
-# Both lanes keep mount changes private. Power stays disabled throughout.
+# CI-only published beta.1 ARM64 pilot or direct beta.4/beta.5 Linux installer
+# -> exact assembled source candidate. Mount changes stay private; power stays disabled.
 set -euo pipefail
 test "$GITHUB_ACTIONS" = true
 test "$RUNNER_ENVIRONMENT" = github-hosted
-test "$(uname -m)" = aarch64
 test "$(id -u)" -ne 0
 test -d /run/systemd/system
-test "$#" = 1
+test "$#" = 1 || test "$#" = 3
 case "$1" in exec|noexec) ;; *) exit 2 ;; esac
 policy="$1"
+baseline="${2:-beta.1}"
+runtime="${3:-linux-arm64}"
+case "$runtime" in
+  linux-arm64) machine=aarch64; arch=arm64; asset_arch=arm64 ;;
+  linux-amd64) machine=x86_64; arch=amd64; asset_arch=x64 ;;
+  *) exit 2 ;;
+esac
+test "$(uname -m)" = "$machine"
+case "$baseline" in
+  beta.1) test "$runtime" = linux-arm64; old_version=0.5.0-beta.1 ;;
+  beta.4) old_version=0.5.0-beta.4 ;;
+  beta.5) old_version=0.5.0-beta.5 ;;
+  *) exit 2 ;;
+esac
 checkout="$(pwd -P)"
 integration=$(python3 -c 'import json; print(json.load(open("computer-host-lan/release.json"))["integration"])')
 version=$(python3 -c 'import json; print(json.load(open("computer-host-lan/release.json"))["agent"])')
-candidate="$RUNNER_TEMP/qualified-candidate/computer-host-lan-v$integration-linux-arm64-unsigned-installer"
+candidate="$RUNNER_TEMP/qualified-candidate/computer-host-lan-v$integration-linux-$asset_arch-unsigned-installer"
 (cd "$RUNNER_TEMP/qualified-candidate"; sha256sum -c SHA256SUMS.txt)
-python3 -I -B - "$checkout" "$RUNNER_TEMP/qualified-candidate" "$(git rev-parse HEAD)" <<'PY'
+python3 -I -B - "$checkout" "$RUNNER_TEMP/qualified-candidate" "$(git rev-parse HEAD)" "$runtime" <<'PY'
 import json, sys
 from pathlib import Path
 checkout, assets, commit = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
 sys.path.insert(0, str(checkout / "computer-host-lan/scripts/ci"))
 from linux_release_metadata import validate_metadata
 manifest = json.loads((checkout / "computer-host-lan/release.json").read_text())
-validate_metadata(assets, manifest, commit, "linux-arm64")
+validate_metadata(assets, manifest, commit, sys.argv[4])
 PY
 umask 077
 work=$(mktemp -d "$RUNNER_TEMP/chl-published-arm64.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
-zip_name=computer-host-lan-v1.1.0-beta.1-raspberry-pi-pilot-feffc36.zip
-old_name=computer-host-lan-v1.1.0-beta.1-linux-arm64-unsigned-installer
-curl --fail --location --retry 3 --silent --show-error \
-  "https://github.com/ldeora/SmartThingsEdgeDrivers/releases/download/computer-host-lan-v1.1.0-beta.1/$zip_name" -o "$work/$zip_name"
-python3 -I -S -B "$checkout/computer-host-lan/scripts/ci/verify_published_arm64_pilot.py" "$work/$zip_name" "$work/verified"
-old="$work/verified/$old_name"
+if [ "$baseline" = beta.1 ]; then
+  zip_name=computer-host-lan-v1.1.0-beta.1-raspberry-pi-pilot-feffc36.zip
+  old_name=computer-host-lan-v1.1.0-beta.1-linux-arm64-unsigned-installer
+  curl --fail --location --retry 3 --silent --show-error \
+    "https://github.com/ldeora/SmartThingsEdgeDrivers/releases/download/computer-host-lan-v1.1.0-beta.1/$zip_name" -o "$work/$zip_name"
+  python3 -I -S -B "$checkout/computer-host-lan/scripts/ci/verify_published_arm64_pilot.py" "$work/$zip_name" "$work/verified"
+  old="$work/verified/$old_name"
+else
+  old_tag="computer-host-lan-v1.1.0-$baseline"
+  old_name="$old_tag-linux-$asset_arch-unsigned-installer"
+  url="https://github.com/ldeora/SmartThingsEdgeDrivers/releases/download/$old_tag"
+  case "$baseline" in
+    beta.4) manifest_digest=df3d25eaf65cfe8c56f1dc828c0426a3184a59a14e828dadb97ff893a4a2892e ;;
+    beta.5) manifest_digest=defd372caa4cd19e0a348d3a2e0bc931ecbbb9fffe46885f49627a19b17960fe ;;
+  esac
+  case "$baseline:$runtime" in
+    beta.4:linux-amd64) old_digest=838d2ab7347ffc6919501d96927947a1f24fe942e4a1ac4513d597b05e5b2992 ;;
+    beta.4:linux-arm64) old_digest=db46d582605d4689453b1fdb956a5b465d9a066eb02a8431c6cbf7730e54f90d ;;
+    beta.5:linux-amd64) old_digest=8438bbc1413bbf226b6fc3bd1c70afffb33679642e9944262c912025673d90e6 ;;
+    beta.5:linux-arm64) old_digest=ec68d096b779da44d9b1fb505b2bbed3b6b2458b04d8e88391b642e07db5a35a ;;
+    *) exit 2 ;;
+  esac
+  old="$work/$old_name"
+  curl --fail --location --retry 3 --silent --show-error "$url/SHA256SUMS.txt" -o "$work/SHA256SUMS.txt"
+  (cd "$work"; printf '%s  SHA256SUMS.txt\n' "$manifest_digest" | sha256sum -c -)
+  python3 -I -S -B - "$work/SHA256SUMS.txt" "$old_name" "$old_digest" <<'PY'
+import re, sys
+from pathlib import Path
+entries = []
+for line in Path(sys.argv[1]).read_text().splitlines():
+    match = re.fullmatch(r"([0-9a-f]{64})  ([A-Za-z0-9._-]+)", line)
+    assert match, "Invalid historical checksum entry"
+    entries.append((match[2], match[1]))
+assert len(entries) == len(set(name for name, _ in entries)) == 12
+assert dict(entries).get(sys.argv[2]) == sys.argv[3], "Pinned historical installer mismatch"
+PY
+  curl --fail --location --retry 3 --silent --show-error "$url/$old_name" -o "$old"
+  (cd "$work"; printf '%s  %s\n' "$old_digest" "$old_name" | sha256sum -c -)
+fi
+if [ "$old_version" = "$version" ]; then
+  test "$baseline" = beta.5
+  test "$integration" = 1.1.0-beta.5
+  echo 'Same-version beta.5 replacement qualification (not a cross-version RC upgrade)'
+fi
 for binary in "$old" "$candidate"; do
   test -f "$binary"; test ! -L "$binary"
   test "$(stat -c %u "$binary")" = "$(id -u)"
@@ -45,9 +96,10 @@ namespace="$(readlink /proc/self/ns/mnt)"
 caller="$(id -u)"
 rc=0
 sudo -n unshare --mount --propagation private -- /bin/bash -s -- \
-  "$old" "$candidate" "$version" "$policy" "$caller" "$namespace" "$checkout" <<'ROOT' || rc=$?
+  "$old" "$candidate" "$version" "$policy" "$caller" "$namespace" "$checkout" "$old_version" "$baseline" "$arch" <<'ROOT' || rc=$?
 set -euo pipefail
 old="$1"; candidate="$2"; version="$3"; policy="$4"; caller="$5"; outside="$6"; checkout="$7"
+old_version="$8"; baseline="$9"; arch="${10}"
 test "$(id -u)" = 0
 test "$SUDO_UID" = "$caller"
 test "$(readlink /proc/self/ns/mnt)" != "$outside"
@@ -208,10 +260,10 @@ check_runtime() {
       /etc/systemd/system/linux-host-agent.service.d/90-wol-interface.conf; do
     test ! -e "$path"; test ! -L "$path"
   done
-  python3 -I -S -B - "$1" "$2" "$identity" <<'PY'
+  python3 -I -S -B - "$1" "$2" "$identity" "$baseline" "$arch" <<'PY'
 import json, sys, time, urllib.error, urllib.request
 from pathlib import Path
-phase, version, id_path = sys.argv[1:]
+phase, version, id_path, baseline, arch = sys.argv[1:]
 expected_id = Path(id_path).read_text().strip()
 opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 def get(path):
@@ -227,13 +279,17 @@ for _ in range(25):
         assert health["status"] == "running"
         assert metrics["memory_total_bytes"] > 0 and metrics["disk_root_total_bytes"] > 0
         assert metrics["uptime_seconds"] >= 0
-        if phase == "historical":
+        if phase == "historical" and baseline == "beta.1":
             assert "hardware-capabilities-v1" not in info["features"] and "hardware" not in info
         else:
             assert "hardware-capabilities-v1" in info["features"]
             h = info["hardware"]
-            assert h["architecture"] == "arm64" and h["architecture_state"] == "supported"
-            assert h["userspace_bits"] == 64 and h["wake_on_lan"] == "unknown"
+            assert h["architecture"] == arch and h["architecture_state"] == "supported"
+            assert h["userspace_bits"] == 64
+            if arch == "arm64":
+                assert h["wake_on_lan"] == "unknown"
+            else:
+                assert h["wake_on_lan"] in ("supported", "unsupported", "unknown")
             assert h["suspend"] in ("unknown","unsupported")
             assert "wol-metadata" in info["features"]
         break
@@ -260,7 +316,7 @@ managed=(
   /etc/avahi/services/linux-host-agent.service
 )
 check_reply "$old" install installed --confirm INSTALL --power disable --wol keep
-check_runtime historical 0.5.0-beta.1
+check_runtime historical "$old_version"
 check_clean "$old"
 id_hash=$(fingerprint "$identity")
 key_hash=$(fingerprint "$key")
@@ -285,9 +341,9 @@ check_continuity
 check_clean "$candidate"
 check_candidate_payload
 check_reply "$candidate" backups passed
-python3 -I -S -B - "$probe/before-backups" "$probe/reply.json" > "$probe/selection" <<'PY'
+python3 -I -S -B - "$probe/before-backups" "$probe/reply.json" "$old_version" > "$probe/selection" <<'PY'
 import json, sys
-before, after = (json.load(open(p))["backups"] for p in sys.argv[1:])
+before, after = (json.load(open(p))["backups"] for p in sys.argv[1:3])
 known = {x["name"] for x in before}
 new = [x for x in after if x["name"] not in known]
 assert len(new) == 1, f"Expected exactly one newly created historical snapshot, got {len(new)}"
@@ -296,7 +352,7 @@ item = new[0]
 print("Historical snapshot summary:", {k: item.get(k) for k in
       ("version", "power", "coverage", "agent_active", "agent_enabled")},
       file=sys.stderr, flush=True)
-assert item["version"] == "0.5.0-beta.1", "Historical snapshot agent version mismatch"
+assert item["version"] == sys.argv[3], "Historical snapshot agent version mismatch"
 # Preserve on a disabled installation omits the power drop-in from
 # generate_plan, so the snapshot records neither presence nor absence.
 assert item["power"] == "keep", "Historical snapshot must preserve the existing power choice"
@@ -307,7 +363,7 @@ print(item["name"], item["digest"])
 PY
 read -r name digest < "$probe/selection"
 check_reply "$candidate" restore restored --backup "$name" --backup-digest "$digest" --confirm RESTORE
-check_runtime historical 0.5.0-beta.1
+check_runtime historical "$old_version"
 check_continuity
 check_clean "$candidate"
 sha256sum --check --status "$probe/old-files" || { echo 'Restored historical managed-file bytes differ' >&2; exit 1; }
@@ -338,7 +394,7 @@ d=json.load(open(sys.argv[1]))
 n=len(d["runtime"]); observed=sum(v is not None for v in d["runtime"].values())
 print(f"WOL runtime observed: {observed}/{n} eligible wired adapters; physical Pi WOL NOT QUALIFIED")
 PY
-echo "PASS published beta.1 -> source candidate -> historical restore -> re-upgrade -> repair -> uninstall ($policy private namespace)"
+echo "PASS published $baseline ($arch) -> assembled candidate -> historical restore -> re-upgrade -> repair -> uninstall ($policy private namespace)"
 ROOT
 test "$(findmnt -T /run -no OPTIONS)" = "$before_run" || { echo 'Outer /run mount flags changed' >&2; exit 1; }
 test "$(findmnt -T /tmp -no OPTIONS)" = "$before_tmp" || { echo 'Outer /tmp mount flags changed' >&2; exit 1; }
