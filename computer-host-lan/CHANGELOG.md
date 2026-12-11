@@ -1,9 +1,8 @@
 # Computer Host LAN — release history
 
-## v1.1.0-beta.5 — opt-in beta
+## v1.1.0-beta.5 — published opt-in beta (2026-12-09 UTC)
 
-Do not enroll until the matching prerelease is listed and the matching
-beta driver is available. Do not install ordinary CI artifacts.
+[Published prerelease](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.5). Use the matching beta driver and published assets, not ordinary CI artifacts.
 
 - Linux installer permission diagnostics and existing-install hub-selection
   bypass are implemented in #298. The original pre-privilege validation is
@@ -18,9 +17,12 @@ beta driver is available. Do not install ordinary CI artifacts.
   migration gate is pinned to the exact beta.5 driver, power remains opt-in,
   and the update inventory remains empty.
 - Private beta.5 hydra upgrade and existing no-wake stand-in acceptance passed
-  on 2026-12-09; native Windows GUI clipboard coverage passed. Physical
-  Windows and additional Pi field coverage remain separate. Publication and
-  beta-channel assignment are separate actions.
+  on 2026-12-09; native Windows GUI clipboard coverage passed.
+  A first-time Windows tester completed fresh Setup, discovery, monitoring
+  and optional power successfully. The physical beta.4 Pi pilot completed
+  monitoring, Restart and Shutdown; a beta.5 update was not requested or installed.
+  The separately verified beta.5 advertising package is assigned to Beta Testers.
+  See the [acceptance record](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/297fa943860c156ccec8f271c104fcb8659473de/computer-host-lan/docs/design/v1.1-beta5-advertising-acceptance.md).
 
 ## v1.1.0-beta.4 — opt-in beta published 2026-12-08 UTC
 

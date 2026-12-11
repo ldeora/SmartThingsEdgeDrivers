@@ -2,17 +2,15 @@
 
 Use the instructions matching the version of the package you downloaded.
 
-The published beta.1 release is for the controlled ARM64 pilot only.
-For opt-in Windows beta.5 testing, use the matching prerelease on the
-[GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases)
-only after beta.5 is listed and the matching beta driver is available. Physical Windows beta regression remains open; use a test
-PC with local recovery access. For ordinary Windows installations, use
+For opt-in Windows beta.5 testing, use the published prerelease on the
+[GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases) and verify that the matching beta driver is available before installation. Keep local recovery access.
+For ordinary Windows installations, use
 [stable v1.0.0 and its matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md).
 
 ## 1. Prepare and download
 
 Use Windows 11 x64 and a SmartThings hub on the same trusted private LAN.
-For beta.5 testing after publication and channel assignment, download the exact
+For beta.5 testing, download the exact
 `computer-host-lan-v1.1.0-beta.5-windows-x64-unsigned-setup.exe` and
 `SHA256SUMS.txt` from the matching prerelease on the
 [GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases).
@@ -31,9 +29,9 @@ For beta.5 testing, install the driver from the separate
 [beta tester invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23) first,
 verify the exact driver version and existing device operation (if upgrading),
 and only then upgrade the agent. For a fresh installation, install the beta
-driver before the agent. Beta.5 Setup, installed connection HTML and fallback
-instructions derive the beta invitation from release metadata; beta.4 assets
-historically retain the embedded stable invitation.
+driver before the agent. Setup, installed connection HTML and fallback
+instructions provide the matching beta invitation. For older packages, use
+the invitation in the matching release guide.
 If you accidentally return the hub to stable 0.4.9, reinstall Computer Host LAN
 from the beta channel, verify the installed beta.5 driver and check existing
 device monitoring. Do not delete devices or downgrade the agent.
@@ -53,9 +51,8 @@ Run the verified Setup as administrator.
 
 Follow [SmartThings setup](smartthings.md#add-a-computer). Refresh an existing device instead of pairing again.
 
-After a new installation, Setup shows the connection page below. For beta.5,
-the invitation is generated from release metadata and points to the beta
-channel; verify the exact beta driver is installed before upgrading the agent.
+After a new installation, Setup shows the connection page below. Its
+invitation points to the matching beta channel.
 
 ![Connect to SmartThings page](images/windows-setup/04-connect.png)
 
@@ -115,8 +112,8 @@ See [Windows uptime and Fast Startup](troubleshooting.md#uptime-looks-too-long-w
 Prefer graphical Setup on Windows x64. If Setup cannot be used, obtain the
 exact matching Windows ZIP from the beta.5 prerelease. Complete beta-channel
 installation first and use the matching beta invitation in the beta.5 fallback
-ZIP instructions. The older beta.4 fallback retains its embedded stable
-invitation. Verify the ZIP checksum,
+ZIP instructions. For older packages use the matching release guide.
+Verify the ZIP checksum,
 extract it and open Windows PowerShell as Administrator in its directory:
 
 ```powershell
@@ -156,7 +153,7 @@ See [firewall troubleshooting](troubleshooting.md#firewall-and-avahi).
 
 ### Static host address using a custom DNS name (v1.1)
 
-Agents with Host validation (#41) accept IP literals, localhost, the
+Agents with Host validation accept IP literals, localhost, the
 computer's own hostname, locally known FQDN and short-name.local.
 Local names are determined at startup; restart the agent after renaming
 the computer or changing its DNS domain.

@@ -1,6 +1,7 @@
 """Publication and channel separation in the canonical distribution docs."""
 import json
 from pathlib import Path
+import re
 import unittest
 
 from scripts.ci.build_windows_kit import release_kind
@@ -24,13 +25,14 @@ class PublicBetaPublicationTests(unittest.TestCase):
             self.assertIn(STABLE_CHANNEL, content, str(file))
             self.assertIn(BETA_CHANNEL, content, str(file))
 
-    def test_beta_enrollment_precedes_agent_and_avoids_embedded_stable_link(self):
+    def test_beta_enrollment_precedes_agent_and_uses_matching_channel(self):
         for name in ("docs/install-linux.md", "docs/install-windows.md",
                      "docs/smartthings.md", "docs/testing.md"):
             with self.subTest(document=name):
                 content = " ".join((BASE / name).read_text(encoding="utf-8").split())
-                self.assertIn(BETA_CHANNEL, content)
-                self.assertIn("embedded stable invitation", content)
+                self.assertIn(MANIFEST["smartthings_beta_channel"]["invitation_url"], content)
+                invites = set(re.findall(r"https://bestow-regional\.api\.smartthings\.com/invite/[A-Za-z0-9]+", content))
+                self.assertLessEqual(invites, {STABLE_CHANNEL, BETA_CHANNEL})
         for name in ("docs/install-linux.md", "docs/install-windows.md"):
             content = " ".join((BASE / name).read_text(encoding="utf-8").split())
             self.assertIn("first,", content)

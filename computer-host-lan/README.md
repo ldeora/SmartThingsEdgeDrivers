@@ -1,78 +1,63 @@
 # Computer Host LAN — SmartThings for Linux and Windows
 
-Monitor and optionally control your computer through SmartThings using a
-local Edge driver and lightweight host agent. No additional broker, cloud
-account or Home Assistant installation is required; SmartThings itself
-uses its platform services.
+Bring your computers into SmartThings alongside your other smart home devices. Computer Host LAN is free and open source. It consists of a SmartThings Edge driver and a lightweight background service on each computer. The hub and computer communicate directly over your trusted local network. No additional automation server, MQTT broker, Home Assistant installation or third-party cloud account is required; SmartThings itself uses its platform services.
 
-**Stable: v1.0.0. Opt-in beta: v1.1.0-beta.5.** For everyday PC use, choose [stable v1.0.0 release and matching
-guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md).
-For beta information, use the [GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases);
-do not enroll or install beta.5 until its matching prerelease is listed and the matching beta driver is available.
-Windows 11 x64 and Linux x86-64 remain the PC targets. Exact physical Windows
-beta regression is open. Raspberry Pi OS Lite ARM64 remains a separate,
-maintainer-coordinated pilot.
+## What you can do
 
-**Join the beta driver first:** accept the [beta tester invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23),
-enroll the intended hub, install Computer Host LAN from **Available Drivers**
-and verify the exact beta driver version and existing device operation before
-upgrading the agent. On a fresh installation, install the beta driver first,
-then the agent, then scan nearby. The published beta.4 installers retain the
-embedded stable invitation; beta.5 generates the beta
-invitation from release metadata across Linux, Windows Setup, installed HTML
-and fallback instructions. See the [channel instructions](docs/smartthings.md#driver-channels-and-qualification-builds).
-Do not use the stable channel for beta testing or substitute CI artifacts.
-The beta.1 Raspberry Pi pilot guide remains immutable. One coordinated
-physical beta.4 upgrade on a Pi 4 passed monitoring-only operation and visible
-no-wake migration (#297); this does not authorize beta.5 Pi upgrades, remote
-power tests or general ARM64 deployment. Existing Pi installations remain
-maintainer-coordinated; follow the [pilot guide](docs/raspberry-pi-pilot.md)
-and await explicit instructions. The stable channel remains Edge 0.4.9. GitHub
-release publication and SmartThings driver assignment are separate actions.
+- Monitor CPU utilization, RAM and disk usage, available capacity, uptime and operating status.
+- On Linux, also view system load and CPU temperature when suitable sensors are available.
+- Use computer status and measurements in SmartThings routines.
+- Optionally shut down, restart, suspend or wake your computer, where the hardware and operating system support the requested action.
+- With v1.1, see the installed agent version and notifications for eligible published updates. Agent installation and updates are always manual.
+
+Monitoring is the default. Power management is optional and requires explicit configuration on both the computer and its SmartThings device. Wake-on-LAN and sleep support depend on hardware, firmware, network configuration and power state.
 
 ## Get started
 
-| Guide | What it covers |
+| Release | Where to start |
 | --- | --- |
-| [Install on Windows](docs/install-windows.md) | Graphical Setup, PowerShell fallback, installed components and uninstall |
-| [Install on Linux](docs/install-linux.md) | Standalone terminal installer, configuration and maintenance |
-| [SmartThings setup](docs/smartthings.md) | [Stable invitation](https://bestow-regional.api.smartthings.com/invite/1J2Qy7ZkxL20), [beta tester invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23), device tile, metrics, power, preferences and routines |
-| [Upgrade and maintenance](docs/upgrade.md) | Upgrade, repair, restore, recovery, reinstall and fresh start |
-| [Troubleshooting](docs/troubleshooting.md) | Network, power, metrics, diagnostics and support |
-| [Volunteer testing](docs/testing.md) | Practical acceptance checklist |
-| [Security and privacy](SECURITY.md) | Trust model, credentials, limitations, security reporting |
-| [Release notes](docs/release-notes/v1.1.0-beta.5.md) | Beta scope and qualification limits |
-| [Raspberry Pi pilot](docs/raspberry-pi-pilot.md) | Controlled 64-bit ARM monitoring-only test |
+| Stable v1.0.0 | [Latest stable release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/latest) · [v1.0.0 installation and usage guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md) |
+| v1.1.0-beta.5 | Published opt-in prerelease for Windows x64 and Linux x64; use the [GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases) and the matching beta driver. These guides describe v1.1.0-beta.5. |
 
-**Upgrading?** For beta testing, complete the driver-first check above. Run the new installer over the existing installation. Keep
-identity, key, settings, routines and the same SmartThings device; refresh
-rather than re-pair. Do not uninstall first. Power control is opt-in.
+1. Enroll your SmartThings hub in the correct channel and install **Computer Host LAN** under Available Drivers: [stable invitation](https://bestow-regional.api.smartthings.com/invite/1J2Qy7ZkxL20) or [beta tester invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23).
+2. Download the matching release package and verify its SHA-256 checksum. The packages are unsigned; use only trusted release assets.
+3. Follow the [Windows installation guide](docs/install-windows.md) or [Linux installation guide](docs/install-linux.md) to install the agent on your computer.
+4. In the SmartThings app, choose **Add device → Scan nearby**. Check status and monitoring first, then configure optional power management if desired.
+
+**Upgrading?** Install and verify the matching driver first, then run the new agent installer over the existing installation. Keep your existing device, identity, key, settings and routines. Refresh instead of pairing again; do not uninstall first. See [upgrade and maintenance](docs/upgrade.md).
+
+For beta testing, verify the exact beta driver version before installing or upgrading the agent. Do not mix stable and beta release instructions or use ordinary CI artifacts. Raspberry Pi OS Lite ARM64 remains a maintainer-coordinated pilot; the current pilot tester stays on beta.4 until the final v1.1.0 release.
 
 ## Platforms and requirements
 
-A trusted private LAN and SmartThings hub running Edge are required.
-Agent HTTP defaults to TCP 8765; discovery uses UDP 5353/mDNS. Do not forward
-the port to the Internet. See [security](SECURITY.md).
+A SmartThings hub supporting Edge and a trusted private LAN are required. Agent HTTP defaults to TCP 8765; discovery uses UDP 5353/mDNS. Do not forward the agent port to the Internet.
 
-| Platform | Requirements and qualification |
+| Platform | Requirements and support |
 | --- | --- |
-| Linux | x86-64, systemd, Python 3.10+, Avahi for discovery. Stable v1.0.0 includes the rc.5 protected-handoff/noexec installer baseline. Gentoo physical acceptance covers the published stable baseline and its lifecycle. The exact beta.4 candidate was privately upgraded on hydra; #193 B1/B2 and the maintainer-accepted #41 host-validation checks passed. The attempted unauthorized mDNS name was not resolved by the hub, so no live HTTP 421 was observed. Private beta.5 upgrade acceptance on hydra passed, including hub-step bypass, correct beta invitation, preserved identity, preferences and power/WOL policy, monitoring and no-wake stand-in continuity. Physical Gentoo used executable /run and /tmp; naturally occurring noexec Debian/Ubuntu hardware coverage remains outstanding. The protected /usr/libexec staging location must be writable and executable. See the [beta.4 acceptance record](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/e1a2d74f6f514f63dfa8c946429e388aeed05d49/computer-host-lan/docs/design/v1.1-beta4-hydra-physical-acceptance.md). |
-| Linux ARM64 | Controlled Raspberry Pi OS Lite 64-bit pilot only. The physical beta.4 Raspberry Pi 4 Model B Rev 1.5 monitoring-only upgrade and visible no-wake migration passed (#297), with identity/control-token continuity and monitoring observed. Direct cloud profile/journal evidence, ordinary reboot and optional power were not captured. This does not establish general ARM64 support or authorize a beta.5 Pi upgrade. Keep the immutable [beta.1 pilot guide](docs/raspberry-pi-pilot.md) and await explicit maintainer coordination. |
-| Windows | Windows 11 x64 target; self-contained .NET runtime. Automated Windows CI covers installer, service, protocol and published rc.3, rc.4, rc.5 and stable v1.0.0 upgrade/rollback paths. Earlier volunteer field reports are positive. Exact beta.4 physical Windows regression, including the new Host-authority validation, remains open; Windows suspend behavior is unchanged from v1.0.0. |
-| Windows ARM64 | Cross-build only, no qualified ARM64 graphical installer. |
+| Windows x64 | Windows 11; self-contained agent runtime. Graphical Setup is recommended; a PowerShell ZIP is available as a fallback. |
+| Linux x86-64 | systemd, Python 3.10+ and Avahi for discovery. Standalone terminal installer. Protected writable, executable storage under `/usr/libexec` is required; ordinary noexec mount protections on `/run` and temporary storage can remain in place. |
+| Raspberry Pi OS Lite 64-bit | ARM64 pilot only, coordinated directly with the maintainer. Monitoring and optional restart/shutdown have been tested on a Raspberry Pi 4; Wake-on-LAN and suspend are not supported. See the [pilot guide](docs/raspberry-pi-pilot.md) for existing pilot participants. |
+| Windows ARM64 | Not a supported installer target; cross-build only. |
 
-WOL depends on Ethernet adapter, firmware, network and OS power state;
-Linux automated persistent WOL supports wired Ethernet only. Neither CI nor
-publication establishes every computer's power-state compatibility.
+Linux persistent Wake-on-LAN configuration supports wired Ethernet only; Windows adapter and firmware settings are configured manually.
 
-## Release and source
+## Documentation
 
-Versions: integration 1.1.0-beta.5; Linux agent and Edge driver 0.5.0-beta.5; Windows agent 0.3.0-beta.5; protocol v2. See [release history](CHANGELOG.md) and the [release qualification record](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217) and [historical stable gates](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119).
-The packages are unsigned. Verify SHA-256 against the versioned release
-manifest for the exact download. Checksums do not authenticate the publisher. The source ZIP is
-source only, not a Linux installer. Do not mix protocol-v1 Linux Host LAN
-agents/drivers with Computer Host LAN.
+| Guide | What it covers |
+| --- | --- |
+| [Install on Windows](docs/install-windows.md) | Graphical Setup, PowerShell fallback and uninstall |
+| [Install on Linux](docs/install-linux.md) | Terminal installer, configuration and maintenance |
+| [SmartThings setup and usage](docs/smartthings.md) | Discovery, device controls, metrics, settings, routines and version information |
+| [Upgrade and maintenance](docs/upgrade.md) | Upgrades, repairs, recovery and reinstall |
+| [Troubleshooting](docs/troubleshooting.md) | Network, power, metrics, diagnostics and support |
+| [Security and privacy](SECURITY.md) | Local network trust, private credentials and security reporting |
+| [Release notes](docs/release-notes/v1.1.0-beta.5.md) · [Release history](CHANGELOG.md) | Changes, limitations and release history |
+| [Volunteer testing](docs/testing.md) | Optional checklist for reporting feedback |
 
-[Protocol v2](docs/reference/protocol.md) · [Architecture](docs/reference/architecture.md) · [Developer guide](docs/development.md) · [Linux installer engineering](docs/reference/linux-installer.md) ·
-[Source and component documentation](https://github.com/ldeora/SmartThingsEdgeDrivers/tree/main/computer-host-lan) ·
-[Third-party notices](docs/THIRD-PARTY-NOTICES.md) · [Apache-2.0 licence](LICENSE).
+For questions and feedback, use the [SmartThings Community discussion](https://community.smartthings.com/t/st-edge-computer-host-lan-bring-windows-and-linux-computers-into-smartthings-public-beta/312605) or [GitHub issues](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/new/choose). Keep control keys and private installation information out of public reports.
+
+## Technical information
+
+Versions in this source tree: integration 1.1.0-beta.5; Linux agent and Edge driver 0.5.0-beta.5; Windows agent 0.3.0-beta.5; protocol v2. The source ZIP is not an installer. Do not mix protocol-v1 Linux Host LAN agents/drivers with Computer Host LAN.
+
+[Protocol v2](docs/reference/protocol.md) · [Architecture](docs/reference/architecture.md) · [Developer guide](docs/development.md) · [Linux installer engineering](docs/reference/linux-installer.md) · [v1.1 qualification tracker](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/297fa943860c156ccec8f271c104fcb8659473de/computer-host-lan/docs/design/v1.1-tracker.md) · [Third-party notices](docs/THIRD-PARTY-NOTICES.md) · [Apache-2.0 licence](LICENSE).

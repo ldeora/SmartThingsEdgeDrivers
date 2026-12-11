@@ -5,21 +5,12 @@ trusted, version-matched release installer, not a development source archive
 or ordinary CI artifact.
 
 For ordinary PC installations, use [stable v1.0.0 and its matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md).
-For opt-in v1.1.0-beta.5 testing, use the matching prerelease on the
-[GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases)
-only after beta.5 is listed and the matching beta driver is available. Keep local recovery access and never substitute ordinary
-CI artifacts.
-The beta.1 Raspberry Pi pilot guide remains immutable; follow it rather than
-general PC power-control instructions. The coordinated physical beta.4 Pi monitoring-only
-upgrade and visible no-wake migration passed (#297); ordinary reboot and
-optional power were not captured. Raspberry Pi remains a maintainer-coordinated
-pilot, and this release does not authorize a beta.5 Pi upgrade.
-
-The published rc.3 and rc.4 installers require executable `/run` for the
-privileged handoff. Stable v1.0.0 and the beta.4 and beta.5 installer baselines support `noexec`
-on `/run` and temporary storage; the protected staging location under
-`/usr/libexec` must still be writable and executable. See
-[filesystem troubleshooting](troubleshooting.md#linux-installer-filesystem-refusal).
+For opt-in v1.1.0-beta.5 testing, use the published prerelease on the
+[GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases) and verify that the matching beta driver is available before installation.
+Keep local recovery access and never substitute ordinary CI artifacts.
+Raspberry Pi OS Lite ARM64 remains a maintainer-coordinated pilot; existing
+participants should retain their installation and await final v1.1.0.
+See the [pilot guide](raspberry-pi-pilot.md).
 
 ## 1. Prepare your computer
 
@@ -31,7 +22,7 @@ forward the agent port to the Internet. See
 [Avahi and firewall troubleshooting](troubleshooting.md#firewall-and-avahi)
 for distribution-specific instructions. See the [support table](../README.md#platforms-and-requirements).
 
-Stable v1.0.0 and the beta.4 and beta.5 installer baselines support normal `noexec` mounts on
+The current installer supports normal `noexec` mounts on
 `/run` and temporary storage (e.g. `/tmp`). Keep those mount policies in
 place. The privileged installer instead needs protected, writable,
 executable storage under `/usr/libexec`, including for status and recovery. Managed agent paths must have real root-owned parent
@@ -42,13 +33,13 @@ flags to bypass the check.
 
 ## 2. Download and verify the installer
 
-For beta.5 testing after publication and channel assignment, install the
+For beta.5 testing, install the
 driver from the separate [beta tester invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23)
 first, verify the exact installed driver version and existing device operation
 (if upgrading), and only then upgrade the agent. For a fresh installation,
-install the beta driver before the agent. The beta.5 Linux installer prints
-the release-matched beta invitation at completion; the beta.4 installer
-historically retains its embedded stable invitation.
+install the beta driver before the agent. The installer prints the matching
+beta invitation at completion. For older packages, use the invitation in the
+matching release guide.
 If you accidentally return the hub to stable 0.4.9, reinstall Computer Host LAN
 from the beta channel, verify the installed beta.5 driver and check existing
 device monitoring. Do not delete devices or downgrade the agent.
@@ -221,7 +212,7 @@ blindly retrying a modifying operation.
 
 ### Static host address using a custom DNS name (v1.1)
 
-Agents with Host validation (#41) accept IP literals, localhost, the
+Agents with Host validation accept IP literals, localhost, the
 configured Linux hostname (including a full name if the hostname itself
 is set to that name), its short form and short-name.local. There is no
 DNS lookup to expand the hostname at startup. For any other full DNS
