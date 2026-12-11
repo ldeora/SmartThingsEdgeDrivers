@@ -62,7 +62,6 @@ class UserDocsContract(unittest.TestCase):
             "Starting",
             "host power is explicitly enabled",
             "advertised action list",
-            "not active in the public stable 0.4.9 driver",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)

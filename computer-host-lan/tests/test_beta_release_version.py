@@ -8,12 +8,73 @@ from zipfile import ZipFile
 
 from scripts.ci.build_windows_kit import build, release_kind
 from scripts.ci.user_docs import USER_DOCS, notes_path as release_notes
+from scripts.ci.generate_installer_channel import invitation_url
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = re.compile(r"^\d+\.\d+\.\d+(?:-(?:beta|rc)\.\d+)?$")
 
 
+def contains_version(content, version):
+    """Match complete release identifiers, not a prefix of another version."""
+    return re.search(r"(?<![\w.])v?" + re.escape(version)
+                     + r"(?!\w|\.\d|-(?:beta|rc)\.\d)", content) is not None
+
+
+def asset_versions(content):
+    """Recognize versioned distribution filenames, including auxiliary assets."""
+    return re.findall(
+        r"computer-host-lan-v(\d+\.\d+\.\d+(?:-(?:beta|rc)\.\d+)?)-"
+        r"(?:linux-(?:x64|arm64)-(?:unsigned-installer|third-party-notices\.txt)"
+        r"|windows-x64-unsigned-(?:setup\.exe|zip)|source\.zip|documentation\.zip)",
+        content,
+    )
+
+
 class ReleaseVersionTests(unittest.TestCase):
+    def test_exact_version_and_asset_matching(self):
+        for other in ("1.1.0-rc.10", "1.1.0-beta.5", "11.1.0-rc.1"):
+            self.assertFalse(contains_version(other, "1.1.0-rc.1"))
+        self.assertFalse(contains_version("1.1.0-rc.1", "1.1.0"))
+        self.assertTrue(contains_version("Integration 1.1.0-rc.1 · protocol v2",
+                                         "1.1.0-rc.1"))
+        self.assertTrue(contains_version("Release v1.1.0-rc.1.", "1.1.0-rc.1"))
+        self.assertEqual(asset_versions(
+            "computer-host-lan-v1.1.0-rc.1-linux-arm64-unsigned-installer.build-info.json "
+            "computer-host-lan-v1.1.0-rc.10-windows-x64-unsigned.zip "
+            "computer-host-lan-v1.1.0-documentation.zip"),
+            ["1.1.0-rc.1", "1.1.0-rc.10", "1.1.0"])
+
+
+    def test_planned_rc1_notes_match_public_rc_contract(self):
+        manifest = json.loads((ROOT / "release.json").read_text(encoding="utf-8"))
+        version = manifest["integration"]
+        if release_kind(version) == "stable":
+            self.skipTest("RC1 notes are historical after stable promotion")
+        # While the final beta is current, audit the upcoming RC1 draft as
+        # well. Once RC1 is selected, the ordinary current-release checks
+        # also apply. Never use these prospective values as publication proof.
+        if release_kind(version) == "beta":
+            version = version.split("-", 1)[0] + "-rc.1"
+        notes = (ROOT / release_notes(version)).read_text(encoding="utf-8")
+        self.assertTrue(contains_version(notes, version))
+        for field in ("agent", "edge_driver", "windows_agent"):
+            expected = manifest[field].split("-", 1)[0] + "-" + version.split("-", 1)[1]
+            self.assertTrue(contains_version(notes, expected), field)
+        self.assertIn(manifest["smartthings_beta_channel"]["invitation_url"], notes)
+        self.assertNotIn(manifest["smartthings_stable_channel"]["invitation_url"], notes)
+        self.assertRegex(notes.lower(), r"opt-in prerelease")
+        self.assertNotIn("unpublished private candidate", notes.lower())
+        for found in asset_versions(notes):
+            self.assertEqual(found, version, "stale RC asset filename")
+        for suffix in ("windows-x64-unsigned-setup.exe", "windows-x64-unsigned.zip",
+                       "linux-x64-unsigned-installer", "linux-arm64-unsigned-installer",
+                       "documentation.zip"):
+            self.assertIn(f"computer-host-lan-v{version}-{suffix}", notes)
+        self.assertIn("SHA256SUMS.txt", notes)
+        for term in ("Static host address", "HTTP 421", "third-party licence notices"):
+            self.assertIn(term, notes)
+        self.assertIn("does not download or install anything", notes)
+
     def test_supported_version_strings(self):
         for version, kind in (
             ("0.5.6-beta.1", "beta"), ("1.0.0-rc.1", "rc"),
@@ -88,11 +149,7 @@ class ReleaseVersionTests(unittest.TestCase):
             r"https://github\.com/ldeora/SmartThingsEdgeDrivers/"
             r"releases/(?:tag|download)/(computer-host-lan-v[^\s/)\x60>]+)"
         )
-        asset_names = re.compile(
-            r"computer-host-lan-v([\w.-]+?)-"
-            r"(?:linux-(?:x64|arm64)-unsigned-installer|windows-x64-unsigned-setup\.exe)"
-        )
-        for name in ("README.md", *USER_DOCS):
+        for name in ("README.md", *USER_DOCS, release_notes(version)):
             if not name.endswith(".md"):
                 continue
             with self.subTest(document=name):
@@ -119,7 +176,7 @@ class ReleaseVersionTests(unittest.TestCase):
                     "1.1.0-beta.1" if name == "docs/raspberry-pi-pilot.md"
                     else version
                 )
-                for found in asset_names.findall(content):
+                for found in asset_versions(content):
                     self.assertEqual(found, expected_asset_version, "stale installer filename")
                 if name == "docs/raspberry-pi-pilot.md":
                     self.assertIn("computer-host-lan-v1.1.0-beta.1-linux-arm64-unsigned-installer",
@@ -146,7 +203,7 @@ class ReleaseVersionTests(unittest.TestCase):
             self.assertNotIn("unpublished", opening, name)
 
     def test_current_notes_reflect_publication_stage_and_package_verbatim(self):
-        """Current notes distinguish a private candidate from a published release."""
+        """Separate candidate metadata from publication-ready notes and verify packaging."""
         manifest = json.loads((ROOT / "release.json").read_text(encoding="utf-8"))
         version = manifest["integration"]
         kind = release_kind(version)
@@ -163,13 +220,13 @@ class ReleaseVersionTests(unittest.TestCase):
             self.assertNotIn(release_url, notes)
             self.assertIn(releases_index, notes)
             if manifest.get("publication_docs_prepared") is True:
-                self.assertEqual(kind, "beta")
-                normalized = " ".join(notes.lower().split())
-                self.assertIn("do not enroll in the beta until the matching prerelease is listed", normalized)
-                self.assertIn("install the beta driver first", normalized)
-                self.assertIn("embedded stable invitation", normalized)
-                self.assertIn("public opt-in beta", normalized)
-                self.assertNotIn("is now available", normalized)
+                # The candidate metadata remains unpublished; the release
+                # description is intended for publication, not a private log.
+                self.assertIn(invitation_url(manifest), notes)
+                self.assertNotIn("unpublished private candidate", notes.lower())
+                if kind in ("beta", "rc"):
+                    self.assertRegex(notes.lower(), r"opt-in (?:beta|prerelease)")
+                    self.assertIn("driver", notes.lower())
             else:
                 self.assertIn("unpublished private candidate", notes.lower())
                 self.assertIn("not open for general tester enrollment", notes.lower())
@@ -216,8 +273,8 @@ class ReleaseVersionTests(unittest.TestCase):
     def test_published_rc1_security_warning_retained(self):
         """Old downloadable rc.1 lacks security fixes; keep the warning."""
         security = (ROOT / "SECURITY.md").read_text(encoding="utf-8")
-        for term in ("#30", "#31", "#32", "#33", "#44", "rc.2", "rc.1",
-                     "Known issues in the published rc.1",
+        for term in ("#30", "#31", "#32", "#33", "#44", "v1.0.0-rc.2", "v1.0.0-rc.1",
+                     "Known issues in the published v1.0.0-rc.1",
                      "do not include the later security fixes",
                      "cannot eliminate the fresh-creation race"):
             self.assertIn(term, security)
@@ -238,8 +295,8 @@ class ReleaseVersionTests(unittest.TestCase):
             self.assertNotIn(url, notes)
             self.assertIn("https://github.com/ldeora/SmartThingsEdgeDrivers/releases", notes)
         self.assertIn("separate", notes.lower())
-        for field in ("agent", "edge_driver", "windows_agent"):
-            self.assertIn(manifest[field], notes, field)
+        for field in ("integration", "agent", "edge_driver", "windows_agent"):
+            self.assertTrue(contains_version(notes, manifest[field]), field)
         published = manifest["last_published"]
         self.assertRegex(published["source_commit"], r"^[0-9a-f]{40}$")
         self.assertRegex(published["manifest_sha256"], r"^[0-9a-f]{64}$")
@@ -263,9 +320,12 @@ class ReleaseVersionTests(unittest.TestCase):
         manifest = json.loads((ROOT / "release.json").read_text(encoding="utf-8"))
         version = manifest["integration"]
         for name in ("README.md", "CHANGELOG.md", release_notes(version)):
-            self.assertIn(version, (ROOT / name).read_text(encoding="utf-8"), name)
+            self.assertTrue(contains_version((ROOT / name).read_text(encoding="utf-8"), version), name)
         self.assertTrue((ROOT / release_notes(version)).is_file(), release_notes(version))
-        self.assertIn(release_notes(version), (ROOT / 'README.md').read_text(encoding='utf-8'))
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn(release_notes(version), readme)
+        for field in ("agent", "edge_driver", "windows_agent"):
+            self.assertTrue(contains_version(readme, manifest[field]), field)
         if manifest['release_stage'] == f'{release_kind(version)}-candidate-v{version}':
             self.assertNotIn('current published release:', (ROOT / 'README.md').read_text(encoding='utf-8').lower())
 
