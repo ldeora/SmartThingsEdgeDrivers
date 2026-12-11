@@ -5,7 +5,7 @@
 - Align integration 1.1.0-rc.1, Linux agent and Edge driver 0.5.0-rc.1, Windows agent 0.3.0-rc.1 and the exact migration version pin. Protocol v2 remains unchanged.
 - RC manual update notifications are supported for eligible older prerelease agents through a separately verified, complete advertising package after publication; the frozen source contains an empty inventory.
 - Add native published beta.4/beta.5 upgrade qualification for Linux AMD64, Linux ARM64 and Windows AMD64; retain existing historical coverage.
-- Refine user documentation, installation guidance and authentic beta.5 Windows Setup illustrations. See the [RC1 release notes](docs/release-notes/v1.1.0-rc.1.md).
+- Refine user documentation, installation guidance and authentic beta.5 Windows Setup illustrations. See the [RC1 release notes](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.1.0-rc.1/computer-host-lan/docs/release-notes/v1.1.0-rc.1.md).
 
 ## v1.1.0-beta.5 — published opt-in beta (2026-12-09 UTC)
 
