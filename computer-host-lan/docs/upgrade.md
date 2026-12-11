@@ -169,27 +169,15 @@ Follow the [Linux configuration instructions](install-linux.md#enable-power-or-w
 ## v1.1.0-beta.5 and the Raspberry Pi pilot
 
 Stable v1.0.0 and public Edge driver 0.4.9 remain the ordinary-use baseline.
-For opt-in beta.5 testing, wait until
-the matching beta.5 prerelease is listed on the
-[GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases).
-For PCs, use the [beta driver-first instructions](smartthings.md#driver-channels-and-qualification-builds)
-before any beta.5 agent upgrade. Publication and beta-channel assignment
-are separate; verify the exact 0.5.0-beta.5 driver in Available Drivers
-before upgrading an agent.
+For the published beta.5 prerelease, use the [GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases)
+and the [beta driver-first instructions](smartthings.md#driver-channels-and-qualification-builds).
+Verify driver 0.5.0-beta.5 and existing-device operation before upgrading the agent.
 
-The published beta.1 Raspberry Pi Stage A guide remains immutable. A
-coordinated physical beta.4 Raspberry Pi 4 Model B Rev 1.5 monitoring-only
-upgrade and visible no-wake migration passed (#297), with identity and
-control-token continuity plus monitoring observed. Identical preference
-sets were intentional. Direct cloud profile/journal evidence, ordinary
-reboot and optional power were not captured. The beta.5 offer was displayed,
-but the tester did not request or install it. The maintainer has decided to
-skip a beta.5 Pi update; the tester will receive the final v1.1.0 release
-after publication, with the exact package and installation sequence
-coordinated directly. Keep the existing beta.4 installation unchanged until
-then. Do not use a private development-channel invitation or attempt an
-independent downgrade, uninstall/re-pair or profile reversal. Preserve the
-existing device and state.
+Raspberry Pi OS Lite ARM64 remains a maintainer-coordinated pilot. The
+existing pilot tester should keep beta.4 until the final v1.1.0 release is
+provided directly with matching installation instructions. Do not use the
+private development channel, independently downgrade, re-pair or attempt to
+reverse a profile migration.
 
 ## If an upgrade needs attention
 

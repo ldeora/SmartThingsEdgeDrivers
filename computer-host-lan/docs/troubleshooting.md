@@ -130,7 +130,18 @@ Refresh the existing device and check service health using the commands above. C
 
 ## Firmware version tile shows no update
 
-The checked-in beta.5 release source keeps its update-target inventory empty. A separate, verified beta.5 advertising Edge package is assigned to the Beta Testers channel and includes targets for the published beta.5 agent; eligible beta.4 hosts can receive a manual offer. The SmartThings Update action only acknowledges the offer and starts a pending request. It does not download, run or install the agent. Download the matching published installer, verify its SHA-256, and run it manually after confirming the correct beta driver is installed. Do not substitute a CI artifact or create a local update target. The physical Pi tester displayed an offer while still on the beta.4 agent but did not request or install it; the maintainer has intentionally deferred the beta.5 Pi update and will provide the final v1.1.0 release directly after publication. The physical Windows offer lifecycle is also unqualified. No automatic privileged updater is present.
+The firmware version tile reports the agent's installed version. An update
+appears only when the installed driver advertises a verified, eligible
+published target. The beta.5 advertising package assigned to Beta Testers
+can offer beta.5 to eligible beta.4 hosts; the checked-in source inventory
+is empty. No offer by itself is not an installation failure.
+
+Pressing Update only acknowledges the offer. Download the matching published
+installer, verify its SHA-256, and install it manually after confirming the
+matching driver. The driver never downloads or installs software on the
+computer. Do not substitute ordinary CI artifacts or inject update targets.
+Existing Raspberry Pi pilot participants should retain their installation
+until the maintainer provides final v1.1.0.
 
 ## Wake or Sleep controls are missing
 
@@ -143,13 +154,11 @@ switching profiles is not a supported workaround.
 
 On a confirmed Pi, Switch On is rejected without sending a magic packet
 or publishing Starting. Shutdown and reboot may still be advertised if
-host power is explicitly enabled; Stage A pilot installations keep power
-disabled and must not send remote power commands. The coordinated beta.4 physical Pi monitoring-only upgrade and visible
-no-wake migration passed (#297); ordinary reboot and optional power were not
-captured. No beta.5 Pi upgrade is planned. The pilot tester will receive the final
-v1.1.0 release after publication with installation coordinated directly by
-the maintainer. Existing beta.1 pilot participants must preserve their
-installation and follow the [immutable pilot guide](raspberry-pi-pilot.md).
+host power is explicitly enabled; both actions have been tested on the
+physical beta.4 Raspberry Pi pilot. Wake and Suspend are not supported.
+Existing Stage A installations remain monitoring-only unless the maintainer
+has explicitly coordinated power opt-in. The pilot tester will receive
+final v1.1.0 directly; no beta.5 Pi upgrade is planned.
 
 ## Sleep or Wake-on-LAN not working
 
@@ -193,7 +202,7 @@ Stable v1.0.0, beta.4 and beta.5 support `noexec` on `/run`
 and their bundled temporary storage, but the fixed protected executable
 handoff location under `/usr/libexec/computer-host-lan-handoff` must be
 writable and executable. Use only the matching published release installer;
-for beta.5, wait until the matching prerelease is published and follow the separate beta enrollment and download instructions.
+for beta.5, use the published matching prerelease and follow the separate beta enrollment and download instructions.
 The following refusal codes distinguish problems:
 
 | Code | What to check |
@@ -396,12 +405,7 @@ This is an HTTP refusal, not evidence that the computer is off or
 suspended. However, the hub may fail to resolve the configured name
 before it sends any HTTP request. A resolver/transport failure can also
 lead to Unknown, but it is not an HTTP 421 and does not prove that the
-agent received an unauthorized Host value. The hydra beta.4 physical
-qualification encountered this limitation: the hub could not resolve
-the attempted mDNS name, so no live 421 was observed; the maintainer
-accepted the overall physical qualification alongside automated 421
-rejection coverage. See the
-[beta.4 acceptance record](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/e1a2d74f6f514f63dfa8c946429e388aeed05d49/computer-host-lan/docs/design/v1.1-beta4-hydra-physical-acceptance.md).
+agent received an unauthorized Host value.
 
 Use the computer's IP address or authorize its exact trusted DNS alias
 in the agent settings

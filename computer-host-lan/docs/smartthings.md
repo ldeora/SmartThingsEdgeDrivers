@@ -9,7 +9,7 @@ uses its own platform services. See [security and privacy](../SECURITY.md).
 ## Add a computer
 
 1. Choose the [stable invitation](https://bestow-regional.api.smartthings.com/invite/1J2Qy7ZkxL20)
-   for stable v1.0.0, or the [beta tester invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23) for beta.5 after its prerelease is published (see below),
+   for stable v1.0.0, or the [beta tester invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23) for the published beta.5 prerelease (see below),
    then sign in with your Samsung account, enroll the hub and install **Computer
    Host LAN** under Available Drivers. This is separate from agent installation.
    Do not use the older protocol-v1 Linux Host LAN driver.
@@ -27,28 +27,19 @@ metrics. Upgrade agents individually and retain existing devices.
 
 ### Driver channels and qualification builds
 
-The stable invitation installs the **public stable Edge driver 0.4.9**. The
-separate [Computer Host LAN - Beta Testers invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23)
-serves the beta channel. The published beta.4 package passed the maintainer's
-channel smoke test; the beta channel receives separately approved packages.
-The matching beta.5 driver is 0.5.0-beta.5. Do not
-enroll or upgrade to beta.5 until the matching prerelease is published and
-the exact beta.5 driver is available under Available Drivers.
-For beta.5, enroll the intended hub using this beta invitation, install
-Computer Host LAN from that channel, verify driver 0.5.0-beta.5 and existing
-device operation, and only then upgrade the agent. Keep existing devices and
-their settings. Beta.5 installers generate the beta invitation for
-Linux, Windows Setup, installed connection HTML and fallback instructions;
-the historical beta.4 assets retain their embedded stable invitation.
+The [stable invitation](https://bestow-regional.api.smartthings.com/invite/1J2Qy7ZkxL20) installs the public stable driver 0.4.9 for v1.0.0. The separate [Computer Host LAN - Beta Testers invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23) provides the beta driver 0.5.0-beta.5 for the published beta.5 prerelease.
+
+For beta testing, install the matching driver from the beta channel first,
+verify its version and existing-device operation, and only then upgrade the
+agent. Keep existing devices and their settings. The beta.5 installers supply
+the matching beta invitation; historical beta.4 assets retain their embedded stable invitation.
 If you accidentally return the hub to stable 0.4.9, reinstall Computer Host LAN
-from the beta channel, verify the installed beta driver and check existing
-device monitoring. Do not delete devices or downgrade the agent.
-Do not use the private development channel.
-The beta.1 Raspberry Pi Stage A pilot guide remains immutable. One coordinated
-physical beta.4 Pi upgrade passed monitoring-only operation and visible
-no-wake migration (#297). This does not authorize a beta.5 Pi upgrade or
-remote power; keep Pi changes maintainer-coordinated and follow the
-[pilot guide](raspberry-pi-pilot.md).
+from the beta channel and verify monitoring. Do not delete devices or downgrade
+the agent. Do not use the private development channel.
+
+Raspberry Pi OS Lite remains a maintainer-coordinated pilot. Existing Pi
+participants should retain their installation until the final v1.1.0
+release is provided directly; see the [pilot guide](raspberry-pi-pilot.md).
 
 ## What is measured?
 
@@ -65,8 +56,7 @@ GiB uses 1024³ bytes. Available filesystem space may exclude reserved space;
 Used + Available need not equal Total. Values update on polling, not as an
 instantaneous stream.
 
-Current protocol-v2 agents with the rolling sampler (introduced in rc.4)
-report CPU utilization from the latest ten-second rolling window on either
+Current protocol-v2 agents report CPU utilization from the latest ten-second rolling window on either
 operating system, regardless of how often the hub or another client reads
 metrics. It is unavailable during initial warm-up or after a sampling
 interruption until the agent has a valid window.
@@ -98,31 +88,33 @@ confirmed Pi. Switch On is rejected without sending a magic packet or
 publishing Starting. Switch Off can request shutdown, and Restart can run,
 only when the corresponding action is advertised and power is enabled.
 
-A new Linux device whose agent reports the v1.1 hardware record can receive the no-wake profile during discovery.
-An existing Linux device can migrate only through the exact migration-capable
-driver version, after verified identity/current-endpoint metadata and the
-final source profile are observed. The no-wake restriction is durable and
-is not automatically reversed by missing or contradictory metadata. These
-migration behaviors are in beta.4 and carried into beta.5; they
-are not active in the public stable 0.4.9 driver. Existing beta.1 Pi pilot
-participants must not attempt a self-service upgrade; see the
-[beta.4 Pi preflight and coordinated qualification guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/61cc415c4e6fe0f008ce2811ad82e3978a3aadd8/computer-host-lan/docs/beta/PI-BETA4-QUALIFICATION.md).
+A new Linux device can receive the appropriate profile during discovery.
+An existing Linux device can move to the no-wake profile without re-pairing
+when its verified hardware information establishes the restriction. This
+restriction persists across missing or older metadata and is not automatically
+reversed. These v1.1 behaviors are not active in the public stable 0.4.9 driver.
+Existing Raspberry Pi pilot participants must not attempt a self-service
+upgrade.
 
 ## Agent version and manual updates
 
-The v1.1 profiles include SmartThings' standard firmwareUpdate capability.
-It reports the agent's verified installed version and any eligible version
-in the driver's packaged publication inventory. The initial beta.5 source inventory is intentionally empty; the published beta.4
-inventory was also intentionally empty, so the current and available versions
-match and updateAvailable is false; no update offer is expected.
+The v1.1 profiles show the installed agent version through the standard
+SmartThings firmwareUpdate capability. When the driver has a verified,
+eligible published update target, it can also notify you that an update
+is available.
 
-This capability is not an automatic updater. The driver does not download
-or install an agent, invoke a privileged installer, or change host software.
-If a future qualified inventory advertises an update, the app's Update
-command is only a manual acknowledgement; the user must obtain and run the
-matching installer on the computer. No automatic or privileged agent
-updater is included. A displayed firmware/version tile by itself does not
-mean an update is available.
+The checked-in beta.5 inventory is intentionally empty; with that package
+no update offer is expected. The separate beta.5 advertising package
+assigned to Beta Testers can offer the published beta.5 agent to eligible
+beta.4 hosts.
+
+The app's Update action is a manual acknowledgement: the driver does not download
+or install an agent or run a privileged installer. Obtain the matching published
+installer, verify its checksum, and run it on the computer after confirming
+the matching driver. Refresh the existing device rather than pairing again.
+The displayed version is not an automatic update mechanism. See
+[upgrade and maintenance](upgrade.md). Raspberry Pi pilot upgrades remain
+coordinated directly with the maintainer.
 
 ## Host Status and the switch
 
