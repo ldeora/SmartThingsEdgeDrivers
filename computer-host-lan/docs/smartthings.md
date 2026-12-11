@@ -99,13 +99,10 @@ upgrade.
 
 ## Agent version and manual updates
 
-The v1.1 profiles show the installed agent version through the standard
-SmartThings firmwareUpdate capability. When the driver has a verified,
-eligible published update target, it can also notify you that an update
-is available.
-
-When an eligible newer version is available, the device shows an update
-notice. If no update is offered, the device can still be working normally.
+The v1.1 profiles show the installed agent version in SmartThings. When an
+eligible newer version is available, the device shows an update notice.
+The notice may be called **New firmware available**; it refers to the
+agent software, not the computer's hardware firmware. If no update is offered, the device can still be working normally.
 
 Updating is manual: download the matching published installer, verify its
 checksum, and run it on the computer after confirming the matching driver.

@@ -55,6 +55,23 @@ class LinkTests(unittest.TestCase):
         self.assertIn("état--power-on", anchors)
         self.assertEqual(links, ["a.md"])
 
+    def test_same_version_release_guide_links_checked_offline(self):
+        notes = "computer-host-lan/docs/release-notes/v1.1.0-rc.1.md"
+        prefix = "/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.1.0-rc.1/"
+        base = "https://github.com" + prefix
+        files = {
+            notes: f"[guide]({base}computer-host-lan/docs/guide.md#present)\n"
+                   f"[bad anchor]({base}computer-host-lan/docs/guide.md#absent)\n"
+                   f"[bad path]({base}computer-host-lan/docs/missing.md)\n"
+                   "[historical](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/"
+                   "computer-host-lan-v1.0.0/computer-host-lan/docs/old.md)\n",
+            "computer-host-lan/docs/guide.md": "# Present",
+        }
+        defects = check(set(files), files.__getitem__, tagged_notes={notes: prefix})
+        self.assertEqual(sum(defects.values()), 2)
+        self.assertEqual({reason for _, _, reason in defects},
+                         {"missing repository path", "missing Markdown anchor"})
+
     def test_baseline_counts_occurrences_not_lines(self):
         p = "computer-host-lan/README.md"
         before = self.defects({p: "[x](gone.md)"})
