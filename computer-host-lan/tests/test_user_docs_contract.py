@@ -92,9 +92,10 @@ class UserDocsContract(unittest.TestCase):
         guide = GUIDE.read_text(encoding="utf-8")
         section = guide.split("## Agent version and manual updates", 1)[1]
         section = section.split("## Host Status and the switch", 1)[0]
-        for phrase in ("inventory is intentionally empty", "no update offer is expected",
-                       "does not download", "install an agent",
-                       "manual acknowledgement"):
+        section = " ".join(section.split())
+        for phrase in ("eligible newer version", "update notice",
+                       "Updating is manual", "verify its",
+                       "does not download", "install an agent"):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
 

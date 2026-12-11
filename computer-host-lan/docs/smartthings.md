@@ -32,7 +32,8 @@ The [stable invitation](https://bestow-regional.api.smartthings.com/invite/1J2Qy
 For beta testing, install the matching driver from the beta channel first,
 verify its version and existing-device operation, and only then upgrade the
 agent. Keep existing devices and their settings. The beta.5 installers supply
-the matching beta invitation; historical beta.4 assets retain their embedded stable invitation.
+the matching beta invitation. For older packages, always follow the invitation
+in the version-matched release guide.
 If you accidentally return the hub to stable 0.4.9, reinstall Computer Host LAN
 from the beta channel and verify monitoring. Do not delete devices or downgrade
 the agent. Do not use the private development channel.
@@ -103,18 +104,15 @@ SmartThings firmwareUpdate capability. When the driver has a verified,
 eligible published update target, it can also notify you that an update
 is available.
 
-The checked-in beta.5 inventory is intentionally empty; with that package
-no update offer is expected. The separate beta.5 advertising package
-assigned to Beta Testers can offer the published beta.5 agent to eligible
-beta.4 hosts.
+When an eligible newer version is available, the device shows an update
+notice. If no update is offered, the device can still be working normally.
 
-The app's Update action is a manual acknowledgement: the driver does not download
-or install an agent or run a privileged installer. Obtain the matching published
-installer, verify its checksum, and run it on the computer after confirming
-the matching driver. Refresh the existing device rather than pairing again.
-The displayed version is not an automatic update mechanism. See
-[upgrade and maintenance](upgrade.md). Raspberry Pi pilot upgrades remain
-coordinated directly with the maintainer.
+Updating is manual: download the matching published installer, verify its
+checksum, and run it on the computer after confirming the matching driver.
+The app's Update button acknowledges the notice; it does not download or
+install an agent. Refresh the existing device rather than pairing again.
+See [upgrade and maintenance](upgrade.md). Raspberry Pi pilot upgrades
+remain coordinated directly with the maintainer.
 
 ## Host Status and the switch
 

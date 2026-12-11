@@ -29,6 +29,8 @@ See [adding a computer](smartthings.md#add-a-computer). Keep each host's private
 
 ## Upgrade in place
 
+**If you entered a DNS name as Static host address:** before upgrading to v1.1, change it to the computer's IP address (retain any custom port) or authorize that exact trusted name as an agent alias. See the [Linux](install-linux.md#static-host-address-using-a-custom-dns-name-v11) or [Windows](install-windows.md#static-host-address-using-a-custom-dns-name-v11) instructions. An unrecognized name can cause HTTP 421 and the device may show Unknown.
+
 Linux: run the verified, version-matched standalone installer as your normal
 user and choose **1 — Upgrade** (highlight, then Enter in the full-screen
 menu). Current v1.0.0 installations upgrade in place; do not uninstall or

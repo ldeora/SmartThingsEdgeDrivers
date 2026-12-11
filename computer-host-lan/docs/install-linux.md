@@ -38,7 +38,8 @@ driver from the separate [beta tester invitation](https://bestow-regional.api.sm
 first, verify the exact installed driver version and existing device operation
 (if upgrading), and only then upgrade the agent. For a fresh installation,
 install the beta driver before the agent. The installer prints the matching
-beta invitation at completion. (Historical beta.4 assets retain their embedded stable invitation.)
+beta invitation at completion. For older packages, use the invitation in the
+matching release guide.
 If you accidentally return the hub to stable 0.4.9, reinstall Computer Host LAN
 from the beta channel, verify the installed beta.5 driver and check existing
 device monitoring. Do not delete devices or downgrade the agent.

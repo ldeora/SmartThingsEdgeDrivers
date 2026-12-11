@@ -131,16 +131,14 @@ Refresh the existing device and check service health using the commands above. C
 ## Firmware version tile shows no update
 
 The firmware version tile reports the agent's installed version. An update
-appears only when the installed driver advertises a verified, eligible
-published target. The beta.5 advertising package assigned to Beta Testers
-can offer beta.5 to eligible beta.4 hosts; the checked-in source inventory
-is empty. No offer by itself is not an installation failure.
+appears only when an eligible newer version is offered for your computer.
+No offer by itself is not an installation failure.
 
 Pressing Update only acknowledges the offer. Download the matching published
 installer, verify its SHA-256, and install it manually after confirming the
 matching driver. The driver never downloads or installs software on the
-computer. Do not substitute ordinary CI artifacts or inject update targets.
-Existing Raspberry Pi pilot participants should retain their installation
+computer. Do not substitute ordinary CI artifacts.
+Existing Raspberry Pi pilot participants should retain their agent installation
 until the maintainer provides final v1.1.0.
 
 ## Wake or Sleep controls are missing

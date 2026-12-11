@@ -30,8 +30,8 @@ For beta.5 testing, install the driver from the separate
 verify the exact driver version and existing device operation (if upgrading),
 and only then upgrade the agent. For a fresh installation, install the beta
 driver before the agent. Setup, installed connection HTML and fallback
-instructions provide the matching beta invitation. (Historical beta.4 assets
-retain the embedded stable invitation.)
+instructions provide the matching beta invitation. For older packages, use
+the invitation in the matching release guide.
 If you accidentally return the hub to stable 0.4.9, reinstall Computer Host LAN
 from the beta channel, verify the installed beta.5 driver and check existing
 device monitoring. Do not delete devices or downgrade the agent.
@@ -112,8 +112,8 @@ See [Windows uptime and Fast Startup](troubleshooting.md#uptime-looks-too-long-w
 Prefer graphical Setup on Windows x64. If Setup cannot be used, obtain the
 exact matching Windows ZIP from the beta.5 prerelease. Complete beta-channel
 installation first and use the matching beta invitation in the beta.5 fallback
-ZIP instructions. The older beta.4 fallback retains its embedded stable
-invitation. Verify the ZIP checksum,
+ZIP instructions. For older packages use the matching release guide.
+Verify the ZIP checksum,
 extract it and open Windows PowerShell as Administrator in its directory:
 
 ```powershell
