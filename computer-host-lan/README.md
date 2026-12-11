@@ -12,7 +12,7 @@ Bring your computers into SmartThings alongside your other smart home devices. C
 
 Monitoring is the default. Power management is optional and requires explicit configuration on both the computer and its SmartThings device. Wake-on-LAN and sleep support depend on hardware, firmware, network configuration and power state.
 
-## Download and get started
+## Get started
 
 | Release | Where to start |
 | --- | --- |
