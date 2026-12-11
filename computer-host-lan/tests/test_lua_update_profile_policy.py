@@ -112,6 +112,47 @@ class UpdateProfilePolicyTests(unittest.TestCase):
             and r.upgrade and r.target==r.available and r.reason=='complete_linux')
         """)
 
+    def test_rc_target_matrix(self):
+        self.run_lua(r"""
+          local rc={track='rc',targets={linux={amd64='0.5.0-rc.1',arm64='0.5.0-rc.1'},
+            windows={amd64='0.3.0-rc.1'}}}
+          assert(U.inventory_valid(rc))
+          for _,p in ipairs({'linux','windows'}) do
+            local base=p=='linux' and '0.5.0' or '0.3.0'
+            local arches=p=='linux' and {'amd64','arm64'} or {'amd64'}
+            for _,arch in ipairs(arches) do
+              for _,suffix in ipairs({'-beta.4','-beta.5','-rc.1','-rc.2',''}) do
+                local info={platform=p,agent_version=base..suffix,
+                  features={'hardware-capabilities-v1'},hardware={
+                    wake_on_lan='unsupported',suspend='unsupported',
+                    architecture=arch,architecture_state='supported',userspace_bits=64}}
+                local r=assert(U.resolve(info,rc))
+                local eligible=suffix=='-beta.4' or suffix=='-beta.5'
+                assert(r.upgrade==eligible and r.available==(eligible and base..'-rc.1' or info.agent_version))
+                if suffix=='' then assert(r.reason=='stable_to_prerelease') end
+                info.hardware.userspace_bits=32
+                assert(not U.resolve(info,rc).upgrade)
+                info.hardware.userspace_bits=nil
+                assert(not U.resolve(info,rc).upgrade)
+              end
+            end
+          end
+          assert(not U.resolve({platform='linux',agent_version='0.4.9'},rc).upgrade)
+          assert(not U.resolve({platform='windows',agent_version='0.2.10'},rc).upgrade)
+          assert(U.resolve({platform='linux',agent_version='0.5.0-beta.4'},rc).upgrade)
+          assert(U.resolve({platform='windows',agent_version='0.3.0-beta.4'},rc).upgrade)
+          assert(U.resolve({platform='linux',agent_version='bogus'},rc)==nil)
+          local malformed={platform='linux',agent_version='0.5.0-beta.4',
+            features={'hardware-capabilities-v1'}}
+          assert(not U.resolve(malformed,rc).upgrade)
+          rc.targets.linux.arm64='0.5.0-rc.2'
+          assert(not U.inventory_valid(rc))
+          rc.targets.linux.arm64='0.5.0-beta.5'
+          assert(not U.inventory_valid(rc))
+          rc.targets.linux.arm64=nil
+          assert(not U.inventory_valid(rc))
+        """)
+
     def test_malformed_and_wrong_track_inventory(self):
         self.run_lua(r"""
           assert(U.inventory_valid({track='stable',targets={}}))

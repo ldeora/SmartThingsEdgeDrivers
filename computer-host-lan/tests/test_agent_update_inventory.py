@@ -140,6 +140,71 @@ class UpdateInventoryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             inventory.render("rc", {"linux": {"arm64": "0.5.0-rc.1"}})
 
+    def make_rc(self):
+        for path in self.directory.iterdir():
+            path.unlink()
+        for field in ("integration", "agent", "windows_agent", "edge_driver"):
+            self.manifest[field] = self.manifest[field].split("-")[0] + "-rc.1"
+        self.manifest["installer_channel"] = "beta"
+        self.base = "computer-host-lan-v" + self.manifest["integration"]
+        self.manifest["release_candidate_tag"] = self.base
+        self.tag["ref"] = "refs/tags/" + self.base
+        self.release.update(tag_name=self.base, prerelease=True)
+        self.write_source_archive()
+        with ZipFile(self.directory / (self.base + "-documentation.zip"), "w") as archive:
+            archive.writestr("computer-host-lan-docs-v" + self.manifest["integration"]
+                             + "/release.json", json.dumps(self.manifest))
+
+    def test_rc_complete_publication_and_refusals(self):
+        self.make_rc()
+        self.linux("linux-arm64")
+        self.seal()
+        with self.assertRaisesRegex(ValueError, "complete RC publication"):
+            self.verify()
+        self.linux("linux-amd64")
+        self.windows()
+        self.seal()
+        self.assertEqual(len(self.release["assets"]), 13)
+        targets = self.verify()
+        self.assertEqual(targets, {"linux": {"amd64": "0.5.0-rc.1", "arm64": "0.5.0-rc.1"},
+                                   "windows": {"amd64": "0.3.0-rc.1"}})
+        self.assertIn('track = "rc"', inventory.render("rc", targets))
+        for field, value in (("draft", True), ("prerelease", False),
+                             ("published_at", None), ("tag_name", "wrong")):
+            with self.subTest(field=field):
+                old = self.release[field]
+                self.release[field] = value
+                try:
+                    with self.assertRaises(ValueError):
+                        self.verify()
+                finally:
+                    self.release[field] = old
+        with self.assertRaises(ValueError):
+            self.verify(commit="c" * 40)
+        with self.assertRaises(ValueError):
+            self.verify(pin="0" * 64)
+        self.manifest["installer_channel"] = "stable"
+        with self.assertRaisesRegex(ValueError, "Beta Testers"):
+            self.verify()
+        self.manifest["installer_channel"] = "beta"
+        (self.directory / (self.base + "-documentation.zip")).unlink()
+        self.seal()
+        with self.assertRaisesRegex(ValueError, "complete RC publication"):
+            self.verify()
+
+    def test_rc_render_requires_complete_same_track_targets(self):
+        full = {"linux": {"amd64": "0.5.0-rc.1", "arm64": "0.5.0-rc.1"},
+                "windows": {"amd64": "0.3.0-rc.1"}}
+        self.assertIn('track = "rc"', inventory.render("rc", full))
+        for invalid in (
+            {"linux": full["linux"]},
+            {**full, "linux": {"amd64": "0.5.0-rc.1", "arm64": "0.5.0-rc.2"}},
+            {**full, "windows": {"amd64": "0.3.0-beta.5"}},
+            {**full, "windows": {"arm64": "0.3.0-rc.1"}},
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                inventory.render("rc", invalid)
+
     def test_complete_and_partial_direct_publication(self):
         self.linux("linux-arm64")
         self.seal()

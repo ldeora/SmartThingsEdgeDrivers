@@ -65,7 +65,7 @@ def validate_record(raw, manifest, commit):
             and type(record["schema_version"]) is int and record["schema_version"] == 1,
             "invalid approval record schema")
     track = inventory.package_track(manifest)
-    require(track in ("beta", "stable") and record["track"] == track
+    require(track in ("beta", "rc", "stable") and record["track"] == track
             and record["source_commit"] == commit and record["tag"] == manifest["release_candidate_tag"],
             "approval record release identity mismatch")
     qual = record["qualification"]
@@ -85,6 +85,8 @@ def validate_record(raw, manifest, commit):
         assets[name] = (row["sha256"], row["size"])
     require("SHA256SUMS.txt" in assets and assets["SHA256SUMS.txt"][0] == pin,
             "approval checksum pin mismatch")
+    require(track != "rc" or manifest.get("installer_channel") == "beta",
+            "RC advertising requires Beta Testers routing")
     scope = record["scope"]
     require(scope in ("complete", "partial-beta") and (track == "beta" or scope == "complete"),
             "invalid release scope")
@@ -147,12 +149,11 @@ def fetch_approval(manifest, commit, evidence_commit, pr_number, fetch):
 
 
 def require_coverage(track, scope, targets):
-    complete = (set(targets) == {"linux", "windows"}
-                and set(targets["linux"]) == {"amd64", "arm64"}
-                and targets["linux"]["amd64"] == targets["linux"]["arm64"]
-                and set(targets["windows"]) == {"amd64"})
+    complete = inventory.complete_targets(targets)
+    require(track in ("stable", "beta", "rc") and scope in ("complete", "partial-beta")
+            and (scope == "complete" or track == "beta"), "invalid release scope")
     require(bool(targets), "empty advertising inventory")
-    if track == "stable" or scope == "complete":
+    if track in ("stable", "rc") or scope == "complete":
         require(complete, "complete stable/approved release inventory required")
     else:
         require(track == "beta" and scope == "partial-beta" and not complete,

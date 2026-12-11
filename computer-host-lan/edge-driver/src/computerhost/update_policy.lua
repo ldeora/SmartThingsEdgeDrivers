@@ -46,7 +46,7 @@ local platforms = {linux={amd64=true,arm64=true},windows={amd64=true}}
 -- constructing this table; no runtime network lookup or raw asset input.
 local function inventory_valid(inventory)
   if type(inventory)~="table" or type(inventory.targets)~="table"
-      or (inventory.track~="stable" and inventory.track~="beta") then return false end
+      or (inventory.track~="stable" and inventory.track~="beta" and inventory.track~="rc") then return false end
   for k in pairs(inventory) do
     if k~="track" and k~="targets" then return false end
   end
@@ -57,8 +57,16 @@ local function inventory_valid(inventory)
       if not allowed[arch] then return false end
       local parsed,rank=parse(version,false)
       if not parsed or (inventory.track=="stable" and rank~=5)
-          or (inventory.track=="beta" and rank~=3) then return false end
+          or (inventory.track=="beta" and rank~=3)
+          or (inventory.track=="rc" and rank~=4) then return false end
     end
+  end
+  -- RC advertising is always a complete, verified release. A malformed
+  -- partial RC inventory cannot enable even an architecture-specific offer.
+  if inventory.track=="rc" then
+    local linux,windows=inventory.targets.linux,inventory.targets.windows
+    if not linux or not windows or not linux.amd64 or not linux.arm64
+        or linux.amd64~=linux.arm64 or not windows.amd64 then return false end
   end
   return true
 end
