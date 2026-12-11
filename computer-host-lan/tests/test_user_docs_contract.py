@@ -107,12 +107,25 @@ class UserDocsContract(unittest.TestCase):
         self.assertIn(f"about {int(timeout.group(1))} minutes", guide)
         self.assertIn("this is not a completed update", guide)
 
-    def test_historical_setup_screenshots_are_identified(self):
-        guide = " ".join((ROOT / "docs/install-windows.md").read_text(
-            encoding="utf-8").split())
-        self.assertIn("historical v1.0.0-rc.3 example", guide)
-        self.assertIn("historical stable-channel example", guide)
-        self.assertIn("Do not copy the address from the image.", guide)
+    def test_setup_screenshots_have_provenance_and_are_packaged(self):
+        from scripts.ci.user_docs import USER_DOCS
+
+        guide = (ROOT / "docs/install-windows.md").read_text(encoding="utf-8")
+        prose = " ".join(guide.split())
+        self.assertIn("Windows Setup from v1.1.0-beta.5", prose)
+        self.assertIn("actions/runs/48292781622", prose)
+        self.assertIn("192.0.2.20 is reserved for documentation", prose)
+        self.assertIn("Do not copy the address from the image.", prose)
+        referenced = {"docs/" + name for name in re.findall(
+            r"\((images/windows-setup/[^)]+\.png)\)", guide)}
+        packaged = {name for name in USER_DOCS
+                    if name.startswith("docs/images/windows-setup/")}
+        self.assertEqual(len(referenced), 8)
+        self.assertEqual(referenced, packaged)
+        for name in referenced:
+            with self.subTest(screenshot=name):
+                self.assertTrue((ROOT / name).read_bytes().startswith(
+                    b"\x89PNG\r\n\x1a\n"))
 
     def test_all_host_status_values(self):
         section = GUIDE.read_text(encoding="utf-8").split("## Host Status and the switch", 1)[1]
