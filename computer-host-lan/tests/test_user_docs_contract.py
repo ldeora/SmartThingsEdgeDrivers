@@ -98,6 +98,22 @@ class UserDocsContract(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
 
+    def test_manual_update_acknowledgement_timeout_documented(self):
+        firmware = (ROOT / "edge-driver/src/computerhost/firmware.lua").read_text(
+            encoding="utf-8")
+        timeout = re.search(r"M\.REQUEST_TIMEOUT\s*=\s*(\d+)\s*\*\s*60\b", firmware)
+        self.assertIsNotNone(timeout, "Update timeout must match documentation")
+        guide = " ".join(GUIDE.read_text(encoding="utf-8").split())
+        self.assertIn(f"about {int(timeout.group(1))} minutes", guide)
+        self.assertIn("this is not a completed update", guide)
+
+    def test_historical_setup_screenshots_are_identified(self):
+        guide = " ".join((ROOT / "docs/install-windows.md").read_text(
+            encoding="utf-8").split())
+        self.assertIn("historical v1.0.0-rc.3 example", guide)
+        self.assertIn("historical stable-channel example", guide)
+        self.assertIn("Do not copy the address from the image.", guide)
+
     def test_all_host_status_values(self):
         section = GUIDE.read_text(encoding="utf-8").split("## Host Status and the switch", 1)[1]
         section = section.split("### Routines", 1)[0]

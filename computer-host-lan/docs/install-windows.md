@@ -37,11 +37,14 @@ from the beta channel, verify the installed beta.5 driver and check existing
 device monitoring. Do not delete devices or downgrade the agent.
 Run the verified Setup as administrator.
 
-![Setup welcome page](images/windows-setup/01-welcome.png)
+The screenshots below illustrate the Setup layout using an earlier release.
+The welcome screen of your downloaded Setup will show its own version.
+
+![Setup welcome page (historical v1.0.0-rc.3 example)](images/windows-setup/01-welcome.png)
 
 **Upgrading?** Run Setup directly over the previous Setup or ZIP installation; do not uninstall or purge state first. An existing installation shows a keep-current-settings summary when its hub/firewall scope and power preference are valid. Click Next to keep them; choose Change settings only when needed. Missing or ambiguous scope requires an explicit selection. See [upgrade](upgrade.md).
 
-![Upgrade page that keeps the current settings](images/windows-setup/02-upgrade.png)
+![Upgrade page that keeps the current settings (illustrative configuration)](images/windows-setup/02-upgrade.png)
 
 **SmartThings hub.** Confirm the discovered hub, use Search again, or type its IP address; the status line then shows the address Setup will use. Give the hub a fixed IP address in your router. Prefer the hub-only Private firewall rule; choose the local-network option under Advanced options only if necessary.
 
@@ -51,16 +54,24 @@ Run the verified Setup as administrator.
 
 Follow [SmartThings setup](smartthings.md#add-a-computer). Refresh an existing device instead of pairing again.
 
-After a new installation, Setup shows the connection page below. Its
-invitation points to the matching beta channel.
+After a new installation, Setup shows the connection page below. Use the
+**Open driver channel** or **Copy invitation link** button in your actual
+Setup, or the matching invitation above.
 
-![Connect to SmartThings page](images/windows-setup/04-connect.png)
+**Historical illustration:** the screenshot shows the old stable invitation,
+rather than a release-specific reference for your download. Do not copy the
+address from the image. Your installer displays the invitation for its own
+release.
 
-If you allowed power control, the next page shows the power control key; keep it private.
+![Connect to SmartThings page (historical stable-channel example)](images/windows-setup/04-connect.png)
+
+If you enabled power control, Setup can show the private power control key.
+A successful upgrade skips the connection page; if the existing power key
+was retained, Setup also skips the key page. Keep the existing key private.
 
 ## 4. Check operation
 
-Verify CPU, RAM, disk, uptime and host status. Windows ARM64 packages are cross-built but not physically qualified; this guide is for x64. If a valid retained key was kept, no new key setup is needed. If monitoring is not working, check [troubleshooting](troubleshooting.md). Optional remote power requires host opt-in, Enable shutdown/reboot/suspend and the matching private 64-hex Power control key in device settings. Save work and keep physical access before testing. Sleep and Wake-on-LAN depend on hardware.
+Verify CPU, RAM, disk, uptime and host status. Windows ARM64 is not a supported installer target; this guide is for Windows x64. If a valid retained key was kept, no new key setup is needed. If monitoring is not working, check [troubleshooting](troubleshooting.md). Optional remote power requires host opt-in, Enable shutdown/reboot/suspend and the matching private 64-hex Power control key in device settings. Save work and keep physical access before testing. Sleep and Wake-on-LAN depend on hardware.
 
 See [upgrade and recovery](upgrade.md).
 

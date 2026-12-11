@@ -33,10 +33,12 @@ a working computer.
 | Maintenance | Normal repair, reinstall or uninstall if desired; retained identity reuses existing device. Never manufacture interrupted transactions on a real installation. |
 | Soak | Leave running during normal use and note missed updates, false state changes or service failures. |
 
-## Beta.4 baseline and beta.5 checks
+<a id="beta4-baseline-and-beta5-checks"></a>
 
-For beta.5, use only the matching published assets and
-verify the complete SHA-256 manifest. Begin with the driver-first check on an
+## Additional v1.1 checks
+
+Use only the matching published assets and verify each downloaded file
+against its entry in SHA256SUMS.txt. Begin with the driver-first check on an
 existing installation: keep the current agent, install the exact beta.5
 driver, record its version, verify telemetry, status, device identity,
 settings and routine references, then upgrade the agent in place and repeat
@@ -44,19 +46,19 @@ those checks. On a fresh installation verify discovery with monitoring only.
 Confirm Linux and Windows installer invitation links resolve to the beta
 channel, not the stable channel.
 Confirm an existing Linux upgrade/repair skips hub discovery and IP entry,
-while fresh setup retains its normal choices. Verify that unsafe group/other
-writable installer permissions are refused before privilege and that a
-verified local download succeeds after chmod 700. Record Windows and Linux
-results separately. Pi upgrades and deliberate power tests retain their
-separate maintainer-coordinated scope.
+while fresh setup retains its normal choices. Run the verified Linux installer
+from a private local directory with mode 700. Do not deliberately introduce
+unsafe permissions or faulty configuration on a working computer.
+Record Windows and Linux results separately. Pi upgrades and deliberate power
+tests retain their separate maintainer-coordinated scope.
 
 | Area | Expected result / qualification boundary |
 | --- | --- |
-| #193 power metadata refresh | The maintainer's hydra B1/B2 physical checks are already accepted in [PR #290](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/290). Do not repeat them on an ordinary or critical host. Any separate regression test requires a disposable host, saved work and local recovery. |
-| #41 Host authority | Confirm normal IP and explicitly configured trusted aliases. HTTP 421 is evidence only when the hub resolves the name and the request reaches the agent. A hub-side DNS/mDNS failure is a transport failure, not a 421. Do not change global DNS, router or firewall policy to force this test. |
+| Power metadata refresh | After intentionally enabling optional power on a suitable non-critical test computer, refresh its existing device and check the available controls. Allow the agent metadata to update before a deliberate command. Do not repeat a command whose acceptance is uncertain. |
+| Static host address | If you use a custom address, verify an IP address or an explicitly configured trusted DNS alias. Do not change global DNS, router or firewall policy to manufacture an error. |
 | Linux no-wake profile | With the matching driver installed, check that a computer known not to support WOL or suspend has the expected no-wake controls. Wake and Sleep controls are absent; Switch On is refused without a packet or Starting. Pi power tests require separate maintainer coordination; Wake and Suspend are not supported. |
 | Firmware/version capability | Check that the installed agent version is correct. If an eligible update is offered, the Update button only acknowledges it; the agent is updated manually using the verified published installer. |
-| Windows physical beta regression | A first-time Windows beta.5 installation passed Setup, discovery, telemetry and optional power. Other checks are optional feedback, not outstanding RC1 entry gates. Record physical behavior separately from CI/Kestrel results. |
+| Windows installation | Report any difficulty with the installer, discovery, monitoring, optional power or third-party firewall configuration. Keep the firewall enabled and use the [troubleshooting instructions](troubleshooting.md#firewall-and-avahi). |
 
 The coordinated beta.4 Pi upgrade, no-wake migration, monitoring, Restart, Shutdown and recovery passed. No beta.5 Pi upgrade is planned; no new Pi test is requested.
 

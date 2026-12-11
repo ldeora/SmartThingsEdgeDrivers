@@ -10,7 +10,7 @@ Bring your computers into SmartThings alongside your other smart home devices. C
 - Optionally shut down, restart, suspend or wake your computer, where the hardware and operating system support the requested action.
 - With v1.1, see the installed agent version and notifications for eligible published updates. Agent installation and updates are always manual.
 
-Monitoring is the default. Power management is optional and requires explicit configuration on both the computer and its SmartThings device. Wake-on-LAN and sleep support depend on hardware, firmware, network configuration and power state.
+Monitoring is the default. Remote shutdown, restart and sleep require explicit opt-in on the computer, enabling those commands in its SmartThings device settings, and entering the matching private key. Wake-on-LAN is separate: it uses the computer's supported network hardware and configuration, not the agent's power control key. Wake and sleep support depend on hardware, firmware, network configuration and power state.
 
 ## Get started
 
@@ -21,8 +21,8 @@ Monitoring is the default. Power management is optional and requires explicit co
 
 1. Enroll your SmartThings hub in the correct channel and install **Computer Host LAN** under Available Drivers: [stable invitation](https://bestow-regional.api.smartthings.com/invite/1J2Qy7ZkxL20) or [beta tester invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23).
 2. Download the matching release package and verify its SHA-256 checksum. The packages are unsigned; use only trusted release assets.
-3. Follow the [Windows installation guide](docs/install-windows.md) or [Linux installation guide](docs/install-linux.md) to install the agent on your computer.
-4. In the SmartThings app, choose **Add device → Scan nearby**. Check status and monitoring first, then configure optional power management if desired.
+3. Follow the installation guide for your selected release. For the v1.1 prerelease described here, see [Windows installation](docs/install-windows.md) or [Linux installation](docs/install-linux.md). Stable users should use the version-matched stable guide above.
+4. For a new computer, choose **Add device → Scan nearby** in SmartThings. For an existing installation, refresh the existing device instead. Check status and monitoring first, then configure optional power management if desired.
 
 **Upgrading?** Install and verify the matching driver first, then run the new agent installer over the existing installation. Keep your existing device, identity, key, settings and routines. Refresh instead of pairing again; do not uninstall first. See [upgrade and maintenance](docs/upgrade.md).
 
