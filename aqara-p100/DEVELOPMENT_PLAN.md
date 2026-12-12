@@ -26,7 +26,7 @@ A complete implementation is a goal, not a claim that the sensor or SDK is bug-f
 | Contact and action | Native contact from valid live reports and standard button for triple tap, custom exact action; no sticky read events |
 | Orientation, static and posture | Native reported values via meaningful custom states/events; posture diagnostic |
 | Acceleration | Candidate opt-in test only if movement/static pairing is sensible; no synthetic inactive timer or stuck default; omit from normal profile if unqualified |
-| Mode discovery | Comprehensive profile; explicitly declared current mode or provisional evidence from matching native reports/direct 0116 values; label provenance, conflict returns to unknown, tag 65 diagnostic only |
+| Mode discovery | Comprehensive profile; explicitly declared current mode or provisional evidence from matching native reports/direct 0116 values; label provenance; contrary live report invalidates inference but preserves explicit declaration; contrary direct configuration evidence invalidates mode; tag 65 diagnostic only |
 | Nine configuration settings | Non-writing sentinels, explicit intent, mode first, bounded wake-aware single transaction, ack distinct from observed state; no default apply |
 | Reset prevention | Exact upstream FFF0 recognition and diagnostic logging; opt-in narrowly scoped response only after SDK checks and explicit maintainer approval; no unconditional writes or 00FC intervention |
 | Advanced tilt and duration | Implement candidate typed mappings from pinned external converter; show as provisional, only emit actual valid reports, no fake defaults; test units/reference frame |
@@ -45,10 +45,15 @@ may establish provisional mode from unknown, based on the upstream and external
 converter definitions; explicitly declared mode may also enable applicable
 reports. Direct 0116 value 3/5 is observed configuration, not guaranteed active
 mode. Do not infer from cached/read contact or action, tag 65, defaults, or
-an acknowledgment alone. Incompatible evidence is logged and invalidates
-provisional mode, with no automatic mode write; suppress ambiguous mode-dependent
-emission during a requested transition until there is fresh attributable
-evidence or explicit recommissioning. Test conflicts and stale events.
+an acknowledgment alone. Incompatible live evidence invalidates an inferred
+mode; for an explicit declaration, record the contrary report and suppress only
+the incompatible event, preserving monitoring in the declared mode. Contrary
+direct 0116 evidence invalidates either source. No automatic mode write.
+A queued but unsent mode request does not interrupt monitoring. Suppress
+ambiguous mode-dependent emission from the first possible transmission
+(reservation) until the request settles and the user explicitly recommissions.
+Cancellation before any reservation leaves the earlier mode intact; after a
+possible send it does not. Test conflicts and stale events.
 This permits testing without claiming report exclusivity is proven.
 Never use a provisional inference alone to migrate profiles or silently
 send mode-dependent settings: require explicit commissioning declaration
