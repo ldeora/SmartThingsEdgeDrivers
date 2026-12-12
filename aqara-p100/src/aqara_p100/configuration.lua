@@ -29,6 +29,7 @@ function M.new(saved)
   else
     state.response_guard = state.response_guard or {}
   end
+  state.guard = nil -- discard legacy sequence-keyed quarantine
   -- No live transaction/wake restored. An interrupted attempt is uncertain.
   for _, e in pairs(state.entries) do
     if e.desired ~= nil and not e.failed and e.ack_revision ~= e.revision
