@@ -43,4 +43,19 @@ function M.applicable(name, mode)
   local d = defs[name]
   return d ~= nil and (d.mode == nil or d.mode == mode)
 end
+-- Normalize a decoded setting observation, without treating it as user intent.
+-- Second return says whether the attribute is known, including wrong types.
+function M.observation(attr,dtype,value)
+  for _,name in ipairs(M.order) do
+    local d=defs[name]
+    if d.attr==attr then
+      if d.dtype~=dtype then return nil,true end
+      if dtype==0x10 then
+        if value==0 then value=false elseif value==1 then value=true end
+      end
+      return M.encode(name,value),true
+    end
+  end
+  return nil,false
+end
 return M
