@@ -322,6 +322,7 @@ test.register_test(
 
     local missing_code = make_rx(0xFCC0, 0x04, write_success, 0x0C)
     assert(zigbee.message_meta(missing_code).manufacturer == nil)
+    assert(zigbee.message_meta(missing_code).manufacturer_flag == true)
     local wrong_code = make_rx(0xFCC0, 0x04, write_success, 0x0C, 0x1234)
     assert(zigbee.message_meta(wrong_code).manufacturer == 0x1234)
 
