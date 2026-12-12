@@ -92,6 +92,15 @@ function M.classify(r)
   return out
 end
 
+-- Eligible traffic is a recognized, valid unsolicited report. The adapter
+-- aggregates this flag across records and invokes wake once per message.
+function M.wake_eligible(obs)
+  if obs.report ~= true or obs.kind=="ignored" then return false end
+  if obs.kind=="telemetry" then return obs.telemetry.status=="complete" end
+  if obs.kind=="resetRequest" then return obs.matched==true end
+  return true
+end
+
 -- Map one classified observation to semantic emission descriptors, NOT SDK events.
 -- Caller obtains permission from the per-device mode manager first.
 function M.emissions(obs, allowed)
