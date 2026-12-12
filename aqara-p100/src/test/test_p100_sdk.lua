@@ -46,6 +46,17 @@ end
 
 local p100_device
 
+local function incoming_report(device, cluster, records, manufacturer, endpoint)
+  local message = zigbee_test_utils.build_attribute_report(
+    device, cluster, records, manufacturer)
+  if endpoint then message:from_endpoint(endpoint) end
+  -- Mock endpoints advertise these clusters as servers. For an incoming
+  -- server-to-client report, set the ZCL direction bit explicitly; the SDK
+  -- helper's default header leaves it clear.
+  message.body.zcl_header.frame_ctrl:set_direction_client()
+  return message
+end
+
 zigbee_test_utils.prepare_zigbee_env_info()
 
 local function test_init()
@@ -152,7 +163,7 @@ test.register_coroutine_test(
     }
     test.socket.zigbee:__queue_receive({
       p100_device.id,
-      zigbee_test_utils.build_attribute_report(p100_device, 0x0006, contact_report)
+      incoming_report(p100_device, 0x0006, contact_report)
     })
     test.wait_for_events()
     local saved = p100_device:get_field(constants.FIELD.PERSISTED)
@@ -169,7 +180,7 @@ test.register_coroutine_test(
     }
     test.socket.zigbee:__queue_receive({
       p100_device.id,
-      zigbee_test_utils.build_attribute_report(p100_device, 0xFCC0,
+      incoming_report(p100_device, 0xFCC0,
         telemetry_report, constants.MANUFACTURER_CODE)
     })
     test.wait_for_events()
@@ -186,7 +197,7 @@ test.register_coroutine_test(
     }
     test.socket.zigbee:__queue_receive({
       p100_device.id,
-      zigbee_test_utils.build_attribute_report(p100_device, 0xFCC0,
+      incoming_report(p100_device, 0xFCC0,
         prevent_leave, constants.MANUFACTURER_CODE)
     })
     test.wait_for_events()
@@ -198,15 +209,15 @@ test.register_coroutine_test(
     }
     test.socket.zigbee:__queue_receive({
       p100_device.id,
-      zigbee_test_utils.build_attribute_report(p100_device, 0x0101, action_report)
+      incoming_report(p100_device, 0x0101, action_report)
     })
     test.wait_for_events()
     saved = p100_device:get_field(constants.FIELD.PERSISTED)
     assert(saved.diagnostics.last_record.cluster == 0x0101)
     assert(saved.diagnostics.last_record.classification == "action")
 
-    local analog_report = zigbee_test_utils.build_attribute_report(
-      p100_device, 0x000C, { { 0x0055, data_types.Uint16.ID, 123 } }):from_endpoint(2)
+    local analog_report = incoming_report(p100_device, 0x000C,
+      { { 0x0055, data_types.Uint16.ID, 123 } }, nil, 2)
     test.socket.zigbee:__queue_receive({ p100_device.id, analog_report })
     test.wait_for_events()
     saved = p100_device:get_field(constants.FIELD.PERSISTED)
@@ -220,7 +231,7 @@ test.register_coroutine_test(
     }
     test.socket.zigbee:__queue_receive({
       p100_device.id,
-      zigbee_test_utils.build_attribute_report(p100_device, 0x0000, reset_report)
+      incoming_report(p100_device, 0x0000, reset_report)
     })
     test.wait_for_events()
     saved = p100_device:get_field(constants.FIELD.PERSISTED)
@@ -237,7 +248,7 @@ test.register_coroutine_test(
     }
     test.socket.zigbee:__queue_receive({
       p100_device.id,
-      zigbee_test_utils.build_attribute_report(p100_device, 0x0000, firmware_report)
+      incoming_report(p100_device, 0x0000, firmware_report)
     })
     test.wait_for_events()
     saved = p100_device:get_field(constants.FIELD.PERSISTED)
