@@ -76,8 +76,12 @@ end
 
 local function normalize_attribute(meta, command, record)
   if type(record) ~= "table" then return nil end
-  local status = command == constants.COMMAND.READ_ATTRIBUTES_RESPONSE
-      and scalar(record.status) or 0
+  local status = 0
+  if command == constants.COMMAND.READ_ATTRIBUTES_RESPONSE then
+    -- Missing status is not success; the classifier requires an explicit
+    -- successful Read Attributes Response record before using its value.
+    status = scalar(record.status)
+  end
   local value
   if status == 0 then value = scalar(record.data) end
   return {

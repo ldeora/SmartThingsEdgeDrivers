@@ -1,6 +1,6 @@
 # Aqara Multi-State Sensor P100 — Edge Driver Technical Specification
 
-**Version:** 0.1.4 | **Date:** 2026-12-12 | **Status:** External-alpha specification with Step C SDK adapter in progress; no SmartThings hardware qualification yet
+**Version:** 0.1.5 | **Date:** 2026-12-12 | **Status:** Step C SDK adapter implemented; independent review pending; no SmartThings hardware qualification yet
 
 **Target:** SmartThings Zigbee Edge (Lua); `lumi.vibration.agl002`
 
@@ -425,7 +425,7 @@ aqara-p100/
   CHANGELOG.md
 ```
 
-The current Step C skeleton uses one package identity (`aqara-p100`), the exact Aqara/lumi.vibration.agl002 fingerprint and explicit global handlers. The fingerprint references `aqara-p100-comprehensive`, which must be added in Step D before the package is installable. Actual code now includes `config.yml`, `fingerprints.yml`, `src/init.lua`, `src/driver_template.lua`, `constants.lua`, `lifecycle.lua`, `zigbee.lua` and `diagnostics.lua`, alongside the pure modules. The official APIv22 0.63.x library release is pinned in SDK_PROVENANCE.md and downloaded by scoped CI; the SDK integration test file exercises actual framework dispatch and message builders/send path. CI results must be green before claiming SDK test completion. No profiles, capabilities, preferences, capability events or custom capability registrations are included yet. No production dependencies on previous driver packages.
+The current Step C skeleton uses one package identity (`aqara-p100`), the exact Aqara/lumi.vibration.agl002 fingerprint and explicit global handlers. The fingerprint references `aqara-p100-comprehensive`, which must be added in Step D before the package is installable. Actual code now includes `config.yml`, `fingerprints.yml`, `src/init.lua`, `src/driver_template.lua`, `constants.lua`, `lifecycle.lua`, `zigbee.lua` and `diagnostics.lua`, alongside the pure modules. The official APIv22 0.63.x library release is pinned in SDK_PROVENANCE.md and downloaded by scoped CI; the SDK integration test file exercises actual framework dispatch and message builders/send path. CI run 49024450826 passed both lua-fixtures and sdk-integration, verifying the pinned SDK test path. No profiles, capabilities, preferences, capability events or custom capability registrations are included yet. No production dependencies on previous driver packages.
 
 ## 12. Work packages and review gates
 
@@ -527,7 +527,7 @@ Content snapshots rechecked on 2026-12-12 (full Git blob SHA, now fetched at the
 | O10 | Standard/custom schemas and namespace, sentinel rendering, explicit retry command, declaration and functional-health diagnostics | High | WP4/H30/H31 |
 | O11 | Raw XYZ or unidentified diagnostic records | Low | WP1/WP5 if evidence arises |
 | O12 | S3/S11/S4 pinned; verify remaining implementation-relevant sources, SDK test version, code provenance/license | High | Per-feature implementation provenance; mandatory before external alpha distribution |
-| O13 | New Lua/SDK test foundation and scoped CI; Hydro precedent | High | WP1a/WP2 |
+| O13 | New Lua/SDK test foundation and scoped CI; Hydro precedent | High | WP1a/WP2 and Step C SDK/diagnostic paths exercised by green CI run 49024450826; hardware remains untested |
 
 ## 15. Revision history and next step
 
@@ -554,3 +554,5 @@ Content snapshots rechecked on 2026-12-12 (full Git blob SHA, now fetched at the
 **0.1.3 — 2026-12-12:** External tester constraint changes AD-04 sequencing. Combine diagnostics and best-effort features in a single private alpha, retain evidence classifications and the safety/qualification gates, pin core and advanced converter sources, move the hardware feasibility gate to external alpha before public distribution. See DEVELOPMENT_PLAN.md for explicit provisional feature behavior and review sequence. WP1a merged in #325. No physical SmartThings P100 results are available.
 
 **0.1.4 — 2026-12-12:** Record Step C implementation baseline: official SmartThings APIv22 0.63.x library release pinned by tag commit and SHA-256; scoped CI downloads and verifies the artifact; actual integration-test cases cover global report dispatch, read/write/default response parsing, Float32 and OctetString decoding, manufacturer-specific read/write SDK builders, message field/length checks, official test-only send path, passive lifecycle and no-radio-send production behavior. Add the exact Aqara/lumi.vibration.agl002 fingerprint and passive driver skeleton; document sanitized diagnostics and Basic firmware capture. No production profiles/capabilities/preferences or hardware qualification are included yet; SDK CI must be green before claiming SDK test completion.
+
+**0.1.5 — 2026-12-12:** Record successful pinned SDK CI qualification for Step C (run 49024450826: Lua fixture and SDK integration jobs; run 49024450807: documentation links and workflow validation). Tighten Read Attributes Response normalization so a missing ZCL status cannot be treated as success, with an SDK-adapter regression test. Update implementation and qualification status; no physical hub or P100 hardware qualification is claimed.

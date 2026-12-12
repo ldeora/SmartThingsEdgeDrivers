@@ -188,6 +188,8 @@ test.register_coroutine_test(
         tostring(summary.last_record.data_type),
         tostring(summary.last_record.value)))
     assert(saved.engine.mode.mode == 3)
+    assert(summary.last_application_event.kind == "contact")
+    assert(summary.last_application_event.value == "open")
 
     local telemetry_payload = "\x17\x21\x06\x0B\x18\x20\x64"
     local telemetry_report = {
@@ -233,6 +235,9 @@ test.register_coroutine_test(
     saved = p100_device:get_field(constants.FIELD.PERSISTED)
     assert(saved.diagnostics.last_record.cluster == 0x0101)
     assert(saved.diagnostics.last_record.classification == "action")
+    local action_summary = diagnostics.summary(saved.diagnostics)
+    assert(action_summary.last_application_event.kind == "action")
+    assert(action_summary.last_application_event.value == "vibration")
 
     local analog_report = incoming_report(p100_device, 0x000C,
       { { 0x0055, data_types.Uint16.ID, 123 } }, nil, 2)
@@ -288,6 +293,25 @@ test.register_coroutine_test(
     saved = p100_device:get_field(constants.FIELD.PERSISTED)
     assert(saved.diagnostics.last_record.attribute == 0x0116)
     assert(saved.diagnostics.last_record.classification == "setting")
+    assert(saved.engine.config.entries.deviceMode.observed_value == 5)
+
+    -- A malformed SDK record without an explicit ZCL status must not be
+    -- normalized as a successful read or overwrite the observed setting.
+    local missing_status_rx = make_rx(0xFCC0, 0x01, {
+      attr_records = {
+        {
+          attr_id = data_types.Uint16(0x0116),
+          data_type = data_types.Uint8.ID,
+          data = data_types.Uint8(3)
+        }
+      }
+    }, 0x08)
+    template.zigbee_handlers.global[0xFCC0][0x01](nil, p100_device, missing_status_rx)
+    test.wait_for_events()
+    saved = p100_device:get_field(constants.FIELD.PERSISTED)
+    assert(saved.diagnostics.last_record.status == nil)
+    assert(saved.diagnostics.last_record.classification == "ignored")
+    assert(saved.diagnostics.last_record.reason == "read not successful")
     assert(saved.engine.config.entries.deviceMode.observed_value == 5)
 
     local read_error = read_attr_response.ReadAttributeResponse.deserialize(

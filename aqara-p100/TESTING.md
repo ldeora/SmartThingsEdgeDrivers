@@ -2,7 +2,7 @@
 
 ## WP1a baseline and current test suites
 
-Current specification: v0.1.4 (Step C SDK adapter baseline). Original v0.1.2
+Current specification: v0.1.5 (Step C SDK adapter; pinned SDK CI passed). Original v0.1.2
 baseline merged in PR #324 (commit `e40d9664c7d13b6f298cd31373111bb563e789f1`);
 WP1a foundation merged in #325. The offline protocol modules added for the
 external alpha are not yet a packageable driver or a WP1 hardware result.
@@ -85,8 +85,9 @@ qualification; the pure Lua suites remain distinct from SDK or hub qualification
 WP1a is intentionally small. Real handler/fixture tests follow in WP1,
 production protocol tests in WP2. Implementation-relevant O12 provenance is mandatory before external alpha
 distribution; the 48-hour feasibility gate is mandatory before public release,
-not before offline implementation (see DEVELOPMENT_PLAN.md). O13 is only partially
-addressed until the diagnostic and SDK test paths are exercised.
+not before offline implementation (see DEVELOPMENT_PLAN.md). The SDK/diagnostic
+test-path portion of O13 is now exercised by green CI; this does not close the
+separate source-provenance or hardware-qualification gates.
 
 
 ## Step C — real SDK adapter and passive driver skeleton
@@ -135,8 +136,9 @@ test therefore verifies the official device:send path and message fields/
 length, not a local serializer or a byte-for-byte serialization round trip.
 The CI wrapper parses the integration_test runner's final Passed N of N
 tests summary and fails closed; the SDK Lua runner can otherwise exit zero
-while reporting failed cases. The Step C CI job must finish green before its
-SDK test results are treated as verified. It does not exercise a physical hub or P100.
+while reporting failed cases. The pinned SDK CI run 49024450826 passed both
+lua-fixtures and sdk-integration, so the SDK test results are verified against
+the recorded artifact. It does not exercise a physical hub or P100.
 
 ## Hardware qualification
 
@@ -168,7 +170,8 @@ The record adapter must supply endpoint, cluster, command, direction,
 manufacturer (false when absent), attribute/type/value, and successful
 read status. Only global report/read-response records are passed to this
 classifier. The SDK's actual Float32 and octet-string representations
-are exercised by the Step C SDK integration test; its CI result is pending.
+are exercised by the Step C SDK integration test; its CI result passed in run
+49024450826.
 
 - Native contact polarity, all action codes, report-only momentary events,
   repeated state_change, static true/false, orientation and posture.
