@@ -56,7 +56,10 @@ jobs:
           echo "$SDK_SHA256  $archive" | sha256sum --check -
           mkdir -p "$sdk_dir"
           tar -xzf "$archive" -C "$sdk_dir"
-          integration_init="$(find "$sdk_dir" -type f \\( -path '*/integration_test/init.lua' -o -name 'integration_test.lua' \\) -print -quit)"
+          integration_init="$(find "$sdk_dir" -type f -path '*/integration_test/init.lua' -print -quit)"
+          if [[ -z "$integration_init" ]]; then
+            integration_init="$(find "$sdk_dir" -type f -name 'integration_test.lua' -print -quit)"
+          fi
           if [[ -z "$integration_init" ]]; then
             echo "Pinned SDK archive does not contain integration_test" >&2
             find "$sdk_dir" -maxdepth 3 -type f | head -100 >&2
