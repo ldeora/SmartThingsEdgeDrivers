@@ -19,7 +19,8 @@ function M.new(saved)
       e.failed = "attempt budget exhausted"
     end
   end
-  return {durable=state, outstanding=nil, wake=nil, last_rx=nil, last_time=nil}
+  return {durable=state, outstanding=nil, wake=nil, last_rx=state.last_attempt_at,
+    last_time=state.last_attempt_at}
 end
 function M.snapshot(s) return copy(s.durable) end
 local function tick(s, now)
@@ -121,6 +122,7 @@ function M.reserve(s,item,seq,now,authorized_mode)
   local tx=copy(next_item)
   tx.seq=math.tointeger(seq); tx.deadline=now+M.RESPONSE_TIMEOUT
   s.outstanding=tx; s.wake.used=true
+  s.durable.last_attempt_at=now
   local e=s.durable.entries[tx.name]; e.attempts=e.attempts+1
   return copy(tx)
 end
@@ -180,6 +182,9 @@ function M.observe(s,name,value,trusted)
   elseif e.verified_revision==e.revision then
     -- A later contrary or untrusted value cannot silently leave verification set.
     e.verified_revision=nil
+    if e.ack_revision~=e.revision and e.attempts>=M.MAX_ATTEMPTS then
+      e.failed="attempt budget exhausted"
+    end
   end
   return true
 end
