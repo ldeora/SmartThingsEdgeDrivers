@@ -230,6 +230,39 @@ local function make_rx(cluster, command, zcl_body, frame_control, manufacturer_c
   }
 end
 
+test.register_coroutine_test(
+  "global read/write/default response handlers consume official SDK bodies",
+  function()
+    local template = require "driver_template"
+    local read = read_attr_response.ReadAttributeResponse.deserialize(
+      buf.Reader("\\x16\\x01\\x00\\x20\\x05"))
+    local read_rx = make_rx(0xFCC0, 0x01, read, 0x08)
+    template.zigbee_handlers.global[0xFCC0][0x01](nil, telemetry_device, read_rx)
+    test.wait_for_events()
+    local saved = telemetry_device:get_field(constants.FIELD.PERSISTED)
+    assert(saved.diagnostics.last_record.attribute == 0x0116)
+    assert(saved.diagnostics.last_record.classification == "setting")
+    assert(saved.engine.config.durable.entries.deviceMode.observed_value == 5)
+
+    local write = write_attr_response.WriteAttributeResponse.deserialize(buf.Reader("\\x00"))
+    local write_rx = make_rx(0xFCC0, 0x04, write, 0x08)
+    template.zigbee_handlers.global[0xFCC0][0x04](nil, telemetry_device, write_rx)
+    test.wait_for_events()
+    saved = telemetry_device:get_field(constants.FIELD.PERSISTED)
+    assert(saved.diagnostics.last_response.command == 0x04)
+    assert(saved.diagnostics.last_response.result == "unmatched")
+    assert(saved.diagnostics.last_response.manufacturer_unflagged == true)
+
+    local default = default_response.DefaultResponse.deserialize(buf.Reader("\\x02\\x00"))
+    local default_rx = make_rx(0xFCC0, 0x0B, default, 0x08)
+    template.zigbee_handlers.global[0xFCC0][0x0B](nil, telemetry_device, default_rx)
+    test.wait_for_events()
+    saved = telemetry_device:get_field(constants.FIELD.PERSISTED)
+    assert(saved.diagnostics.last_response.command == 0x0B)
+    assert(saved.diagnostics.last_response.result == "unmatched")
+  end
+)
+
 test.register_test(
   "SDK parses report, read response, write response and default response bodies",
   function()
