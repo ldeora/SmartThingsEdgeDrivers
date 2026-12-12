@@ -108,12 +108,12 @@ or promise of perfect compatibility.
 | A | Specification amendment, pinned protocol sources, pure TLV/battery decoder and typed setting contract | Strict fixtures, negative cases, no SDK dependency |
 | B | Pure report classification, mode evidence, configuration transaction engine | Invalid inputs, repeated events, stale responses, restart, retry exhaustion, per-device isolation |
 | C | Real Edge SDK adapter, global capture, lifecycle and exact fingerprint | Pin an official SmartThings Lua library release; real integration framework dispatch, message construction and test-only send-path checks, strict supplemental mocks, passive no-send invariant |
-| D | Comprehensive profile, native/custom capability definitions, preferences and provisional advanced readings | Actual schema verification, package/profile consistency, driverSwitched migration from an existing profile, no fake defaults, UI limitations recorded; no write path before the Step B response-correlation gate |
+| D | Comprehensive profile, native/custom capability definitions, preferences and provisional advanced readings | Actual schema verification, package/profile consistency, driverSwitched migration from an existing profile, no fake defaults, UI limitations recorded; Step D/E may connect a bounded sender using the implemented Step B correlation and persist-before-send policy; hardware qualification of duplicate/very-late response behavior remains before tester writes are enabled |
 | E | Controlled refresh/reset/calibration experiments as safely supportable, diagnostics, tester guide, candidate assembly | Review, green CI, installable private build, short checklist and known limitations |
 
-### Step C implementation status (PR #328; CI green; independent review pending)
+### Step C implementation status (PR #328 squash-merged; CI green; independent review complete)
 
-The current Step C branch adds the driver entry point and template, the exact
+PR #328 was squash-merged into `main` as `8fbaf960b8a8ea01520da80f5e1c5513a41d469b`. The current Step C implementation adds the driver entry point and template, the exact
 Aqara/lumi.vibration.agl002 fingerprint, passive lifecycle handlers and global
 capture for Basic, On/Off, Analog Input, Door Lock and Lumi. Each cluster
 registers Report Attributes, Read Attributes Response, Write Attributes
@@ -142,44 +142,52 @@ dispatch (including a framework-delivered driverSwitched event with a
 capability-bearing prior profile), response-body parsing, Float32 and
 octet-string representations, manufacturer-specific read/write message
 construction and test-only send, endpoint-2 capture, response-sequence
-diagnostics and passive no-radio-send behavior. CI run 49034224387 passed both lua-fixtures and sdk-integration on
-commit f9405f0; the separate documentation-link workflow (run 49034218279)
-also passed. Independent re-review remains pending. The current
+diagnostics and passive no-radio-send behavior. The final PR-head CI run 49034938219 passed both lua-fixtures and sdk-integration
+on commit 5471da7; the separate documentation-link workflow (run 49034938242)
+also passed. Independent re-review is complete. The current
 fingerprint references the planned comprehensive profile; no profile YAML,
 capability definitions, preferences, app events or packageable alpha are
 included in Step C. Those remain Step D.
 
 
-### Mandatory pre-write gate: ZCL response correlation
+### Step B response correlation: implemented; hardware qualification remains
 
 The independent Step C review found that the official APIv22 SDK's ZCL header
 builder initializes `seqno` to `0x00`, and `ZigbeeDevice:send` passes the
 message to the native channel without rewriting it. The value returned by
 `zigbee.sequence(message)` is therefore only a builder-header observation,
-not a verified on-air transaction sequence. The current Step B engine still
-requires exact response-sequence equality and quarantines that value. No Step D
-or Step E code may connect a write sender to this correlator.
+not a verified on-air transaction sequence. The Step B correction in PR #329
+removes sequence equality from transaction matching: the builder hint and
+received response sequence are retained separately as diagnostic evidence.
 
-A separate Step B correction must correlate the sole outstanding transaction
-using endpoint, cluster, response command/original command, manufacturer code
-(or the explicit manufacturer-flag-absent case), and the response time window;
-a per-attribute error must also identify the exact target attribute. A missing
-manufacturer value or a different code remains ineligible. Record the received
-ZCL sequence as diagnostic evidence, not transaction identity. A driver-managed
-sequence may be set and observed experimentally, but strict sequence matching
-may return only after real hub/P100 captures prove that the response echoes it.
-Replace builder-sequence quarantine with a bounded response-signature guard
-that survives timeout, uncertain local send and restart, preventing a delayed
-old response from acknowledging a retry; clear it after a valid correlated
-response. Tests must cover missing/different response sequences, repeated
-builder sequence values, late responses, restart and response metadata.
-A remaining limitation is explicit: without a verified on-air sequence or
-another lower-layer token, a duplicate response arriving during a later
-outstanding transaction with the same signature cannot be distinguished.
-The alpha therefore relies on stack-level single delivery/duplicate
-suppression, which is not yet hardware-qualified. If duplicates or ambiguous
-responses are observed, keep writes disabled until a stronger signal exists.
-This gate is mandatory before any Step D/E write is wired.
+The engine correlates the single outstanding write by endpoint, cluster,
+response command (Write Attributes Response) or Default Response original
+command (`0x02`), manufacturer code (or the explicit manufacturer-flag-absent
+case), and the response timeout window. A per-attribute error must identify
+the exact target attribute; a success-only response is accepted only because
+there is one outstanding write. Missing manufacturer metadata or a different
+code remains ineligible. The durable response-signature guard is keyed by
+endpoint/cluster/manufacturer, so it conservatively holds back every setting
+write for this device. It is installed at reservation for 130 seconds and is
+cleared early by a valid correlated response. It survives timeout, uncertain
+local send, restart and clock rollback; attempt identity rejects stale local
+send-failure callbacks. PR #329 tests the metadata matching, guard and restart
+behavior.
+
+The remaining limitation is narrower than the guard window: after the
+130-second guard expires, a response more than 130 seconds late could arrive
+while a later write with the same response signature is outstanding and be
+mistaken for that write's response. Zigbee APS duplicate suppression is
+expected to discard duplicate frames, but this has not been qualified on a
+physical hub/P100. Hardware qualification must check duplicate suppression
+and very-late delivery. If duplicate or ambiguous responses are observed,
+keep writes disabled until a stronger correlation signal is available.
+
+The software response-correlation gate is now closed. Step D/E may connect a
+bounded write sender using this engine, preserving the existing single-write,
+wake-aware retry limits and persist-successfully-before-send rule. This does
+not establish hardware qualification; tester writes remain subject to the
+hardware check above.
 
 Parallel review is possible; merge each self-contained increment before
 candidate assembly. Keep O12 open until implementation-relevant source,
