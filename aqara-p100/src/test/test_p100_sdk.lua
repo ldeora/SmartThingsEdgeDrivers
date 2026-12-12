@@ -63,8 +63,8 @@ test.register_coroutine_test(
   function()
     test.socket.device_lifecycle:__queue_receive({ p100_device.id, "added" })
     test.wait_for_events()
-    p100_device:expect_metadata_update({ provisioning_state = "PROVISIONED" })
     test.socket.device_lifecycle:__queue_receive({ p100_device.id, "doConfigure" })
+    p100_device:expect_metadata_update({ provisioning_state = "PROVISIONED" })
     test.wait_for_events()
 
     local attr_report = {
