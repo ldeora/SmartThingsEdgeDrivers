@@ -5,14 +5,14 @@ function M.new()
   return {mode=nil, source="unknown", observed=nil, conflict=false, transition=nil}
 end
 function M.begin_change(s, value, revision)
-  assert(valid(value) and type(revision) == "number")
+  assert((value==nil or valid(value)) and type(revision) == "number")
   s.mode, s.observed, s.conflict = nil, nil, false
   s.source = "transition"
   s.transition = {value=value,revision=revision,resolved=false}
 end
 function M.finish_change(s, revision, outcome)
   local tr = s.transition
-  if not tr or tr.revision ~= revision then return false end
+  if not tr or tr.revision ~= revision or tr.resolved then return false end
   tr.resolved, tr.outcome = true, outcome
   -- ACK, failure and cancellation are not active mode evidence.
   return true
