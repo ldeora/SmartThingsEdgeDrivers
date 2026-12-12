@@ -332,6 +332,11 @@ test.register_coroutine_test(
   "manufacturer-specific setting builders use the official SDK send path",
   function()
     local item = assert(settings.encode("deviceMode", 5))
+    local forged = {
+      name = "deviceMode", value = 5, endpoint = 1, cluster = 0xFCC0,
+      manufacturer = 0x115F, attr = 0x9999, dtype = 0x20
+    }
+    assert(zigbee.build_write(p100_device, forged) == nil)
     local message = assert(zigbee.build_write(p100_device, item))
     assert(message.address_header.cluster.value == 0xFCC0)
     assert(message.address_header.dest_endpoint.value == 1)
