@@ -153,11 +153,10 @@ end
 test.register_coroutine_test(
   "Aqara P100 Step C SDK dispatch, parsing, diagnostics and message builders",
   function()
-    -- Exercise the registered doConfigure handler with a local metadata spy.
-    -- This proves provisioning completion without involving a Zigbee send.
-    test.socket.device_lifecycle:__queue_receive({ p100_device.id, "added" })
-    test.wait_for_events()
+    -- Exercise the registered lifecycle handlers directly. The harness has
+    -- already delivered init; added is passive and doConfigure is local-only.
     local template = require "driver_template"
+    template.lifecycle_handlers.added(nil, p100_device)
     local original_update = p100_device.try_update_metadata
     local metadata_update
     p100_device.try_update_metadata = function(self, metadata)
