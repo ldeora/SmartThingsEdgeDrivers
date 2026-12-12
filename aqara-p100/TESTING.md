@@ -1,6 +1,6 @@
 # Aqara P100 — testing and evidence
 
-## WP1a: minimal test foundation
+## WP1a baseline and current test suites
 
 Current specification: v0.1.3 (external-alpha amendment). Original v0.1.2
 baseline merged in PR #324 (commit `e40d9664c7d13b6f298cd31373111bb563e789f1`);
@@ -19,7 +19,8 @@ review and update the pin rather than silently accepting a new runtime.
 On Gentoo or other Linux distributions, use the installed Lua 5.3 executable
 name, e.g. `LUA_BIN=lua bash aqara-p100/test/check.sh` if it is Lua 5.3.
 The script rejects another Lua language version, prints the runtime version,
-syntax-checks Lua sources without executing them, and runs fixture checks.
+syntax-checks all Lua sources without executing them, and runs the fixture,
+protocol, engine and diagnostics-redaction suites.
 No external Lua modules or hub are required. The GitHub workflow is scoped
 to this project and its own workflow file, plus manual dispatch.
 
@@ -74,14 +75,59 @@ may supplement coverage for unsupported operations and the passive no-send
 invariant; they do not prove SDK behavior.
 Record the exact SDK source/version, test command, library availability and
 hub firmware/runtime before claiming SDK dispatch or serialization results.
-The SDK is not vendored, pinned or executed by this initial foundation.
-Pure Lua tests must not be presented as SDK or hub qualification.
+The SDK is not vendored. Step C pins the official APIv22 0.63.x release in
+SDK_PROVENANCE.md (tag commit 018bbf96e95a9a0e62159770b38564b98c1191c7;
+asset SHA-256 ee99e8a0dbad5589860683b87bdd0a53ba46d70468d8d601d9e1a02fba6ff27d).
+The scoped CI job downloads the asset, verifies the digest and executes the
+SDK integration tests. A successful CI run is required before claiming SDK
+qualification; the pure Lua suites remain distinct from SDK or hub qualification.
 
 WP1a is intentionally small. Real handler/fixture tests follow in WP1,
 production protocol tests in WP2. Implementation-relevant O12 provenance is mandatory before external alpha
 distribution; the 48-hour feasibility gate is mandatory before public release,
 not before offline implementation (see DEVELOPMENT_PLAN.md). O13 is only partially
 addressed until the diagnostic and SDK test paths are exercised.
+
+
+## Step C — real SDK adapter and passive driver skeleton
+
+The SDK test file is aqara-p100/src/test/test_p100_sdk.lua. It uses the official
+integration_test framework and MockDevice, not a local replacement for
+SmartThings SDK modules. The scoped GitHub workflow downloads the pinned
+APIv22 library artifact, verifies its published SHA-256, sets LUA_PATH and
+runs the test file from aqara-p100/src. The release is not copied into the repo.
+
+Coverage includes:
+
+- Real global handler dispatch for On/Off, Door Lock, Analog Input endpoint 2,
+  Basic (including FFF0), and Lumi (including 00FC and 00F7).
+- Handler registration for Report Attributes (0x0A), Read Attributes Response
+  (0x01), Write Attributes Response (0x04) and Default Response (0x0B) on all
+  five capture clusters.
+- SDK parsing of ReportAttribute, ReadAttributeResponse,
+  WriteAttributeResponse success-only global status and per-attribute error
+  records, plus DefaultResponse.
+- Actual SDK Float32 decoding to a plain Lua number and OctetString telemetry
+  delivery to the P100 TLV decoder.
+- Manufacturer-specific write construction through
+  cluster_base.write_manufacturer_specific_attribute, endpoint 1, manufacturer
+  code 0x115F, ZCL command 0x02, wire type/value and SDK serialize/deserialize
+  round trip. The helper constructs only; no message is sent.
+- Passive lifecycle behavior: added/doConfigure and incoming reports produce
+  no Zigbee sends. doConfigure only marks local provisioning complete.
+- Basic application/stack/hardware version, manufacturer/model, date code
+  and software build ID capture.
+
+The driver template registers global handlers for Basic, On/Off, Analog Input,
+Door Lock and Lumi. Its lifecycle restores only durable snapshots and drops
+ephemeral outstanding/wake state on restart. The exact fingerprint is
+Aqara / lumi.vibration.agl002. The fingerprint references the future
+aqara-p100-comprehensive profile, which is not yet created. No production
+profile YAML, capability definitions, preferences, app events, mode-confirm
+command or complete package exists at this stage; those are Step D work.
+
+The Step C CI job has been added but must finish green before its SDK test
+results are treated as verified. It does not exercise a physical hub or P100.
 
 ## Hardware qualification
 
@@ -113,7 +159,7 @@ The record adapter must supply endpoint, cluster, command, direction,
 manufacturer (false when absent), attribute/type/value, and successful
 read status. Only global report/read-response records are passed to this
 classifier. The SDK's actual Float32 and octet-string representations
-remain a step C integration test.
+are exercised by the Step C SDK integration test; its CI result is pending.
 
 - Native contact polarity, all action codes, report-only momentary events,
   repeated state_change, static true/false, orientation and posture.
@@ -169,12 +215,14 @@ command (0x84) are terminal; retries cannot correct them. Check the actual
 SDK success-only Write Attributes Response representation in step C.
 Only explicitly correlated fresh observations may be marked trusted by the
 adapter; a matching passive observation preserves existing verification,
-but cannot establish it. Basic firmware identification (application, stack
-and hardware version, date code and software build ID) remains step C work. No SDK, real device, hub
-timing, custom capability registration or package testing has occurred here.
+but cannot establish it. Basic firmware identification (application, stack and hardware version,
+date code and software build ID) is implemented in Step C diagnostics.
+No real device, hub timing, custom capability registration or package testing
+has occurred here.
 
-Step C must redact opaque TLV IEEE address and key records by **type**
-(0xF0/0xF1), not tag, and avoid exporting unsanitized enclosing payloads or
-unparsed tails. Add tests that verbose output contains neither raw value.
+The Step C diagnostic formatter redacts opaque TLV IEEE address and key
+records by **type** (0xF0/0xF1), not tag, and does not export raw enclosing
+payloads or unparsed tails. test/test_diagnostics.lua verifies that neither
+the raw bytes nor their hexadecimal representation appears in formatted output.
 The classifier's reset-request result is detection only; a separately
 reviewed, default-off response mechanism is required.
