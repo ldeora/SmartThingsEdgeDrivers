@@ -112,7 +112,9 @@ function M.reserve(s,item,seq,now,authorized_mode)
   local next_item, reason=M.next(s,now,authorized_mode)
   if not next_item then return nil,reason end
   if type(item)~="table" or item.name~=next_item.name or item.revision~=next_item.revision
-      or item.value~=next_item.value then return nil,"stale candidate" end
+      or item.value~=next_item.value or item.attr~=next_item.attr or item.dtype~=next_item.dtype
+      or item.endpoint~=next_item.endpoint or item.cluster~=next_item.cluster
+      or item.manufacturer~=next_item.manufacturer then return nil,"stale candidate" end
   local key=tostring(math.tointeger(seq))
   local until_time=s.durable.guard[key]
   if until_time and now<until_time then return nil,"sequence quarantined" end
@@ -126,10 +128,12 @@ function M.reserve(s,item,seq,now,authorized_mode)
   local e=s.durable.entries[tx.name]; e.attempts=e.attempts+1
   return copy(tx)
 end
-function M.send_failed(s,now)
+function M.send_failed(s,sent,now)
   if not tick(s,now) then return false end
-  if not s.outstanding then return false end
-  settle(s,s.outstanding,"local send uncertain",false)
+  local tx=s.outstanding
+  if not tx or type(sent)~="table" or sent.seq~=tx.seq or sent.revision~=tx.revision
+      or sent.name~=tx.name then return false end
+  settle(s,tx,"local send uncertain",false)
   return true
 end
 -- Adapter supplies normalized response metadata and decoded record array.
