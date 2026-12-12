@@ -17,7 +17,12 @@ release, not locally recreated framework mocks.
 The CI job downloads this exact release asset, verifies the published SHA-256,
 extracts it into a temporary directory, and runs the SDK integration tests
 against its integration_test, st.zigbee, Zigbee message and data-type
-modules. The SDK is not vendored or modified in this repository.
+modules. The SDK is not vendored or modified in this repository. In the
+pinned runtime, cluster_base builders return sendable message objects exposing
+get_fields, get_length and pretty_print; they do not expose the serialize
+method described generically by the public message documentation. Tests
+therefore exercise the official device:send path and structured message fields
+rather than inventing a local serializer.
 
 The upstream repository is Apache-2.0 licensed. The release asset is fetched
 at test time and is not redistributed by this project.
