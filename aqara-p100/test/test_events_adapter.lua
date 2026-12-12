@@ -1,3 +1,5 @@
+package.path = "src/?.lua;src/?/init.lua;" .. package.path
+
 package.preload["log"] = function()
   return { warn = function() end, info = function() end }
 end
