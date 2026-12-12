@@ -217,16 +217,16 @@ The provisional defaults are a 3 s inter-frame gap, 2 s opportunity window,
 possible transmissions per explicit idempotent request. These are bounded
 engineering defaults, not measured P100 timings.
 
-For delivery: the third return of `engine.ingest` is wake eligibility.
-Aggregate across records and call wake once per eligible unsolicited
-application frame, not on write responses, read responses or individual
-attributes. Malformed telemetry and unrecognized records are excluded.
-`engine.status` returns the transaction status plus the waiting reason for
-pending settings, including missing/mismatched mode declaration. Obtain the next candidate,
-build the SDK frame, record its header sequence as diagnostic evidence,
-reserve against that candidate using the corrected response-correlation
-policy, persist successfully **before** sending exactly once. If
-persistence fails, do not send. Schedule a bounded timeout callback in the
+For a future delivery path (blocked until the response-correlation gate is
+closed): the third return of `engine.ingest` is wake eligibility. Aggregate
+across records and call wake once per eligible unsolicited application frame,
+not on write responses, read responses or individual attributes. Malformed
+telemetry and unrecognized records are excluded. `engine.status` returns the
+transaction status plus the waiting reason for pending settings, including
+missing/mismatched mode declaration. Obtain the next candidate, build the SDK
+frame, retain its header sequence only as diagnostic evidence, reserve using
+the corrected metadata-based response policy, then persist successfully
+**before** sending exactly once. If persistence fails, do not send. Schedule a bounded timeout callback in the
 adapter; timeouts never autonomously retry. Local send failure is uncertain,
 counts against budget, and must refer to the exact sent reservation.
 No automatic startup writes, burst chaining, batching or calibration in
