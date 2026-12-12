@@ -10,8 +10,8 @@ WP0 (#324), WP1a (#325) and WP2 pure behavior/transactions (#327) are
 complete as reviewed baselines. Step C now has a real Edge SDK adapter,
 passive driver skeleton, exact manufacturer/model fingerprint and a CI job
 pinned to the official APIv22 library artifact. Its SDK and diagnostic test
-paths pass CI run 49024450826; independent review remains pending. No hub or
-P100 hardware qualification is claimed.
+paths pass CI run 49029404601 on commit 4968c8a; independent review remains
+pending. No hub or P100 hardware qualification is claimed.
 
 Build one private alpha (working version 0.1.0-alpha.1) through small
 reviewed PRs. Do not distribute intermediate development builds to the tester.
@@ -136,9 +136,9 @@ artifact, then runs the official integration-test framework against report
 dispatch, response-body parsing, Float32 and octet-string representations,
 manufacturer-specific read/write message construction and test-only send,
 endpoint-2 capture and passive
-no-radio-send behavior. CI run 49024450826 passed both the lua-fixtures and
-sdk-integration jobs; the separate documentation-link workflow (run
-49024450807) also passed. Independent review remains pending. The current
+no-radio-send behavior. CI run 49029404601 passed both the lua-fixtures and
+sdk-integration jobs on commit 4968c8a; the separate documentation-link
+workflow (run 49029404558) also passed. Independent review remains pending. The current
 fingerprint references the planned comprehensive profile; no profile YAML,
 capability definitions, preferences, app events or packageable alpha are
 included in Step C. Those remain Step D.

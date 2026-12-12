@@ -136,9 +136,9 @@ test therefore verifies the official device:send path and message fields/
 length, not a local serializer or a byte-for-byte serialization round trip.
 The CI wrapper parses the integration_test runner's final Passed N of N
 tests summary and fails closed; the SDK Lua runner can otherwise exit zero
-while reporting failed cases. The pinned SDK CI run 49024450826 passed both
-lua-fixtures and sdk-integration, so the SDK test results are verified against
-the recorded artifact. It does not exercise a physical hub or P100.
+while reporting failed cases. The pinned SDK CI run 49029404601 passed both
+lua-fixtures and sdk-integration on commit 4968c8a, so the SDK test results
+are verified against the recorded artifact. It does not exercise a physical hub or P100.
 
 ## Hardware qualification
 
@@ -171,7 +171,7 @@ manufacturer (false when absent), attribute/type/value, and successful
 read status. Only global report/read-response records are passed to this
 classifier. The SDK's actual Float32 and octet-string representations
 are exercised by the Step C SDK integration test; its CI result passed in run
-49024450826.
+49029404601 on commit 4968c8a.
 
 - Native contact polarity, all action codes, report-only momentary events,
   repeated state_change, static true/false, orientation and posture.
