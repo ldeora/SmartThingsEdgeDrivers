@@ -176,7 +176,7 @@ local command_names = {
 
 function M.publish_diagnostics(device, state)
   local record = state.last_record
-  if record then
+  if record and record.command == constants.COMMAND.REPORT_ATTRIBUTES then
     local cluster = cluster_names[record.cluster] or "Unknown cluster"
     local command = command_names[record.command] or "ZCL message"
     local classification = record.classification or "unclassified"
@@ -200,8 +200,10 @@ function M.publish_diagnostics(device, state)
   if state.last_telemetry then
     emit_custom(device, C.DIAGNOSTICS, "telemetryStatus",
       state.last_telemetry.status or "invalid", nil, true)
+  end
+  if state.last_telemetry_report_at then
     emit_custom(device, C.DIAGNOSTICS, "lastTelemetryReportAt",
-      timestamp(state.last_telemetry.at) or "time unavailable", nil, true)
+      timestamp(state.last_telemetry_report_at), nil, true)
   end
 
   local firmware = state.firmware or {}

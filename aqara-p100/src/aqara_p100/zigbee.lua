@@ -154,7 +154,7 @@ local function handle_attribute_message(device, runtime, zb_rx, meta, body, now)
         record.dtype, record.status, observation)
       diagnostics.observe_observation(runtime.diagnostics, observation, now)
       if observation.kind == "telemetry" then
-        diagnostics.observe_telemetry(runtime.diagnostics, observation.telemetry, now)
+        diagnostics.observe_telemetry(runtime.diagnostics, observation.telemetry, now, observation.report)
       end
       if eligible then diagnostics.observe_valid_application(runtime.diagnostics, now) end
       if meta.cluster == 0x0000 then

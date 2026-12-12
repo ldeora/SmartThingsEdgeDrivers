@@ -136,6 +136,7 @@ adapter.publish_diagnostics(device, {
   last_application_report_at = 100,
   last_application_event = { at = 100, kind = "contact", value = "closed" },
   last_telemetry = { at = 101, status = "complete" },
+  last_telemetry_report_at = 101,
   firmware = { application_version = 21, model_identifier = "lumi.vibration.agl002" }
 })
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastReport"))
