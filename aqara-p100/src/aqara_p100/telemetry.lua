@@ -11,18 +11,22 @@ function M.decode(payload)
   local tags = {}
   for _, rec in ipairs(parsed.records) do
     local prior = tags[rec.tag]
-    if prior and (prior.dtype ~= rec.dtype or prior.raw ~= rec.raw or prior.null ~= rec.null) then
+    if prior and (prior.dtype ~= rec.dtype or prior.raw ~= rec.raw or prior.null ~= rec.null
+        or prior.invalid ~= rec.invalid) then
       out.status = "ambiguous"
       out.reason = string.format("conflicting duplicate tag 0x%02X", rec.tag)
       return out
     end
     tags[rec.tag] = rec
+    if rec.invalid and rec.tag ~= 0x17 and rec.tag ~= 0x18 then
+      out.issues[#out.issues + 1] = string.format("tag 0x%02X: invalid value", rec.tag)
+    end
   end
 
   local function value(tag, dtype, low, high, label)
     local rec = tags[tag]
     if not rec then return nil end
-    if rec.dtype ~= dtype or rec.null or type(rec.value) ~= "number"
+    if rec.dtype ~= dtype or rec.null or rec.invalid or type(rec.value) ~= "number"
         or rec.value < low or rec.value > high then
       out.issues[#out.issues + 1] = label .. ": invalid type/null/range"
       return nil
