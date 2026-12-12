@@ -43,7 +43,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends lua5.3
-          lua5.3 -v 2>&1 | grep -E '^Lua 5\\.3\\.6([[:space:]]|$)'
+          lua5.3 -v 2>&1 | grep -E '^Lua 5\.3\.6([[:space:]]|$)'
       - name: Download and verify official SmartThings Edge Lua libraries
         env:
           SDK_URL: https://github.com/SmartThingsCommunity/SmartThingsEdgeDrivers/releases/download/apiv22_63/lua_libs-api_v22_63X.tar.gz
