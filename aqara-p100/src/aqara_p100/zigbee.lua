@@ -52,7 +52,7 @@ local function message_meta(zb_rx)
         and "server_to_client" or "client_to_server"
   end
 
-  return {
+  local meta = {
     endpoint = scalar(address.src_endpoint),
     cluster = scalar(address.cluster),
     command = scalar(zcl_header.cmd),
@@ -60,6 +60,10 @@ local function message_meta(zb_rx)
     direction = direction,
     manufacturer = manufacturer
   }
+  if type(meta.endpoint) ~= "number" or type(meta.cluster) ~= "number"
+      or type(meta.command) ~= "number" or type(meta.sequence) ~= "number"
+      or meta.direction == nil then return nil end
+  return meta
 end
 
 local function normalize_attribute(meta, command, record)
