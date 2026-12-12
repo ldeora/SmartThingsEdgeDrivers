@@ -25,13 +25,17 @@ function M.observe_message(state, meta, now, record_count)
   state.message_count = state.message_count + 1
   local key = string.format("%04X/%02X", meta.cluster, meta.command)
   state.cluster_command_counts[key] = (state.cluster_command_counts[key] or 0) + 1
+  local manufacturer_flag
+  if meta.manufacturer == false then manufacturer_flag = false
+  elseif type(meta.manufacturer) == "number" then manufacturer_flag = true end
   state.last_message = {
     at = now,
     endpoint = meta.endpoint,
     cluster = meta.cluster,
     command = meta.command,
     sequence = meta.sequence,
-    manufacturer_flag = meta.manufacturer == nil and nil or meta.manufacturer ~= false,
+    manufacturer_flag_known = meta.manufacturer ~= nil,
+    manufacturer_flag = manufacturer_flag,
     manufacturer_code = type(meta.manufacturer) == "number" and meta.manufacturer or nil,
     record_count = record_count or 0
   }
