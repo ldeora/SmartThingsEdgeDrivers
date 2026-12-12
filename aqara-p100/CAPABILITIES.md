@@ -5,17 +5,20 @@ existing `oceancircle09600` namespace. Their definitions and presentations
 must be registered in the SmartThings developer organization before the Edge
 driver is packaged or installed.
 
-Confirm the organization that owns `oceancircle09600` and use its exact ID:
+Confirm that the existing namespace is visible to the intended SmartThings
+CLI account:
 
 ```sh
-smartthings organizations
-SMARTTHINGS_ORGANIZATION_ID=<organization-id> ./aqara-p100/scripts/register_capabilities.sh
+smartthings capabilities:namespaces
+smartthings capabilities
+./aqara-p100/scripts/register_capabilities.sh
 ```
 
-The script never relies on the CLI default organization. It creates missing
-capabilities and creates or updates their presentations. It does not overwrite
-existing capability definitions; inspect any pre-existing ID and its schema
-before deciding whether an update is appropriate.
+The script explicitly creates under `--namespace oceancircle09600`; it does
+not rely on whichever namespace the CLI would select by default. It creates
+only missing capabilities and presentations. Existing definitions and
+presentations are left unchanged; inspect their schemas, presentations and
+consumers manually before any deliberate update.
 
 These are account-level SmartThings resources, not files imported by an Edge
 driver package. Register them once, then package the driver using the existing
