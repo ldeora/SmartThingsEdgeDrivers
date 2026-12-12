@@ -42,7 +42,7 @@ jobs:
       - name: Install Lua 5.3
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends lua5.3
+          sudo apt-get install -y --no-install-recommends lua5.3 liblua5.3-dev luarocks
           lua5.3 -v 2>&1 | grep -E '^Lua 5\.3\.6([[:space:]]|$)'
       - name: Download and verify official SmartThings Edge Lua libraries
         env:
@@ -68,8 +68,10 @@ jobs:
             sdk_root="$(dirname "$integration_init")"
           fi
           test -d "$sdk_root/st"
+          eval "$(luarocks path --bin)"
           echo "SDK_ROOT=$sdk_root" >> "$GITHUB_ENV"
-          echo "LUA_PATH=$GITHUB_WORKSPACE/aqara-p100/src/?.lua;$GITHUB_WORKSPACE/aqara-p100/src/?/init.lua;$sdk_root/?.lua;$sdk_root/?/init.lua;;" >> "$GITHUB_ENV"
+          echo "LUA_PATH=$GITHUB_WORKSPACE/aqara-p100/src/?.lua;$GITHUB_WORKSPACE/aqara-p100/src/?/init.lua;$sdk_root/?.lua;$sdk_root/?/init.lua;$LUA_PATH" >> "$GITHUB_ENV"
+          echo "LUA_CPATH=$LUA_CPATH" >> "$GITHUB_ENV"
       - name: Run SmartThings SDK integration tests
         working-directory: aqara-p100/src
         run: lua5.3 test/test_p100_sdk.lua
