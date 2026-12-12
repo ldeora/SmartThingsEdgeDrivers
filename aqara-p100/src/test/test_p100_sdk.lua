@@ -200,8 +200,8 @@ test.register_coroutine_test(
     assert(summary.last_telemetry.status == "complete")
     assert(summary.last_telemetry.percent == 100)
     assert(summary.last_telemetry.millivolts == 2822)
-    assert(saved.engine.config.durable.entries.sensitivity.observed_value == 5)
-    assert(saved.engine.config.durable.entries.movementDetection.observed_value == false)
+    assert(saved.engine.config.entries.sensitivity.observed_value == 5)
+    assert(saved.engine.config.entries.movementDetection.observed_value == false)
 
     local prevent_leave = {
       { 0x00FC, data_types.Boolean.ID, false }
@@ -281,7 +281,7 @@ test.register_coroutine_test(
     saved = p100_device:get_field(constants.FIELD.PERSISTED)
     assert(saved.diagnostics.last_record.attribute == 0x0116)
     assert(saved.diagnostics.last_record.classification == "setting")
-    assert(saved.engine.config.durable.entries.deviceMode.observed_value == 5)
+    assert(saved.engine.config.entries.deviceMode.observed_value == 5)
 
     local read_error = read_attr_response.ReadAttributeResponse.deserialize(
       buf.Reader("\x16\x01\x86"))
