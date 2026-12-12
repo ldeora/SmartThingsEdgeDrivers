@@ -122,8 +122,9 @@ local provisioning complete.
 The SDK adapter normalizes actual SDK ZCL records into the pure classifier,
 feeds the transaction response correlator, captures Basic firmware metadata,
 and persists a durable snapshot separately from ephemeral runtime state.
-It uses the official manufacturer-specific SDK write builder to construct
-and serialize candidate setting frames, but does not send them. Diagnostics
+It uses the official manufacturer-specific SDK read/write builders to
+construct candidate messages. The test exercises the official device:send
+path; production code does not send them in Step C. Diagnostics
 retain message/record metadata, telemetry status, firmware identifiers and
 last application event separately; raw frames and enclosing telemetry payloads
 are not logged. The TLV diagnostic formatter redacts types F0/F1 independent
@@ -133,7 +134,8 @@ The official APIv22 0.63.x library release is pinned in SDK_PROVENANCE.md by
 tag commit and published SHA-256. A scoped CI job downloads and verifies that
 artifact, then runs the official integration-test framework against report
 dispatch, response-body parsing, Float32 and octet-string representations,
-manufacturer-specific write serialization, endpoint-2 capture and passive
+manufacturer-specific read/write message construction and test-only send,
+endpoint-2 capture and passive
 no-radio-send behavior. CI has not yet completed for this branch. The current
 fingerprint references the planned comprehensive profile; no profile YAML,
 capability definitions, preferences, app events or packageable alpha are
