@@ -153,10 +153,12 @@ end
 test.register_coroutine_test(
   "Aqara P100 Step C SDK dispatch, parsing, diagnostics and message builders",
   function()
-    -- The added lifecycle automatically invokes doConfigure. Expect its local
+    -- doConfigure is a separate lifecycle event. Expect its local
     -- provisioning metadata update; no Zigbee send is expected.
-    p100_device:expect_metadata_update({ provisioning_state = "PROVISIONED" })
     test.socket.device_lifecycle:__queue_receive({ p100_device.id, "added" })
+    test.wait_for_events()
+    p100_device:expect_metadata_update({ provisioning_state = "PROVISIONED" })
+    test.socket.device_lifecycle:__queue_receive({ p100_device.id, "doConfigure" })
     test.wait_for_events()
 
     local contact_report = {
