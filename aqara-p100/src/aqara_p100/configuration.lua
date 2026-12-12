@@ -1,8 +1,9 @@
 -- Pure per-device transaction policy. Time is supplied by the adapter in
--- nondecreasing seconds (durable wall-clock for the sequence quarantine).
+-- seconds (durable wall-clock for the sequence quarantine). Small backward
+-- jitter fails closed; a large rollback invalidates live correlation.
 -- No sends, timers, SDK objects, or automatic preference application here.
 local settings = require "aqara_p100.settings"
-local M = { MAX_ATTEMPTS=4, WAKE_GAP=3, WAKE_WINDOW=2, RESPONSE_TIMEOUT=10, LATE_GUARD=120 }
+local M = { MAX_ATTEMPTS=4, WAKE_GAP=3, WAKE_WINDOW=2, RESPONSE_TIMEOUT=10, LATE_GUARD=120, CLOCK_ROLLBACK=10 }
 local function copy(t)
   if type(t) ~= "table" then return t end
   local out = {}; for k,v in pairs(t) do out[k]=copy(v) end; return out
@@ -23,11 +24,6 @@ function M.new(saved)
     last_time=state.last_attempt_at}
 end
 function M.snapshot(s) return copy(s.durable) end
-local function tick(s, now)
-  if not valid_time(now) or (s.last_time and now < s.last_time) then return false end
-  s.last_time=now
-  return true
-end
 local function entry(s,name)
   local e=s.durable.entries[name]
   if not e then e={attempts=0}; s.durable.entries[name]=e end
@@ -69,6 +65,22 @@ local function settle(s,tx,err,terminal)
   end
   s.outstanding=nil
 end
+local function tick(s, now)
+  if not valid_time(now) then return false end
+  if s.last_time and now < s.last_time then
+    if s.last_time-now <= M.CLOCK_ROLLBACK then return false end
+    -- Discard the live attempt as uncertain, never acknowledge it later.
+    if s.outstanding then settle(s,s.outstanding,"clock rollback",false) end
+    s.wake,s.last_rx=nil,now
+    -- Rebase every retained quarantine conservatively, with a finite cap.
+    local limit=now+M.RESPONSE_TIMEOUT+M.LATE_GUARD
+    for key in pairs(s.durable.guard) do s.durable.guard[key]=limit end
+    s.durable.last_attempt_at=now
+    s.durable.clock_rollbacks=(s.durable.clock_rollbacks or 0)+1
+  end
+  s.last_time=now
+  return true
+end
 function M.expire(s,now)
   if not tick(s,now) then return nil,"invalid clock" end
   local tx=s.outstanding
@@ -86,23 +98,25 @@ function M.wake(s,now)
   s.last_rx=now
   return true
 end
+function M.candidate(s,name,authorized_mode)
+  local e=s.durable.entries[name]
+  if not pending(e) then return nil end
+  local item=assert(settings.encode(name,e.desired))
+  local mode=s.durable.entries.deviceMode
+  if item.required_mode and not (authorized_mode==item.required_mode
+      and (not mode or mode.desired==nil or (mode.desired==authorized_mode
+      and not pending(mode) and not mode.failed))) then return nil end
+  item.revision=e.revision
+  return item
+end
 function M.next(s,now,authorized_mode)
   if not tick(s,now) then return nil,"invalid clock" end
   M.expire(s,now)
   if s.outstanding then return nil,"outstanding" end
   if not s.wake or s.wake.used or now-s.wake.start>M.WAKE_WINDOW then return nil,"no wake" end
-  local mode=s.durable.entries.deviceMode
   for _,name in ipairs(settings.order) do
-    local e=s.durable.entries[name]
-    if pending(e) then
-      local item=assert(settings.encode(name,e.desired))
-      -- Mode has priority. Failed/acknowledged mode requests cannot authorize
-      -- dependent settings without independent, matching commissioning evidence.
-      local mode_ok=not item.required_mode or
-        (authorized_mode==item.required_mode and (not mode or mode.desired==nil
-          or (mode.desired==authorized_mode and not pending(mode) and not mode.failed)))
-      if mode_ok then item.revision=e.revision; return item end
-    end
+    local item=M.candidate(s,name,authorized_mode)
+    if item then return item end
   end
   return nil,"nothing applicable"
 end
@@ -145,7 +159,8 @@ function M.response(s,r,now)
   M.expire(s,now)
   local tx=s.outstanding
   if not tx or type(r)~="table" or r.endpoint~=tx.endpoint or r.cluster~=tx.cluster
-      or r.manufacturer~=tx.manufacturer or r.direction~="server_to_client" or r.sequence~=tx.seq then
+      or (r.manufacturer~=tx.manufacturer and r.manufacturer~=false)
+      or r.direction~="server_to_client" or r.sequence~=tx.seq then
     return nil,"unmatched"
   end
   local status
@@ -163,7 +178,13 @@ function M.response(s,r,now)
       return nil,"default response is not acknowledgment"
     end
   else return nil,"unmatched command" end
+  -- Explicit false means the received frame omitted the flag; nil means
+  -- SDK metadata is unavailable and cannot satisfy correlation.
   local e=s.durable.entries[tx.name]
+  tx.response_without_manufacturer = r.manufacturer==false
+  if tx.response_without_manufacturer then
+    e.unflagged_responses=(e.unflagged_responses or 0)+1
+  end
   if status==0 then
     -- Historical acknowledgment is the exact sent snapshot, never newer intent.
     e.ack_value,e.ack_revision=tx.value,tx.revision
@@ -172,7 +193,7 @@ function M.response(s,r,now)
   end
   -- Unsupported attribute, invalid value/data type, read only and unsupported
   -- command are terminal for this intent. Other errors consume retry budget.
-  local terminal=({[0x81]=true,[0x82]=true,[0x86]=true,[0x87]=true,[0x88]=true,[0x8D]=true})[status]
+  local terminal=({[0x80]=true,[0x81]=true,[0x82]=true,[0x84]=true,[0x86]=true,[0x87]=true,[0x88]=true,[0x8D]=true})[status]
   settle(s,tx,string.format("ZCL error 0x%02X",status),terminal)
   return copy(tx),"error"
 end
@@ -185,8 +206,8 @@ function M.observe(s,name,value,trusted)
   e.observed_value=item.value
   if trusted==true and e.desired~=nil and e.desired==item.value and e.attempts>0 then
     e.verified_revision=e.revision; e.failed=nil; e.last_error=nil
-  elseif e.verified_revision==e.revision then
-    -- A later contrary or untrusted value cannot silently leave verification set.
+  elseif e.verified_revision==e.revision and e.desired~=item.value then
+    -- A matching passive observation does not erase prior verification.
     e.verified_revision=nil
     if e.ack_revision~=e.revision and e.attempts>=M.MAX_ATTEMPTS then
       e.failed="attempt budget exhausted"
