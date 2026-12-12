@@ -79,10 +79,48 @@ add("signed integers and Boolean false", function()
   t.eq(r.records[3].null, true)
   t.eq(r.records[4].null, true)
 end)
-add("invalid Boolean aborts payload", function()
-  local r = decode("18 20 32 01 10 02")
-  t.eq(r.status, "invalid")
+add("invalid unrelated Boolean preserves complete battery and framing", function()
+  for _, h in ipairs({"17 21 06 0B 18 20 64 1C 10 02",
+      "1C 10 02 17 21 06 0B 18 20 64"}) do
+    local r = decode(h)
+    t.eq(r.status, "complete")
+    t.eq(r.percent, 100)
+    t.eq(r.millivolts, 2822)
+    t.eq(#r.issues, 1)
+    for _, rec in ipairs(r.records) do
+      if rec.tag == 0x1C then
+        t.eq(rec.invalid, true)
+        t.eq(rec.value, nil)
+        t.eq(rec.null, false)
+        t.eq(rec.raw, t.bytes("02"))
+      end
+    end
+  end
+end)
+add("invalid Boolean in battery tag cannot become measurement", function()
+  local r = decode("18 10 02 17 21 06 0B")
+  t.eq(r.status, "complete")
   t.eq(r.percent, nil)
+  t.eq(r.millivolts, 2822)
+  t.eq(#r.issues, 1)
+end)
+add("standard fixed-width opaque types do not block later battery", function()
+  local types = {{0xE0,4},{0xE1,4},{0xE2,4},{0xE8,2},{0xE9,2},
+    {0xEA,4},{0xF0,8},{0xF1,16}}
+  for _, entry in ipairs(types) do
+    local dtype, width = entry[1], entry[2]
+    local raw = string.rep(string.char(0xAB), width)
+    local record = string.char(0x30, dtype) .. raw
+    local r = telemetry.decode(record .. t.bytes("18 20 64"))
+    t.eq(r.status, "complete")
+    t.eq(r.percent, 100)
+    t.eq(r.records[1].length, width)
+    t.eq(r.records[1].raw, raw)
+    t.eq(r.records[1].value, nil)
+    local truncated = telemetry.decode(t.bytes("18 20 64") .. record:sub(1, -2))
+    t.eq(truncated.status, "truncated")
+    t.eq(truncated.percent, nil)
+  end
 end)
 add("string lengths and null sentinels", function()
   local r = decode("01 41 02 18 20 02 42 FF 03 43 01 00 AA 04 44 FF FF 18 20 32")
@@ -146,6 +184,18 @@ add("strict ranges and types; no clamping or calibration", function()
   t.eq(assert(settings.encode("deviceMode", 3)).value, 3)
   t.eq(assert(settings.encode("sensitivity", 1)).value, 1)
   t.eq(assert(settings.encode("reportInterval", 5)).value, 5)
+end)
+add("integer-valued floats normalize to integer subtype", function()
+  for _, entry in ipairs({{"deviceMode", 5.0}, {"doorWindowType", 4.0},
+      {"sensitivity", 5.0}, {"reportInterval", 300.0}}) do
+    local value = assert(settings.encode(entry[1], entry[2])).value
+    t.eq(value, entry[2])
+    t.eq(math.type(value), "integer")
+  end
+  t.eq(settings.encode("sensitivity", "5"), nil)
+  t.eq(settings.encode("sensitivity", 1e30), nil)
+  t.eq(settings.encode("sensitivity", 0/0), nil)
+  t.eq(settings.encode("sensitivity", math.huge), nil)
 end)
 add("mode applicability separate from encoding", function()
   t.eq(settings.applicable("deviceMode", nil), true)
