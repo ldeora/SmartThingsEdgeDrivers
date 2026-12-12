@@ -245,6 +245,17 @@ test.register_coroutine_test(
     assert(saved.diagnostics.last_record.classification == "setting")
     assert(saved.engine.config.durable.entries.deviceMode.observed_value == 5)
 
+    local read_error = read_attr_response.ReadAttributeResponse.deserialize(
+      buf.Reader("\\x16\\x01\\x86"))
+    local read_error_rx = make_rx(0xFCC0, 0x01, read_error, 0x08)
+    template.zigbee_handlers.global[0xFCC0][0x01](nil, telemetry_device, read_error_rx)
+    test.wait_for_events()
+    saved = telemetry_device:get_field(constants.FIELD.PERSISTED)
+    assert(saved.diagnostics.last_record.attribute == 0x0116)
+    assert(saved.diagnostics.last_record.status == 0x86)
+    assert(saved.diagnostics.last_record.data_type == nil)
+    assert(saved.diagnostics.last_record.classification == "ignored")
+
     local write = write_attr_response.WriteAttributeResponse.deserialize(buf.Reader("\\x00"))
     local write_rx = make_rx(0xFCC0, 0x04, write, 0x08)
     template.zigbee_handlers.global[0xFCC0][0x04](nil, telemetry_device, write_rx)
