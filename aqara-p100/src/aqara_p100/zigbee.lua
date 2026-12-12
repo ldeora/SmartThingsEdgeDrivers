@@ -53,8 +53,10 @@ local function message_meta(zb_rx)
   local direction
   if type(frame_ctrl) == "table" and type(frame_ctrl.get_direction) == "function" then
     -- APIv22 returns the masked bit value (0x00 or 0x08), not a Boolean/1.
-    direction = scalar(frame_ctrl:get_direction()) ~= 0
-        and "server_to_client" or "client_to_server"
+    local direction_value = scalar(frame_ctrl:get_direction())
+    if type(direction_value) == "number" then
+      direction = direction_value ~= 0 and "server_to_client" or "client_to_server"
+    end
   end
 
   local meta = {
