@@ -171,7 +171,15 @@ test.register_coroutine_test(
     local summary = diagnostics.summary(saved.diagnostics)
     assert(summary.last_message.cluster == 0x0006)
     assert(summary.last_record.attribute == 0x0000)
-    assert(summary.last_record.classification == "contact")
+    assert(summary.last_message.direction == "server_to_client")
+    assert(summary.last_message.manufacturer_flag_known == true)
+    assert(summary.last_message.manufacturer_flag == false)
+    assert(summary.last_record.classification == "contact",
+      string.format("classification=%s reason=%s dtype=%s value=%s",
+        tostring(summary.last_record.classification),
+        tostring(summary.last_record.reason),
+        tostring(summary.last_record.data_type),
+        tostring(summary.last_record.value)))
     assert(saved.engine.mode.mode == 3)
 
     local telemetry_payload = "\x17\x21\x06\x0B\x18\x20\x64"
