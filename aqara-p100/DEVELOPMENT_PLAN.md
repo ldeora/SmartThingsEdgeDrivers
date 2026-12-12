@@ -27,7 +27,7 @@ A complete implementation is a goal, not a claim that the sensor or SDK is bug-f
 
 | Feature | Initial alpha policy |
 |---|---|
-| Pairing and lifecycle | Exact Aqara/lumi.vibration.agl002 fingerprint; no defaults, binding or reporting writes at join/restart; explicit driverSwitched override reinitializes state and marks PROVISIONED without radio traffic; Step D must set the comprehensive profile on driver switch |
+| Pairing and lifecycle | Exact Aqara/lumi.vibration.agl002 fingerprint; no defaults, binding or reporting writes at join/restart; explicit driverSwitched override reinitializes state and requests the comprehensive profile before marking PROVISIONED, without radio traffic (implemented in Step D1) |
 | Battery and voltage | Only genuine complete valid 00F7 fields; separate percentage/voltage, no estimation |
 | Contact and action | Native contact from valid live reports and standard button for triple tap, custom exact action; no sticky read events |
 | Orientation, static and posture | Native reported values via meaningful custom states/events; posture diagnostic |
@@ -39,7 +39,7 @@ A complete implementation is a goal, not a claim that the sensor or SDK is bug-f
 | Remote calibration | Implement only if explicit one-shot command and bounded delivery can be demonstrated; otherwise physical calibration remains available, experimental write disabled pending evidence |
 | Functional health and firmware | Log general traffic, 00F7 and genuine application events separately; no inactivity alarm; Basic firmware metadata when observed |
 | Refresh/Identify | Bounded explicit reads only of reviewed state attributes; optional short Identify if SDK supports it; no reads of sticky action |
-| Profile migration | Defer automatic switching for first alpha unless actual platform qualification becomes available; comprehensive profile provides both modes |
+| Profile migration | Use the comprehensive profile for both modes; D1 migrates an existing device to it on driverSwitched. Defer mode-specific profile switching unless platform migration and Routine continuity are qualified |
 | XYZ, tilted-window state, OTA, 00FC write | Diagnostic research only; no unsupported feature claims or custom OTA server |
 
 ### Mode evidence during alpha
@@ -86,7 +86,7 @@ findings; CLI logcat is optional for deeper investigation, not a tester prerequi
 Never expose raw identifiers, address/key bytes, secrets or unsanitized frames
 in the app summary or exported diagnostic logs. Map SmartThings enum preference
 strings explicitly to canonical values before calling the typed settings encoder.
-Step D must provide a distinct local-only **Confirm operating mode** command so
+Step D1 provides a distinct local-only **Confirm operating mode** command so
 a tester can recommission the currently selected mode without changing a
 preference away and back. The command must not write 0116 or imply hardware
 verification by itself.
@@ -122,7 +122,7 @@ Response and Default Response handlers. The passive lifecycle does not bind,
 configure reporting, read or write Zigbee attributes. doConfigure and
 driverSwitched mark local provisioning complete without radio traffic.
 driverSwitched also resets ephemeral runtime state; it deliberately leaves the
-prior profile unchanged in Step C. Step D must set
+prior profile unchanged in Step C. PR #330 requests
 aqara-p100-comprehensive on this event before marking the migration complete.
 
 The SDK adapter normalizes actual SDK ZCL records into the pure classifier,

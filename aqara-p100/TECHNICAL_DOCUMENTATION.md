@@ -1,6 +1,6 @@
 # Aqara Multi-State Sensor P100 — Edge Driver Technical Specification
 
-**Version:** 0.1.9 | **Date:** 2026-12-12 | **Status:** Step C and Step B correlation merged; Step D1 profile/capability/event projection in PR #330; hardware-setting preferences and bounded sender remain; duplicate/very-late response behavior still requires SmartThings hardware qualification
+**Version:** 0.1.9 | **Date:** 2026-12-13 | **Status:** Step C and Step B correlation merged; Step D1 profile/capability/event projection in PR #330; hardware-setting preferences and bounded sender remain; duplicate/very-late response behavior still requires SmartThings hardware qualification
 
 **Target:** SmartThings Zigbee Edge (Lua); `lumi.vibration.agl002`
 
@@ -186,7 +186,7 @@ All known sensor functions below use endpoint 1. Require matching endpoint, attr
 aqara-p100/
   config.yml
   fingerprints.yml
-  profiles/                         # Step D; not yet present
+  profiles/                         # aqara-p100-comprehensive.yml
   src/
     init.lua
     driver_template.lua
@@ -326,7 +326,17 @@ For the private alpha only, the provisional mode evidence and emission rules in 
 | Explicit mode-setting request and matching acknowledgment | Establish acknowledged request, not automatically verified active mode. Follow with qualified readback or fresh mode evidence/user physical confirmation. |
 | Unrelated heartbeat, old/cached event, UI default, silence, or conflicting evidence | Not proof. Remain in the comprehensive profile or reconcile; do not guess. |
 
-The published interview includes *both* an OnOff value and an old action value while `0116=5`. This is a concrete reason not to infer the current mode from cluster presence or stored values. Live reports are promising, not proven exclusive by that interview. In the comprehensive profile, a valid live report can be recorded immediately; publish mode-dependent events only with the mode relevance established by WP1, including the first report if it itself qualifies as evidence. User declaration may enable appropriate provisional presentation where qualified, with provenance visible; never silently upgrade it to verified. A mode declaration may be a separate local-only enum (`unknown`, `door_window`, `object`) in the shared settings, default unknown, distinct from `deviceMode` hardware preference. Label the hardware-writing preference **Change device operating mode** (with Keep device setting as default) and the local declaration **Declare existing mode (no device change)**. Their descriptions must distinguish a hardware write from a local commissioning assertion; a preference is not a live mode display and the design must not depend on the driver rewriting preference values. Show actual observed/acknowledged mode and its evidence separately if the presentation supports it. A declaration must never queue a Zigbee write; if the two choices conflict, expose the discrepancy rather than silently changing the device. Prefer hiding or deferring the declaration to an explicit commissioning command if automatic discovery succeeds and the app cannot distinguish the two controls clearly. Confirm actual UI behavior in WP4/H31. Conflicting live evidence invalidates inference and prompts recommissioning. For explicitly declared mode, a contrary live report is diagnostic only: suppress that event, retain the declaration and its compatible reports. A contrary direct `0116` observation still invalidates either mode source. No automated corrective mode write. Do not require migration for basic usable operation.
+The published interview includes *both* an OnOff value and an old action value while `0116=5`. This is a concrete reason not to infer the current mode from cluster presence or stored values. Live reports are promising, not proven exclusive by that interview. In the comprehensive profile, a valid live report can be recorded immediately; publish mode-dependent events only with the mode relevance established by WP1, including the first report if it itself qualifies as evidence. User declaration may enable appropriate provisional presentation where qualified, with provenance visible; never silently upgrade it to verified. PR #330 implements the local commissioning assertion as
+`oceancircle09600.aqaraP100Configuration.confirmOperatingMode(mode)`, with
+`doorWindow` and `object` choices. It is not a hardware preference and never
+queues a Zigbee write. The capability presents the driver's current
+commissioning mode, the separately observed `0116` setting and evidence
+provenance. The command invalidates earlier provisional observations and
+records the selected existing mode as user-declared; it does not change
+`deviceMode`, prove active hardware mode or perform calibration. The later
+hardware-writing preference must be labelled **Change device operating mode**
+and remain distinct from this local-only command. Confirm actual SmartThings
+app command rendering and mode evidence behavior in WP4/H31. Conflicting live evidence invalidates inference and prompts recommissioning. For explicitly declared mode, a contrary live report is diagnostic only: suppress that event, retain the declaration and its compatible reports. A contrary direct `0116` observation still invalidates either mode source. No automated corrective mode write. Do not require migration for basic usable operation.
 
 For an explicit hardware mode change:
 
@@ -627,4 +637,4 @@ Content snapshots rechecked on 2026-12-12 (full Git blob SHA, now fetched at the
 
 **0.1.8 — 2026-12-12:** Record the Step B response-correlation correction in PR #329: match the single outstanding write by endpoint, cluster, response command/original command, manufacturer context and timeout window; treat builder and received ZCL sequence values as diagnostics only; replace sequence quarantine with a durable 130-second response-signature guard; and identify local send attempts independently. The software gate for connecting a bounded sender in Step D/E is closed. Hardware qualification must still verify APS duplicate suppression and very-late response behavior; a response arriving after the guard expires can remain ambiguous.
 
-**0.1.9 — 2026-12-12:** Record the first Step D increment in PR #330: define the comprehensive profile and six custom capability contracts/presentations under the existing `oceancircle09600` namespace; map valid semantic observations to standard/custom capability events; preserve repeated actions and triple-tap Button semantics; add the read-only diagnostic summary and local-only operating-mode confirmation; and request comprehensive-profile migration on `driverSwitched` before marking provisioning complete. Capability registration remains a maintainer-side account operation. No hardware-setting preferences, write sender, package installation or SmartThings hardware qualification is claimed.
+**0.1.9 — 2026-12-13:** Record the first Step D increment in PR #330: define the comprehensive profile and six custom capability contracts/presentations under the existing `oceancircle09600` namespace; map valid semantic observations to standard/custom capability events; preserve repeated actions and triple-tap Button semantics; add the read-only diagnostic summary and local-only operating-mode confirmation; and request comprehensive-profile migration on `driverSwitched` before marking provisioning complete. Capability registration remains a maintainer-side account operation. No hardware-setting preferences, write sender, package installation or SmartThings hardware qualification is claimed.
