@@ -52,10 +52,13 @@ end
 
 local function profile_is_current(device)
   local profile = device.profile
-  if type(profile) == "table" then
-    local id = profile.id or profile.name
-    if id ~= nil then return id == constants.PROFILE_NAME end
+  if type(profile) == "table"
+      and (profile.id == constants.PROFILE_NAME or profile.name == constants.PROFILE_NAME) then
+    return true
   end
+  -- Capability presence is the reliable fallback across SDK representations
+  -- where profile.id is opaque or omitted. Older P100 profiles cannot contain
+  -- these newly introduced account-level capabilities.
   for _, id in ipairs(constants.REQUIRED_PROFILE_CAPABILITIES) do
     if not supports(device, id) then return false end
   end

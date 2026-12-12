@@ -23,17 +23,7 @@ local profile = {
     main = {
       id = "main",
       capabilities = {
-        [capabilities.switch.ID] = { id = capabilities.switch.ID },
-        [capabilities.battery.ID] = { id = capabilities.battery.ID },
-        [capabilities.voltageMeasurement.ID] = { id = capabilities.voltageMeasurement.ID },
-        [capabilities.contactSensor.ID] = { id = capabilities.contactSensor.ID },
-        [capabilities.button.ID] = { id = capabilities.button.ID },
-        ["oceancircle09600.aqaraP100Action"] = { id = "oceancircle09600.aqaraP100Action" },
-        ["oceancircle09600.aqaraP100Orientation"] = { id = "oceancircle09600.aqaraP100Orientation" },
-        ["oceancircle09600.aqaraP100Posture"] = { id = "oceancircle09600.aqaraP100Posture" },
-        ["oceancircle09600.aqaraP100AdvancedMeasurements"] = { id = "oceancircle09600.aqaraP100AdvancedMeasurements" },
-        ["oceancircle09600.aqaraP100Configuration"] = { id = "oceancircle09600.aqaraP100Configuration" },
-        ["oceancircle09600.aqaraP100Diagnostics"] = { id = "oceancircle09600.aqaraP100Diagnostics" }
+        [capabilities.switch.ID] = { id = capabilities.switch.ID }
       },
       categories = {}
     }
