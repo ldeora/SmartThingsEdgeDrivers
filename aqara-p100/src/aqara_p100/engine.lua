@@ -88,6 +88,9 @@ function M.status(s,name)
     local item=cfg.candidate(s.config,name,mode.authorized_mode(s.mode))
     if not item then return status,"waiting for mode declaration or matching mode" end
     if s.config.outstanding then return status,"waiting for outstanding transaction" end
+    if cfg.response_guarded(s.config,item,s.config.last_time) then
+      return status,"waiting for late response guard"
+    end
     return status,"waiting for wake opportunity"
   end
   return status

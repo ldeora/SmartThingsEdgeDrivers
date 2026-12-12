@@ -126,6 +126,11 @@ function M.candidate(s,name,authorized_mode)
   item.revision=e.revision
   return item
 end
+function M.response_guarded(s,item,now)
+  if type(item)~="table" or not valid_time(now) then return false end
+  local until_time=s.durable.response_guard[response_key(item)]
+  return until_time ~= nil and now < until_time
+end
 function M.next(s,now,authorized_mode)
   if not tick(s,now) then return nil,"invalid clock" end
   M.expire(s,now)
@@ -134,8 +139,7 @@ function M.next(s,now,authorized_mode)
   for _,name in ipairs(settings.order) do
     local item=M.candidate(s,name,authorized_mode)
     if item then
-      local until_time = s.durable.response_guard[response_key(item)]
-      if until_time and now < until_time then return nil,"response quarantined" end
+      if M.response_guarded(s,item,now) then return nil,"response quarantined" end
       return item
     end
   end
