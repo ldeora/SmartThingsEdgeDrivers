@@ -1,0 +1,159 @@
+-- Read-only, bounded diagnostics. Never retain or format raw Zigbee frames.
+-- Opaque TLV address/key records are redacted by ZCL data type, not tag.
+local M = {}
+
+local function copy(value)
+  if type(value) ~= "table" then return value end
+  local out = {}
+  for key, child in pairs(value) do out[key] = copy(child) end
+  return out
+end
+
+function M.new(saved)
+  local state = saved and copy(saved) or {}
+  state.message_count = state.message_count or 0
+  state.record_counts = state.record_counts or {}
+  state.cluster_command_counts = state.cluster_command_counts or {}
+  return state
+end
+
+function M.snapshot(state)
+  return copy(state)
+end
+
+function M.observe_message(state, meta, now, record_count)
+  state.message_count = state.message_count + 1
+  local key = string.format("%04X/%02X", meta.cluster, meta.command)
+  state.cluster_command_counts[key] = (state.cluster_command_counts[key] or 0) + 1
+  state.last_message = {
+    at = now,
+    endpoint = meta.endpoint,
+    cluster = meta.cluster,
+    command = meta.command,
+    sequence = meta.sequence,
+    manufacturer_flag = meta.manufacturer ~= false,
+    manufacturer_code = meta.manufacturer ~= false and meta.manufacturer or nil,
+    record_count = record_count or 0
+  }
+end
+
+function M.observe_record(state, meta, attr, dtype, status, observation)
+  local key = string.format("%04X/%04X", meta.cluster, attr)
+  state.record_counts[key] = (state.record_counts[key] or 0) + 1
+  state.last_record = {
+    at = state.last_message and state.last_message.at,
+    cluster = meta.cluster,
+    command = meta.command,
+    attribute = attr,
+    data_type = dtype,
+    status = status,
+    classification = observation and observation.kind or "unavailable",
+    reason = observation and observation.reason or nil
+  }
+end
+
+function M.observe_telemetry(state, telemetry, now)
+  state.last_telemetry = {
+    at = now,
+    status = telemetry.status,
+    percent = telemetry.percent,
+    millivolts = telemetry.millivolts,
+    issue_count = #(telemetry.issues or {})
+  }
+end
+
+function M.observe_observation(state, observation, now)
+  if observation and observation.report == true
+      and (observation.kind == "contact" or observation.kind == "action") then
+    state.last_application_event = {
+      at = now,
+      kind = observation.kind,
+      value = observation.value
+    }
+  end
+  if observation and observation.kind == "resetRequest" and observation.matched then
+    state.reset_request_count = (state.reset_request_count or 0) + 1
+    state.last_reset_request_at = now
+  end
+end
+
+function M.observe_response(state, response, status, tx)
+  state.last_response = {
+    at = state.last_message and state.last_message.at,
+    command = response.command,
+    zcl_status = response.status or (response.records and response.records[1]
+      and response.records[1].status),
+    result = status,
+    matched = tx ~= nil,
+    manufacturer_unflagged = response.manufacturer == false
+  }
+end
+
+function M.observe_firmware(state, attribute, dtype, value, status)
+  if status ~= 0 then return false end
+  local numeric = {
+    [0x0001] = "application_version",
+    [0x0002] = "stack_version",
+    [0x0003] = "hardware_version"
+  }
+  local strings = {
+    [0x0004] = "manufacturer_name",
+    [0x0005] = "model_identifier",
+    [0x0006] = "date_code",
+    [0x4000] = "software_build_id"
+  }
+  local key = numeric[attribute]
+  if key and dtype == 0x20 and type(value) == "number"
+      and math.tointeger(value) ~= nil and value >= 0 and value <= 255 then
+    state.firmware = state.firmware or {}
+    state.firmware[key] = value
+    return true
+  end
+  key = strings[attribute]
+  if key and dtype == 0x42 and type(value) == "string" and #value <= 64 then
+    state.firmware = state.firmware or {}
+    state.firmware[key] = value
+    return true
+  end
+  return false
+end
+
+-- Diagnostic rendering deliberately excludes raw bytes. Only already-decoded
+-- scalar values are shown; strings and all other opaque payloads show length.
+function M.format_tlv_records(records)
+  local lines = {}
+  for _, record in ipairs(records or {}) do
+    local value
+    if record.dtype == 0xF0 or record.dtype == 0xF1 then
+      value = "<redacted>"
+    elseif record.null then
+      value = "<null>"
+    elseif record.invalid then
+      value = "<invalid>"
+    elseif type(record.value) == "number" or type(record.value) == "boolean" then
+      value = tostring(record.value)
+    else
+      value = string.format("<opaque:%d bytes>", record.length or 0)
+    end
+    lines[#lines + 1] = string.format("tag=%02X type=%02X length=%d value=%s",
+      record.tag or 0, record.dtype or 0, record.length or 0, value)
+  end
+  return table.concat(lines, "\n")
+end
+
+function M.summary(state)
+  return {
+    message_count = state.message_count,
+    last_message = copy(state.last_message),
+    last_record = copy(state.last_record),
+    last_response = copy(state.last_response),
+    last_telemetry = copy(state.last_telemetry),
+    last_application_event = copy(state.last_application_event),
+    firmware = copy(state.firmware),
+    reset_request_count = state.reset_request_count or 0,
+    last_reset_request_at = state.last_reset_request_at,
+    clock_deferred_frames = state.clock_deferred_frames or 0
+  }
+end
+
+return M
