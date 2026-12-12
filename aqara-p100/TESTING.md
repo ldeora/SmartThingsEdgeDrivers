@@ -2,9 +2,10 @@
 
 ## WP1a: minimal test foundation
 
-Baseline: technical specification v0.1.2, merged in PR #324 (commit
-`e40d9664c7d13b6f298cd31373111bb563e789f1`). The original WP1a foundation was merged in #325. The offline protocol modules
-added for the external alpha are not yet a packageable driver or a WP1 hardware result.
+Current specification: v0.1.3 (external-alpha amendment). Original v0.1.2
+baseline merged in PR #324 (commit `e40d9664c7d13b6f298cd31373111bb563e789f1`);
+WP1a foundation merged in #325. The offline protocol modules added for the
+external alpha are not yet a packageable driver or a WP1 hardware result.
 
 From the repository root:
 
@@ -65,11 +66,12 @@ handlers and side effects. Its dependency-free approach is useful;
 its permissive dynamically generated capability/utility stubs are
 not suitable as evidence of actual SDK APIs. No Hydro code is imported.
 
-WP1 adds narrowly defined mocks only when actual driver call sites exist,
-with explicit failures for unsupported operations and assertions on
-no sends/configuration during the passive baseline. Separately establish
-real SDK tests using the documented SmartThings Edge Lua libraries:
-https://developer.smartthings.com/docs/edge-device-drivers/
+Step C prioritizes the official [SmartThings Lua library releases](https://github.com/SmartThingsCommunity/SmartThingsEdgeDrivers/releases)
+and [integration-test framework](https://developer.smartthings.com/docs/edge-device-drivers/integration_tests.html)
+for real dispatch and encoding, with mock devices supplied by that framework.
+Pin the exact library release and record the artifact digest. Narrow local mocks
+may supplement coverage for unsupported operations and the passive no-send
+invariant; they do not prove SDK behavior.
 Record the exact SDK source/version, test command, library availability and
 hub firmware/runtime before claiming SDK dispatch or serialization results.
 The SDK is not vendored, pinned or executed by this initial foundation.
@@ -94,5 +96,10 @@ The same runner now executes `test/test_protocol.lua`: complete published TLV,
 malformed/unsupported/truncated payloads, null and conflicting duplicate tags,
 exact battery fields, integer and Boolean configuration types, all nine wire
 attribute contracts and mode applicability. Parser resource cap is 512 bytes;
-wide integers and floats are retained as raw bytes unless explicitly decoded.
+wide integers, floats and additional fixed-width ZCL time/ID/address/key types
+are retained as raw bytes unless explicitly decoded. Invalid Boolean values
+with intact framing are flagged without discarding independent valid battery
+fields; truncated or ambiguous frames still cannot update battery. Never log
+raw address or key values. Numeric inputs are normalized to integer subtypes.
+The suite contains 21 protocol cases in addition to the 19 fixture cases.
 No SDK serialization, capability emission or physical behavior is tested here.
