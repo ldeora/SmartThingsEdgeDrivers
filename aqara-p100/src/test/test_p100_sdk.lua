@@ -189,7 +189,7 @@ test.register_coroutine_test(
         tostring(summary.last_record.value)))
     assert(saved.engine.mode.mode == 3)
     assert(summary.last_application_event.kind == "contact")
-    assert(summary.last_application_event.value == "open")
+    assert(summary.last_application_event.value == "closed")
 
     local telemetry_payload = "\x17\x21\x06\x0B\x18\x20\x64"
     local telemetry_report = {
