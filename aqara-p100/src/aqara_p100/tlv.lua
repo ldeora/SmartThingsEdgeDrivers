@@ -3,7 +3,10 @@
 local M = { MAX_PAYLOAD = 512 } -- conservative alpha resource bound
 
 local widths = { [0x00] = 0, [0x10] = 1, [0x30] = 1, [0x31] = 2,
-  [0x38] = 2, [0x39] = 4, [0x3A] = 8 }
+  [0x38] = 2, [0x39] = 4, [0x3A] = 8,
+  -- Standard fixed-width time, identifier and opaque address/key types.
+  [0xE0] = 4, [0xE1] = 4, [0xE2] = 4, [0xE8] = 2, [0xE9] = 2,
+  [0xEA] = 4, [0xF0] = 8, [0xF1] = 16 }
 for i = 0, 7 do
   widths[0x08 + i] = i + 1 -- data
   widths[0x18 + i] = i + 1 -- bitmap
@@ -53,7 +56,7 @@ function M.parse(payload)
       local b = raw:byte(1)
       if b == 255 then null = true
       elseif b == 0 or b == 1 then rec.value = b == 1
-      else return finish("invalid", records, start, "invalid Boolean") end
+      else rec.invalid = true end
     elseif dtype >= 0x20 and dtype <= 0x27 then
       null = raw == string.rep(string.char(255), width)
       -- Wider integers remain exact raw bytes; avoid signed overflow.
@@ -67,6 +70,8 @@ function M.parse(payload)
     elseif dtype >= 0x41 and dtype <= 0x44 and not null then
       rec.value = raw
     end
+    -- An invalid value of known width does not break record framing.
+    -- Raw bytes are internal; never export IEEE addresses or key values in logs.
     rec.null = null
     records[#records + 1] = rec
     pos = pos + width
