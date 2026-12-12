@@ -1,0 +1,5 @@
+name: 'Aqara Multi-State Sensor P100'
+packageKey: 'aqara-p100'
+permissions:
+  zigbee: {}
+description: "SmartThings Edge driver for the Aqara Multi-State Sensor P100"

@@ -6,9 +6,14 @@ The maintainer cannot currently test with a P100 and requests a best-effort,
 full-featured first build for an external tester. This plan amends the sequencing
 of AD-04 in technical specification v0.1.3; it does not waive its safety rules
 or turn externally observed protocol facts into SmartThings hardware results.
-WP0 (#324) and the initial WP1a foundation (#325, squash merge
-`2d2b3e23754412cbd4330d6f60970813fdaa9344`) are complete as reviewed
-baselines. SDK integration and O13 remain open.
+WP0 (#324), WP1a (#325) and WP2 pure behavior/transactions (#327) are
+complete as reviewed baselines. Step C now has a real Edge SDK adapter,
+passive driver skeleton, exact manufacturer/model fingerprint and a CI job
+pinned to the official APIv22 library artifact. Its SDK and diagnostic test
+paths pass CI run 49034224387 on commit f9405f0; the documentation-link
+workflow (run 49034218279) also passes. The driverSwitched review correction
+is included; independent re-review remains pending. No hub or P100 hardware
+qualification is claimed.
 
 Build one private alpha (working version 0.1.0-alpha.1) through small
 reviewed PRs. Do not distribute intermediate development builds to the tester.
@@ -21,7 +26,7 @@ A complete implementation is a goal, not a claim that the sensor or SDK is bug-f
 
 | Feature | Initial alpha policy |
 |---|---|
-| Pairing and lifecycle | Exact Aqara/lumi.vibration.agl002 fingerprint; no defaults, binding or reporting writes at join/restart |
+| Pairing and lifecycle | Exact Aqara/lumi.vibration.agl002 fingerprint; no defaults, binding or reporting writes at join/restart; explicit driverSwitched override reinitializes state and marks PROVISIONED without radio traffic; Step D must set the comprehensive profile on driver switch |
 | Battery and voltage | Only genuine complete valid 00F7 fields; separate percentage/voltage, no estimation |
 | Contact and action | Native contact from valid live reports and standard button for triple tap, custom exact action; no sticky read events |
 | Orientation, static and posture | Native reported values via meaningful custom states/events; posture diagnostic |
@@ -53,7 +58,10 @@ A queued but unsent mode request does not interrupt monitoring. Suppress
 ambiguous mode-dependent emission from the first possible transmission
 (reservation) until the request settles and the user explicitly recommissions.
 Cancellation before any reservation leaves the earlier mode intact; after a
-possible send it does not. Test conflicts and stale events.
+possible send it does not. Test conflicts and stale events. Following a large
+clock rollback, the first otherwise eligible frame only rebases time and is
+not a wake opportunity; wait for the next distinct eligible frame before any
+send. This is intentional conservative behavior and should be shown in diagnostics.
 This permits testing without claiming report exclusivity is proven.
 Never use a provisional inference alone to migrate profiles or silently
 send mode-dependent settings: require explicit commissioning declaration
@@ -77,6 +85,10 @@ findings; CLI logcat is optional for deeper investigation, not a tester prerequi
 Never expose raw identifiers, address/key bytes, secrets or unsanitized frames
 in the app summary or exported diagnostic logs. Map SmartThings enum preference
 strings explicitly to canonical values before calling the typed settings encoder.
+Step D must provide a distinct local-only **Confirm operating mode** command so
+a tester can recommission the currently selected mode without changing a
+preference away and back. The command must not write 0116 or imply hardware
+verification by itself.
 
 ### Boundaries
 
@@ -95,9 +107,79 @@ or promise of perfect compatibility.
 |---|---|---|
 | A | Specification amendment, pinned protocol sources, pure TLV/battery decoder and typed setting contract | Strict fixtures, negative cases, no SDK dependency |
 | B | Pure report classification, mode evidence, configuration transaction engine | Invalid inputs, repeated events, stale responses, restart, retry exhaustion, per-device isolation |
-| C | Real Edge SDK adapter, global capture, lifecycle and exact fingerprint | Pin an official SmartThings Lua library release; real integration framework dispatch and serialization tests, strict supplemental mocks, passive no-send invariant |
-| D | Comprehensive profile, native/custom capability definitions, preferences and provisional advanced readings | Actual schema verification, package/profile consistency, no fake defaults, UI limitations recorded |
+| C | Real Edge SDK adapter, global capture, lifecycle and exact fingerprint | Pin an official SmartThings Lua library release; real integration framework dispatch, message construction and test-only send-path checks, strict supplemental mocks, passive no-send invariant |
+| D | Comprehensive profile, native/custom capability definitions, preferences and provisional advanced readings | Actual schema verification, package/profile consistency, driverSwitched migration from an existing profile, no fake defaults, UI limitations recorded; no write path before the Step B response-correlation gate |
 | E | Controlled refresh/reset/calibration experiments as safely supportable, diagnostics, tester guide, candidate assembly | Review, green CI, installable private build, short checklist and known limitations |
+
+### Step C implementation status (PR #328; CI green; independent review pending)
+
+The current Step C branch adds the driver entry point and template, the exact
+Aqara/lumi.vibration.agl002 fingerprint, passive lifecycle handlers and global
+capture for Basic, On/Off, Analog Input, Door Lock and Lumi. Each cluster
+registers Report Attributes, Read Attributes Response, Write Attributes
+Response and Default Response handlers. The passive lifecycle does not bind,
+configure reporting, read or write Zigbee attributes. doConfigure and
+driverSwitched mark local provisioning complete without radio traffic.
+driverSwitched also resets ephemeral runtime state; it deliberately leaves the
+prior profile unchanged in Step C. Step D must set
+aqara-p100-comprehensive on this event before marking the migration complete.
+
+The SDK adapter normalizes actual SDK ZCL records into the pure classifier,
+feeds the transaction response correlator, captures Basic firmware metadata,
+and persists a durable snapshot separately from ephemeral runtime state.
+It uses the official manufacturer-specific SDK read/write builders to
+construct candidate messages. The test exercises the official device:send
+path; production code does not send them in Step C. Diagnostics
+retain message/record metadata, telemetry status, firmware identifiers and
+last application event separately; raw frames and enclosing telemetry payloads
+are not logged. The TLV diagnostic formatter redacts types F0/F1 independent
+of tag and never prints opaque bytes.
+
+The official APIv22 0.63.x library release is pinned in SDK_PROVENANCE.md by
+tag commit and published SHA-256. A scoped CI job downloads and verifies that
+artifact, then runs the official integration-test framework against report
+dispatch (including a framework-delivered driverSwitched event with a
+capability-bearing prior profile), response-body parsing, Float32 and
+octet-string representations, manufacturer-specific read/write message
+construction and test-only send, endpoint-2 capture, response-sequence
+diagnostics and passive no-radio-send behavior. CI run 49034224387 passed both lua-fixtures and sdk-integration on
+commit f9405f0; the separate documentation-link workflow (run 49034218279)
+also passed. Independent re-review remains pending. The current
+fingerprint references the planned comprehensive profile; no profile YAML,
+capability definitions, preferences, app events or packageable alpha are
+included in Step C. Those remain Step D.
+
+
+### Mandatory pre-write gate: ZCL response correlation
+
+The independent Step C review found that the official APIv22 SDK's ZCL header
+builder initializes `seqno` to `0x00`, and `ZigbeeDevice:send` passes the
+message to the native channel without rewriting it. The value returned by
+`zigbee.sequence(message)` is therefore only a builder-header observation,
+not a verified on-air transaction sequence. The current Step B engine still
+requires exact response-sequence equality and quarantines that value. No Step D
+or Step E code may connect a write sender to this correlator.
+
+A separate Step B correction must correlate the sole outstanding transaction
+using endpoint, cluster, response command/original command, manufacturer code
+(or the explicit manufacturer-flag-absent case), and the response time window;
+a per-attribute error must also identify the exact target attribute. A missing
+manufacturer value or a different code remains ineligible. Record the received
+ZCL sequence as diagnostic evidence, not transaction identity. A driver-managed
+sequence may be set and observed experimentally, but strict sequence matching
+may return only after real hub/P100 captures prove that the response echoes it.
+Replace builder-sequence quarantine with a bounded response-signature guard
+that survives timeout, uncertain local send and restart, preventing a delayed
+old response from acknowledging a retry; clear it after a valid correlated
+response. Tests must cover missing/different response sequences, repeated
+builder sequence values, late responses, restart and response metadata.
+A remaining limitation is explicit: without a verified on-air sequence or
+another lower-layer token, a duplicate response arriving during a later
+outstanding transaction with the same signature cannot be distinguished.
+The alpha therefore relies on stack-level single delivery/duplicate
+suppression, which is not yet hardware-qualified. If duplicates or ambiguous
+responses are observed, keep writes disabled until a stronger signal exists.
+This gate is mandatory before any Step D/E write is wired.
 
 Parallel review is possible; merge each self-contained increment before
 candidate assembly. Keep O12 open until implementation-relevant source,
@@ -137,6 +219,7 @@ documents firmware 0.0.0_0024 and advanced fields. No LICENSE file is
 present at the checked LICENSE path; the reviewer also found no license file
 at that revision. Reimplement protocol facts only. The 37-byte telemetry
 example is preserved from the original Z2M issue body in WP1a.
-Remaining external sources and actual Edge SDK provenance must be assessed
-before using their claims or distribution. All SmartThings hardware cases
-are presently untested. This first increment is not a packageable driver.
+The official Edge SDK provenance is pinned in SDK_PROVENANCE.md; its SDK
+integration and fixture CI are green on the latest Step C commit. Remaining implementation-relevant external sources
+must be assessed before alpha distribution. All SmartThings hardware cases
+are presently untested. This Step C skeleton is not yet a packageable driver.
