@@ -6,9 +6,12 @@ The maintainer cannot currently test with a P100 and requests a best-effort,
 full-featured first build for an external tester. This plan amends the sequencing
 of AD-04 in technical specification v0.1.3; it does not waive its safety rules
 or turn externally observed protocol facts into SmartThings hardware results.
-WP0 (#324) and the initial WP1a foundation (#325, squash merge
-`2d2b3e23754412cbd4330d6f60970813fdaa9344`) are complete as reviewed
-baselines. SDK integration and O13 remain open.
+WP0 (#324), WP1a (#325) and WP2 pure behavior/transactions (#327) are
+complete as reviewed baselines. Step C now has a real Edge SDK adapter,
+passive driver skeleton, exact manufacturer/model fingerprint and a CI job
+pinned to the official APIv22 library artifact. The SDK integration job and
+O13 remain pending CI execution and diagnostic-path review; no hub or P100
+hardware qualification is claimed.
 
 Build one private alpha (working version 0.1.0-alpha.1) through small
 reviewed PRs. Do not distribute intermediate development builds to the tester.
@@ -53,7 +56,10 @@ A queued but unsent mode request does not interrupt monitoring. Suppress
 ambiguous mode-dependent emission from the first possible transmission
 (reservation) until the request settles and the user explicitly recommissions.
 Cancellation before any reservation leaves the earlier mode intact; after a
-possible send it does not. Test conflicts and stale events.
+possible send it does not. Test conflicts and stale events. Following a large
+clock rollback, the first otherwise eligible frame only rebases time and is
+not a wake opportunity; wait for the next distinct eligible frame before any
+send. This is intentional conservative behavior and should be shown in diagnostics.
 This permits testing without claiming report exclusivity is proven.
 Never use a provisional inference alone to migrate profiles or silently
 send mode-dependent settings: require explicit commissioning declaration
@@ -77,6 +83,10 @@ findings; CLI logcat is optional for deeper investigation, not a tester prerequi
 Never expose raw identifiers, address/key bytes, secrets or unsanitized frames
 in the app summary or exported diagnostic logs. Map SmartThings enum preference
 strings explicitly to canonical values before calling the typed settings encoder.
+Step D must provide a distinct local-only **Confirm operating mode** command so
+a tester can recommission the currently selected mode without changing a
+preference away and back. The command must not write 0116 or imply hardware
+verification by itself.
 
 ### Boundaries
 
@@ -98,6 +108,36 @@ or promise of perfect compatibility.
 | C | Real Edge SDK adapter, global capture, lifecycle and exact fingerprint | Pin an official SmartThings Lua library release; real integration framework dispatch and serialization tests, strict supplemental mocks, passive no-send invariant |
 | D | Comprehensive profile, native/custom capability definitions, preferences and provisional advanced readings | Actual schema verification, package/profile consistency, no fake defaults, UI limitations recorded |
 | E | Controlled refresh/reset/calibration experiments as safely supportable, diagnostics, tester guide, candidate assembly | Review, green CI, installable private build, short checklist and known limitations |
+
+### Step C implementation status (in progress)
+
+The current Step C branch adds the driver entry point and template, the exact
+Aqara/lumi.vibration.agl002 fingerprint, passive lifecycle handlers and global
+capture for Basic, On/Off, Analog Input, Door Lock and Lumi. Each cluster
+registers Report Attributes, Read Attributes Response, Write Attributes
+Response and Default Response handlers. The passive lifecycle does not bind,
+configure reporting, read or write Zigbee attributes; doConfigure only marks
+local provisioning complete.
+
+The SDK adapter normalizes actual SDK ZCL records into the pure classifier,
+feeds the transaction response correlator, captures Basic firmware metadata,
+and persists a durable snapshot separately from ephemeral runtime state.
+It uses the official manufacturer-specific SDK write builder to construct
+and serialize candidate setting frames, but does not send them. Diagnostics
+retain message/record metadata, telemetry status, firmware identifiers and
+last application event separately; raw frames and enclosing telemetry payloads
+are not logged. The TLV diagnostic formatter redacts types F0/F1 independent
+of tag and never prints opaque bytes.
+
+The official APIv22 0.63.x library release is pinned in SDK_PROVENANCE.md by
+tag commit and published SHA-256. A scoped CI job downloads and verifies that
+artifact, then runs the official integration-test framework against report
+dispatch, response-body parsing, Float32 and octet-string representations,
+manufacturer-specific write serialization, endpoint-2 capture and passive
+no-radio-send behavior. CI has not yet completed for this branch. The current
+fingerprint references the planned comprehensive profile; no profile YAML,
+capability definitions, preferences, app events or packageable alpha are
+included in Step C. Those remain Step D.
 
 Parallel review is possible; merge each self-contained increment before
 candidate assembly. Keep O12 open until implementation-relevant source,
@@ -137,6 +177,7 @@ documents firmware 0.0.0_0024 and advanced fields. No LICENSE file is
 present at the checked LICENSE path; the reviewer also found no license file
 at that revision. Reimplement protocol facts only. The 37-byte telemetry
 example is preserved from the original Z2M issue body in WP1a.
-Remaining external sources and actual Edge SDK provenance must be assessed
-before using their claims or distribution. All SmartThings hardware cases
-are presently untested. This first increment is not a packageable driver.
+The official Edge SDK provenance is pinned in SDK_PROVENANCE.md; its CI
+execution remains pending. Remaining implementation-relevant external sources
+must be assessed before alpha distribution. All SmartThings hardware cases
+are presently untested. This Step C skeleton is not yet a packageable driver.
