@@ -78,13 +78,15 @@ local function normalize_attribute(meta, command, record)
   if type(record) ~= "table" then return nil end
   local status = command == constants.COMMAND.READ_ATTRIBUTES_RESPONSE
       and scalar(record.status) or 0
+  local value
+  if status == 0 then value = scalar(record.data) end
   return {
     endpoint = meta.endpoint,
     cluster = meta.cluster,
     command = command,
     attribute = scalar(record.attr_id),
     dtype = scalar(record.data_type),
-    value = status == 0 and scalar(record.data) or nil,
+    value = value,
     status = status,
     direction = meta.direction,
     manufacturer = meta.manufacturer
