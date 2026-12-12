@@ -2,7 +2,7 @@
 
 ## WP1a baseline and current test suites
 
-Current specification: v0.1.6 (Step C lifecycle correction; response-correlation gate recorded). Original v0.1.2
+Current specification: v0.1.7 (Step C lifecycle correction; response-correlation limitations recorded). Original v0.1.2
 baseline merged in PR #324 (commit `e40d9664c7d13b6f298cd31373111bb563e789f1`);
 WP1a foundation merged in #325. The offline protocol modules added for the
 external alpha are not yet a packageable driver or a WP1 hardware result.
@@ -180,8 +180,13 @@ read status. The current Step B transaction engine still treats the builder's
 ZCL sequence value as response identity; Step C review showed that APIv22
 initializes it to zero and does not prove the on-air value. This is a known
 pre-write blocker, not hardware-qualified behavior. No sender may be wired
-until the separate Step B response-correlation correction passes its tests. Only global report/read-response records are passed to this
-classifier. The SDK's actual Float32 and octet-string representations
+until the separate Step B response-correlation correction passes its tests.
+Even with metadata-based matching, a duplicate response arriving during a
+later transaction with the same endpoint/cluster/manufacturer signature
+cannot be distinguished without an on-air sequence or lower-layer token.
+The alpha must rely on stack-level single delivery/duplicate suppression; if
+hardware testing observes duplicates or ambiguity, keep writes disabled.
+Only global report/read-response records are passed to this classifier. The SDK's actual Float32 and octet-string representations
 are exercised by the Step C SDK integration test; its CI result passed in run
 49029404601 on commit 4968c8a.
 

@@ -173,6 +173,12 @@ that survives timeout, uncertain local send and restart, preventing a delayed
 old response from acknowledging a retry; clear it after a valid correlated
 response. Tests must cover missing/different response sequences, repeated
 builder sequence values, late responses, restart and response metadata.
+A remaining limitation is explicit: without a verified on-air sequence or
+another lower-layer token, a duplicate response arriving during a later
+outstanding transaction with the same signature cannot be distinguished.
+The alpha therefore relies on stack-level single delivery/duplicate
+suppression, which is not yet hardware-qualified. If duplicates or ambiguous
+responses are observed, keep writes disabled until a stronger signal exists.
 This gate is mandatory before any Step D/E write is wired.
 
 Parallel review is possible; merge each self-contained increment before

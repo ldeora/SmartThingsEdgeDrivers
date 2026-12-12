@@ -1,6 +1,6 @@
 # Aqara Multi-State Sensor P100 — Edge Driver Technical Specification
 
-**Version:** 0.1.6 | **Date:** 2026-12-12 | **Status:** Step C SDK adapter implemented; driverSwitched override qualified by SDK CI; response-correlation gate open before writes; no SmartThings hardware qualification yet
+**Version:** 0.1.7 | **Date:** 2026-12-12 | **Status:** Step C SDK adapter implemented; driverSwitched override qualified by SDK CI; response-correlation gate open before writes; duplicate-response limitation explicit; no SmartThings hardware qualification yet
 
 **Target:** SmartThings Zigbee Edge (Lua); `lumi.vibration.agl002`
 
@@ -122,10 +122,16 @@ Maintain a sparse per-device settings record: desired value (explicit intent onl
   uncertain local send or restart, retain a bounded response-signature guard
   so a delayed old response cannot acknowledge a retry; clear it after a
   valid correlated response. Clear live state on restart and reconcile
-  ambiguous idempotent writes only within the durable retry budget. The
-  current Step B engine still uses strict sequence equality and a
-  builder-sequence quarantine; that implementation is not qualified and must
-  be corrected before any write is wired.
+  ambiguous idempotent writes only within the durable retry budget. Without
+  a verified on-air sequence or another lower-layer token, a duplicate
+  response arriving during a later outstanding transaction with the same
+  endpoint/cluster/manufacturer/command signature cannot be distinguished.
+  The alpha therefore relies on stack-level single delivery/duplicate
+  suppression, which is not yet hardware-qualified; if duplicates or
+  ambiguity are observed, keep writes disabled. The current Step B engine
+  still uses strict sequence equality and a builder-sequence quarantine; that
+  implementation is not qualified and must be corrected before any write is
+  wired.
 - Apply mode first; hold mode-dependent settings until adequate mode evidence exists. Retain the explicit intent for applicable settings only; do not silently apply profile defaults. Recheck whether changing mode resets settings. Acknowledgment is not calibration or proof of operational behavior.
 - Readback only where supported, bounded, and preferably at a later qualified communication opportunity. Cache unsupported-read evidence per firmware; invalidate on firmware change. No periodic polling or sticky-event reads. Explicit refresh reads only qualified state attributes; it is not an implicit apply command.
 
@@ -576,3 +582,5 @@ Content snapshots rechecked on 2026-12-12 (full Git blob SHA, now fetched at the
 **0.1.5 — 2026-12-12:** Record successful pinned SDK CI qualification for Step C (run 49029404601 on commit 4968c8a: Lua fixture and SDK integration jobs; run 49029404558: documentation links and workflow validation). Tighten Read Attributes Response normalization so a missing ZCL status cannot be treated as success, with an SDK-adapter regression test. Update implementation and qualification status; no physical hub or P100 hardware qualification is claimed.
 
 **0.1.6 — 2026-12-12:** Resolve the Step C lifecycle review finding: register the correctly named `driverSwitched` handler, reinitialize local state, mark PROVISIONED without radio traffic and test dispatch through the official SDK with a capability-bearing prior profile. Record the mandatory Step D profile assignment on driver switch. Record the separate pre-write gate from the SDK sequence review: APIv22's builder `seqno` is not proven to be the on-air transaction identity; Step B response correlation and late-response protection must be corrected before any writes are connected. Step C CI passed on commit f9405f0 (run 49034224387; documentation links run 49034218279). No physical hub or P100 hardware qualification is claimed.
+
+**0.1.7 — 2026-12-12:** Make the metadata-only correlation limitation explicit: without a verified on-air sequence or lower-layer token, a duplicate response can be ambiguous if it arrives during a later transaction with the same signature. Require stack-level single delivery/duplicate suppression to be observed during hardware qualification; otherwise keep writes disabled. This limitation is recorded in the alpha plan, testing notes and response-correlation specification.
