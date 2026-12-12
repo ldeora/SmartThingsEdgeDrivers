@@ -185,7 +185,8 @@ test.register_coroutine_test(
     local telemetry_payload = "\x17\x21\x06\x0B\x18\x20\x64"
     local telemetry_report = {
       { 0x00F7, data_types.OctetString.ID, telemetry_payload },
-      { 0x010C, data_types.Uint8.ID, 5 }
+      { 0x010C, data_types.Uint8.ID, 5 },
+      { 0x01ED, data_types.Boolean.ID, false }
     }
     test.socket.zigbee:__queue_receive({
       p100_device.id,
@@ -200,6 +201,7 @@ test.register_coroutine_test(
     assert(summary.last_telemetry.percent == 100)
     assert(summary.last_telemetry.millivolts == 2822)
     assert(saved.engine.config.durable.entries.sensitivity.observed_value == 5)
+    assert(saved.engine.config.durable.entries.movementDetection.observed_value == false)
 
     local prevent_leave = {
       { 0x00FC, data_types.Boolean.ID, false }
