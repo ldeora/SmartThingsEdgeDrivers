@@ -1,3 +1,5 @@
+package.path = "src/?.lua;" .. package.path
+
 local diagnostics = require "aqara_p100.diagnostics"
 
 local ieee = "\xDE\xAD\xBE\xEF\x01\x02\x03\x04"
