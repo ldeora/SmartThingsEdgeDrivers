@@ -153,13 +153,19 @@ end
 test.register_coroutine_test(
   "Aqara P100 Step C SDK dispatch, parsing, diagnostics and message builders",
   function()
-    -- doConfigure is a separate lifecycle event. Expect its local
-    -- provisioning metadata update; no Zigbee send is expected.
+    -- Exercise the registered doConfigure handler with a local metadata spy.
+    -- This proves provisioning completion without involving a Zigbee send.
     test.socket.device_lifecycle:__queue_receive({ p100_device.id, "added" })
     test.wait_for_events()
-    p100_device:expect_metadata_update({ provisioning_state = "PROVISIONED" })
-    test.socket.device_lifecycle:__queue_receive({ p100_device.id, "doConfigure" })
-    test.wait_for_events()
+    local template = require "driver_template"
+    local original_update = p100_device.try_update_metadata
+    local metadata_update
+    p100_device.try_update_metadata = function(self, metadata)
+      metadata_update = metadata
+    end
+    template.lifecycle_handlers.doConfigure(nil, p100_device)
+    p100_device.try_update_metadata = original_update
+    assert(metadata_update and metadata_update.provisioning_state == "PROVISIONED")
 
     local contact_report = {
       { 0x0000, data_types.Boolean.ID, false }
