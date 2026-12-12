@@ -75,6 +75,7 @@ test.register_coroutine_test(
   function()
     test.socket.device_lifecycle:__queue_receive({ contact_device.id, "added" })
     test.wait_for_events()
+    contact_device:expect_metadata_update({ provisioning_state = "PROVISIONED" })
     test.socket.device_lifecycle:__queue_receive({ contact_device.id, "doConfigure" })
     test.wait_for_events()
 
