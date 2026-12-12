@@ -345,6 +345,7 @@ test.register_test(
     local body = message.body.zcl_body or message.body
     local header = message.body.zcl_header
     assert(header.frame_ctrl:is_mfg_specific_set())
+    assert(header.frame_ctrl.value == 0x04)
     assert(header.mfg_code.value == 0x115F)
     assert(header.cmd.value == 0x02)
     assert(#body.attr_records == 1)
@@ -361,10 +362,23 @@ test.register_test(
     assert(parsed.address_header.cluster.value == 0xFCC0)
     assert(parsed.address_header.dest_endpoint.value == 1)
     assert(parsed.body.zcl_header.frame_ctrl:is_mfg_specific_set())
+    assert(parsed.body.zcl_header.frame_ctrl.value == 0x04)
     assert(parsed.body.zcl_header.mfg_code.value == 0x115F)
     assert(parsed.body.zcl_header.cmd.value == 0x02)
     assert(parsed_body.attr_records[1].attr_id.value == 0x0116)
     assert(parsed_body.attr_records[1].data.value == 5)
+
+    local read_message = assert(zigbee.build_read(
+      contact_device, 0xFCC0, 0x0116, constants.MANUFACTURER_CODE, 1))
+    local read_header = read_message.body.zcl_header
+    local read_body = read_message.body.zcl_body or read_message.body
+    assert(read_message.address_header.cluster.value == 0xFCC0)
+    assert(read_message.address_header.dest_endpoint.value == 1)
+    assert(read_header.frame_ctrl:is_mfg_specific_set())
+    assert(read_header.frame_ctrl.value == 0x04)
+    assert(read_header.mfg_code.value == 0x115F)
+    assert(read_header.cmd.value == 0x00)
+    assert(read_body.attr_ids[1].value == 0x0116)
 
     local bool_item = assert(settings.encode("movementDetection", false))
     local bool_message = assert(zigbee.build_write(contact_device, bool_item))
