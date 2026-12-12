@@ -20,7 +20,8 @@
           "value"
         ]
       },
-      "enumCommands": []
+      "enumCommands": [],
+      "setter": "confirmOperatingMode"
     },
     "observedMode": {
       "schema": {

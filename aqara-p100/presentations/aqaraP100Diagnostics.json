@@ -55,9 +55,45 @@
     },
     {
       "label": "Telemetry parse status",
-      "displayType": "state",
+      "displayType": "list",
       "state": {
         "label": "{{telemetryStatus.value}}"
+      },
+      "list": {
+        "value": "telemetryStatus.value",
+        "valueType": "string",
+        "alternatives": [
+          {
+            "key": "unknown",
+            "value": "Unknown",
+            "type": "inactive"
+          },
+          {
+            "key": "complete",
+            "value": "Complete",
+            "type": "active"
+          },
+          {
+            "key": "truncated",
+            "value": "Truncated",
+            "type": "active"
+          },
+          {
+            "key": "invalid",
+            "value": "Invalid",
+            "type": "active"
+          },
+          {
+            "key": "unsupported_type",
+            "value": "Unsupported type",
+            "type": "active"
+          },
+          {
+            "key": "ambiguous",
+            "value": "Ambiguous",
+            "type": "active"
+          }
+        ]
       }
     },
     {

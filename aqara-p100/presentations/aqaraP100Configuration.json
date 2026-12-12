@@ -91,12 +91,12 @@
           {
             "key": "conflict",
             "value": "Conflict",
-            "type": "inactive"
+            "type": "active"
           },
           {
             "key": "transition",
             "value": "Transition pending",
-            "type": "inactive"
+            "type": "active"
           }
         ]
       }
