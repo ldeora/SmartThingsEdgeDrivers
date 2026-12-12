@@ -108,6 +108,10 @@ Coverage includes:
 - SDK parsing of ReportAttribute, ReadAttributeResponse,
   WriteAttributeResponse success-only global status and per-attribute error
   records, plus DefaultResponse.
+- Response-sequence diagnostics retain the received sequence and request
+  builder hint separately, including whether the two happen to match. This is
+  diagnostic evidence only; the current Step B engine's strict sequence
+  correlation remains blocked pending the separate correction in PR #329.
 - Actual SDK Float32 decoding to a plain Lua number and OctetString telemetry
   delivery to the P100 TLV decoder.
 - Manufacturer-specific read/write construction through the official
