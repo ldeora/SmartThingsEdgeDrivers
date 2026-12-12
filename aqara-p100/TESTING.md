@@ -2,7 +2,7 @@
 
 ## WP1a baseline and current test suites
 
-Current specification: v0.1.5 (Step C SDK adapter; pinned SDK CI passed). Original v0.1.2
+Current specification: v0.1.6 (Step C lifecycle correction; response-correlation gate recorded). Original v0.1.2
 baseline merged in PR #324 (commit `e40d9664c7d13b6f298cd31373111bb563e789f1`);
 WP1a foundation merged in #325. The offline protocol modules added for the
 external alpha are not yet a packageable driver or a WP1 hardware result.
@@ -116,7 +116,11 @@ Coverage includes:
   test-only device:send path. The production helper constructs only; Step C
   production code sends nothing.
 - Passive lifecycle behavior: added/doConfigure and incoming reports produce
-  no Zigbee sends. doConfigure only marks local provisioning complete.
+  no Zigbee sends. A real framework-delivered driverSwitched event with a
+  capability-bearing prior profile uses the driver's override, marks the
+  device PROVISIONED and preserves the prior profile in Step C; no Zigbee
+  traffic is emitted. Step D must set the comprehensive profile on this path.
+  doConfigure only marks local provisioning complete.
 - Basic application/stack/hardware version, manufacturer/model, date code
   and software build ID capture.
 
@@ -136,8 +140,8 @@ test therefore verifies the official device:send path and message fields/
 length, not a local serializer or a byte-for-byte serialization round trip.
 The CI wrapper parses the integration_test runner's final Passed N of N
 tests summary and fails closed; the SDK Lua runner can otherwise exit zero
-while reporting failed cases. The pinned SDK CI run 49029404601 passed both
-lua-fixtures and sdk-integration on commit 4968c8a, so the SDK test results
+while reporting failed cases. The pinned SDK CI run 49032727781 passed both
+lua-fixtures and sdk-integration on commit a169daa, so the SDK test results
 are verified against the recorded artifact. It does not exercise a physical hub or P100.
 
 ## Hardware qualification
@@ -168,7 +172,11 @@ protocol cases. The pure modules consume explicitly decoded records, not
 SDK data structures, and emit semantic descriptors, not SmartThings events.
 The record adapter must supply endpoint, cluster, command, direction,
 manufacturer (false when absent), attribute/type/value, and successful
-read status. Only global report/read-response records are passed to this
+read status. The current Step B transaction engine still treats the builder's
+ZCL sequence value as response identity; Step C review showed that APIv22
+initializes it to zero and does not prove the on-air value. This is a known
+pre-write blocker, not hardware-qualified behavior. No sender may be wired
+until the separate Step B response-correlation correction passes its tests. Only global report/read-response records are passed to this
 classifier. The SDK's actual Float32 and octet-string representations
 are exercised by the Step C SDK integration test; its CI result passed in run
 49029404601 on commit 4968c8a.
@@ -200,11 +208,14 @@ seconds. Small backward jumps (up to 10 s) defer sends; larger rollbacks
 discard live correlation and the wake window, preserve attempt counts,
 rebase retained sequence quarantines to now + 130 s and record a diagnostic.
 Wait for a distinct wake before resuming; persist the rebased snapshot.
+The current sequence-based quarantine is part of the unqualified Step B
+implementation and must be replaced before writes are connected. The proposed
+replacement is a bounded response-signature guard retained after timeout,
+uncertain send or restart, and cleared by a valid correlated response.
 The provisional defaults are a 3 s inter-frame gap, 2 s opportunity window,
-10 s response timeout, 120 s additional sequence quarantine and four
+10 s response timeout, 120 s additional late-response guard and four
 possible transmissions per explicit idempotent request. These are bounded
-engineering defaults, not measured P100 timings. Sequence reuse outside
-the finite guard is not proof that late delivery is impossible.
+engineering defaults, not measured P100 timings.
 
 For delivery: the third return of `engine.ingest` is wake eligibility.
 Aggregate across records and call wake once per eligible unsolicited
@@ -212,8 +223,9 @@ application frame, not on write responses, read responses or individual
 attributes. Malformed telemetry and unrecognized records are excluded.
 `engine.status` returns the transaction status plus the waiting reason for
 pending settings, including missing/mismatched mode declaration. Obtain the next candidate,
-build the SDK frame, extract its actual sequence, reserve against that
-candidate, persist successfully **before** sending exactly once. If
+build the SDK frame, record its header sequence as diagnostic evidence,
+reserve against that candidate using the corrected response-correlation
+policy, persist successfully **before** sending exactly once. If
 persistence fails, do not send. Schedule a bounded timeout callback in the
 adapter; timeouts never autonomously retry. Local send failure is uncertain,
 counts against budget, and must refer to the exact sent reservation.
