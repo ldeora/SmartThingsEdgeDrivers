@@ -123,8 +123,7 @@
               "value": "Static",
               "type": "active"
             }
-          ],
-          "multiSelectable": false
+          ]
         }
       }
     ],

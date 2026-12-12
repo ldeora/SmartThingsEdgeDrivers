@@ -27,7 +27,13 @@ local capabilities = {
   },
   button = {
     ID = "button",
-    button = { pushed = callable("button", "button.pushed") },
+    button = {
+      pushed = setmetatable({}, {
+        __call = function(_, options)
+          return event("button", "button.pushed", "pushed", options)
+        end
+      })
+    },
     supportedButtonValues = callable("button", "supportedButtonValues"),
     numberOfButtons = callable("button", "numberOfButtons")
   }
@@ -117,6 +123,8 @@ local action = find(constants.CAPABILITY.ACTION, "lastAction", "tripleTap")
 assert(action and action.options.state_change == true)
 local button = find("button", "button.pushed")
 assert(button and button.options.state_change == true)
+assert(find("button", "numberOfButtons", 1))
+assert(find("button", "supportedButtonValues"))
 assert(find(constants.CAPABILITY.ORIENTATION, "orientation", "faceUp"))
 assert(find(constants.CAPABILITY.POSTURE, "posture", "normal"))
 assert(find(constants.CAPABILITY.ADVANCED, "initialTiltAngle", 12.5))

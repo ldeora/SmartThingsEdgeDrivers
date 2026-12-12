@@ -118,7 +118,7 @@ function M.initialize(device)
         { "pushed" }, QUIET)
     end)
     emit_standard(device, capabilities.button.ID, function()
-      return capabilities.button.numberOfButtons({ value = 1 }, QUIET)
+      return capabilities.button.numberOfButtons(1, QUIET)
     end)
   end
 end

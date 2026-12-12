@@ -42,6 +42,10 @@ local M = {
     "oceancircle09600.aqaraP100Diagnostics"
   },
   REQUIRED_PROFILE_CAPABILITIES = {
+    "battery",
+    "voltageMeasurement",
+    "contactSensor",
+    "button",
     "oceancircle09600.aqaraP100Action",
     "oceancircle09600.aqaraP100Orientation",
     "oceancircle09600.aqaraP100Posture",
