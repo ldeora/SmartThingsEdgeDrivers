@@ -132,7 +132,7 @@ local function handle_attribute_message(device, runtime, zb_rx, meta, body, now)
 
   for _, sdk_record in ipairs(records) do
     local record = normalize_attribute(meta, meta.command, sdk_record)
-    if record and record.attribute ~= nil and record.dtype ~= nil then
+    if record and record.attribute ~= nil then
       local _, observation, eligible = engine.ingest(runtime.engine, record, false)
       diagnostics.observe_record(runtime.diagnostics, meta, record.attribute,
         record.dtype, record.status, observation)
