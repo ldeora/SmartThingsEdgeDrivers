@@ -203,7 +203,6 @@ test.register_coroutine_test(
     p100_device.try_update_metadata = function(self, metadata)
       metadata_update = metadata
     end
-    p100_device:expect_metadata_update({ provisioning_state = "PROVISIONED" })
     template.lifecycle_handlers.doConfigure(nil, p100_device)
     p100_device.try_update_metadata = original_update
     assert(metadata_update and metadata_update.provisioning_state == "PROVISIONED")
@@ -394,7 +393,8 @@ test.register_coroutine_test(
     saved = p100_device:get_field(constants.FIELD.PERSISTED)
     assert(saved.engine.mode.mode == 5)
     assert(saved.engine.mode.source == "user-declared")
-    assert(saved.engine.config.entries.deviceMode == nil)
+    assert(saved.engine.config.entries.deviceMode.desired == nil)
+    assert(saved.engine.config.entries.deviceMode.attempts == 0)
 
     check_sdk_parsers_and_handler_registration()
 

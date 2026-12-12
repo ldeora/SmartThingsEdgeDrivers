@@ -118,7 +118,7 @@ function M.initialize(device)
         { "pushed" }, QUIET)
     end)
     emit_standard(device, capabilities.button.ID, function()
-      return capabilities.button.numberOfButtons(1, QUIET)
+      return capabilities.button.numberOfButtons({ value = 1 }, QUIET)
     end)
   end
 end
@@ -217,7 +217,7 @@ function M.publish_diagnostics(device, state)
   for _, pair in ipairs(firmware_attributes) do
     local value = firmware[pair[1]]
     if value ~= nil then
-      emit_custom(device, C.DIAGNOSTICS, pair[2], value, QUIET, true)
+      emit_custom(device, C.DIAGNOSTICS, pair[2], value, nil, true)
     end
   end
 end
