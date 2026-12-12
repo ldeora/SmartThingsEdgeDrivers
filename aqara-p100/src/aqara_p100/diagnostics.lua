@@ -35,6 +35,7 @@ function M.observe_message(state, meta, now, record_count)
     endpoint = meta.endpoint,
     cluster = meta.cluster,
     command = meta.command,
+    direction = meta.direction,
     sequence = meta.sequence,
     manufacturer_flag_known = manufacturer_flag ~= nil,
     manufacturer_flag = manufacturer_flag,
