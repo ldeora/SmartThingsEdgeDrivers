@@ -57,4 +57,10 @@ assert command["name"] == "confirmOperatingMode"
 assert command["arguments"][0]["name"] == "mode"
 assert command["arguments"][0]["schema"]["enum"] == ["doorWindow", "object"]
 
-print("Aqara P100 profile and custom capability definitions validated")
+registration_script = (ROOT / "scripts" / "register_capabilities.sh").read_text()
+assert "--namespace \"$NS\"" in registration_script
+assert "SMARTTHINGS_ORGANIZATION_ID" not in registration_script
+assert "capabilities:presentation:update" not in registration_script
+assert "capabilities:update" not in registration_script
+
+print("Aqara P100 profile, custom capability definitions and safe registration script validated")

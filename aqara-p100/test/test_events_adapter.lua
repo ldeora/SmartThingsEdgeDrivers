@@ -100,6 +100,7 @@ adapter.emit_observations(device, {
   { kind = "batteryVoltage", value = 2822 },
   { kind = "contact", value = "closed" },
   { kind = "action", value = "tripleTap", state_change = true },
+  { kind = "action", value = "tripleTap", state_change = true },
   { kind = "button", value = "pushed", state_change = true },
   { kind = "orientation", value = "faceUp" },
   { kind = "posture", value = "normal" },
@@ -121,6 +122,15 @@ assert(voltage and voltage.value.value == 2.822 and voltage.value.unit == "V")
 assert(find("contactSensor", "contact.closed"))
 local action = find(constants.CAPABILITY.ACTION, "lastAction", "tripleTap")
 assert(action and action.options.state_change == true)
+local action_count = 0
+for _, item in ipairs(device.events) do
+  if item.capability == constants.CAPABILITY.ACTION
+      and item.attribute == "lastAction" and item.value == "tripleTap"
+      and item.options and item.options.state_change == true then
+    action_count = action_count + 1
+  end
+end
+assert(action_count == 2, "repeated action values must both be state changes")
 local button = find("button", "button.pushed")
 assert(button and button.options.state_change == true)
 assert(find("button", "numberOfButtons", 1))
