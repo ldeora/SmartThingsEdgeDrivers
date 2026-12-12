@@ -238,7 +238,7 @@ Production mode-specific profiles share stable IDs for common components/capabil
 
 ### 8.1 Initial mode discovery and transitions (P)
 
-Maintain mode evidence independently of the preference and active profile. `unknown`, user-declared, inferred, acknowledged and verified are evidence labels, not five additional transaction phases. Begin in the comprehensive profile without writing settings. Resolve unknown mode by the strongest applicable evidence:
+For the private alpha only, the provisional mode evidence and emission rules in DEVELOPMENT_PLAN.md allow exercise of real reports before exclusivity is hardware-qualified. The stronger evidence requirements below remain gates for verified mode claims and automatic profile migration. Maintain mode evidence independently of the preference and active profile. `unknown`, user-declared, inferred, acknowledged and verified are evidence labels, not five additional transaction phases. Begin in the comprehensive profile without writing settings. Resolve unknown mode by the strongest applicable evidence:
 
 | Evidence | Decision |
 |---|---|
@@ -325,7 +325,7 @@ Reuse selected self-contained functions/patterns, no runtime dependency on anoth
 
 ## 10. Diagnostic driver (WP1) requirements
 
-A private, exact-fingerprint feature-complete alpha integrates WP1 diagnostics with the intended driver rather than requiring a separately installed diagnostic package. Use the comprehensive profile and stable package identity initially; distribution is private, not a public channel. Do not register permanent custom capabilities merely for investigative data. The first passive session has no application configuration traffic; explicit configuration/experiments follow within the same installation. Never require deleting a device merely for investigation without warning. See the alpha feature policy and tester sequence in DEVELOPMENT_PLAN.md.
+A private, exact-fingerprint feature-complete alpha integrates WP1 diagnostics with the intended driver rather than requiring a separately installed diagnostic package. Use the comprehensive profile and stable package identity initially; distribution is private, not a public channel. Advanced readings and other experimental features may be implemented and exposed as provisional under DEVELOPMENT_PLAN.md, not as qualified production behavior. Do not register permanent custom capabilities merely for investigative data. The first passive session has no application configuration traffic; explicit configuration/experiments follow within the same installation. Never require deleting a device merely for investigation without warning. See the alpha feature policy and tester sequence in DEVELOPMENT_PLAN.md.
 
 ### 10.1 Passive baseline
 
@@ -395,13 +395,13 @@ Integrated diagnostics in a privately distributed alpha using the intended stabl
 
 | WP | Deliverables | Exit criteria |
 |---|---|---|
-| WP0 Research | This revised spec, archive pins, reuse audit, decision log | Maintainer + independent review for WP1; resolve discrepancies or label them open; O12 blocks WP2 |
+| WP0 Research | This revised spec, archive pins, reuse audit, decision log | Original baseline merged (#324); review external-alpha amendment; resolve discrepancies or label them open; O12 gates applicable implementation and alpha distribution |
 | WP1a Test foundation | New Lua/SDK tooling, fixture format and minimal local/CI checks | Reproducible syntax/fixture checks; document SDK limits and inspect Hydro precedent |
 | WP1 Diagnostics | Integrated passive/controlled diagnostics, captures, firmware inventory | Offline integration reviewed before alpha; pairing, native reports, 48 h gate and first configuration evidence during external alpha; root cause limits documented |
 | WP2 Protocol | Typed helpers, strict TLV, contact/action/orientation/static/posture decoding | Entry: applicable source provenance; offline tests and SDK verification before alpha; real captures and no phantom events qualified during alpha |
 | WP3 Configuration | Pending engine, preference encoding, mode evidence and restart recovery | Sleepy writes, retry limits, stale response protection, mode transitions qualified |
 | WP4 UX | Capabilities, presentations, profile migration, Routine tests | Native semantics and app/Routine behavior proven; fallback chosen if migration unsuitable |
-| WP5 Advanced | Remote calibration and tilt/duration experiments; tilted window investigation | Promote each feature independently only if verified; unsupported features omitted/documented |
+| WP5 Advanced | Remote calibration and tilt/duration experiments; tilted window investigation | Reviewed provisional alpha behavior where safe; promote each feature independently only if hardware-verified; unsupported features omitted/documented |
 | WP6 Qualification/release | Private/beta package, release notes, installation instructions and results | 72 h private test, 7-day beta, two hub generations where practical; mandatory gaps resolved or explicit narrowed scope |
 
 WP1a baseline is merged (#325). WP1–WP5 offline implementation may proceed in independently reviewed increments before external hardware access, subject to the feature-specific evidence and safety gates in DEVELOPMENT_PLAN.md. Implementation-relevant O12 must close before the private alpha is distributed. The 48 h feasibility gate is performed on that alpha before public distribution or stable promotion; the later 72 h private qualification and proposed 7-day beta are distinct release gates, not substitutes for WP1. Keep advanced experiments in the initial scope but don't hold a reliable core release indefinitely for unsupported optional attributes. Maintainer go/no-go and independent reviews are proposed. No release version or schedule promised.
