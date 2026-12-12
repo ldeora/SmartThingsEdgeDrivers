@@ -1,0 +1,118 @@
+{
+  "id": "oceancircle09600.aqaraP100Orientation",
+  "version": 1,
+  "dashboard": {
+    "states": [
+      {
+        "label": "{{orientation.value}}",
+        "alternatives": [
+          {
+            "key": "unknown",
+            "value": "unknown",
+            "type": "inactive"
+          },
+          {
+            "key": "faceUp",
+            "value": "Face up",
+            "type": "active"
+          },
+          {
+            "key": "faceDown",
+            "value": "Face down",
+            "type": "active"
+          },
+          {
+            "key": "vertical",
+            "value": "Vertical",
+            "type": "active"
+          },
+          {
+            "key": "tilted",
+            "value": "Tilted",
+            "type": "active"
+          }
+        ]
+      }
+    ],
+    "actions": [],
+    "basicPlus": []
+  },
+  "detailView": [
+    {
+      "label": "Orientation",
+      "displayType": "list",
+      "list": {
+        "value": "orientation.value",
+        "valueType": "string",
+        "alternatives": [
+          {
+            "key": "unknown",
+            "value": "unknown",
+            "type": "inactive"
+          },
+          {
+            "key": "faceUp",
+            "value": "Face up",
+            "type": "active"
+          },
+          {
+            "key": "faceDown",
+            "value": "Face down",
+            "type": "active"
+          },
+          {
+            "key": "vertical",
+            "value": "Vertical",
+            "type": "active"
+          },
+          {
+            "key": "tilted",
+            "value": "Tilted",
+            "type": "active"
+          }
+        ]
+      }
+    }
+  ],
+  "automation": {
+    "conditions": [
+      {
+        "label": "Orientation",
+        "displayType": "list",
+        "list": {
+          "value": "orientation.value",
+          "valueType": "string",
+          "alternatives": [
+            {
+              "key": "unknown",
+              "value": "unknown",
+              "type": "inactive"
+            },
+            {
+              "key": "faceUp",
+              "value": "Face up",
+              "type": "active"
+            },
+            {
+              "key": "faceDown",
+              "value": "Face down",
+              "type": "active"
+            },
+            {
+              "key": "vertical",
+              "value": "Vertical",
+              "type": "active"
+            },
+            {
+              "key": "tilted",
+              "value": "Tilted",
+              "type": "active"
+            }
+          ],
+          "multiSelectable": false
+        }
+      }
+    ],
+    "actions": []
+  }
+}

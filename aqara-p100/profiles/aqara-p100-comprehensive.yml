@@ -1,0 +1,26 @@
+name: aqara-p100-comprehensive
+components:
+  - id: main
+    capabilities:
+      - id: battery
+        version: 1
+      - id: voltageMeasurement
+        version: 1
+      - id: contactSensor
+        version: 1
+      - id: button
+        version: 1
+      - id: oceancircle09600.aqaraP100Action
+        version: 1
+      - id: oceancircle09600.aqaraP100Orientation
+        version: 1
+      - id: oceancircle09600.aqaraP100Posture
+        version: 1
+      - id: oceancircle09600.aqaraP100AdvancedMeasurements
+        version: 1
+      - id: oceancircle09600.aqaraP100Configuration
+        version: 1
+      - id: oceancircle09600.aqaraP100Diagnostics
+        version: 1
+    categories:
+      - name: ContactSensor

@@ -1,0 +1,238 @@
+{
+  "name": "Aqara P100 Diagnostics",
+  "attributes": {
+    "lastReport": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "title": "Last report",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "value"
+        ]
+      },
+      "enumCommands": []
+    },
+    "lastReportAt": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "title": "Last report time",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "value"
+        ]
+      },
+      "enumCommands": []
+    },
+    "lastApplicationReportAt": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "title": "Last valid application report",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "value"
+        ]
+      },
+      "enumCommands": []
+    },
+    "lastSensorEvent": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "title": "Last sensor event",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "value"
+        ]
+      },
+      "enumCommands": []
+    },
+    "lastSensorEventAt": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "title": "Last sensor event time",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "value"
+        ]
+      },
+      "enumCommands": []
+    },
+    "lastTelemetryReportAt": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "title": "Last telemetry report time",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "value"
+        ]
+      },
+      "enumCommands": []
+    },
+    "telemetryStatus": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "title": "Telemetry parse status",
+            "type": "string",
+            "enum": [
+              "unknown",
+              "complete",
+              "truncated",
+              "invalid",
+              "unsupported_type",
+              "ambiguous"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "value"
+        ]
+      },
+      "enumCommands": []
+    },
+    "applicationVersion": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "title": "Application version",
+            "type": "number"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "value"
+        ]
+      },
+      "enumCommands": []
+    },
+    "stackVersion": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "title": "Stack version",
+            "type": "number"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "value"
+        ]
+      },
+      "enumCommands": []
+    },
+    "hardwareVersion": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "title": "Hardware version",
+            "type": "number"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "value"
+        ]
+      },
+      "enumCommands": []
+    },
+    "manufacturerName": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "title": "Manufacturer",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "value"
+        ]
+      },
+      "enumCommands": []
+    },
+    "modelIdentifier": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "title": "Model identifier",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "value"
+        ]
+      },
+      "enumCommands": []
+    },
+    "dateCode": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "title": "Date code",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "value"
+        ]
+      },
+      "enumCommands": []
+    },
+    "softwareBuildId": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "title": "Software build ID",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "value"
+        ]
+      },
+      "enumCommands": []
+    }
+  },
+  "commands": {}
+}

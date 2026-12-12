@@ -1,0 +1,155 @@
+{
+  "id": "oceancircle09600.aqaraP100Configuration",
+  "version": 1,
+  "dashboard": {
+    "states": [
+      {
+        "label": "{{operatingMode.value}} · {{modeEvidence.value}}"
+      }
+    ],
+    "actions": [],
+    "basicPlus": []
+  },
+  "detailView": [
+    {
+      "label": "Operating mode (commissioning evidence)",
+      "displayType": "list",
+      "list": {
+        "value": "operatingMode.value",
+        "valueType": "string",
+        "alternatives": [
+          {
+            "key": "unknown",
+            "value": "unknown",
+            "type": "inactive"
+          },
+          {
+            "key": "doorWindow",
+            "value": "Door/window",
+            "type": "active"
+          },
+          {
+            "key": "object",
+            "value": "Object",
+            "type": "active"
+          }
+        ]
+      }
+    },
+    {
+      "label": "Observed device setting (0116)",
+      "displayType": "list",
+      "list": {
+        "value": "observedMode.value",
+        "valueType": "string",
+        "alternatives": [
+          {
+            "key": "unknown",
+            "value": "unknown",
+            "type": "inactive"
+          },
+          {
+            "key": "doorWindow",
+            "value": "Door/window",
+            "type": "active"
+          },
+          {
+            "key": "object",
+            "value": "Object",
+            "type": "active"
+          }
+        ]
+      }
+    },
+    {
+      "label": "Mode evidence",
+      "displayType": "list",
+      "list": {
+        "value": "modeEvidence.value",
+        "valueType": "string",
+        "alternatives": [
+          {
+            "key": "unknown",
+            "value": "unknown",
+            "type": "inactive"
+          },
+          {
+            "key": "userDeclared",
+            "value": "User confirmed",
+            "type": "active"
+          },
+          {
+            "key": "inferredLiveReport",
+            "value": "Inferred from live report",
+            "type": "active"
+          },
+          {
+            "key": "directObservation",
+            "value": "Direct setting observation",
+            "type": "active"
+          },
+          {
+            "key": "conflict",
+            "value": "Conflict",
+            "type": "inactive"
+          },
+          {
+            "key": "transition",
+            "value": "Transition pending",
+            "type": "inactive"
+          }
+        ]
+      }
+    },
+    {
+      "label": "Confirm existing operating mode",
+      "displayType": "list",
+      "list": {
+        "command": {
+          "name": "confirmOperatingMode",
+          "alternatives": [
+            {
+              "key": "doorWindow",
+              "value": "Door/window mode"
+            },
+            {
+              "key": "object",
+              "value": "Object mode"
+            }
+          ],
+          "argumentType": "string"
+        }
+      }
+    }
+  ],
+  "automation": {
+    "conditions": [
+      {
+        "label": "Operating mode",
+        "displayType": "list",
+        "list": {
+          "value": "operatingMode.value",
+          "valueType": "string",
+          "alternatives": [
+            {
+              "key": "unknown",
+              "value": "unknown",
+              "type": "inactive"
+            },
+            {
+              "key": "doorWindow",
+              "value": "Door/window",
+              "type": "active"
+            },
+            {
+              "key": "object",
+              "value": "Object",
+              "type": "active"
+            }
+          ]
+        }
+      }
+    ],
+    "actions": []
+  }
+}

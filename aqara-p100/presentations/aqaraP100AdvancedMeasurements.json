@@ -1,0 +1,61 @@
+{
+  "id": "oceancircle09600.aqaraP100AdvancedMeasurements",
+  "version": 1,
+  "dashboard": {
+    "states": [
+      {
+        "label": "Tilt {{initialTiltAngle.value}}° · peak {{peakTiltAngle.value}}°"
+      }
+    ],
+    "actions": [],
+    "basicPlus": []
+  },
+  "detailView": [
+    {
+      "label": "Initial tilt angle (°)",
+      "displayType": "state",
+      "state": {
+        "label": "{{initialTiltAngle.value}}°"
+      }
+    },
+    {
+      "label": "Stationary tilt angle (°)",
+      "displayType": "state",
+      "state": {
+        "label": "{{stationaryTiltAngle.value}}°"
+      }
+    },
+    {
+      "label": "Tilt angle deviation (°)",
+      "displayType": "state",
+      "state": {
+        "label": "{{tiltAngleDeviation.value}}°"
+      }
+    },
+    {
+      "label": "Peak tilt angle (°)",
+      "displayType": "state",
+      "state": {
+        "label": "{{peakTiltAngle.value}}°"
+      }
+    },
+    {
+      "label": "Vibration duration (s)",
+      "displayType": "state",
+      "state": {
+        "label": "{{vibrationDuration.value}} s"
+      }
+    },
+    {
+      "label": "Movement duration (s)",
+      "displayType": "state",
+      "state": {
+        "label": "{{movementDuration.value}} s"
+      }
+    }
+  ],
+  "automation": {
+    "conditions": [],
+    "actions": []
+  }
+}

@@ -1,0 +1,117 @@
+{
+  "id": "oceancircle09600.aqaraP100Diagnostics",
+  "version": 1,
+  "dashboard": {
+    "states": [
+      {
+        "label": "{{lastSensorEvent.value}}"
+      }
+    ],
+    "actions": [],
+    "basicPlus": []
+  },
+  "detailView": [
+    {
+      "label": "Last report",
+      "displayType": "state",
+      "state": {
+        "label": "{{lastReport.value}}"
+      }
+    },
+    {
+      "label": "Last report time (UTC)",
+      "displayType": "state",
+      "state": {
+        "label": "{{lastReportAt.value}}"
+      }
+    },
+    {
+      "label": "Last valid application report (UTC)",
+      "displayType": "state",
+      "state": {
+        "label": "{{lastApplicationReportAt.value}}"
+      }
+    },
+    {
+      "label": "Last sensor event",
+      "displayType": "state",
+      "state": {
+        "label": "{{lastSensorEvent.value}}"
+      }
+    },
+    {
+      "label": "Last sensor event time (UTC)",
+      "displayType": "state",
+      "state": {
+        "label": "{{lastSensorEventAt.value}}"
+      }
+    },
+    {
+      "label": "Last telemetry report time (UTC)",
+      "displayType": "state",
+      "state": {
+        "label": "{{lastTelemetryReportAt.value}}"
+      }
+    },
+    {
+      "label": "Telemetry parse status",
+      "displayType": "state",
+      "state": {
+        "label": "{{telemetryStatus.value}}"
+      }
+    },
+    {
+      "label": "Application version",
+      "displayType": "state",
+      "state": {
+        "label": "{{applicationVersion.value}}"
+      }
+    },
+    {
+      "label": "Stack version",
+      "displayType": "state",
+      "state": {
+        "label": "{{stackVersion.value}}"
+      }
+    },
+    {
+      "label": "Hardware version",
+      "displayType": "state",
+      "state": {
+        "label": "{{hardwareVersion.value}}"
+      }
+    },
+    {
+      "label": "Manufacturer",
+      "displayType": "state",
+      "state": {
+        "label": "{{manufacturerName.value}}"
+      }
+    },
+    {
+      "label": "Model identifier",
+      "displayType": "state",
+      "state": {
+        "label": "{{modelIdentifier.value}}"
+      }
+    },
+    {
+      "label": "Date code",
+      "displayType": "state",
+      "state": {
+        "label": "{{dateCode.value}}"
+      }
+    },
+    {
+      "label": "Software build ID",
+      "displayType": "state",
+      "state": {
+        "label": "{{softwareBuildId.value}}"
+      }
+    }
+  ],
+  "automation": {
+    "conditions": [],
+    "actions": []
+  }
+}

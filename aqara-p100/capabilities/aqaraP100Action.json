@@ -1,0 +1,30 @@
+{
+  "name": "Aqara P100 Action",
+  "attributes": {
+    "lastAction": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "title": "Last action",
+            "type": "string",
+            "enum": [
+              "tripleTap",
+              "movement",
+              "vibration",
+              "orientation",
+              "fall",
+              "static"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "value"
+        ]
+      },
+      "enumCommands": []
+    }
+  },
+  "commands": {}
+}

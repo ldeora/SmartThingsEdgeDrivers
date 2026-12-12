@@ -1,0 +1,27 @@
+{
+  "name": "Aqara P100 Posture",
+  "attributes": {
+    "posture": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "title": "Posture",
+            "type": "string",
+            "enum": [
+              "unknown",
+              "normal",
+              "abnormal"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "value"
+        ]
+      },
+      "enumCommands": []
+    }
+  },
+  "commands": {}
+}
