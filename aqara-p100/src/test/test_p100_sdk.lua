@@ -144,6 +144,17 @@ local function check_sdk_parsers_and_handler_registration()
   local wrong_code = make_rx(0xFCC0, 0x04, write_success, 0x0C, 0x1234)
   assert(zigbee.message_meta(wrong_code).manufacturer == 0x1234)
 
+  -- Sequence equality is diagnostic evidence only; it is not assumed to be
+  -- the transaction identity until a real hub/P100 capture proves the echo.
+  local sequence_diagnostics = diagnostics.new()
+  diagnostics.observe_response(sequence_diagnostics, {
+    command = 0x04, sequence = 0x77, manufacturer = 0x115F
+  }, "acknowledged", { seq = 0x00 })
+  local sequence_summary = diagnostics.summary(sequence_diagnostics).last_response
+  assert(sequence_summary.response_sequence == 0x77)
+  assert(sequence_summary.request_sequence_hint == 0x00)
+  assert(sequence_summary.sequence_hint_match == false)
+
   local template = require "driver_template"
   for _, cluster in ipairs(constants.CAPTURE_CLUSTERS) do
     for _, command in ipairs(constants.GLOBAL_COMMANDS) do
@@ -346,6 +357,8 @@ test.register_coroutine_test(
     assert(saved.diagnostics.last_response.command == 0x04)
     assert(saved.diagnostics.last_response.result == "unmatched")
     assert(saved.diagnostics.last_response.manufacturer_unflagged == true)
+    assert(saved.diagnostics.last_response.response_sequence == 0x55)
+    assert(saved.diagnostics.last_response.request_sequence_hint == nil)
 
     local default = default_response.DefaultResponse.deserialize(buf.Reader("\x02\x00"))
     local default_rx = make_rx(0xFCC0, 0x0B, default, 0x08)

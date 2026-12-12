@@ -86,6 +86,11 @@ function M.observe_observation(state, observation, now)
 end
 
 function M.observe_response(state, response, status, tx)
+  local request_sequence_hint = tx and tx.seq or nil
+  local sequence_hint_match
+  if type(request_sequence_hint) == "number" and type(response.sequence) == "number" then
+    sequence_hint_match = request_sequence_hint == response.sequence
+  end
   state.last_response = {
     at = state.last_message and state.last_message.at,
     command = response.command,
@@ -93,7 +98,10 @@ function M.observe_response(state, response, status, tx)
       and response.records[1].status),
     result = status,
     matched = tx ~= nil,
-    manufacturer_unflagged = response.manufacturer == false
+    manufacturer_unflagged = response.manufacturer == false,
+    response_sequence = response.sequence,
+    request_sequence_hint = request_sequence_hint,
+    sequence_hint_match = sequence_hint_match
   }
 end
 
