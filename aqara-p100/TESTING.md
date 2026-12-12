@@ -224,8 +224,9 @@ on commit 5471da7.
   active-mode proof. Declaration is local only, not a hardware write.
   Mode-dependent settings require explicit declaration; report-based inference
   alone permits relevant events, not writes or profile migration.
-- Per-device intent, supersession, preserve, bounded retry, exact response
-  matching, unexpected Default Response success, independent trusted
+- Per-device intent, supersession, preserve, bounded retry, metadata-based
+  response matching and late-response signature guard, unexpected Default
+  Response success, independent trusted
   readback, local send errors, stale transaction, restart and clock guards.
 
 `engine.lua` is the integration boundary. Start with `engine.new(saved)`
