@@ -13,14 +13,27 @@ local constants = require "aqara_p100.constants"
 local settings = require "aqara_p100.settings"
 local diagnostics = require "aqara_p100.diagnostics"
 local zigbee = require "aqara_p100.zigbee"
+local lifecycle = require "aqara_p100.lifecycle"
+local engine = require "aqara_p100.engine"
 
 local profile = {
-  name = "P100 SDK test profile",
+  id = "prior-p100-profile",
+  name = "P100 prior profile",
   components = {
     main = {
       id = "main",
       capabilities = {
-        [capabilities.switch.ID] = { id = capabilities.switch.ID }
+        [capabilities.switch.ID] = { id = capabilities.switch.ID },
+        [capabilities.battery.ID] = { id = capabilities.battery.ID },
+        [capabilities.voltageMeasurement.ID] = { id = capabilities.voltageMeasurement.ID },
+        [capabilities.contactSensor.ID] = { id = capabilities.contactSensor.ID },
+        [capabilities.button.ID] = { id = capabilities.button.ID },
+        ["oceancircle09600.aqaraP100Action"] = { id = "oceancircle09600.aqaraP100Action" },
+        ["oceancircle09600.aqaraP100Orientation"] = { id = "oceancircle09600.aqaraP100Orientation" },
+        ["oceancircle09600.aqaraP100Posture"] = { id = "oceancircle09600.aqaraP100Posture" },
+        ["oceancircle09600.aqaraP100AdvancedMeasurements"] = { id = "oceancircle09600.aqaraP100AdvancedMeasurements" },
+        ["oceancircle09600.aqaraP100Configuration"] = { id = "oceancircle09600.aqaraP100Configuration" },
+        ["oceancircle09600.aqaraP100Diagnostics"] = { id = "oceancircle09600.aqaraP100Diagnostics" }
       },
       categories = {}
     }
@@ -172,10 +185,14 @@ test.register_coroutine_test(
     -- Exercise the real framework dispatch path with a capability-bearing
     -- profile retained from a prior driver. This must use our override, not
     -- ZigbeeDriver's capability-matching default.
-    p100_device:expect_metadata_update({ provisioning_state = "PROVISIONED" })
+    p100_device:expect_metadata_update({
+      profile = "aqara-p100-comprehensive",
+      provisioning_state = "PROVISIONED"
+    })
     test.socket.device_lifecycle:__queue_receive({ p100_device.id, "driverSwitched" })
     test.wait_for_events()
     assert(p100_device:get_field(constants.FIELD.PERSISTED) ~= nil)
+    assert(p100_device:get_field(constants.PROFILE_UPDATE_FIELD) == true)
     assert(p100_device.profile.components.main.capabilities[capabilities.switch.ID] ~= nil)
 
     -- Exercise the remaining local lifecycle handlers directly; added is
@@ -186,6 +203,7 @@ test.register_coroutine_test(
     p100_device.try_update_metadata = function(self, metadata)
       metadata_update = metadata
     end
+    p100_device:expect_metadata_update({ provisioning_state = "PROVISIONED" })
     template.lifecycle_handlers.doConfigure(nil, p100_device)
     p100_device.try_update_metadata = original_update
     assert(metadata_update and metadata_update.provisioning_state == "PROVISIONED")
@@ -367,6 +385,16 @@ test.register_coroutine_test(
     saved = p100_device:get_field(constants.FIELD.PERSISTED)
     assert(saved.diagnostics.last_response.command == 0x0B)
     assert(saved.diagnostics.last_response.result == "unmatched")
+
+    -- The custom commissioning command only declares existing mode locally.
+    -- It must not write FCC0/0116 or create a configuration transaction.
+    local confirm = template.capability_handlers[constants.CAPABILITY.CONFIGURATION]
+      .confirmOperatingMode
+    confirm(nil, p100_device, { args = { mode = "object" } })
+    saved = p100_device:get_field(constants.FIELD.PERSISTED)
+    assert(saved.engine.mode.mode == 5)
+    assert(saved.engine.mode.source == "user-declared")
+    assert(saved.engine.config.entries.deviceMode == nil)
 
     check_sdk_parsers_and_handler_registration()
 

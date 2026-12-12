@@ -1,0 +1,146 @@
+package.preload["log"] = function()
+  return { warn = function() end, info = function() end }
+end
+
+local function event(id, attribute, value, options)
+  return { capability = id, attribute = attribute, value = value, options = options }
+end
+local function callable(id, attribute)
+  return setmetatable({}, {
+    __call = function(_, value, options)
+      return event(id, attribute, value, options)
+    end
+  })
+end
+
+local capabilities = {
+  battery = { ID = "battery", battery = callable("battery", "battery") },
+  voltageMeasurement = { ID = "voltageMeasurement", voltage = callable("voltageMeasurement", "voltage") },
+  contactSensor = {
+    ID = "contactSensor",
+    contact = {
+      open = callable("contactSensor", "contact.open"),
+      closed = callable("contactSensor", "contact.closed")
+    }
+  },
+  button = {
+    ID = "button",
+    button = { pushed = callable("button", "button.pushed") },
+    supportedButtonValues = callable("button", "supportedButtonValues"),
+    numberOfButtons = callable("button", "numberOfButtons")
+  }
+}
+local custom = {}
+local constants = require "aqara_p100.constants"
+local function custom_capability(id, attributes)
+  local result = {}
+  for _, attribute in ipairs(attributes) do
+    result[attribute] = callable(id, attribute)
+  end
+  return result
+end
+custom[constants.CAPABILITY.ACTION] = custom_capability(
+  constants.CAPABILITY.ACTION, { "lastAction" })
+custom[constants.CAPABILITY.ORIENTATION] = custom_capability(
+  constants.CAPABILITY.ORIENTATION, { "orientation" })
+custom[constants.CAPABILITY.POSTURE] = custom_capability(
+  constants.CAPABILITY.POSTURE, { "posture" })
+custom[constants.CAPABILITY.ADVANCED] = custom_capability(
+  constants.CAPABILITY.ADVANCED, {
+    "initialTiltAngle", "stationaryTiltAngle", "tiltAngleDeviation",
+    "peakTiltAngle", "vibrationDuration", "movementDuration"
+  })
+custom[constants.CAPABILITY.CONFIGURATION] = custom_capability(
+  constants.CAPABILITY.CONFIGURATION, {
+    "operatingMode", "observedMode", "modeEvidence", "modeConflict"
+  })
+custom[constants.CAPABILITY.DIAGNOSTICS] = custom_capability(
+  constants.CAPABILITY.DIAGNOSTICS, {
+    "lastReport", "lastReportAt", "lastApplicationReportAt",
+    "lastSensorEvent", "lastSensorEventAt", "lastTelemetryReportAt",
+    "telemetryStatus", "applicationVersion", "stackVersion", "hardwareVersion",
+    "manufacturerName", "modelIdentifier", "dateCode", "softwareBuildId"
+  })
+setmetatable(capabilities, {
+  __index = function(_, key) return custom[key] end
+})
+package.preload["st.capabilities"] = function() return capabilities end
+
+local adapter = require "aqara_p100.event_adapter"
+local engine = require "aqara_p100.engine"
+
+local supported = {
+  battery = true,
+  voltageMeasurement = true,
+  contactSensor = true,
+  button = true
+}
+for _, id in ipairs(constants.CUSTOM_CAPABILITIES) do supported[id] = true end
+local device = { events = {}, fields = {} }
+function device:supports_capability_by_id(id, component)
+  return component == "main" and supported[id] == true
+end
+function device:emit_event(value)
+  self.events[#self.events + 1] = value
+end
+function device:get_field(key) return self.fields[key] end
+function device:set_field(key, value) self.fields[key] = value end
+
+adapter.initialize(device)
+adapter.emit_observations(device, {
+  { kind = "battery", value = 0 },
+  { kind = "batteryVoltage", value = 2822 },
+  { kind = "contact", value = "closed" },
+  { kind = "action", value = "tripleTap", state_change = true },
+  { kind = "button", value = "pushed", state_change = true },
+  { kind = "orientation", value = "faceUp" },
+  { kind = "posture", value = "normal" },
+  { kind = "initialTiltAngle", value = 12.5, provisional = true },
+  { kind = "vibrationDuration", value = 2 }
+})
+
+local function find(id, attribute, value)
+  for _, item in ipairs(device.events) do
+    if item.capability == id and item.attribute == attribute
+        and (value == nil or item.value == value) then return item end
+  end
+  return nil
+end
+
+assert(find("battery", "battery", 0), "0% battery must be emitted")
+local voltage = find("voltageMeasurement", "voltage")
+assert(voltage and voltage.value.value == 2.822 and voltage.value.unit == "V")
+assert(find("contactSensor", "contact.closed"))
+local action = find(constants.CAPABILITY.ACTION, "lastAction", "tripleTap")
+assert(action and action.options.state_change == true)
+local button = find("button", "button.pushed")
+assert(button and button.options.state_change == true)
+assert(find(constants.CAPABILITY.ORIENTATION, "orientation", "faceUp"))
+assert(find(constants.CAPABILITY.POSTURE, "posture", "normal"))
+assert(find(constants.CAPABILITY.ADVANCED, "initialTiltAngle", 12.5))
+assert(find(constants.CAPABILITY.ADVANCED, "vibrationDuration", 2))
+
+local runtime = engine.new()
+adapter.publish_mode(device, runtime)
+assert(find(constants.CAPABILITY.CONFIGURATION, "operatingMode", "unknown"))
+assert(find(constants.CAPABILITY.CONFIGURATION, "observedMode", "unknown"))
+assert(find(constants.CAPABILITY.CONFIGURATION, "modeEvidence", "unknown"))
+assert(find(constants.CAPABILITY.CONFIGURATION, "modeConflict", false))
+
+adapter.publish_diagnostics(device, {
+  last_record = {
+    at = 100, cluster = 0x0006, command = 0x0A, classification = "contact"
+  },
+  last_application_report_at = 100,
+  last_application_event = { at = 100, kind = "contact", value = "closed" },
+  last_telemetry = { at = 101, status = "complete" },
+  firmware = { application_version = 21, model_identifier = "lumi.vibration.agl002" }
+})
+assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastReport"))
+assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastApplicationReportAt"))
+assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastSensorEvent", "contact: closed"))
+assert(find(constants.CAPABILITY.DIAGNOSTICS, "telemetryStatus", "complete"))
+assert(find(constants.CAPABILITY.DIAGNOSTICS, "applicationVersion", 21))
+assert(find(constants.CAPABILITY.DIAGNOSTICS, "modelIdentifier", "lumi.vibration.agl002"))
+
+print("Aqara P100 capability projection tests passed")
