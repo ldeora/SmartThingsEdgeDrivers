@@ -54,6 +54,25 @@ Never use a provisional inference alone to migrate profiles or silently
 send mode-dependent settings: require explicit commissioning declaration
 or corroborated active mode for those writes.
 
+### Tester controls and diagnostics
+
+Keep experimental reset replies, remote calibration availability, acceleration
+pairing and verbose diagnostics individually disabled by default. Enabling an
+experiment is not a calibration command: calibration still requires a separate
+explicit, short-lived one-shot action and safe delivery. Reset replies require
+prior maintainer approval, the exact upstream request and bounded behavior.
+No experimental switch authorizes unrelated writes. Acceleration is provisional
+and must never invent a state; if unsafe or unreliable, leave it disabled.
+Keep the same comprehensive profile and package identity across updates.
+
+Provide a compact read-only app summary (subject to verified capability schema):
+last report class/time, telemetry parse status, configuration status, mode
+provenance and firmware where available. Screenshots should suffice for common
+findings; CLI logcat is optional for deeper investigation, not a tester prerequisite.
+Never expose raw identifiers, address/key bytes, secrets or unsanitized frames
+in the app summary or exported diagnostic logs. Map SmartThings enum preference
+strings explicitly to canonical values before calling the typed settings encoder.
+
 ### Boundaries
 
 Keep passive startup non-writing; do not make a reset-prevention reply an
@@ -71,9 +90,9 @@ or promise of perfect compatibility.
 |---|---|---|
 | A | Specification amendment, pinned protocol sources, pure TLV/battery decoder and typed setting contract | Strict fixtures, negative cases, no SDK dependency |
 | B | Pure report classification, mode evidence, configuration transaction engine | Invalid inputs, repeated events, stale responses, restart, retry exhaustion, per-device isolation |
-| C | Real Edge SDK adapter, global capture, lifecycle and exact fingerprint | SDK version/provenance, global dispatch and serialization tests, strict mocks, passive no-send invariant |
+| C | Real Edge SDK adapter, global capture, lifecycle and exact fingerprint | Pin an official SmartThings Lua library release; real integration framework dispatch and serialization tests, strict supplemental mocks, passive no-send invariant |
 | D | Comprehensive profile, native/custom capability definitions, preferences and provisional advanced readings | Actual schema verification, package/profile consistency, no fake defaults, UI limitations recorded |
-| E | Controlled refresh/reset/calibration experiments as safely supportable, diagnostics, tester guide, candidate assembly | Review all changes, CI green, exact package, sanitized logs, feature inventory and known gaps |
+| E | Controlled refresh/reset/calibration experiments as safely supportable, diagnostics, tester guide, candidate assembly | Review, green CI, installable private build, short checklist and known limitations |
 
 Parallel review is possible; merge each self-contained increment before
 candidate assembly. Keep O12 open until implementation-relevant source,
@@ -97,16 +116,21 @@ Record failures as evidence, not tester error. Preserve settings and identity
 on upgrades; publish a targeted corrected build only if necessary. Observe
 actual events before and after the ~24 h and ~48 h boundaries without
 rejoining/restarting to mask a failure. The 48-hour feasibility gate still
-blocks public distribution or stable promotion. Retain the distinct 72-hour
-private and proposed seven-day beta release gates and hardware acceptance
-matrix in the technical specification. No claims of a second hub generation
+blocks public distribution or stable promotion. Use the existing hardware acceptance matrix selectively for useful tester
+coverage; additional observation beyond 48 hours is welcome but does not
+require a separate fixed-duration release stage. Keep release management
+light: reviewed changes, green tests, private channel updates and documented
+hardware findings. Do not promise automatic delivery timing; verify update
+arrival and retained identity/preferences with the tester. No claims of a second hub generation
 or firmware combination until exercised.
 
 ## Source and validation status
 
 S3/S11 at `cb559f9d1eb45c4a32198226c42f2b27b67c21ef` match both previously
 reviewed blob hashes; S4 at `3219cffe028d0e99d25b217d18c6e0b77ed16902`
-documents firmware 0.0.0_0024 and advanced fields. The 37-byte telemetry
+documents firmware 0.0.0_0024 and advanced fields. No LICENSE file is
+present at the checked LICENSE path; the reviewer also found no license file
+at that revision. Reimplement protocol facts only. The 37-byte telemetry
 example is preserved from the original Z2M issue body in WP1a.
 Remaining external sources and actual Edge SDK provenance must be assessed
 before using their claims or distribution. All SmartThings hardware cases
