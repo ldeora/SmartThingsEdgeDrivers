@@ -4,7 +4,7 @@
 
 **Target:** SmartThings Zigbee Edge (Lua); `lumi.vibration.agl002`
 
-**Scope:** Protocol, architecture, reuse, diagnostic driver, implementation and qualification. No production implementation is included.
+**Scope:** Protocol, architecture, reuse, diagnostic driver, implementation and qualification. A partial Step C SDK adapter and passive capture skeleton are now present; there is not yet a complete package, production profile or capability implementation.
 
 ## 1. Purpose and approved decisions
 
@@ -330,8 +330,8 @@ A private, exact-fingerprint feature-complete alpha integrates WP1 diagnostics w
 ### 10.1 Passive baseline
 
 - Capture pairing timestamp (UTC plus local offset), hub model/firmware, driver SDK/runtime, sensor firmware, Basic attributes, endpoints, cluster lists, direct/router topology if actually known, and calibration/mode history. Record whether descriptors are from SDK or external capture.
-- Log received endpoint/cluster, frame direction/type, manufacturer flag/code, ZCL sequence, command, attribute, type, raw payload and decoded value where available. Cover reports, read/write/default responses and Time/Identify/OTA-related messages if passed to Edge. Clearly mark when the SDK cannot expose raw bytes or lower-layer events. Avoid secrets, network keys, personal identifiers; sanitize exported logs and use relative test device IDs.
-- Register explicit SDK global handlers (`zigbee_handlers.global[cluster_id][command_id]`) for Basic `0x0000`, Lumi `0xFCC0`, On/Off `0x0006`, Door Lock `0x0101`, and Analog Input `0x000C` on the advertised endpoints: Report Attributes (`0x0A`), Read Attributes Response (`0x01`), Write Attributes Response (`0x04`) and Default Response (`0x0B`). Capture every record, including unknown attribute IDs, failed reads, `FFF0` and `00FC`; do not rely solely on known per-attribute handlers. Use the full parsed message and raw bytes where available; verify dispatch precedence, manufacturer-specific handling and unknown-type visibility with SDK fixtures, avoid duplicate processing, and explicitly record any SDK parsing/capture limitations. Additional supported Time/Identify/OTA messages may be logged without responding. See S10.
+- Capture received endpoint/cluster, frame direction/type, manufacturer flag/code, ZCL sequence, command, attribute, data type, status and safe decoded scalar where available. Do not log raw Zigbee frames or enclosing telemetry payloads. Unknown records retain only safe metadata (attribute/type/length/classification); opaque strings and byte arrays are not rendered. TLV IEEE-address and security-key types `0xF0`/`0xF1` are redacted by type, regardless of tag. Preserve raw bytes only in separately controlled offline fixtures after sanitization. Clearly mark when the SDK cannot expose raw bytes or lower-layer events. Avoid secrets, network keys, personal identifiers; sanitize exported logs and use relative test device IDs.
+- Register explicit SDK global handlers (`zigbee_handlers.global[cluster_id][command_id]`) for Basic `0x0000`, Lumi `0xFCC0`, On/Off `0x0006`, Door Lock `0x0101`, and Analog Input `0x000C` on the advertised endpoints: Report Attributes (`0x0A`), Read Attributes Response (`0x01`), Write Attributes Response (`0x04`) and Default Response (`0x0B`). Capture every record, including unknown attribute IDs, failed reads, `FFF0` and `00FC`; do not rely solely on known per-attribute handlers. Use the full parsed message; verify dispatch precedence, manufacturer-specific handling and unknown-record visibility with SDK fixtures, avoid duplicate processing, and explicitly record any SDK parsing/capture limitations. The current adapter stores record metadata and semantic classifications, not raw payloads. Additional supported Time/Identify/OTA messages may be logged without responding. See S10.
 - No automatic preference writes, binding, reporting configuration, blind reads, time responses or reset-prevention writes in the passive baseline. Observe native behavior before enabling controlled experiments. Rate-limit repetitive diagnostic logs without suppressing meaningful event evidence; retain raw representative fixtures.
 - A paired/online device is not proof of functional reporting. Record separate last general valid application-layer message, last valid `00F7` report and last genuine contact/action report; measure heartbeat cadence in both modes and selected interval settings (H30). Exercise real sensor events, including through the daily boundary. Capture the literal manufacturer string; look for actual `LUMI` variants without broadening the fingerprint.
 
@@ -353,15 +353,22 @@ Upstream `lumiPreventReset()` [S3, S11] is a separate application-layer Basic-cl
 
 ```text
 aqara-p100/
-  config.yaml
-  fingerprints.yaml
-  profiles/
+  config.yml
+  fingerprints.yml
+  profiles/ (Step D; not yet present)
+
     aqara-p100-comprehensive.yaml
     aqara-p100-door-window.yaml
     aqara-p100-object.yaml
   src/
     init.lua
+    driver_template.lua
     aqara_p100/
+      constants.lua
+      lifecycle.lua
+      zigbee.lua
+      diagnostics.lua
+
       constants.lua       # declarative protocol/config definitions
       zigbee.lua          # SDK builders, endpoint validation, responses
       tlv.lua             # pure parser
@@ -370,14 +377,14 @@ aqara-p100/
       configuration.lua   # desired/observed state, retry and correlation
       mode_manager.lua    # mode evidence and profile transitions
       diagnostics.lua     # bounded logging and firmware observations
-  test/
+  test/                         # pure Lua fixtures and regressions
     fixtures/
-    test_tlv.lua
-    test_telemetry.lua
-    test_events.lua
-    test_configuration.lua
-    test_mode_manager.lua
-    test_integration.lua
+    test_fixtures.lua
+    test_protocol.lua
+    test_engine.lua
+    test_diagnostics.lua
+  src/test/
+    test_p100_sdk.lua            # official SmartThings integration_test framework
   TECHNICAL_DOCUMENTATION.md  # this reviewed specification
   TESTING.md                 # qualification plan and evidence
   CODE_REVIEW.md             # review dispositions and gates
@@ -389,7 +396,7 @@ aqara-p100/
   CHANGELOG.md
 ```
 
-Integrated diagnostics in a privately distributed alpha using the intended stable package identity; no separate diagnostic install required. Actual layout should stay proportionate; pure code independent of SDK where useful, a thin `init.lua` and explicit handlers. Keep source of truth for attribute IDs/types in one table. WP1a establishes new P100-specific test infrastructure: inspect the Hydro script as a possible reference, choose and pin Lua/SDK versions, add syntax and fixture tests for the alpha package, and document reproducible local commands. Use the official SmartThings Lua library release and integration-test framework for real dispatch and serialization in step C where available; pin the artifact and record the actual test environment. Strict local mocks are supplemental, not a substitute. WP2 adds pure protocol and SDK integration tests; WP3/WP4 add configuration/profile/capability integration and package checks. Establish scoped CI without disturbing Computer Host workflows. Do not claim real SDK/hub behavior based only on mocks. No production dependencies on previous driver packages.
+The current Step C skeleton uses one package identity (`aqara-p100`), the exact Aqara/lumi.vibration.agl002 fingerprint and explicit global handlers. The fingerprint references `aqara-p100-comprehensive`, which must be added in Step D before the package is installable. Actual code now includes `config.yml`, `fingerprints.yml`, `src/init.lua`, `src/driver_template.lua`, `constants.lua`, `lifecycle.lua`, `zigbee.lua` and `diagnostics.lua`, alongside the pure modules. The official APIv22 0.63.x library release is pinned in SDK_PROVENANCE.md and downloaded by scoped CI; the SDK integration test file exercises actual framework dispatch and serializers. CI results must be green before claiming SDK test completion. No profiles, capabilities, preferences, capability events or custom capability registrations are included yet. No production dependencies on previous driver packages.
 
 ## 12. Work packages and review gates
 
