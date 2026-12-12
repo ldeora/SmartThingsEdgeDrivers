@@ -31,8 +31,8 @@ function M.observe_message(state, meta, now, record_count)
     cluster = meta.cluster,
     command = meta.command,
     sequence = meta.sequence,
-    manufacturer_flag = meta.manufacturer ~= false,
-    manufacturer_code = meta.manufacturer ~= false and meta.manufacturer or nil,
+    manufacturer_flag = meta.manufacturer == nil and nil or meta.manufacturer ~= false,
+    manufacturer_code = type(meta.manufacturer) == "number" and meta.manufacturer or nil,
     record_count = record_count or 0
   }
 end
