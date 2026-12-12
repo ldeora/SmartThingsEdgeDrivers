@@ -85,8 +85,7 @@ jobs:
             exit 1
           }
           cat "$test_log"
-          summary="$(grep -E '^Passed [0-9]+ of [0-9]+ tests
- "$test_log" | tail -1 || true)"
+          summary="$(grep -E "Passed [0-9]+ of [0-9]+ tests" "$test_log" | tail -1 || true)"
           if [[ -z "$summary" ]]; then
             echo "SDK integration runner did not report a test summary" >&2
             exit 1
