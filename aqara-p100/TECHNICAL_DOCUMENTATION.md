@@ -1,6 +1,6 @@
 # Aqara Multi-State Sensor P100 — Edge Driver Technical Specification
 
-**Version:** 0.1.7 | **Date:** 2026-12-12 | **Status:** Step C SDK adapter implemented; driverSwitched override qualified by SDK CI; response-correlation gate open before writes; duplicate-response limitation explicit; no SmartThings hardware qualification yet
+**Version:** 0.1.8 | **Date:** 2026-12-12 | **Status:** Step C merged; Step B metadata-based response correlation implemented; bounded sender may be connected in Step D/E; duplicate/very-late response behavior still requires SmartThings hardware qualification
 
 **Target:** SmartThings Zigbee Edge (Lua); `lumi.vibration.agl002`
 
@@ -94,7 +94,7 @@ All rows use endpoint 1, cluster `0xFCC0`, manufacturer-specific global Write At
 
 All nine are upstream STATE_SET, not STATE_GET_SET. Some captured interviews include values, whereas the external quirk describes write-only behavior for certain settings. Treat read support as unknown per attribute and firmware; never require readback for all writes. The upstream detection toggles explicitly call out a physical button press. Determine whether it is needed for delivery, application or both.
 
-Example logical ZCL write for object mode (illustrative wire layout): `04 5F 11 nn 02 16 01 20 05`. Here `04` is global manufacturer-specific client-to-server frame control with default responses enabled; `02` is Write Attributes. `nn` is a placeholder for the on-air ZCL sequence byte; the SDK builder's `seqno` field is not proven to be that value. Use SDK builders, not hand-assembled production frames. Verify the actual header on a hub/P100 capture before using sequence for transaction correlation. Do not confuse manufacturer-specific ZCL headers with the Zigbee coordinator manufacturer identity.
+Example logical ZCL write for object mode (illustrative wire layout): `04 5F 11 nn 02 16 01 20 05`. Here `04` is global manufacturer-specific client-to-server frame control with default responses enabled; `02` is Write Attributes. `nn` is a placeholder for the on-air ZCL sequence byte; the SDK builder's `seqno` field is not proven to be that value. Use SDK builders, not hand-assembled production frames. The current engine uses the sequence only as diagnostic evidence; using a driver-managed sequence for stricter correlation would require hub/P100 captures proving it is preserved on air and echoed in responses. Do not confuse manufacturer-specific ZCL headers with the Zigbee coordinator manufacturer identity.
 
 ### 4.1 Minimal configuration engine (P)
 
@@ -122,16 +122,18 @@ Maintain a sparse per-device settings record: desired value (explicit intent onl
   uncertain local send or restart, retain a bounded response-signature guard
   so a delayed old response cannot acknowledge a retry; clear it after a
   valid correlated response. Clear live state on restart and reconcile
-  ambiguous idempotent writes only within the durable retry budget. Without
-  a verified on-air sequence or another lower-layer token, a duplicate
-  response arriving during a later outstanding transaction with the same
-  endpoint/cluster/manufacturer/command signature cannot be distinguished.
-  The alpha therefore relies on stack-level single delivery/duplicate
-  suppression, which is not yet hardware-qualified; if duplicates or
-  ambiguity are observed, keep writes disabled. The current Step B engine
-  still uses strict sequence equality and a builder-sequence quarantine; that
-  implementation is not qualified and must be corrected before any write is
-  wired.
+  ambiguous idempotent writes only within the durable retry budget. A response
+  delivered more than 130 seconds after its original reservation, after the
+  guard has expired and while a later transaction with the same
+  endpoint/cluster/manufacturer/command signature is outstanding, cannot be
+  distinguished from the later response without a verified on-air sequence
+  or lower-layer token. Zigbee APS duplicate suppression is expected to limit
+  this risk, but it remains unqualified on physical hub/P100 hardware. If
+  duplicate or ambiguous responses are observed, keep writes disabled until
+  stronger correlation is available. The Step B implementation in PR #329
+  now uses metadata-based matching and a durable 130-second response-signature
+  guard; the software gate for connecting a bounded sender in Step D/E is
+  closed.
 - Apply mode first; hold mode-dependent settings until adequate mode evidence exists. Retain the explicit intent for applicable settings only; do not silently apply profile defaults. Recheck whether changing mode resets settings. Acknowledgment is not calibration or proof of operational behavior.
 - Readback only where supported, bounded, and preferably at a later qualified communication opportunity. Cache unsupported-read evidence per firmware; invalidate on firmware change. No periodic polling or sticky-event reads. Explicit refresh reads only qualified state attributes; it is not an implicit apply command.
 
@@ -584,3 +586,5 @@ Content snapshots rechecked on 2026-12-12 (full Git blob SHA, now fetched at the
 **0.1.6 — 2026-12-12:** Resolve the Step C lifecycle review finding: register the correctly named `driverSwitched` handler, reinitialize local state, mark PROVISIONED without radio traffic and test dispatch through the official SDK with a capability-bearing prior profile. Record the mandatory Step D profile assignment on driver switch. Record the separate pre-write gate from the SDK sequence review: APIv22's builder `seqno` is not proven to be the on-air transaction identity; Step B response correlation and late-response protection must be corrected before any writes are connected. Step C CI passed on commit f9405f0 (run 49034224387; documentation links run 49034218279). No physical hub or P100 hardware qualification is claimed.
 
 **0.1.7 — 2026-12-12:** Make the metadata-only correlation limitation explicit: without a verified on-air sequence or lower-layer token, a duplicate response can be ambiguous if it arrives during a later transaction with the same signature. Require stack-level single delivery/duplicate suppression to be observed during hardware qualification; otherwise keep writes disabled. This limitation is recorded in the alpha plan, testing notes and response-correlation specification.
+
+**0.1.8 — 2026-12-12:** Record the Step B response-correlation correction in PR #329: match the single outstanding write by endpoint, cluster, response command/original command, manufacturer context and timeout window; treat builder and received ZCL sequence values as diagnostics only; replace sequence quarantine with a durable 130-second response-signature guard; and identify local send attempts independently. The software gate for connecting a bounded sender in Step D/E is closed. Hardware qualification must still verify APS duplicate suppression and very-late response behavior; a response arriving after the guard expires can remain ambiguous.

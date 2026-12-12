@@ -2,7 +2,7 @@
 
 ## WP1a baseline and current test suites
 
-Current specification: v0.1.7 (Step C lifecycle correction; response-correlation limitations recorded). Original v0.1.2
+Current specification: v0.1.8 (Step C merged; Step B metadata-based response correlation implemented; hardware duplicate/late-response qualification remains). Original v0.1.2
 baseline merged in PR #324 (commit `e40d9664c7d13b6f298cd31373111bb563e789f1`);
 WP1a foundation merged in #325. The offline protocol modules added for the
 external alpha are not yet a packageable driver or a WP1 hardware result.
@@ -110,8 +110,9 @@ Coverage includes:
   records, plus DefaultResponse.
 - Response-sequence diagnostics retain the received sequence and request
   builder hint separately, including whether the two happen to match. This is
-  diagnostic evidence only; the current Step B engine's strict sequence
-  correlation remains blocked pending the separate correction in PR #329.
+  diagnostic evidence only; the Step B engine does not use sequence equality
+  for transaction matching. The remaining >130-second late-response ambiguity
+  and required hardware duplicate-suppression check are documented below.
 - Actual SDK Float32 decoding to a plain Lua number and OctetString telemetry
   delivery to the P100 TLV decoder.
 - Manufacturer-specific read/write construction through the official
@@ -171,24 +172,43 @@ No SDK serialization, capability emission or physical behavior is tested here.
 
 ## External alpha step B — pure behavior and transactions
 
-`test/test_engine.lua` adds 39 cases to the existing 19 fixture and 21
+`test/test_engine.lua` adds 40 cases to the existing 19 fixture and 21
 protocol cases. The pure modules consume explicitly decoded records, not
 SDK data structures, and emit semantic descriptors, not SmartThings events.
 The record adapter must supply endpoint, cluster, command, direction,
 manufacturer (false when absent), attribute/type/value, and successful
-read status. The current Step B transaction engine still treats the builder's
-ZCL sequence value as response identity; Step C review showed that APIv22
-initializes it to zero and does not prove the on-air value. This is a known
-pre-write blocker, not hardware-qualified behavior. No sender may be wired
-until the separate Step B response-correlation correction passes its tests.
-Even with metadata-based matching, a duplicate response arriving during a
-later transaction with the same endpoint/cluster/manufacturer signature
-cannot be distinguished without an on-air sequence or lower-layer token.
-The alpha must rely on stack-level single delivery/duplicate suppression; if
-hardware testing observes duplicates or ambiguity, keep writes disabled.
-Only global report/read-response records are passed to this classifier. The SDK's actual Float32 and octet-string representations
-are exercised by the Step C SDK integration test; its CI result passed in run
-49029404601 on commit 4968c8a.
+read status. The Step B engine no longer treats the builder's ZCL sequence
+value as response identity. It correlates the single outstanding write by
+endpoint, cluster, response command (Write Attributes Response) or Default
+Response original command (`0x02`), manufacturer code (or the explicit
+manufacturer-flag-absent case), and response timeout window. A per-attribute
+error must identify the exact written attribute; a success-only response is
+unambiguous because only one write can be outstanding. Missing manufacturer
+metadata and a different manufacturer code cannot correlate.
+
+The durable response-signature guard is keyed by endpoint/cluster/manufacturer,
+so it holds back all setting writes for this device, not only the setting that
+timed out. It is installed at reservation for 130 seconds and is cleared early
+by a valid correlated response. It survives timeout, uncertain local send,
+restart and clock rollback. Attempt numbers prevent stale local send-failure
+callbacks from settling a newer attempt. The builder sequence hint and
+received response sequence are retained separately as diagnostic evidence;
+neither is used for transaction matching.
+
+The remaining ambiguity is a response delivered more than 130 seconds after
+its original write, after the guard has expired, while a later write with the
+same signature is outstanding. Without a verified on-air sequence or another
+lower-layer token, that response cannot be distinguished from the newer
+write's response. Zigbee APS duplicate suppression is expected to discard
+duplicate frames, but this must be checked on a physical hub/P100. If hardware
+testing observes duplicate or ambiguous delivery, keep writes disabled until
+a stronger correlation signal is available. The software gate is otherwise
+closed: Step D/E may connect a bounded sender using this engine, with the
+persist-successfully-before-send rule. This is not hardware qualification.
+Only global report/read-response records are passed to this classifier. The
+SDK's actual Float32 and octet-string representations are exercised by the
+Step C SDK integration test; its final PR-head CI passed in run 49034938219
+on commit 5471da7.
 
 - Native contact polarity, all action codes, report-only momentary events,
   repeated state_change, static true/false, orientation and posture.
@@ -204,8 +224,9 @@ are exercised by the Step C SDK integration test; its CI result passed in run
   active-mode proof. Declaration is local only, not a hardware write.
   Mode-dependent settings require explicit declaration; report-based inference
   alone permits relevant events, not writes or profile migration.
-- Per-device intent, supersession, preserve, bounded retry, exact response
-  matching, unexpected Default Response success, independent trusted
+- Per-device intent, supersession, preserve, bounded retry, metadata-based
+  response matching and late-response signature guard, unexpected Default
+  Response success, independent trusted
   readback, local send errors, stale transaction, restart and clock guards.
 
 `engine.lua` is the integration boundary. Start with `engine.new(saved)`
@@ -215,19 +236,20 @@ observation or commissioning changes. No live outstanding transaction or
 wake opportunity is restored. The adapter supplies a durable clock in
 seconds. Small backward jumps (up to 10 s) defer sends; larger rollbacks
 discard live correlation and the wake window, preserve attempt counts,
-rebase retained sequence quarantines to now + 130 s and record a diagnostic.
+rebase retained response-signature guards to now + 130 s and record a diagnostic.
 Wait for a distinct wake before resuming; persist the rebased snapshot.
-The current sequence-based quarantine is part of the unqualified Step B
-implementation and must be replaced before writes are connected. The proposed
-replacement is a bounded response-signature guard retained after timeout,
-uncertain send or restart, and cleared by a valid correlated response.
+The implemented response-signature guard is keyed by endpoint/cluster/
+manufacturer and holds back every setting write for the device. It lasts
+130 seconds from reservation, clears early after a valid correlated response,
+and is retained across timeout, uncertain send, restart and clock rollback.
+The remaining hardware check is APS duplicate suppression and very-late
+response delivery after the guard expires.
 The provisional defaults are a 3 s inter-frame gap, 2 s opportunity window,
 10 s response timeout, 120 s additional late-response guard and four
 possible transmissions per explicit idempotent request. These are bounded
 engineering defaults, not measured P100 timings.
 
-For a future delivery path (blocked until the response-correlation gate is
-closed): the third return of `engine.ingest` is wake eligibility. Aggregate
+When Step D/E connects the delivery path: the third return of `engine.ingest` is wake eligibility. Aggregate
 across records and call wake once per eligible unsolicited application frame,
 not on write responses, read responses or individual attributes. Malformed
 telemetry and unrecognized records are excluded. `engine.status` returns the
@@ -239,13 +261,16 @@ the corrected metadata-based response policy, then persist successfully
 adapter; timeouts never autonomously retry. Local send failure is uncertain,
 counts against budget, and must refer to the exact sent reservation.
 No automatic startup writes, burst chaining, batching or calibration in
-this pure engine. Verify the manufacturer/sequence/response visibility
-using real SDK libraries. Explicitly absent manufacturer flag (false) can
+this pure engine. The official SDK integration tests cover response parsing;
+physical hub/P100 qualification must check APS duplicate suppression and
+very-late response delivery. ZCL sequence values remain diagnostic evidence,
+not transaction identity. Explicitly absent manufacturer flag (false) can
 correlate with otherwise exact metadata; record the unflagged response.
 Unavailable metadata (nil) or wrong manufacturer cannot correlate.
 Malformed command (0x80) and unsupported manufacturer-specific global
-command (0x84) are terminal; retries cannot correct them. Check the actual
-SDK success-only Write Attributes Response representation in step C.
+command (0x84) are terminal; retries cannot correct them. Step C's official SDK integration test verifies the success-only
+Write Attributes Response representation; physical response timing and
+duplicate suppression remain hardware qualification items.
 Only explicitly correlated fresh observations may be marked trusted by the
 adapter; a matching passive observation preserves existing verification,
 but cannot establish it. Basic firmware identification (application, stack and hardware version,
