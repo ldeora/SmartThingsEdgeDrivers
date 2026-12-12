@@ -2,7 +2,7 @@
 
 ## WP1a baseline and current test suites
 
-Current specification: v0.1.8 (Step C merged; Step B metadata-based response correlation implemented; hardware duplicate/late-response qualification remains). Original v0.1.2
+Current specification: v0.1.9 (Step C and Step B correlation merged; Step D1 profile/capability/event projection in PR #330; custom capability registration and hardware qualification remain). Original v0.1.2
 baseline merged in PR #324 (commit `e40d9664c7d13b6f298cd31373111bb563e789f1`);
 WP1a foundation merged in #325. The offline protocol modules added for the
 external alpha are not yet a packageable driver or a WP1 hardware result.
@@ -13,14 +13,15 @@ From the repository root:
 bash aqara-p100/test/check.sh
 ```
 
-Requires Bash and Lua 5.3 (CI targets Lua 5.3.6 on Ubuntu 24.04).
+Requires Bash, Lua 5.3, Python 3 and PyYAML (CI targets Lua 5.3.6 on Ubuntu 24.04).
 The CI patch-version check is intentional; if the runner packages change,
 review and update the pin rather than silently accepting a new runtime.
 On Gentoo or other Linux distributions, use the installed Lua 5.3 executable
 name, e.g. `LUA_BIN=lua bash aqara-p100/test/check.sh` if it is Lua 5.3.
 The script rejects another Lua language version, prints the runtime version,
-syntax-checks all Lua sources without executing them, and runs the fixture,
-protocol, engine and diagnostics-redaction suites.
+syntax-checks all Lua sources without executing them, validates the profile and
+custom-capability contracts, and runs the fixture,
+protocol, engine, diagnostics-redaction and capability-projection suites.
 No external Lua modules or hub are required. The GitHub workflow is scoped
 to this project and its own workflow file, plus manual dispatch.
 
@@ -123,8 +124,9 @@ Coverage includes:
 - Passive lifecycle behavior: added/doConfigure and incoming reports produce
   no Zigbee sends. A real framework-delivered driverSwitched event with a
   capability-bearing prior profile uses the driver's override, marks the
-  device PROVISIONED and preserves the prior profile in Step C; no Zigbee
-  traffic is emitted. Step D must set the comprehensive profile on this path.
+  device PROVISIONED and preserves the prior device identity; no Zigbee
+  traffic is emitted. Step D1 now requests the comprehensive profile through
+  the same metadata path before marking provisioning complete.
   doConfigure only marks local provisioning complete.
 - Basic application/stack/hardware version, manufacturer/model, date code
   and software build ID capture.
@@ -132,10 +134,44 @@ Coverage includes:
 The driver template registers global handlers for Basic, On/Off, Analog Input,
 Door Lock and Lumi. Its lifecycle restores only durable snapshots and drops
 ephemeral outstanding/wake state on restart. The exact fingerprint is
-Aqara / lumi.vibration.agl002. The fingerprint references the future
-aqara-p100-comprehensive profile, which is not yet created. No production
-profile YAML, capability definitions, preferences, app events, mode-confirm
-command or complete package exists at this stage; those are Step D work.
+Aqara / lumi.vibration.agl002. PR #330 adds the comprehensive profile and
+read-only event projection, including standard contact, battery, voltage and
+button events plus the proposed custom action/orientation/posture/advanced/
+configuration/diagnostics capabilities. The local-only mode-confirm command
+does not send a Zigbee write. Hardware-setting preferences, refresh reads,
+retry controls and the bounded write sender remain subsequent Step D work.
+
+## Step D1 — comprehensive profile and read-only capability projection
+
+PR #330 adds `profiles/aqara-p100-comprehensive.yml`, six custom capability
+definitions and presentations, and the account-level registration guide.
+The static validator parses the profile and fingerprint YAML, checks all
+profile capability references, validates the JSON definitions/presentations,
+and rejects unqualified motion/acceleration, switch or lock capabilities.
+
+The dependency-free `test/test_events_adapter.lua` suite supplies callable
+capability constructors and a profile-aware mock device. It verifies:
+
+- Battery percentage, millivolt-to-volt conversion and contact state mapping.
+- Triple tap as both an exact-action custom event and a standard Button event,
+  with `state_change = true` preserved for repeated momentary actions.
+- Orientation, posture and provisional advanced measurement projections.
+- Mode/evidence and diagnostic summary publication without fabricated sensor
+  defaults.
+
+The official APIv22 SDK integration test exercises the real framework
+`driverSwitched` dispatch and `device:try_update_metadata` request for the
+comprehensive profile plus `PROVISIONED` state. It also checks that
+`confirmOperatingMode` records a local declaration without adding a device
+setting intent. The old device profile remains in the MockDevice during this
+request; no Zigbee send is expected. The capability registry itself is not
+provided by the pinned SDK test artifact, so custom capability registration
+and app presentation still require maintainer-side SmartThings verification.
+
+D1 does not add preferences, refresh reads, retry commands or a production
+write sender. It is not a package or hardware acceptance result. Register the
+six custom capabilities in the organization owning `oceancircle09600` before
+attempting to package/install the profile.
 
 The pinned APIv22 runtime's cluster_base builder returns a sendable ZCL
 message object exposing get_fields, get_length and pretty_print. Although the

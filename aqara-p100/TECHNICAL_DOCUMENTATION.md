@@ -1,10 +1,10 @@
 # Aqara Multi-State Sensor P100 — Edge Driver Technical Specification
 
-**Version:** 0.1.8 | **Date:** 2026-12-12 | **Status:** Step C merged; Step B metadata-based response correlation implemented; bounded sender may be connected in Step D/E; duplicate/very-late response behavior still requires SmartThings hardware qualification
+**Version:** 0.1.9 | **Date:** 2026-12-12 | **Status:** Step C and Step B correlation merged; Step D1 profile/capability/event projection in PR #330; hardware-setting preferences and bounded sender remain; duplicate/very-late response behavior still requires SmartThings hardware qualification
 
 **Target:** SmartThings Zigbee Edge (Lua); `lumi.vibration.agl002`
 
-**Scope:** Protocol, architecture, reuse, diagnostic driver, implementation and qualification. A partial Step C SDK adapter and passive capture skeleton are now present; there is not yet a complete package, production profile or capability implementation.
+**Scope:** Protocol, architecture, reuse, diagnostic driver, implementation and qualification. Step C's SDK adapter and passive capture skeleton are merged. Step D1 adds the comprehensive profile, capability contracts/presentations and read-only event projection; the profile is not installable until its account-level custom capabilities are registered, and the hardware-setting preference/sender path remains unimplemented.
 
 ## 1. Purpose and approved decisions
 
@@ -265,29 +265,53 @@ Standard `threeAxis.threeAxis` describes a three-element integer vector [S10]. I
 
 ## 8. SmartThings capability and profile architecture
 
-Capability IDs below are design candidates; final standard schemas and custom namespace availability must be checked with the actual CLI/API before registration. No new custom capability IDs are allocated by this document.
+PR #330 proposes six custom capability IDs under the existing account namespace
+`oceancircle09600`. The JSON definitions and presentations are checked into
+`capabilities/` and `presentations/`; the registration script requires the
+organization ID and deliberately does not overwrite existing definitions.
+Registration is an account-level operation and has not been performed by CI.
+Inspect any pre-existing ID and its consumers before deciding whether it may
+be reused or updated. Standard capability mappings below use the pinned
+APIv22 SDK constructors; the actual SmartThings app presentation still needs
+maintainer-side verification.
 
-| Feature | Door/window | Object | Mapping / release criterion |
+| Feature | Door/window | Object | D1 mapping / remaining gate |
 |---|---|---|---|
-| Battery | Yes | Yes | Standard `battery` |
-| Battery voltage | Candidate | Candidate | Evaluate standard `voltageMeasurement` schema, otherwise diagnostic/custom; convert mV to required units |
-| Contact | Yes | No | Standard `contactSensor` |
-| Movement state | No | Conditional | Standard `accelerationSensor`; reliable static clearing is a gate |
-| Triple tap | No | Yes | Standard `button` as pushed gesture; supported values metadata; verify actual gesture |
-| Exact action | No | Yes | Custom last-action enum, repeated events available to Routines |
-| Orientation | No | Yes | Custom state enum: unknown, faceUp, faceDown, vertical, tilted |
-| Posture | Diagnostic | Diagnostic if observed | Custom diagnostic enum unknown/normal/abnormal; verify mode applicability; not a primary sensor state |
-| Refresh | Yes | Yes | Standard `refresh`; bounded state reads only where qualified |
-| Mode / configuration | Yes | Yes | Shared sentinel preferences and minimal status/retry command (§4.2), subject to schema/app review |
-| Last application report / heartbeat | Diagnostic | Diagnostic | Separate observed timestamps; never equate lack of events with offline or failure |
-| Tilt/duration | Conditional | Conditional | Custom numerical attributes only after qualified semantics |
-| Calibration | Conditional | Conditional | Momentary custom command only after §7 gate |
+| Battery | Yes | Yes | Standard `battery`; genuine 00F7 percentage only |
+| Battery voltage | Yes | Yes | Standard `voltageMeasurement`; convert millivolts to volts |
+| Contact | Yes | No | Standard `contactSensor`; valid live contact reports |
+| Movement state | No | Conditional | No `accelerationSensor` in D1; static-false clearing remains unqualified |
+| Triple tap | No | Yes | Standard `button` pushed event plus exact custom action |
+| Exact action | No | Yes | `oceancircle09600.aqaraP100Action`; repeated events use `state_change = true` |
+| Orientation | No | Yes | `oceancircle09600.aqaraP100Orientation`; unknown/faceUp/faceDown/vertical/tilted |
+| Posture | Diagnostic | Diagnostic if observed | `oceancircle09600.aqaraP100Posture`; unknown/normal/abnormal |
+| Refresh | Deferred | Deferred | No refresh capability/read path in D1; bounded reads remain a later reviewed increment |
+| Mode evidence | Yes | Yes | `oceancircle09600.aqaraP100Configuration`; operating/observed mode, provenance and local-only confirmation command |
+| Last application report / heartbeat | Diagnostic | Diagnostic | `oceancircle09600.aqaraP100Diagnostics`; separate timestamps, never infer offline from silence |
+| Tilt/duration | Provisional | Provisional | `oceancircle09600.aqaraP100AdvancedMeasurements`; numerical attributes only, no qualified production claim |
+| Calibration | Deferred | Deferred | No command in D1; only add after §7 gate |
 | Identify | Candidate | Candidate | Upstream supports sleepy Identify; evaluate useful SmartThings action and safe timeout |
-| Firmware | Diagnostic | Diagnostic | Read-only observed metadata; evaluate appropriate standard presentation without misleading update controls |
+| Firmware | Diagnostic | Diagnostic | Read-only Basic metadata through the diagnostics capability; no firmware-update control |
 
-Action enum (working values): `unknown`, `tripleTap`, `movement`, `vibration`, `orientation`, `fall`, `static`. `unknown` is not a Routine action; no fabricated initialization event. An exact-action capability is preferable to multiple virtual switches; vibration/fall may get distinct presentation/trigger affordances only if useful. No `motionSensor`, lock, relay, or child device. Native acceleration is conditional: start on verified movement semantics; do not clear by arbitrary timer unless a separately reviewed, documented fallback is justified. If no reliable state pairing, omit the acceleration capability rather than show false persistent states.
+The exact-action enum is `tripleTap`, `movement`, `vibration`,
+`orientation`, `fall` and `static`; no unknown action is emitted. There is
+no fabricated initialization event. Triple tap intentionally emits both the
+exact-action event and standard Button event; a Routine should select one
+representation for a given automation. No `motionSensor`, lock, relay or
+child device is included. Native acceleration remains excluded until its
+state pairing and static clearing are qualified.
 
-Production mode-specific profiles share stable IDs for common components/capabilities and matching preference definitions for mode-independent settings. Use a single device identity. The comprehensive profile is both the bootstrap and stable fallback: three total production profiles, not four. The comprehensive profile contains the qualified union of capabilities, indicates mode relevance, and emits only valid mode-relevant measurements; inactive capabilities may remain visible or stale in the platform, so document that limitation rather than generate false clearing events. Use `device:try_update_metadata` only after sufficient evidence and WP4 migration qualification; verify actual migration completion and capability support before emitting mode-specific events. UI default values are not hardware evidence.
+D1 ships one comprehensive profile as the initial profile and stable fallback.
+Mode-specific production profiles remain optional and are not introduced here.
+The profile contains only the D1 capability set; the driver emits no fabricated
+sensor defaults and checks profile capability support before projecting
+events. On `driverSwitched`, it requests `aqara-p100-comprehensive` through
+`device:try_update_metadata` before setting `provisioning_state =
+"PROVISIONED"`. The same device identity and durable engine snapshot are
+preserved. The profile update is asynchronous; `infoChanged` rechecks the
+capability set and permits a retry if the prior profile remains. UI default
+values are not hardware evidence. The custom capability definitions must be
+registered in the owning organization before the profile can be packaged.
 
 ### 8.1 Initial mode discovery and transitions (P)
 
@@ -408,11 +432,8 @@ Upstream `lumiPreventReset()` [S3, S11] is a separate application-layer Basic-cl
 aqara-p100/
   config.yml
   fingerprints.yml
-  profiles/ (Step D; not yet present)
-
-    aqara-p100-comprehensive.yaml
-    aqara-p100-door-window.yaml
-    aqara-p100-object.yaml
+  profiles/
+    aqara-p100-comprehensive.yml
   src/
     init.lua
     driver_template.lua
@@ -420,16 +441,18 @@ aqara-p100/
       constants.lua
       lifecycle.lua
       zigbee.lua
+      event_adapter.lua  # guarded SmartThings capability projection
+      constants.lua
+      lifecycle.lua
+      zigbee.lua
       diagnostics.lua
-
-      constants.lua       # declarative protocol/config definitions
-      zigbee.lua          # SDK builders, endpoint validation, responses
-      tlv.lua             # pure parser
-      telemetry.lua       # P100 semantic interpretation
-      events.lua          # pure mappings + guarded emission adapter
-      configuration.lua   # desired/observed state, retry and correlation
-      mode_manager.lua    # mode evidence and profile transitions
-      diagnostics.lua     # bounded logging and firmware observations
+      tlv.lua
+      telemetry.lua
+      events.lua
+      settings.lua
+      configuration.lua
+      mode.lua
+      engine.lua
   test/                         # pure Lua fixtures and regressions
     fixtures/
     test_fixtures.lua
@@ -443,15 +466,30 @@ aqara-p100/
   CODE_REVIEW.md             # review dispositions and gates
   docs/
     firmware-compatibility.md
-  capabilities/           # only after namespace/schema review
-  presentations/          # only after capability/profile review
+  capabilities/           # six proposed D1 custom capability definitions
+  presentations/          # corresponding English app presentations
+  scripts/register_capabilities.sh
+  test/test_events_adapter.lua
+  test/validate_profile.py
   README.md
   CHANGELOG.md
 ```
 
-The current Step C skeleton uses one package identity (`aqara-p100`), the exact Aqara/lumi.vibration.agl002 fingerprint and explicit global handlers. The fingerprint references `aqara-p100-comprehensive`, which must be added in Step D before the package is installable. Actual code now includes `config.yml`, `fingerprints.yml`, `src/init.lua`, `src/driver_template.lua`, `constants.lua`, `lifecycle.lua`, `zigbee.lua` and `diagnostics.lua`, alongside the pure modules. The driver explicitly overrides the SDK `driverSwitched` event, reinitializes local state and marks the device PROVISIONED without radio traffic; it preserves the prior profile in Step C. Step D must set the comprehensive profile on driver switch. The official APIv22 0.63.x library release is pinned in SDK_PROVENANCE.md and downloaded by scoped CI; the SDK integration test exercises actual framework dispatch, including a capability-bearing prior profile, and the message builders/send path. Response-sequence diagnostics retain
-the request builder hint and received response sequence separately, without
-treating equality as proof of on-air identity. CI run 49034224387 passed both lua-fixtures and sdk-integration on commit f9405f0, verifying the pinned SDK test path. No profiles, capabilities, preferences, capability events or custom capability registrations are included yet. No production dependencies on previous driver packages.
+The implementation uses one package identity (`aqara-p100`), the exact
+Aqara/lumi.vibration.agl002 fingerprint and explicit global handlers. PR #328
+merged the official APIv22 SDK adapter and passive driver skeleton; PR #329
+merged sequence-independent response correlation and its durable 130-second
+response-signature guard. PR #330 begins Step D1: it adds
+`profiles/aqara-p100-comprehensive.yml`, six proposed custom capability
+definitions/presentations, the read-only `event_adapter.lua`, standard
+battery/voltage/contact/button projection, mode-evidence presentation and the
+local-only `confirmOperatingMode` command. The driver requests the
+comprehensive profile on `driverSwitched` before marking provisioning
+complete, preserving device identity and persisted state. No hardware-setting
+preferences or production write sender are included in D1. The official
+APIv22 0.63.x library release remains pinned in SDK_PROVENANCE.md and
+downloaded by scoped CI. Custom capability registration is a maintainer-side
+account operation; no physical hub/P100 qualification is claimed.
 
 ## 12. Work packages and review gates
 
@@ -588,3 +626,5 @@ Content snapshots rechecked on 2026-12-12 (full Git blob SHA, now fetched at the
 **0.1.7 — 2026-12-12:** Make the metadata-only correlation limitation explicit: without a verified on-air sequence or lower-layer token, a duplicate response can be ambiguous if it arrives during a later transaction with the same signature. Require stack-level single delivery/duplicate suppression to be observed during hardware qualification; otherwise keep writes disabled. This limitation is recorded in the alpha plan, testing notes and response-correlation specification.
 
 **0.1.8 — 2026-12-12:** Record the Step B response-correlation correction in PR #329: match the single outstanding write by endpoint, cluster, response command/original command, manufacturer context and timeout window; treat builder and received ZCL sequence values as diagnostics only; replace sequence quarantine with a durable 130-second response-signature guard; and identify local send attempts independently. The software gate for connecting a bounded sender in Step D/E is closed. Hardware qualification must still verify APS duplicate suppression and very-late response behavior; a response arriving after the guard expires can remain ambiguous.
+
+**0.1.9 — 2026-12-12:** Record the first Step D increment in PR #330: define the comprehensive profile and six custom capability contracts/presentations under the existing `oceancircle09600` namespace; map valid semantic observations to standard/custom capability events; preserve repeated actions and triple-tap Button semantics; add the read-only diagnostic summary and local-only operating-mode confirmation; and request comprehensive-profile migration on `driverSwitched` before marking provisioning complete. Capability registration remains a maintainer-side account operation. No hardware-setting preferences, write sender, package installation or SmartThings hardware qualification is claimed.
