@@ -1,0 +1,32 @@
+name: Aqara P100 tests
+
+on:
+  pull_request:
+    paths:
+      - 'aqara-p100/**'
+      - '.github/workflows/aqara-p100-tests.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'aqara-p100/**'
+      - '.github/workflows/aqara-p100-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lua-fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Lua 5.3
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends lua5.3
+          lua5.3 -v 2>&1 | grep -E '^Lua 5\.3\.6([[:space:]]|$)'
+      - name: Syntax and fixture checks
+        run: bash aqara-p100/test/check.sh

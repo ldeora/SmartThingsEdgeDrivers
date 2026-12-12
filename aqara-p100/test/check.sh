@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# No network, hub access, SDK or extra Lua modules required.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+LUA_BIN="${LUA_BIN:-lua5.3}"
+"$LUA_BIN" -e 'assert(_VERSION == "Lua 5.3", "expected Lua 5.3, got " .. _VERSION)'
+"$LUA_BIN" -v
+# loadfile compiles without executing; check all Lua files, including future driver code.
+while IFS= read -r -d '' file; do
+  P100_SYNTAX_FILE="$file" "$LUA_BIN" -e 'assert(loadfile(assert(os.getenv("P100_SYNTAX_FILE"))))'
+done < <(find . -type f -name '*.lua' -print0)
+"$LUA_BIN" test/test_fixtures.lua
