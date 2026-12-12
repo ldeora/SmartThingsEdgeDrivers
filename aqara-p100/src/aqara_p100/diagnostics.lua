@@ -46,6 +46,7 @@ function M.observe_record(state, meta, attr, dtype, status, observation)
   state.record_counts[key] = (state.record_counts[key] or 0) + 1
   state.last_record = {
     at = state.last_message and state.last_message.at,
+    endpoint = meta.endpoint,
     cluster = meta.cluster,
     command = meta.command,
     attribute = attr,
