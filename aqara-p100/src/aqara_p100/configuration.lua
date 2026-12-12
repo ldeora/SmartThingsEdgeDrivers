@@ -1,9 +1,15 @@
 -- Pure per-device transaction policy. Time is supplied by the adapter in
--- seconds (durable wall-clock for the sequence quarantine). Small backward
--- jitter fails closed; a large rollback invalidates live correlation.
+-- seconds (durable wall-clock for the late-response signature guard). The SDK
+-- ZCL sequence field is only a diagnostic hint, never transaction identity.
 -- No sends, timers, SDK objects, or automatic preference application here.
 local settings = require "aqara_p100.settings"
 local M = { MAX_ATTEMPTS=4, WAKE_GAP=3, WAKE_WINDOW=2, RESPONSE_TIMEOUT=10, LATE_GUARD=120, CLOCK_ROLLBACK=10 }
+local RESPONSE_GUARD_VERSION = 1
+
+local function response_key(item)
+  return string.format("%02X/%04X/%04X",
+    item.endpoint, item.cluster, item.manufacturer)
+end
 local function copy(t)
   if type(t) ~= "table" then return t end
   local out = {}; for k,v in pairs(t) do out[k]=copy(v) end; return out
@@ -12,7 +18,17 @@ local function valid_time(n)
   return type(n)=="number" and n==n and n>=0 and n<math.huge
 end
 function M.new(saved)
-  local state = saved and copy(saved) or {entries={}, revision=0, guard={}}
+  local state = saved and copy(saved) or {entries={}, revision=0}
+  state.entries = state.entries or {}
+  state.revision = state.revision or 0
+  -- Old snapshots stored a sequence-number quarantine. It is not meaningful
+  -- for response correlation and must not be reinterpreted as a signature.
+  if state.response_guard_version ~= RESPONSE_GUARD_VERSION then
+    state.response_guard = {}
+    state.response_guard_version = RESPONSE_GUARD_VERSION
+  else
+    state.response_guard = state.response_guard or {}
+  end
   -- No live transaction/wake restored. An interrupted attempt is uncertain.
   for _, e in pairs(state.entries) do
     if e.desired ~= nil and not e.failed and e.ack_revision ~= e.revision
@@ -74,7 +90,7 @@ local function tick(s, now)
     s.wake,s.last_rx=nil,now
     -- Rebase every retained quarantine conservatively, with a finite cap.
     local limit=now+M.RESPONSE_TIMEOUT+M.LATE_GUARD
-    for key in pairs(s.durable.guard) do s.durable.guard[key]=limit end
+    for key in pairs(s.durable.response_guard) do s.durable.response_guard[key]=limit end
     s.durable.last_attempt_at=now
     s.durable.clock_rollbacks=(s.durable.clock_rollbacks or 0)+1
   end
@@ -116,39 +132,50 @@ function M.next(s,now,authorized_mode)
   if not s.wake or s.wake.used or now-s.wake.start>M.WAKE_WINDOW then return nil,"no wake" end
   for _,name in ipairs(settings.order) do
     local item=M.candidate(s,name,authorized_mode)
-    if item then return item end
+    if item then
+      local until_time = s.durable.response_guard[response_key(item)]
+      if until_time and now < until_time then return nil,"response quarantined" end
+      return item
+    end
   end
   return nil,"nothing applicable"
 end
--- SDK adapter: build typed frame first, extract its actual ZCL sequence,
--- reserve, persist snapshot successfully, THEN send exactly this frame once.
+-- SDK adapter: build the typed frame, retain its header sequence only as
+-- diagnostic evidence, reserve, persist, THEN send exactly this frame once.
 -- Reservation counts a possible transmission even if local send later fails.
-function M.reserve(s,item,seq,now,authorized_mode)
-  if type(seq)~="number" or math.tointeger(seq)==nil or seq<0 or seq>255 then return nil,"sequence" end
+function M.reserve(s,item,seq_hint,now,authorized_mode)
+  if seq_hint ~= nil and (type(seq_hint)~="number" or math.tointeger(seq_hint)==nil
+      or seq_hint<0 or seq_hint>255) then return nil,"sequence hint" end
   local next_item, reason=M.next(s,now,authorized_mode)
   if not next_item then return nil,reason end
   if type(item)~="table" or item.name~=next_item.name or item.revision~=next_item.revision
       or item.value~=next_item.value or item.attr~=next_item.attr or item.dtype~=next_item.dtype
       or item.endpoint~=next_item.endpoint or item.cluster~=next_item.cluster
       or item.manufacturer~=next_item.manufacturer then return nil,"stale candidate" end
-  local key=tostring(math.tointeger(seq))
-  local until_time=s.durable.guard[key]
-  if until_time and now<until_time then return nil,"sequence quarantined" end
-  -- Quarantine is persisted independently of live correlation; don't restore tx.
-  for k,v in pairs(s.durable.guard) do if v<=now then s.durable.guard[k]=nil end end
-  s.durable.guard[key]=now+M.RESPONSE_TIMEOUT+M.LATE_GUARD
   local tx=copy(next_item)
-  tx.seq=math.tointeger(seq); tx.deadline=now+M.RESPONSE_TIMEOUT
+  tx.seq = seq_hint ~= nil and math.tointeger(seq_hint) or nil
+  local key=response_key(tx)
+  local until_time=s.durable.response_guard[key]
+  if until_time and now<until_time then return nil,"response quarantined" end
+  -- Expired signatures are safe to discard. The active signature is guarded
+  -- until its response arrives or the finite late-response window expires.
+  for k,v in pairs(s.durable.response_guard) do
+    if v<=now then s.durable.response_guard[k]=nil end
+  end
+  local e=s.durable.entries[tx.name]
+  tx.attempt=e.attempts+1
+  tx.deadline=now+M.RESPONSE_TIMEOUT
+  s.durable.response_guard[key]=tx.deadline+M.LATE_GUARD
   s.outstanding=tx; s.wake.used=true
   s.durable.last_attempt_at=now
-  local e=s.durable.entries[tx.name]; e.attempts=e.attempts+1
+  e.attempts=tx.attempt
   return copy(tx)
 end
 function M.send_failed(s,sent,now)
   if not tick(s,now) then return false end
   local tx=s.outstanding
-  if not tx or type(sent)~="table" or sent.seq~=tx.seq or sent.revision~=tx.revision
-      or sent.name~=tx.name then return false end
+  if not tx or type(sent)~="table" or sent.attempt~=tx.attempt
+      or sent.revision~=tx.revision or sent.name~=tx.name then return false end
   settle(s,tx,"local send uncertain",false)
   return true
 end
@@ -160,7 +187,7 @@ function M.response(s,r,now)
   local tx=s.outstanding
   if not tx or type(r)~="table" or r.endpoint~=tx.endpoint or r.cluster~=tx.cluster
       or (r.manufacturer~=tx.manufacturer and r.manufacturer~=false)
-      or r.direction~="server_to_client" or r.sequence~=tx.seq then
+      or r.direction~="server_to_client" then
     return nil,"unmatched"
   end
   local status
@@ -181,6 +208,10 @@ function M.response(s,r,now)
   -- Explicit false means the received frame omitted the flag; nil means
   -- SDK metadata is unavailable and cannot satisfy correlation.
   local e=s.durable.entries[tx.name]
+  -- A valid response has closed the only outstanding transaction for this
+  -- endpoint/cluster/manufacturer signature; immediate fresh intent may proceed.
+  s.durable.response_guard[response_key(tx)] = nil
+  tx.response_sequence = r.sequence
   tx.response_without_manufacturer = r.manufacturer==false
   if tx.response_without_manufacturer then
     e.unflagged_responses=(e.unflagged_responses or 0)+1
