@@ -9,6 +9,7 @@ local engine = require "aqara_p100.engine"
 local lifecycle = require "aqara_p100.lifecycle"
 local diagnostics = require "aqara_p100.diagnostics"
 local settings = require "aqara_p100.settings"
+local event_adapter = require "aqara_p100.event_adapter"
 
 local M = {}
 local socket = cosock.socket
@@ -147,13 +148,15 @@ local function handle_attribute_message(device, runtime, zb_rx, meta, body, now)
   for _, sdk_record in ipairs(records) do
     local record = normalize_attribute(meta, meta.command, sdk_record)
     if record and record.attribute ~= nil then
-      local _, observation, eligible = engine.ingest(runtime.engine, record, false)
+      local emissions, observation, eligible = engine.ingest(runtime.engine, record, false)
+      event_adapter.emit_observations(device, emissions)
       diagnostics.observe_record(runtime.diagnostics, meta, record.attribute,
         record.dtype, record.status, observation)
       diagnostics.observe_observation(runtime.diagnostics, observation, now)
       if observation.kind == "telemetry" then
         diagnostics.observe_telemetry(runtime.diagnostics, observation.telemetry, now)
       end
+      if eligible then diagnostics.observe_valid_application(runtime.diagnostics, now) end
       if meta.cluster == 0x0000 then
         diagnostics.observe_firmware(runtime.diagnostics, record.attribute,
           record.dtype, record.value, record.status)
@@ -169,6 +172,8 @@ local function handle_attribute_message(device, runtime, zb_rx, meta, body, now)
         (runtime.diagnostics.clock_deferred_frames or 0) + 1
     end
   end
+  event_adapter.publish_mode(device, runtime.engine)
+  event_adapter.publish_diagnostics(device, runtime.diagnostics)
   lifecycle.persist(device, runtime)
 end
 
@@ -192,6 +197,8 @@ function M.handle_global(driver, device, zb_rx, expected_command)
     else
       runtime.diagnostics.last_response_issue = reason
     end
+    event_adapter.publish_mode(device, runtime.engine)
+    event_adapter.publish_diagnostics(device, runtime.diagnostics)
     lifecycle.persist(device, runtime)
   end
 end
