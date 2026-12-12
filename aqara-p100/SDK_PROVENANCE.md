@@ -22,7 +22,10 @@ pinned runtime, cluster_base builders return sendable message objects exposing
 get_fields, get_length and pretty_print; they do not expose the serialize
 method described generically by the public message documentation. Tests
 therefore exercise the official device:send path and structured message fields
-rather than inventing a local serializer.
+rather than inventing a local serializer. The integration_test Lua runner can
+return process status 0 even when individual cases fail; the project CI wrapper
+parses the final Passed N of N tests summary and fails closed unless N is
+nonzero and all registered cases passed.
 
 The upstream repository is Apache-2.0 licensed. The release asset is fetched
 at test time and is not redistributed by this project.
