@@ -35,7 +35,9 @@ function M.snapshot(s)
 end
 function M.request(s,name,value)
   local revision,reason=cfg.request(s.config,name,value)
-  if revision and name=="deviceMode" then
+  if revision and name=="deviceMode" and s.mode.transition then
+    -- A prior possible send already made the active mode uncertain.
+    -- Supersede its intent without reopening the old mode.
     local entry=s.config.durable.entries[name]
     mode.begin_change(s.mode,entry.desired,revision)
     sync(s)
@@ -44,13 +46,15 @@ function M.request(s,name,value)
 end
 function M.retry(s,name)
   local revision,reason=cfg.retry(s.config,name)
-  if revision and name=="deviceMode" then
+  if revision and name=="deviceMode" and s.mode.transition then
     mode.begin_change(s.mode,s.config.durable.entries[name].desired,revision)
   end
   return revision,reason
 end
 function M.declare(s,value)
   sync(s)
+  local status=cfg.status(s.config,"deviceMode")
+  if status=="pending" or status=="outstanding" then return false,"mode change pending" end
   return mode.declare(s.mode,value)
 end
 function M.ingest(s,record,trusted)
@@ -60,7 +64,7 @@ function M.ingest(s,record,trusted)
     sync(s)
   end
   local allowed=mode.consume(s.mode,obs)
-  return events.emissions(obs,allowed),obs
+  return events.emissions(obs,allowed),obs,events.wake_eligible(obs)
 end
 function M.wake(s,now)
   local ok=cfg.wake(s.config,now); sync(s); return ok
@@ -71,10 +75,22 @@ function M.next(s,now)
 end
 function M.reserve(s,item,seq,now)
   local tx,reason=cfg.reserve(s.config,item,seq,now,mode.authorized_mode(s.mode))
+  if tx and tx.name=="deviceMode" then mode.begin_change(s.mode,tx.value,tx.revision) end
   sync(s); return tx,reason
 end
 function M.response(s,record,now)
   local tx,reason=cfg.response(s.config,record,now); sync(s); return tx,reason
+end
+-- Keep transaction status separate from the human-readable wait reason.
+function M.status(s,name)
+  local status=cfg.status(s.config,name)
+  if status=="pending" then
+    local item=cfg.candidate(s.config,name,mode.authorized_mode(s.mode))
+    if not item then return status,"waiting for mode declaration or matching mode" end
+    if s.config.outstanding then return status,"waiting for outstanding transaction" end
+    return status,"waiting for wake opportunity"
+  end
+  return status
 end
 function M.expire(s,now)
   local tx,reason=cfg.expire(s.config,now); sync(s); return tx,reason
