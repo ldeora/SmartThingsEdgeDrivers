@@ -46,6 +46,16 @@ end
 local contact_device = make_device()
 local telemetry_device = make_device()
 local firmware_device = make_device()
+local door_lock_device = make_device()
+local reset_device = make_device()
+local analog_device = make_device(constants.MODEL, constants.CAPTURE_CLUSTERS, {
+  [2] = {
+    id = 2,
+    manufacturer = "Aqara",
+    model = constants.MODEL,
+    server_clusters = { 0x000C }
+  }
+})
 
 zigbee_test_utils.prepare_zigbee_env_info()
 
@@ -53,6 +63,9 @@ local function test_init()
   test.mock_device.add_test_device(contact_device)
   test.mock_device.add_test_device(telemetry_device)
   test.mock_device.add_test_device(firmware_device)
+  test.mock_device.add_test_device(door_lock_device)
+  test.mock_device.add_test_device(reset_device)
+  test.mock_device.add_test_device(analog_device)
 end
 
 test.set_test_init_function(test_init)
@@ -115,6 +128,60 @@ test.register_coroutine_test(
 )
 
 test.register_coroutine_test(
+  "Door Lock action, endpoint 2 Analog Input, FFF0 and 00FC are captured", function()
+    local action = {
+      { 0x0055, data_types.Uint16.ID, 2 }
+    }
+    test.socket.zigbee:__queue_receive({
+      door_lock_device.id,
+      zigbee_test_utils.build_attribute_report(door_lock_device, 0x0101, action)
+    })
+    test.wait_for_events()
+    local door_saved = door_lock_device:get_field(constants.FIELD.PERSISTED)
+    assert(door_saved.diagnostics.last_record.cluster == 0x0101)
+    assert(door_saved.diagnostics.last_record.attribute == 0x0055)
+    assert(door_saved.diagnostics.last_record.classification == "action")
+
+    local analog = {
+      { 0x0055, data_types.Uint16.ID, 123 }
+    }
+    local analog_report = zigbee_test_utils.build_attribute_report(
+      analog_device, 0x000C, analog):from_endpoint(2)
+    test.socket.zigbee:__queue_receive({ analog_device.id, analog_report })
+    test.wait_for_events()
+    local analog_saved = analog_device:get_field(constants.FIELD.PERSISTED)
+    assert(analog_saved.diagnostics.last_record.endpoint == 2)
+    assert(analog_saved.diagnostics.last_record.cluster == 0x000C)
+    assert(analog_saved.diagnostics.last_record.classification == "ignored")
+
+    local reset = {
+      { 0xFFF0, data_types.OctetString.ID,
+        "\xAA\x10\x05\x41\x87\x01\x01\x10\x00" }
+    }
+    test.socket.zigbee:__queue_receive({
+      reset_device.id,
+      zigbee_test_utils.build_attribute_report(reset_device, 0x0000, reset)
+    })
+    test.wait_for_events()
+    local reset_saved = reset_device:get_field(constants.FIELD.PERSISTED)
+    assert(reset_saved.diagnostics.reset_request_count == 1)
+
+    local prevent_leave = {
+      { 0x00FC, data_types.Boolean.ID, false }
+    }
+    test.socket.zigbee:__queue_receive({
+      reset_device.id,
+      zigbee_test_utils.build_attribute_report(reset_device, 0xFCC0,
+        prevent_leave, constants.MANUFACTURER_CODE)
+    })
+    test.wait_for_events()
+    reset_saved = reset_device:get_field(constants.FIELD.PERSISTED)
+    assert(reset_saved.diagnostics.record_counts["FCC0/00FC"] == 1)
+    -- FFF0 is observed only. 00FC is recorded only; neither sends a write.
+  end
+)
+
+test.register_coroutine_test(
   "Basic firmware identifiers are captured without serial-like data",
   function()
     local attr_report = {
@@ -144,11 +211,11 @@ test.register_coroutine_test(
   end
 )
 
-local function make_rx(cluster, command, zcl_body, frame_control, manufacturer_code)
+local function make_rx(cluster, command, zcl_body, frame_control, manufacturer_code, endpoint)
   local frame_ctrl = zcl.FrameCtrl.deserialize(buf.Reader(string.char(frame_control)))
   return {
     address_header = {
-      src_endpoint = data_types.Uint8(1),
+      src_endpoint = data_types.Uint8(endpoint or 1),
       cluster = data_types.Uint16(cluster)
     },
     body = {
@@ -212,6 +279,14 @@ test.register_test(
     assert(zigbee.message_meta(missing_code).manufacturer == nil)
     local wrong_code = make_rx(0xFCC0, 0x04, write_success, 0x0C, 0x1234)
     assert(zigbee.message_meta(wrong_code).manufacturer == 0x1234)
+
+    local template = require "driver_template"
+    for _, cluster in ipairs(constants.CAPTURE_CLUSTERS) do
+      for _, command in ipairs(constants.GLOBAL_COMMANDS) do
+        assert(type(template.zigbee_handlers.global[cluster][command]) == "function",
+          string.format("missing global handler %04X/%02X", cluster, command))
+      end
+    end
   end
 )
 
