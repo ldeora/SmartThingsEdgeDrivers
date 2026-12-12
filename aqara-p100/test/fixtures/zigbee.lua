@@ -4,7 +4,9 @@ return {
   {
     id = "published-p100-00f7", kind = "tlv", evidence = "external",
     endpoint = 1, cluster = 0xFCC0,
-    source = "https://github.com/Koenkk/zigbee2mqtt/issues/31503", attribute = 0x00F7,
+    source = "https://github.com/Koenkk/zigbee2mqtt/issues/31503",
+    source_location = "Original issue body, Database entry, endpoint 1 manuSpecificLumi attribute 247",
+    retrieved_on = "2026-12-12", attribute = 0x00F7,
     -- Attribute value only; outer ZCL metadata not available.
     hex = "05 21 09 00 0A 21 F8 F9 0C 20 0A 0D 23 15 00 00 00 13 20 00 17 21 06 0B 18 20 64 1A 21 30 0B 1C 10 00 65 20 05", length = 37,
   },
@@ -69,10 +71,18 @@ return {
     hex = "1C 5F 11 22 04 86 16 01", length = 8,
   },
   {
-    id = "synthetic-default-response", kind = "zcl", evidence = "synthetic",
+    -- A successful Default Response is unexpected for an ordinary Write Attributes.
+    id = "synthetic-default-response-unexpected-success", kind = "zcl", evidence = "synthetic",
     endpoint = 1, cluster = 0xFCC0,
     command = 0x0B, sequence = 0x22, manufacturer = 0x115F, direction = "server_to_client",
-    hex = "0C 5F 11 22 0B 02 00", length = 7,
+    hex = "1C 5F 11 22 0B 02 00", length = 7,
+  },
+  {
+    -- Example error response: MALFORMED_COMMAND (0x80), not a device capture.
+    id = "synthetic-default-response-error", kind = "zcl", evidence = "synthetic",
+    endpoint = 1, cluster = 0xFCC0,
+    command = 0x0B, sequence = 0x22, manufacturer = 0x115F, direction = "server_to_client",
+    hex = "1C 5F 11 22 0B 02 80", length = 7,
   },
   {
     id = "synthetic-analog-input-report", kind = "zcl", evidence = "synthetic",
