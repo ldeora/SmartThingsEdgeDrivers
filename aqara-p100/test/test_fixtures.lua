@@ -1,3 +1,4 @@
+-- Run from aqara-p100/, or use bash aqara-p100/test/check.sh from the repository root.
 local t = require "test.support"
 local fixtures = require "test.fixtures.zigbee"
 local by_id, cases = {}, {}
@@ -16,7 +17,9 @@ for _, fixture in ipairs(fixtures) do
   add(fixture.id .. " metadata and bytes", function()
     assert(fixture.evidence == "external" or fixture.evidence == "synthetic")
     if fixture.evidence == "external" then
-      assert(type(fixture.source) == "string" and fixture.source:match("^https://"))
+      assert(type(fixture.source) == "string" and fixture.source:match("^https://"), "external source required")
+      assert(type(fixture.source_location) == "string" and #fixture.source_location > 0, "external source location required")
+      assert(type(fixture.retrieved_on) == "string" and fixture.retrieved_on:match("^%d%d%d%d%-%d%d%-%d%d$"), "external retrieval date required")
     end
     assert(fixture.endpoint == 1 or fixture.endpoint == 2)
     assert(type(fixture.cluster) == "number")
@@ -25,6 +28,11 @@ for _, fixture in ipairs(fixtures) do
     if fixture.kind == "zcl" then
       local control = bytes:byte(1)
       t.eq(control & 3, 0, "global frame type")
+      t.eq(control & 0xE0, 0, "reserved frame-control bits")
+      assert(fixture.manufacturer == false or
+        (type(fixture.manufacturer) == "number" and fixture.manufacturer % 1 == 0 and
+          fixture.manufacturer >= 0 and fixture.manufacturer <= 0xFFFF),
+        "manufacturer must be false or a UInt16")
       local has_mfg = (control & 4) ~= 0
       t.eq(has_mfg, fixture.manufacturer ~= false, "manufacturer flag")
       local i = 2
@@ -39,6 +47,8 @@ for _, fixture in ipairs(fixtures) do
       assert(#bytes > i + 1, "missing command body")
     else
       t.eq(fixture.kind, "tlv", "kind")
+      t.eq(fixture.endpoint, 1, "TLV endpoint")
+      t.eq(fixture.cluster, 0xFCC0, "TLV cluster")
       t.eq(fixture.attribute, 0x00F7, "attribute")
     end
   end)
@@ -66,5 +76,13 @@ add("reset examples have matching octet-string values", function()
   local b = t.bytes(by_id["synthetic-reset-prefix-no-manufacturer"].hex)
   t.eq(a:sub(6), b:sub(4), "same attribute record")
   t.eq(a:sub(6), t.bytes("F0 FF 41 09 AA 10 05 41 87 01 01 10 00"), "record")
+end)
+add("default response examples distinguish unexpected success and error", function()
+  local success = t.bytes(by_id["synthetic-default-response-unexpected-success"].hex)
+  local failure = t.bytes(by_id["synthetic-default-response-error"].hex)
+  t.eq(success:byte(1) & 0x10, 0x10, "success disables default response")
+  t.eq(failure:byte(1) & 0x10, 0x10, "error disables default response")
+  t.eq(success:sub(5), t.bytes("0B 02 00"), "unexpected success response")
+  t.eq(failure:sub(5), t.bytes("0B 02 80"), "malformed command response")
 end)
 t.run(cases)
