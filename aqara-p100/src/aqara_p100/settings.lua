@@ -17,6 +17,7 @@ M.order = { "deviceMode", "doorWindowType", "sensitivity", "reportInterval",
   "vibrationDetection", "tripleTapDetection" }
 
 -- Only canonical numeric/Boolean values. Preserve is never a wire value.
+-- SmartThings enum strings must be mapped explicitly by the preference adapter.
 -- A valid intent can be queued before applicability is established.
 function M.encode(name, value)
   local d = defs[name]
@@ -25,7 +26,9 @@ function M.encode(name, value)
   if d.dtype == 0x10 then
     if type(value) ~= "boolean" then return nil, "expected Boolean" end
   else
-    if type(value) ~= "number" or value % 1 ~= 0 then return nil, "expected integer" end
+    if type(value) ~= "number" then return nil, "expected integer" end
+    value = math.tointeger(value)
+    if value == nil then return nil, "expected integer" end
     if d.values then
       if not d.values[value] then return nil, "invalid enum" end
     elseif value < d.min or value > d.max then return nil, "out of range" end
