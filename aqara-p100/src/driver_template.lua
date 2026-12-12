@@ -25,7 +25,7 @@ return {
     added = lifecycle.added,
     doConfigure = lifecycle.do_configure,
     infoChanged = lifecycle.info_changed,
-    driver_switched = lifecycle.driver_switched,
+    driverSwitched = lifecycle.driver_switched,
     removed = lifecycle.removed
   },
   -- The generic Zigbee defaults would configure reporting, bind clusters,

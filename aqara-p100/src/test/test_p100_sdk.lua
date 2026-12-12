@@ -1,5 +1,6 @@
 local test = require "integration_test"
 local zigbee_test_utils = require "integration_test.zigbee_test_utils"
+local capabilities = require "st.capabilities"
 local data_types = require "st.zigbee.data_types"
 local buf = require "st.buf"
 local zcl = require "st.zigbee.zcl"
@@ -18,7 +19,9 @@ local profile = {
   components = {
     {
       id = "main",
-      capabilities = {},
+      capabilities = {
+        [capabilities.switch.ID] = { id = capabilities.switch.ID }
+      },
       categories = {}
     }
   }
@@ -65,6 +68,24 @@ local function test_init()
 end
 
 test.set_test_init_function(test_init)
+
+test.register_coroutine_test(
+  "Aqara P100 driverSwitched lifecycle uses the passive override",
+  function()
+    local template = require "driver_template"
+    assert(type(template.lifecycle_handlers.driverSwitched) == "function")
+    assert(template.lifecycle_handlers.driver_switched == nil)
+
+    -- The prior driver's profile deliberately contains a capability. This
+    -- exercises the framework path that would fail in ZigbeeDriver's default
+    -- driverSwitched handler when supported_capabilities is not defined.
+    p100_device:expect_metadata_update({ provisioning_state = "PROVISIONED" })
+    test.socket.device_lifecycle:__queue_receive({ p100_device.id, "driverSwitched" })
+    test.wait_for_events()
+
+    assert(p100_device:get_field(constants.FIELD.PERSISTED) ~= nil)
+  end
+)
 
 local function make_rx(cluster, command, zcl_body, frame_control, manufacturer_code, endpoint)
   local header_bytes = string.char(frame_control)

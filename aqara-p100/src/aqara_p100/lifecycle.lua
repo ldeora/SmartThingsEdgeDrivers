@@ -55,6 +55,10 @@ end
 
 function M.driver_switched(driver, device, event, args)
   M.init(driver, device)
+  -- A driver switch is a local migration boundary. Do not fall through to
+  -- ZigbeeDriver's capability-matching default, which is not appropriate for
+  -- this passive driver skeleton.
+  device:try_update_metadata({ provisioning_state = "PROVISIONED" })
 end
 
 function M.removed(driver, device, event, args)
