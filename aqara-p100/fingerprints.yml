@@ -1,0 +1,6 @@
+zigbeeManufacturer:
+  - id: "Aqara/lumi.vibration.agl002"
+    deviceLabel: Aqara Multi-State Sensor P100
+    manufacturer: Aqara
+    model: lumi.vibration.agl002
+    deviceProfileName: aqara-p100-comprehensive

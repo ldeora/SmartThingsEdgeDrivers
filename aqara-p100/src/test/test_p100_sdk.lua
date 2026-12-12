@@ -1,0 +1,436 @@
+local test = require "integration_test"
+local zigbee_test_utils = require "integration_test.zigbee_test_utils"
+local capabilities = require "st.capabilities"
+local data_types = require "st.zigbee.data_types"
+local buf = require "st.buf"
+local zcl = require "st.zigbee.zcl"
+local report_attr = require "st.zigbee.zcl.global_commands.report_attribute"
+local read_attr_response = require "st.zigbee.zcl.global_commands.read_attribute_response"
+local write_attr_response = require "st.zigbee.zcl.global_commands.write_attribute_response"
+local default_response = require "st.zigbee.zcl.global_commands.default_response"
+
+local constants = require "aqara_p100.constants"
+local settings = require "aqara_p100.settings"
+local diagnostics = require "aqara_p100.diagnostics"
+local zigbee = require "aqara_p100.zigbee"
+
+local profile = {
+  name = "P100 SDK test profile",
+  components = {
+    main = {
+      id = "main",
+      capabilities = {
+        [capabilities.switch.ID] = { id = capabilities.switch.ID }
+      },
+      categories = {}
+    }
+  }
+}
+
+local function make_device()
+  return test.mock_device.build_test_zigbee_device({
+    profile = profile,
+    zigbee_endpoints = {
+      [1] = {
+        id = 1,
+        manufacturer = constants.MANUFACTURER,
+        model = constants.MODEL,
+        server_clusters = constants.CAPTURE_CLUSTERS
+      },
+      [2] = {
+        id = 2,
+        manufacturer = constants.MANUFACTURER,
+        model = constants.MODEL,
+        server_clusters = { 0x000C }
+      }
+    }
+  })
+end
+
+local p100_device
+
+local function incoming_report(device, cluster, records, manufacturer, endpoint)
+  local message = zigbee_test_utils.build_attribute_report(
+    device, cluster, records, manufacturer)
+  if endpoint then message:from_endpoint(endpoint) end
+  -- Mock endpoints advertise these clusters as servers. For an incoming
+  -- server-to-client report, set the ZCL direction bit explicitly; the SDK
+  -- helper's default header leaves it clear.
+  message.body.zcl_header.frame_ctrl:set_direction_client()
+  return message
+end
+
+zigbee_test_utils.prepare_zigbee_env_info()
+
+local function test_init()
+  p100_device = make_device()
+  test.mock_device.add_test_device(p100_device)
+end
+
+test.set_test_init_function(test_init)
+
+local function make_rx(cluster, command, zcl_body, frame_control, manufacturer_code, endpoint)
+  local header_bytes = string.char(frame_control)
+  if frame_control == 0x0C then
+    local code = manufacturer_code or 0
+    header_bytes = header_bytes .. string.char(code & 0xFF, (code >> 8) & 0xFF)
+  end
+  header_bytes = header_bytes .. string.char(0x55, command)
+  local header = zcl.ZclHeader.deserialize(buf.Reader(header_bytes))
+  if frame_control == 0x0C and manufacturer_code == nil then
+    -- Model an SDK object whose manufacturer flag is visible but code is not.
+    header.mfg_code = nil
+  end
+  return {
+    address_header = {
+      src_endpoint = data_types.Uint8(endpoint or 1),
+      cluster = data_types.Uint16(cluster)
+    },
+    body = {
+      zcl_header = header,
+      zcl_body = zcl_body
+    }
+  }
+end
+
+local function check_sdk_parsers_and_handler_registration()
+  local report = report_attr.ReportAttribute.deserialize(
+    buf.Reader("\xF2\x01\x39\x00\x00\x48\x41"))
+  local report_rx = make_rx(0xFCC0, 0x0A, report, 0x0C, 0x115F)
+  local report_meta = assert(zigbee.message_meta(report_rx))
+  assert(report_meta.direction == "server_to_client")
+  assert(report_meta.manufacturer == 0x115F)
+  local normalized_float = zigbee.normalize_attribute(report_meta, 0x0A, report.attr_records[1])
+  assert(normalized_float.attribute == 0x01F2)
+  assert(normalized_float.dtype == 0x39)
+  assert(type(normalized_float.value) == "number")
+  assert(math.abs(normalized_float.value - 12.5) < 0.0001)
+
+  local read = read_attr_response.ReadAttributeResponse.deserialize(
+    buf.Reader("\x16\x01\x00\x20\x05"))
+  local read_rx = make_rx(0xFCC0, 0x01, read, 0x08)
+  local read_meta = assert(zigbee.message_meta(read_rx))
+  assert(read_meta.direction == "server_to_client")
+  assert(read_meta.manufacturer == false)
+  local normalized_read = zigbee.normalize_attribute(read_meta, 0x01, read.attr_records[1])
+  assert(normalized_read.status == 0)
+  assert(normalized_read.attribute == 0x0116)
+  assert(normalized_read.value == 5)
+
+  local write_success = write_attr_response.WriteAttributeResponse.deserialize(buf.Reader("\x00"))
+  local write_rx = make_rx(0xFCC0, 0x04, write_success, 0x08)
+  local normalized_write = assert(zigbee.normalize_response(write_rx))
+  assert(#normalized_write.records == 1)
+  assert(normalized_write.records[1].status == 0)
+  assert(normalized_write.records[1].attribute == nil)
+
+  local write_error = write_attr_response.WriteAttributeResponse.deserialize(
+    buf.Reader("\x84\x16\x01"))
+  local error_rx = make_rx(0xFCC0, 0x04, write_error, 0x08)
+  local normalized_error = assert(zigbee.normalize_response(error_rx))
+  assert(normalized_error.records[1].status == 0x84)
+  assert(normalized_error.records[1].attribute == 0x0116)
+
+  local default = default_response.DefaultResponse.deserialize(buf.Reader("\x02\x00"))
+  local default_rx = make_rx(0xFCC0, 0x0B, default, 0x08)
+  local normalized_default = assert(zigbee.normalize_response(default_rx))
+  assert(normalized_default.original_command == 0x02)
+  assert(normalized_default.status == 0)
+
+  local missing_code = make_rx(0xFCC0, 0x04, write_success, 0x0C)
+  local missing_meta = zigbee.message_meta(missing_code)
+  assert(missing_meta.manufacturer == nil)
+  assert(missing_meta.manufacturer_flag == true)
+  local wrong_code = make_rx(0xFCC0, 0x04, write_success, 0x0C, 0x1234)
+  assert(zigbee.message_meta(wrong_code).manufacturer == 0x1234)
+
+  -- Sequence equality is diagnostic evidence only; it is not assumed to be
+  -- the transaction identity until a real hub/P100 capture proves the echo.
+  local sequence_diagnostics = diagnostics.new()
+  diagnostics.observe_response(sequence_diagnostics, {
+    command = 0x04, sequence = 0x77, manufacturer = 0x115F
+  }, "acknowledged", { seq = 0x00 })
+  local sequence_summary = diagnostics.summary(sequence_diagnostics).last_response
+  assert(sequence_summary.response_sequence == 0x77)
+  assert(sequence_summary.request_sequence_hint == 0x00)
+  assert(sequence_summary.sequence_hint_match == false)
+
+  local template = require "driver_template"
+  for _, cluster in ipairs(constants.CAPTURE_CLUSTERS) do
+    for _, command in ipairs(constants.GLOBAL_COMMANDS) do
+      assert(type(template.zigbee_handlers.global[cluster][command]) == "function",
+        string.format("missing global handler %04X/%02X", cluster, command))
+    end
+  end
+end
+
+test.register_coroutine_test(
+  "Aqara P100 Step C SDK dispatch, lifecycle, parsing, diagnostics and message builders",
+  function()
+    local template = require "driver_template"
+
+    -- Exercise the real framework dispatch path with a capability-bearing
+    -- profile retained from a prior driver. This must use our override, not
+    -- ZigbeeDriver's capability-matching default.
+    p100_device:expect_metadata_update({ provisioning_state = "PROVISIONED" })
+    test.socket.device_lifecycle:__queue_receive({ p100_device.id, "driverSwitched" })
+    test.wait_for_events()
+    assert(p100_device:get_field(constants.FIELD.PERSISTED) ~= nil)
+    assert(p100_device.profile.components.main.capabilities[capabilities.switch.ID] ~= nil)
+
+    -- Exercise the remaining local lifecycle handlers directly; added is
+    -- passive and doConfigure is local-only.
+    template.lifecycle_handlers.added(nil, p100_device)
+    local original_update = p100_device.try_update_metadata
+    local metadata_update
+    p100_device.try_update_metadata = function(self, metadata)
+      metadata_update = metadata
+    end
+    template.lifecycle_handlers.doConfigure(nil, p100_device)
+    p100_device.try_update_metadata = original_update
+    assert(metadata_update and metadata_update.provisioning_state == "PROVISIONED")
+
+    local contact_report = {
+      { 0x0000, data_types.Boolean.ID, false }
+    }
+    test.socket.zigbee:__queue_receive({
+      p100_device.id,
+      incoming_report(p100_device, 0x0006, contact_report)
+    })
+    test.wait_for_events()
+    local saved = p100_device:get_field(constants.FIELD.PERSISTED)
+    local summary = diagnostics.summary(saved.diagnostics)
+    assert(summary.last_message.cluster == 0x0006)
+    assert(summary.last_record.attribute == 0x0000)
+    assert(summary.last_message.direction == "server_to_client")
+    assert(summary.last_message.manufacturer_flag_known == true)
+    assert(summary.last_message.manufacturer_flag == false)
+    assert(summary.last_record.classification == "contact",
+      string.format("classification=%s reason=%s dtype=%s value=%s",
+        tostring(summary.last_record.classification),
+        tostring(summary.last_record.reason),
+        tostring(summary.last_record.data_type),
+        tostring(summary.last_record.value)))
+    assert(saved.engine.mode.mode == 3)
+    assert(summary.last_application_event.kind == "contact")
+    assert(summary.last_application_event.value == "closed")
+
+    local telemetry_payload = "\x17\x21\x06\x0B\x18\x20\x64"
+    local telemetry_report = {
+      { 0x00F7, data_types.OctetString.ID, telemetry_payload },
+      { 0x010C, data_types.Uint8.ID, 5 },
+      { 0x01ED, data_types.Boolean.ID, false }
+    }
+    test.socket.zigbee:__queue_receive({
+      p100_device.id,
+      incoming_report(p100_device, 0xFCC0,
+        telemetry_report, constants.MANUFACTURER_CODE)
+    })
+    test.wait_for_events()
+    saved = p100_device:get_field(constants.FIELD.PERSISTED)
+    summary = diagnostics.summary(saved.diagnostics)
+    assert(summary.last_message.manufacturer_code == constants.MANUFACTURER_CODE)
+    assert(summary.last_telemetry.status == "complete")
+    assert(summary.last_telemetry.percent == 100)
+    assert(summary.last_telemetry.millivolts == 2822)
+    assert(saved.engine.config.entries.sensitivity.observed_value == 5)
+    assert(saved.engine.config.entries.movementDetection.observed_value == false)
+
+    local prevent_leave = {
+      { 0x00FC, data_types.Boolean.ID, false }
+    }
+    test.socket.zigbee:__queue_receive({
+      p100_device.id,
+      incoming_report(p100_device, 0xFCC0,
+        prevent_leave, constants.MANUFACTURER_CODE)
+    })
+    test.wait_for_events()
+    saved = p100_device:get_field(constants.FIELD.PERSISTED)
+    assert(saved.diagnostics.record_counts["FCC0/00FC"] == 1)
+
+    local action_report = {
+      { 0x0055, data_types.Uint16.ID, 2 }
+    }
+    test.socket.zigbee:__queue_receive({
+      p100_device.id,
+      incoming_report(p100_device, 0x0101, action_report)
+    })
+    test.wait_for_events()
+    saved = p100_device:get_field(constants.FIELD.PERSISTED)
+    assert(saved.diagnostics.last_record.cluster == 0x0101)
+    assert(saved.diagnostics.last_record.classification == "action")
+    local action_summary = diagnostics.summary(saved.diagnostics)
+    assert(action_summary.last_application_event.kind == "action")
+    assert(action_summary.last_application_event.value == "vibration")
+
+    local analog_report = incoming_report(p100_device, 0x000C,
+      { { 0x0055, data_types.Uint16.ID, 123 } }, nil, 2)
+    test.socket.zigbee:__queue_receive({ p100_device.id, analog_report })
+    test.wait_for_events()
+    saved = p100_device:get_field(constants.FIELD.PERSISTED)
+    assert(saved.diagnostics.last_record.endpoint == 2)
+    assert(saved.diagnostics.last_record.cluster == 0x000C)
+    assert(saved.diagnostics.last_record.classification == "ignored")
+
+    local reset_report = {
+      { 0xFFF0, data_types.OctetString.ID,
+        "\xAA\x10\x05\x41\x87\x01\x01\x10\x00" }
+    }
+    test.socket.zigbee:__queue_receive({
+      p100_device.id,
+      incoming_report(p100_device, 0x0000, reset_report)
+    })
+    test.wait_for_events()
+    saved = p100_device:get_field(constants.FIELD.PERSISTED)
+    assert(saved.diagnostics.reset_request_count == 1)
+
+    local firmware_report = {
+      { 0x0001, data_types.Uint8.ID, 21 },
+      { 0x0002, data_types.Uint8.ID, 3 },
+      { 0x0003, data_types.Uint8.ID, 1 },
+      { 0x0004, data_types.CharString.ID, "Aqara" },
+      { 0x0005, data_types.CharString.ID, constants.MODEL },
+      { 0x0006, data_types.CharString.ID, "20260206" },
+      { 0x4000, data_types.CharString.ID, "0.0.0_0024" }
+    }
+    test.socket.zigbee:__queue_receive({
+      p100_device.id,
+      incoming_report(p100_device, 0x0000, firmware_report)
+    })
+    test.wait_for_events()
+    saved = p100_device:get_field(constants.FIELD.PERSISTED)
+    local firmware = diagnostics.summary(saved.diagnostics).firmware
+    assert(firmware.application_version == 21)
+    assert(firmware.stack_version == 3)
+    assert(firmware.hardware_version == 1)
+    assert(firmware.manufacturer_name == "Aqara")
+    assert(firmware.model_identifier == constants.MODEL)
+    assert(firmware.date_code == "20260206")
+    assert(firmware.software_build_id == "0.0.0_0024")
+
+    local template = require "driver_template"
+    local read = read_attr_response.ReadAttributeResponse.deserialize(
+      buf.Reader("\x16\x01\x00\x20\x05"))
+    local read_rx = make_rx(0xFCC0, 0x01, read, 0x08)
+    template.zigbee_handlers.global[0xFCC0][0x01](nil, p100_device, read_rx)
+    test.wait_for_events()
+    saved = p100_device:get_field(constants.FIELD.PERSISTED)
+    assert(saved.diagnostics.last_record.attribute == 0x0116)
+    assert(saved.diagnostics.last_record.classification == "setting")
+    assert(saved.engine.config.entries.deviceMode.observed_value == 5)
+
+    -- A malformed SDK record without an explicit ZCL status must not be
+    -- normalized as a successful read or overwrite the observed setting.
+    local missing_status_rx = make_rx(0xFCC0, 0x01, {
+      attr_records = {
+        {
+          attr_id = data_types.Uint16(0x0116),
+          data_type = data_types.Uint8.ID,
+          data = data_types.Uint8(3)
+        }
+      }
+    }, 0x08)
+    template.zigbee_handlers.global[0xFCC0][0x01](nil, p100_device, missing_status_rx)
+    test.wait_for_events()
+    saved = p100_device:get_field(constants.FIELD.PERSISTED)
+    assert(saved.diagnostics.last_record.status == nil)
+    assert(saved.diagnostics.last_record.classification == "ignored")
+    assert(saved.diagnostics.last_record.reason == "read not successful")
+    assert(saved.engine.config.entries.deviceMode.observed_value == 5)
+
+    local read_error = read_attr_response.ReadAttributeResponse.deserialize(
+      buf.Reader("\x16\x01\x86"))
+    local read_error_rx = make_rx(0xFCC0, 0x01, read_error, 0x08)
+    template.zigbee_handlers.global[0xFCC0][0x01](nil, p100_device, read_error_rx)
+    test.wait_for_events()
+    saved = p100_device:get_field(constants.FIELD.PERSISTED)
+    assert(saved.diagnostics.last_record.attribute == 0x0116)
+    assert(saved.diagnostics.last_record.status == 0x86)
+    assert(saved.diagnostics.last_record.data_type == nil)
+    assert(saved.diagnostics.last_record.classification == "ignored")
+
+    local write = write_attr_response.WriteAttributeResponse.deserialize(buf.Reader("\x00"))
+    local write_rx = make_rx(0xFCC0, 0x04, write, 0x08)
+    template.zigbee_handlers.global[0xFCC0][0x04](nil, p100_device, write_rx)
+    test.wait_for_events()
+    saved = p100_device:get_field(constants.FIELD.PERSISTED)
+    assert(saved.diagnostics.last_response.command == 0x04)
+    assert(saved.diagnostics.last_response.result == "unmatched")
+    assert(saved.diagnostics.last_response.manufacturer_unflagged == true)
+    assert(saved.diagnostics.last_response.response_sequence == 0x55)
+    assert(saved.diagnostics.last_response.request_sequence_hint == nil)
+
+    local default = default_response.DefaultResponse.deserialize(buf.Reader("\x02\x00"))
+    local default_rx = make_rx(0xFCC0, 0x0B, default, 0x08)
+    template.zigbee_handlers.global[0xFCC0][0x0B](nil, p100_device, default_rx)
+    test.wait_for_events()
+    saved = p100_device:get_field(constants.FIELD.PERSISTED)
+    assert(saved.diagnostics.last_response.command == 0x0B)
+    assert(saved.diagnostics.last_response.result == "unmatched")
+
+    check_sdk_parsers_and_handler_registration()
+
+    local item = assert(settings.encode("deviceMode", 5))
+    local forged = {
+      name = "deviceMode", value = 5, endpoint = 1, cluster = 0xFCC0,
+      manufacturer = 0x115F, attr = 0x9999, dtype = 0x20
+    }
+    assert(zigbee.build_write(p100_device, forged) == nil)
+
+    local message = assert(zigbee.build_write(p100_device, item))
+    assert(message.address_header.cluster.value == 0xFCC0)
+    assert(message.address_header.dest_endpoint.value == 1)
+    local body = message.body.zcl_body or message.body
+    local header = message.body.zcl_header
+    assert(header.frame_ctrl:is_mfg_specific_set())
+    assert(header.frame_ctrl.value == 0x04)
+    assert(header.mfg_code.value == 0x115F)
+    assert(header.cmd.value == 0x02)
+    assert(#body.attr_records == 1)
+    assert(body.attr_records[1].attr_id.value == 0x0116)
+    assert(body.attr_records[1].data_type.value == 0x20)
+    assert(body.attr_records[1].data.value == 5)
+    assert(type(zigbee.sequence(message)) == "number")
+    assert(message:get_length() > 0)
+    assert(#message:get_fields() > 0)
+    assert(type(message:pretty_print()) == "string")
+    test.socket.zigbee:__expect_send({ p100_device.id, message })
+    p100_device:send(message)
+    test.wait_for_events()
+
+    local read_message = assert(zigbee.build_read(
+      p100_device, 0xFCC0, 0x0116, constants.MANUFACTURER_CODE, 1))
+    local read_header = read_message.body.zcl_header
+    local read_body = read_message.body.zcl_body or read_message.body
+    assert(read_message.address_header.cluster.value == 0xFCC0)
+    assert(read_message.address_header.dest_endpoint.value == 1)
+    assert(read_header.frame_ctrl:is_mfg_specific_set())
+    assert(read_header.frame_ctrl.value == 0x04)
+    assert(read_header.mfg_code.value == 0x115F)
+    assert(read_header.cmd.value == 0x00)
+    assert(read_body.attr_ids[1].value == 0x0116)
+    test.socket.zigbee:__expect_send({ p100_device.id, read_message })
+    p100_device:send(read_message)
+    test.wait_for_events()
+
+    local bool_item = assert(settings.encode("movementDetection", false))
+    local bool_message = assert(zigbee.build_write(p100_device, bool_item))
+    local bool_body = bool_message.body.zcl_body or bool_message.body
+    assert(bool_body.attr_records[1].data_type.value == 0x10)
+    assert(bool_body.attr_records[1].data.value == false)
+    test.socket.zigbee:__expect_send({ p100_device.id, bool_message })
+    p100_device:send(bool_message)
+    test.wait_for_events()
+
+    local interval_item = assert(settings.encode("reportInterval", 300))
+    local interval_message = assert(zigbee.build_write(p100_device, interval_item))
+    local interval_body = interval_message.body.zcl_body or interval_message.body
+    assert(interval_body.attr_records[1].data_type.value == 0x23)
+    assert(interval_body.attr_records[1].data.value == 300)
+    test.socket.zigbee:__expect_send({ p100_device.id, interval_message })
+    p100_device:send(interval_message)
+    test.wait_for_events()
+  end
+)
+
+test.run_registered_tests()

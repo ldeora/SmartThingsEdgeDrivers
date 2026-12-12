@@ -30,3 +30,68 @@ jobs:
           lua5.3 -v 2>&1 | grep -E '^Lua 5\.3\.6([[:space:]]|$)'
       - name: Syntax and fixture checks
         run: bash aqara-p100/test/check.sh
+
+  sdk-integration:
+    needs: lua-fixtures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Lua 5.3
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends lua5.3 liblua5.3-dev luarocks
+          lua5.3 -v 2>&1 | grep -E '^Lua 5\.3\.6([[:space:]]|$)'
+      - name: Download and verify official SmartThings Edge Lua libraries
+        env:
+          SDK_URL: https://github.com/SmartThingsCommunity/SmartThingsEdgeDrivers/releases/download/apiv22_63/lua_libs-api_v22_63X.tar.gz
+          SDK_SHA256: ee99e8a0dbad5589860683b87bdd0a53ba46d70468d8d601d9e1a02fba6ff27d
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/lua_libs-api_v22_63X.tar.gz"
+          sdk_dir="$RUNNER_TEMP/smartthings-edge-sdk"
+          curl --fail --location --retry 3 --retry-all-errors "$SDK_URL" -o "$archive"
+          echo "$SDK_SHA256  $archive" | sha256sum --check -
+          mkdir -p "$sdk_dir"
+          tar -xzf "$archive" -C "$sdk_dir"
+          integration_init="$(find "$sdk_dir" -type f -path '*/integration_test/init.lua' -print -quit)"
+          if [[ -z "$integration_init" ]]; then
+            integration_init="$(find "$sdk_dir" -type f -name 'integration_test.lua' -print -quit)"
+          fi
+          if [[ -z "$integration_init" ]]; then
+            echo "Pinned SDK archive does not contain integration_test" >&2
+            find "$sdk_dir" -maxdepth 3 -type f | head -100 >&2
+            exit 1
+          fi
+          if [[ "$integration_init" == */integration_test/init.lua ]]; then
+            sdk_root="${integration_init%/integration_test/init.lua}"
+          else
+            sdk_root="$(dirname "$integration_init")"
+          fi
+          test -d "$sdk_root/st"
+          eval "$(luarocks path --bin)"
+          echo "SDK_ROOT=$sdk_root" >> "$GITHUB_ENV"
+          echo "LUA_PATH=$GITHUB_WORKSPACE/aqara-p100/src/?.lua;$GITHUB_WORKSPACE/aqara-p100/src/?/init.lua;$sdk_root/?.lua;$sdk_root/?/init.lua;$LUA_PATH" >> "$GITHUB_ENV"
+          echo "LUA_CPATH=$LUA_CPATH" >> "$GITHUB_ENV"
+      - name: Run SmartThings SDK integration tests
+        working-directory: aqara-p100/src
+        run: |
+          set -euo pipefail
+          test_log="$RUNNER_TEMP/p100-sdk-integration.log"
+          lua5.3 test/test_p100_sdk.lua >"$test_log" 2>&1 || {
+            cat "$test_log"
+            exit 1
+          }
+          cat "$test_log"
+          summary="$(grep -E "Passed [0-9]+ of [0-9]+ tests" "$test_log" | tail -1 || true)"
+          if [[ -z "$summary" ]]; then
+            echo "SDK integration runner did not report a test summary" >&2
+            exit 1
+          fi
+          read -r passed total < <(sed -E 's/^Passed ([0-9]+) of ([0-9]+) tests$/\1 \2/' <<<"$summary")
+          if (( total == 0 || passed != total )); then
+            echo "SDK integration failures: $summary" >&2
+            exit 1
+          fi
