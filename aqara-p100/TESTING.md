@@ -2,7 +2,7 @@
 
 ## WP1a baseline and current test suites
 
-Current specification: v0.1.3 (external-alpha amendment). Original v0.1.2
+Current specification: v0.1.4 (Step C SDK adapter baseline). Original v0.1.2
 baseline merged in PR #324 (commit `e40d9664c7d13b6f298cd31373111bb563e789f1`);
 WP1a foundation merged in #325. The offline protocol modules added for the
 external alpha are not yet a packageable driver or a WP1 hardware result.
@@ -109,11 +109,11 @@ Coverage includes:
   records, plus DefaultResponse.
 - Actual SDK Float32 decoding to a plain Lua number and OctetString telemetry
   delivery to the P100 TLV decoder.
-- Manufacturer-specific write construction through
-  cluster_base.write_manufacturer_specific_attribute, endpoint 1, manufacturer
-  code 0x115F, ZCL command 0x02, wire type/value, message field/length/
-  pretty-print checks and the official test-only device:send path. The
-  production helper constructs only; Step C production code sends nothing.
+- Manufacturer-specific read/write construction through the official
+  cluster_base helpers, endpoint 1, manufacturer code 0x115F, ZCL command IDs,
+  wire types/values, message field/length/pretty-print checks and the official
+  test-only device:send path. The production helper constructs only; Step C
+  production code sends nothing.
 - Passive lifecycle behavior: added/doConfigure and incoming reports produce
   no Zigbee sends. doConfigure only marks local provisioning complete.
 - Basic application/stack/hardware version, manufacturer/model, date code
@@ -133,8 +133,10 @@ public message documentation describes serialize as a common interface, the
 returned runtime object does not expose a :serialize() method. The integration
 test therefore verifies the official device:send path and message fields/
 length, not a local serializer or a byte-for-byte serialization round trip.
-The Step C CI job must finish green before its SDK test results are treated as
-verified. It does not exercise a physical hub or P100.
+The CI wrapper parses the integration_test runner's final Passed N of N
+tests summary and fails closed; the SDK Lua runner can otherwise exit zero
+while reporting failed cases. The Step C CI job must finish green before its
+SDK test results are treated as verified. It does not exercise a physical hub or P100.
 
 ## Hardware qualification
 
