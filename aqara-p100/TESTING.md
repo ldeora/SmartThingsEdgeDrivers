@@ -111,8 +111,9 @@ Coverage includes:
   delivery to the P100 TLV decoder.
 - Manufacturer-specific write construction through
   cluster_base.write_manufacturer_specific_attribute, endpoint 1, manufacturer
-  code 0x115F, ZCL command 0x02, wire type/value and SDK serialize/deserialize
-  round trip. The helper constructs only; no message is sent.
+  code 0x115F, ZCL command 0x02, wire type/value, message field/length/
+  pretty-print checks and the official test-only device:send path. The
+  production helper constructs only; Step C production code sends nothing.
 - Passive lifecycle behavior: added/doConfigure and incoming reports produce
   no Zigbee sends. doConfigure only marks local provisioning complete.
 - Basic application/stack/hardware version, manufacturer/model, date code
@@ -126,8 +127,14 @@ aqara-p100-comprehensive profile, which is not yet created. No production
 profile YAML, capability definitions, preferences, app events, mode-confirm
 command or complete package exists at this stage; those are Step D work.
 
-The Step C CI job has been added but must finish green before its SDK test
-results are treated as verified. It does not exercise a physical hub or P100.
+The pinned APIv22 runtime's cluster_base builder returns a sendable ZCL
+message object exposing get_fields, get_length and pretty_print. Although the
+public message documentation describes serialize as a common interface, the
+returned runtime object does not expose a :serialize() method. The integration
+test therefore verifies the official device:send path and message fields/
+length, not a local serializer or a byte-for-byte serialization round trip.
+The Step C CI job must finish green before its SDK test results are treated as
+verified. It does not exercise a physical hub or P100.
 
 ## Hardware qualification
 
