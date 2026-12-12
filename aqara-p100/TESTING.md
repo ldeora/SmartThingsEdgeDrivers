@@ -144,8 +144,8 @@ test therefore verifies the official device:send path and message fields/
 length, not a local serializer or a byte-for-byte serialization round trip.
 The CI wrapper parses the integration_test runner's final Passed N of N
 tests summary and fails closed; the SDK Lua runner can otherwise exit zero
-while reporting failed cases. The pinned SDK CI run 49032727781 passed both
-lua-fixtures and sdk-integration on commit a169daa, so the SDK test results
+while reporting failed cases. The pinned SDK CI run 49034224387 passed both
+lua-fixtures and sdk-integration on commit f9405f0, so the SDK test results
 are verified against the recorded artifact. It does not exercise a physical hub or P100.
 
 ## Hardware qualification

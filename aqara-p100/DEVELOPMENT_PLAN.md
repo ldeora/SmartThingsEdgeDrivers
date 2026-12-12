@@ -10,8 +10,8 @@ WP0 (#324), WP1a (#325) and WP2 pure behavior/transactions (#327) are
 complete as reviewed baselines. Step C now has a real Edge SDK adapter,
 passive driver skeleton, exact manufacturer/model fingerprint and a CI job
 pinned to the official APIv22 library artifact. Its SDK and diagnostic test
-paths pass CI run 49032727781 on commit a169daa; the documentation-link
-workflow (run 49032727757) also passes. The driverSwitched review correction
+paths pass CI run 49034224387 on commit f9405f0; the documentation-link
+workflow (run 49034218279) also passes. The driverSwitched review correction
 is included; independent re-review remains pending. No hub or P100 hardware
 qualification is claimed.
 
@@ -141,9 +141,9 @@ artifact, then runs the official integration-test framework against report
 dispatch (including a framework-delivered driverSwitched event with a
 capability-bearing prior profile), response-body parsing, Float32 and
 octet-string representations, manufacturer-specific read/write message
-construction and test-only send, endpoint-2 capture and passive no-radio-send
-behavior. CI run 49032727781 passed both lua-fixtures and sdk-integration on
-commit a169daa; the separate documentation-link workflow (run 49032727757)
+construction and test-only send, endpoint-2 capture, response-sequence
+diagnostics and passive no-radio-send behavior. CI run 49034224387 passed both lua-fixtures and sdk-integration on
+commit f9405f0; the separate documentation-link workflow (run 49034218279)
 also passed. Independent re-review remains pending. The current
 fingerprint references the planned comprehensive profile; no profile YAML,
 capability definitions, preferences, app events or packageable alpha are
