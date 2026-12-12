@@ -106,7 +106,7 @@ No SDK serialization, capability emission or physical behavior is tested here.
 
 ## External alpha step B — pure behavior and transactions
 
-`test/test_engine.lua` adds 28 cases to the existing 19 fixture and 21
+`test/test_engine.lua` adds 29 cases to the existing 19 fixture and 21
 protocol cases. The pure modules consume explicitly decoded records, not
 SDK data structures, and emit semantic descriptors, not SmartThings events.
 The record adapter must supply endpoint, cluster, command, direction,
