@@ -61,10 +61,8 @@ test.set_test_init_function(test_init)
 test.register_coroutine_test(
   "passive lifecycle and global contact report dispatch",
   function()
-    test.socket.device_lifecycle:__queue_receive({ p100_device.id, "added" })
-    test.wait_for_events()
-    test.socket.device_lifecycle:__queue_receive({ p100_device.id, "doConfigure" })
     p100_device:expect_metadata_update({ provisioning_state = "PROVISIONED" })
+    test.socket.device_lifecycle:__queue_receive({ p100_device.id, "added" })
     test.wait_for_events()
 
     local attr_report = {
