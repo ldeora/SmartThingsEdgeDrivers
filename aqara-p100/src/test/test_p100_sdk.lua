@@ -17,7 +17,7 @@ local zigbee = require "aqara_p100.zigbee"
 local profile = {
   name = "P100 SDK test profile",
   components = {
-    {
+    main = {
       id = "main",
       capabilities = {
         [capabilities.switch.ID] = { id = capabilities.switch.ID }
@@ -84,6 +84,7 @@ test.register_coroutine_test(
     test.wait_for_events()
 
     assert(p100_device:get_field(constants.FIELD.PERSISTED) ~= nil)
+    assert(p100_device.profile.components.main.capabilities[capabilities.switch.ID] ~= nil)
   end
 )
 
