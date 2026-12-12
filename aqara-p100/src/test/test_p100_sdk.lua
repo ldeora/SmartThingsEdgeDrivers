@@ -69,25 +69,6 @@ end
 
 test.set_test_init_function(test_init)
 
-test.register_coroutine_test(
-  "Aqara P100 driverSwitched lifecycle uses the passive override",
-  function()
-    local template = require "driver_template"
-    assert(type(template.lifecycle_handlers.driverSwitched) == "function")
-    assert(template.lifecycle_handlers.driver_switched == nil)
-
-    -- The prior driver's profile deliberately contains a capability. This
-    -- exercises the framework path that would fail in ZigbeeDriver's default
-    -- driverSwitched handler when supported_capabilities is not defined.
-    p100_device:expect_metadata_update({ provisioning_state = "PROVISIONED" })
-    test.socket.device_lifecycle:__queue_receive({ p100_device.id, "driverSwitched" })
-    test.wait_for_events()
-
-    assert(p100_device:get_field(constants.FIELD.PERSISTED) ~= nil)
-    assert(p100_device.profile.components.main.capabilities[capabilities.switch.ID] ~= nil)
-  end
-)
-
 local function make_rx(cluster, command, zcl_body, frame_control, manufacturer_code, endpoint)
   local header_bytes = string.char(frame_control)
   if frame_control == 0x0C then
@@ -173,11 +154,21 @@ local function check_sdk_parsers_and_handler_registration()
 end
 
 test.register_coroutine_test(
-  "Aqara P100 Step C SDK dispatch, parsing, diagnostics and message builders",
+  "Aqara P100 Step C SDK dispatch, lifecycle, parsing, diagnostics and message builders",
   function()
-    -- Exercise the registered lifecycle handlers directly. The harness has
-    -- already delivered init; added is passive and doConfigure is local-only.
     local template = require "driver_template"
+
+    -- Exercise the real framework dispatch path with a capability-bearing
+    -- profile retained from a prior driver. This must use our override, not
+    -- ZigbeeDriver's capability-matching default.
+    p100_device:expect_metadata_update({ provisioning_state = "PROVISIONED" })
+    test.socket.device_lifecycle:__queue_receive({ p100_device.id, "driverSwitched" })
+    test.wait_for_events()
+    assert(p100_device:get_field(constants.FIELD.PERSISTED) ~= nil)
+    assert(p100_device.profile.components.main.capabilities[capabilities.switch.ID] ~= nil)
+
+    -- Exercise the remaining local lifecycle handlers directly; added is
+    -- passive and doConfigure is local-only.
     template.lifecycle_handlers.added(nil, p100_device)
     local original_update = p100_device.try_update_metadata
     local metadata_update
