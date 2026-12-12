@@ -6,7 +6,7 @@ function M.new()
 end
 function M.begin_change(s, value, revision)
   assert((value==nil or valid(value)) and type(revision) == "number")
-  s.mode, s.observed, s.conflict = nil, nil, false
+  s.mode, s.observed, s.conflict, s.contrary_report = nil, nil, false, nil
   s.source = "transition"
   s.transition = {value=value,revision=revision,resolved=false}
 end
@@ -21,7 +21,7 @@ function M.declare(s, value)
   if value ~= nil and not valid(value) then return false, "invalid mode" end
   if s.transition and not s.transition.resolved then return false, "mode change pending" end
   -- Explicit recommissioning invalidates earlier provisional observations.
-  s.transition, s.conflict, s.observed = nil, false, nil
+  s.transition, s.conflict, s.observed, s.contrary_report = nil, false, nil, nil
   s.mode, s.source = value, value and "user-declared" or "unknown"
   return true
 end
@@ -42,6 +42,14 @@ function M.consume(s, obs)
   -- recommissioning is required. Old reports cannot prove a new active mode.
   if s.transition or s.conflict then return false end
   if not obs.mode then return obs.provisional == true end
+  -- A live contrary event is not proof that an explicit declaration is wrong.
+  -- Keep the selected mode usable; retain a diagnostic, suppress only that event.
+  if s.source == "user-declared" and obs.mode ~= s.mode then
+    if obs.report then
+      s.contrary_report = {mode=obs.mode, kind=obs.kind}
+    end
+    return false
+  end
   if obs.infer then
     if (s.mode and s.mode ~= obs.mode) or (s.observed and s.observed ~= obs.mode) then
       conflict(s); return false
