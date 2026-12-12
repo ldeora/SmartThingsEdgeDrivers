@@ -77,4 +77,22 @@ jobs:
           echo "LUA_CPATH=$LUA_CPATH" >> "$GITHUB_ENV"
       - name: Run SmartThings SDK integration tests
         working-directory: aqara-p100/src
-        run: lua5.3 test/test_p100_sdk.lua
+        run: |
+          set -euo pipefail
+          test_log="$RUNNER_TEMP/p100-sdk-integration.log"
+          lua5.3 test/test_p100_sdk.lua >"$test_log" 2>&1 || {
+            cat "$test_log"
+            exit 1
+          }
+          cat "$test_log"
+          summary="$(grep -E '^Passed [0-9]+ of [0-9]+ tests
+ "$test_log" | tail -1 || true)"
+          if [[ -z "$summary" ]]; then
+            echo "SDK integration runner did not report a test summary" >&2
+            exit 1
+          fi
+          read -r passed total < <(sed -E 's/^Passed ([0-9]+) of ([0-9]+) tests$/\1 \2/' <<<"$summary")
+          if (( total == 0 || passed != total )); then
+            echo "SDK integration failures: $summary" >&2
+            exit 1
+          fi
