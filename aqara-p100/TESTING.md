@@ -3,8 +3,8 @@
 ## WP1a: minimal test foundation
 
 Baseline: technical specification v0.1.2, merged in PR #324 (commit
-`e40d9664c7d13b6f298cd31373111bb563e789f1`). No driver exists in this
-work package. These checks are a foundation, not a WP1 hardware result.
+`e40d9664c7d13b6f298cd31373111bb563e789f1`). The original WP1a foundation was merged in #325. The offline protocol modules
+added for the external alpha are not yet a packageable driver or a WP1 hardware result.
 
 From the repository root:
 
@@ -76,8 +76,9 @@ The SDK is not vendored, pinned or executed by this initial foundation.
 Pure Lua tests must not be presented as SDK or hub qualification.
 
 WP1a is intentionally small. Real handler/fixture tests follow in WP1,
-production protocol tests in WP2. O12 source pinning and the 48-hour
-feasibility gate remain mandatory before WP2. O13 is only partially
+production protocol tests in WP2. Implementation-relevant O12 provenance is mandatory before external alpha
+distribution; the 48-hour feasibility gate is mandatory before public release,
+not before offline implementation (see DEVELOPMENT_PLAN.md). O13 is only partially
 addressed until the diagnostic and SDK test paths are exercised.
 
 ## Hardware qualification
@@ -86,3 +87,12 @@ The authoritative acceptance matrix and gates are in
 [TECHNICAL_DOCUMENTATION.md](TECHNICAL_DOCUMENTATION.md), sections 10–14.
 No H01–H32 result is recorded as passed here. Record PASS, FAIL, BLOCKED
 or NOT APPLICABLE with supporting evidence, not assumed results.
+
+## External alpha step A — pure protocol checks
+
+The same runner now executes `test/test_protocol.lua`: complete published TLV,
+malformed/unsupported/truncated payloads, null and conflicting duplicate tags,
+exact battery fields, integer and Boolean configuration types, all nine wire
+attribute contracts and mode applicability. Parser resource cap is 512 bytes;
+wide integers and floats are retained as raw bytes unless explicitly decoded.
+No SDK serialization, capability emission or physical behavior is tested here.
