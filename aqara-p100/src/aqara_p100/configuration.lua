@@ -63,7 +63,9 @@ local function settle(s,tx,err,terminal)
   local e=s.durable.entries[tx.name]
   if e and e.revision==tx.revision then
     e.last_error=err
-    if err and (terminal or e.attempts>=M.MAX_ATTEMPTS) then e.failed=err end
+    if err and e.verified_revision~=e.revision and (terminal or e.attempts>=M.MAX_ATTEMPTS) then
+      e.failed=err
+    end
   end
   s.outstanding=nil
 end
