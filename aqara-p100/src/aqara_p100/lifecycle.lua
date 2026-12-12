@@ -43,8 +43,9 @@ end
 
 function M.do_configure(driver, device)
   M.get_state(device)
-  -- Override ZigbeeDriver's generic configure path. The P100 is sleepy and
-  -- passive baseline must not bind or configure reporting.
+  -- Complete local provisioning without radio traffic. Override the generic
+  -- Zigbee configure path: no binds, reporting, reads or default writes.
+  device:try_update_metadata({ provisioning_state = "PROVISIONED" })
 end
 
 function M.info_changed(driver, device, event, args)
