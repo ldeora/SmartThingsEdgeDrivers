@@ -8,6 +8,7 @@ local constants = require "aqara_p100.constants"
 local engine = require "aqara_p100.engine"
 local lifecycle = require "aqara_p100.lifecycle"
 local diagnostics = require "aqara_p100.diagnostics"
+local settings = require "aqara_p100.settings"
 
 local M = {}
 local socket = cosock.socket
@@ -196,11 +197,15 @@ local sdk_types = {
 -- Construct only; the caller must reserve and persist the transaction before
 -- device:send(). This helper never sends anything itself.
 function M.build_write(device, setting)
-  if type(setting) ~= "table" or setting.endpoint ~= constants.ENDPOINT
-      or setting.cluster ~= 0xFCC0 or setting.manufacturer ~= constants.MANUFACTURER_CODE then
-    return nil, "unsupported setting target"
+  if type(setting) ~= "table" then return nil, "invalid setting candidate" end
+  local canonical, reason = settings.encode(setting.name, setting.value)
+  if not canonical then return nil, reason end
+  if setting.endpoint ~= canonical.endpoint or setting.cluster ~= canonical.cluster
+      or setting.manufacturer ~= canonical.manufacturer or setting.attr ~= canonical.attr
+      or setting.dtype ~= canonical.dtype or setting.value ~= canonical.value then
+    return nil, "non-canonical setting candidate"
   end
-  local sdk_type = sdk_types[setting.dtype]
+  local sdk_type = sdk_types[canonical.dtype]
   if not sdk_type then return nil, "unsupported setting wire type" end
   local message = cluster_base.write_manufacturer_specific_attribute(
     device, setting.cluster, setting.attr, setting.manufacturer, sdk_type, setting.value)
