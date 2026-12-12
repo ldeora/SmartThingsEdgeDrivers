@@ -38,10 +38,13 @@ local function message_meta(zb_rx)
 
   local frame_ctrl = zcl_header.frame_ctrl
   local manufacturer
+  local manufacturer_flag
   if type(frame_ctrl) == "table" and type(frame_ctrl.is_mfg_specific_set) == "function" then
     if frame_ctrl:is_mfg_specific_set() then
+      manufacturer_flag = true
       manufacturer = scalar(zcl_header.mfg_code)
     else
+      manufacturer_flag = false
       manufacturer = false
     end
   end
@@ -58,7 +61,8 @@ local function message_meta(zb_rx)
     command = scalar(zcl_header.cmd),
     sequence = scalar(zcl_header.seqno),
     direction = direction,
-    manufacturer = manufacturer
+    manufacturer = manufacturer,
+    manufacturer_flag = manufacturer_flag
   }
   if type(meta.endpoint) ~= "number" or type(meta.cluster) ~= "number"
       or type(meta.command) ~= "number" or type(meta.sequence) ~= "number"
