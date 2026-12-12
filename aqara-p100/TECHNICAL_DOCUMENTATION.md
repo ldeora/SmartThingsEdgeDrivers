@@ -1,6 +1,6 @@
 # Aqara Multi-State Sensor P100 — Edge Driver Technical Specification
 
-**Version:** 0.1.2 | **Date:** 2026-12-12 | **Status:** Research baseline with second-review refinements; maintainer approval for WP1/WP1a pending (no hardware qualification yet)
+**Version:** 0.1.3 | **Date:** 2026-12-12 | **Status:** Proposed external-alpha sequencing amendment; no SmartThings hardware qualification yet
 
 **Target:** SmartThings Zigbee Edge (Lua); `lumi.vibration.agl002`
 
@@ -15,7 +15,7 @@ The maintainer agreed to these four architectural principles on 2026-12-12:
 - **AD-01:** Dedicated Edge driver with an exact model fingerprint.
 - **AD-02:** Standard SmartThings capabilities first; custom capabilities only when standard semantics do not match.
 - **AD-03:** Two mode-specific production profiles, subject to migration and Routine continuity qualification. A comprehensive initial profile is also the stable fallback if migration is unsuitable; a separate neutral profile is unnecessary. This refinement preserves the two preferred mode-specific production profiles.
-- **AD-04:** Hardware and network characterization before production presentation and feature implementation.
+- **AD-04 (revised sequencing):** Hardware and network characterization before public release or stable support claims. The maintainer has no local P100 and requests a feature-complete best-effort initial external alpha. Reviewed, tested offline implementation may precede hardware characterization. [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) defines the alpha gates, provisional feature policy and integrated diagnostic strategy.
 
 This revision additionally proposes non-destructive initialization, strict separation of configuration intent from confirmed hardware state, event/read-response separation and no synthetic XYZ values. Advanced firmware features are in initial investigation scope, not automatically deferred to another release.
 
@@ -28,9 +28,9 @@ This revision additionally proposes non-destructive initialization, strict separ
 | X | External converter/quirk or exploratory finding; not equivalent to upstream or SmartThings qualification. |
 | R | Directly inspected previous driver source from supplied archives. |
 | P | Proposed design or acceptance policy, not an observed device fact. |
-| ST | Verified on our own SmartThings hardware. No such results yet in this revision. |
+| ST | Verified on SmartThings hardware by a named/traceable maintainer or external tester, with recorded build, sensor firmware, hub and evidence. No such results yet in this revision. |
 
-A source can qualify several markers. No feature is considered SmartThings-qualified merely because it works in another Zigbee stack. Source links are in §14; upstream moving references were checked on the date above but are not yet pinned to immutable commits. Pin the implementation-relevant upstream source revisions, verify remaining claims and record SDK/test provenance before WP2 begins (O12); WP1 passive characterization may proceed first. No moving branch is a normative immutable reference.
+A source can qualify several markers. No feature is considered SmartThings-qualified merely because it works in another Zigbee stack. Source links are in §14. S3/S11 and S4 now have checked commit pins. Before implementing a protocol fact, record its applicable immutable source or preserved observation; before alpha distribution, complete the implementation-relevant O12 source, SDK and provenance audit. Remaining research leads cannot be treated as established facts. No moving branch is a normative immutable reference.
 
 ## 2. Device and commissioning
 
@@ -63,7 +63,7 @@ Published interview [S2] (H): endpoint profile `0x0104`, device ID `0x0402` on b
 
 Hexadecimal cluster IDs. No IAS Zone, Power Configuration or Poll Control cluster was advertised in this interview. Device ID alone does not establish IAS support. Endpoint 2 is diagnostic-only until evidence justifies another use.
 
-Proposed production fingerprint (P; initial diagnostic fingerprint uses its own profile name):
+Proposed alpha/production fingerprint (P; use the same dedicated package identity through alpha and later promotion, with private distribution until qualified):
 
 ```yaml
 zigbeeManufacturer:
@@ -119,7 +119,7 @@ Use non-writing initial preference sentinels consistently across all profiles: `
 
 Selecting a valid non-sentinel value explicitly creates desired intent and queues the setting, even if it equals a documented device default. A missing prior value during initialization or metadata update is not explicit intent. Choosing preserve cancels unsent intent and future retries for that setting without undoing any already delivered write; an outstanding response is recorded only against the sent snapshot. No automatic rollback. No action buttons in preferences are assumed.
 
-For retry of an unchanged failed request, a minimal custom configuration/status capability is the preferred explicit command (`retryPending`, working name), subject to CLI/API and app presentation checks in WP4/O10. It retries only current unacknowledged/failed explicitly managed settings, not every displayed default, and never calibration. Until that UI is qualified, the documented fallback is to choose Preserve, then reselect the desired value (after any outstanding transaction resolves). A separate declaration of already-existing operating mode is local commissioning evidence, not a hidden hardware write (§8.1). Test sentinel rendering and same-value retry, including fresh install, migration and restart. WP1 uses a private controlled operation mechanism, not permanent public custom capabilities.
+For retry of an unchanged failed request, a minimal custom configuration/status capability is the preferred explicit command (`retryPending`, working name), subject to CLI/API and app presentation checks in WP4/O10. It retries only current unacknowledged/failed explicitly managed settings, not every displayed default, and never calibration. Until that UI is qualified, the documented fallback is to choose Preserve, then reselect the desired value (after any outstanding transaction resolves). A separate declaration of already-existing operating mode is local commissioning evidence, not a hidden hardware write (§8.1). Test sentinel rendering and same-value retry, including fresh install, migration and restart. The private alpha uses reviewed capability definitions only where necessary for actual functionality; no permanent capability is registered merely to inspect raw data.
 
 ### 4.3 Sleepy-device delivery (P)
 
@@ -179,8 +179,8 @@ A single matching sample cannot establish semantics. The P100 upstream definitio
 
 Adapt the FP300 walker, not its complete battery policy. Separate framing/parser from P100 semantic interpretation. Accept the actual SDK byte-string representation once established; never blindly strip or add outer length prefixes. Track offsets, type and length; bounds-check before every read; enforce a maximum payload size consistent with incoming Zigbee frame/library limits.
 
-- Decode/skip supported fixed-width types with correct lengths; preserve signedness and precision where interpreting them. Handle short and long string length/sentinel semantics only when implemented and tested. Unknown tag with recognized type can be skipped. Unknown type with unknown length must stop parsing; never search for an apparent battery tag inside arbitrary bytes.
-- Return structured records and parse status (complete, unsupported type, truncated, invalid). A malformed/truncated payload must not overwrite previously valid battery values. Explicitly test duplicate conflicting tags; reject ambiguity rather than accept last value silently. Complete recognized fields from a partly unsupported payload are diagnostic-only until a safe policy is established.
+- Decode/skip supported fixed-width types with correct lengths; preserve signedness and precision where interpreting them. Handle short and long string length/sentinel semantics only when implemented and tested. Unknown tag with recognized type can be skipped, including fixed-width ZCL time, identifier, IEEE address and security-key types. Retain opaque bytes internally only; never export key material or device addresses, including in verbose hex logging. Unknown type with unknown length must stop parsing; never search for an apparent battery tag inside arbitrary bytes.
+- Return structured records and parse status (complete, unsupported type, truncated, invalid). A malformed/truncated payload must not overwrite previously valid battery values. An invalid Boolean with a known record width is a value error, not broken framing: retain the record with an invalid marker, report the issue and continue. Valid independent battery fields remain usable. A malformed battery field is never emitted. Explicitly test duplicate conflicting tags; reject ambiguity rather than accept last value silently. Complete recognized fields from a partly unsupported payload are diagnostic-only until a safe policy is established.
 - Validate percentage 0–100; reject invalid type/null/range. Voltage must be a plausible non-null positive value, with final range derived from hardware evidence rather than arbitrary clipping. Log unknown tags at debug level; do not expose unidentified counters as user data.
 - Investigate `0xFF01` only if actual P100 reports justify it. Do not assume every Aqara telemetry cluster has the same semantics.
 
@@ -238,7 +238,7 @@ Production mode-specific profiles share stable IDs for common components/capabil
 
 ### 8.1 Initial mode discovery and transitions (P)
 
-Maintain mode evidence independently of the preference and active profile. `unknown`, user-declared, inferred, acknowledged and verified are evidence labels, not five additional transaction phases. Begin in the comprehensive profile without writing settings. Resolve unknown mode by the strongest applicable evidence:
+For the private alpha only, the provisional mode evidence and emission rules in DEVELOPMENT_PLAN.md allow exercise of real reports before exclusivity is hardware-qualified. The stronger evidence requirements below remain gates for verified mode claims and automatic profile migration. Maintain mode evidence independently of the preference and active profile. `unknown`, user-declared, inferred, acknowledged and verified are evidence labels, not five additional transaction phases. Begin in the comprehensive profile without writing settings. Resolve unknown mode by the strongest applicable evidence:
 
 | Evidence | Decision |
 |---|---|
@@ -325,7 +325,7 @@ Reuse selected self-contained functions/patterns, no runtime dependency on anoth
 
 ## 10. Diagnostic driver (WP1) requirements
 
-A private, exact-fingerprint diagnostic package precedes the production driver. It must be independently installable, not assigned to a public channel, and should not hijack unrelated devices. Do not register permanent custom capabilities for investigative data. Initial profile may use minimal battery/refresh or an existing suitable diagnostic presentation; any commands that generate traffic must be intentional. Select a distinct package identity and plan for same-device migration to production later; never require deleting a device merely for investigation without warning.
+A private, exact-fingerprint feature-complete alpha integrates WP1 diagnostics with the intended driver rather than requiring a separately installed diagnostic package. Use the comprehensive profile and stable package identity initially; distribution is private, not a public channel. Advanced readings and other experimental features may be implemented and exposed as provisional under DEVELOPMENT_PLAN.md, not as qualified production behavior. Do not register permanent custom capabilities merely for investigative data. The first passive session has no application configuration traffic; explicit configuration/experiments follow within the same installation. Never require deleting a device merely for investigation without warning. See the alpha feature policy and tester sequence in DEVELOPMENT_PLAN.md.
 
 ### 10.1 Passive baseline
 
@@ -347,7 +347,7 @@ Upstream `lumiPreventReset()` [S3, S11] is a separate application-layer Basic-cl
 
 **Separate prevent-leave candidate (O07):** upstream shared `lumiPreventLeave()` observes `FCC0/00FC` Boolean false and responds with manufacturer-specific Boolean true. The full current upstream P100 definition (S3, inspected 2026-12-12) includes `lumiPreventReset()` but not `lumiPreventLeave()`. The repository FP300 writes true both at configure and in a handler; that is FP300 precedent, not P100 evidence. WP1 logs any native `00FC` report and may perform one explicitly authorized, bounded manufacturer-specific read if supported. No blind write, automatic join/leave modification, or port of the FP300 configure-time behavior. A controlled write/handler requires evidence of P100 support, a reproducible problem and separate maintainer approval; preserve ordinary network leave/recommissioning behavior. Neither mechanism is a fix for a coordinator-level key exchange failure by assumption. Determine whether the hub handles Time client requests; only add standards-correct Time response handling if evidence and API access justify it (Zigbee epoch and timezone/DST semantics, not raw Unix time). OTA: device supports it; firmware distribution through community Edge is not assumed. No custom OTA server or bundled firmware in v1.0 scope.
 
-**WP1 feasibility gate (precondition for WP2–WP4 production implementation/polish, not the WP6 release soak):** at least 48 hours after fresh pairing without restart/rejoin masking a daily boundary, exercise sensor before and after ~24 h and ~48 h, record actual application events and known network evidence. A failed gate requires reproducible evidence, hub firmware escalation or documented compatible configuration before public qualification. Absence of lower-layer capture cannot establish the exact root cause. Run direct and router-mediated tests and at least two hub generations for release; distinguish confirmed topology from guesses.
+**WP1 feasibility gate (external alpha qualification, mandatory before public distribution or stable promotion; not a prerequisite for reviewed offline implementation and not the WP6 release soak):** at least 48 hours after fresh pairing without restart/rejoin masking a daily boundary, exercise sensor before and after ~24 h and ~48 h, record actual application events and known network evidence. A failed gate requires reproducible evidence, hub firmware escalation or documented compatible configuration before public qualification. Absence of lower-layer capture cannot establish the exact root cause. Run direct and router-mediated tests and at least two hub generations for release; distinguish confirmed topology from guesses.
 
 ## 11. Proposed package architecture
 
@@ -389,22 +389,22 @@ aqara-p100/
   CHANGELOG.md
 ```
 
-Diagnostic package separate from production (or privately maintained experimental build with distinct identity). Actual layout should stay proportionate; pure code independent of SDK where useful, a thin `init.lua` and explicit handlers. Keep source of truth for attribute IDs/types in one table. WP1a establishes new P100-specific test infrastructure: inspect the Hydro script as a possible reference, choose and pin Lua/SDK versions, add syntax and fixture tests for the diagnostic package, and document reproducible local commands. WP2 adds pure protocol and SDK mock tests; WP3/WP4 add configuration/profile/capability integration and package checks. Establish scoped CI without disturbing Computer Host workflows. Do not claim real SDK/hub behavior based only on mocks. No production dependencies on previous driver packages.
+Integrated diagnostics in a privately distributed alpha using the intended stable package identity; no separate diagnostic install required. Actual layout should stay proportionate; pure code independent of SDK where useful, a thin `init.lua` and explicit handlers. Keep source of truth for attribute IDs/types in one table. WP1a establishes new P100-specific test infrastructure: inspect the Hydro script as a possible reference, choose and pin Lua/SDK versions, add syntax and fixture tests for the alpha package, and document reproducible local commands. Use the official SmartThings Lua library release and integration-test framework for real dispatch and serialization in step C where available; pin the artifact and record the actual test environment. Strict local mocks are supplemental, not a substitute. WP2 adds pure protocol and SDK integration tests; WP3/WP4 add configuration/profile/capability integration and package checks. Establish scoped CI without disturbing Computer Host workflows. Do not claim real SDK/hub behavior based only on mocks. No production dependencies on previous driver packages.
 
 ## 12. Work packages and review gates
 
 | WP | Deliverables | Exit criteria |
 |---|---|---|
-| WP0 Research | This revised spec, archive pins, reuse audit, decision log | Maintainer + independent review for WP1; resolve discrepancies or label them open; O12 blocks WP2 |
+| WP0 Research | This revised spec, archive pins, reuse audit, decision log | Original baseline merged (#324); review external-alpha amendment; resolve discrepancies or label them open; O12 gates applicable implementation and alpha distribution |
 | WP1a Test foundation | New Lua/SDK tooling, fixture format and minimal local/CI checks | Reproducible syntax/fixture checks; document SDK limits and inspect Hydro precedent |
-| WP1 Diagnostics | Minimal private driver, captures, firmware inventory, passive/controlled runs | Pairing, native reports, 48 h gate, first configuration evidence; root cause limits documented |
-| WP2 Protocol | Typed helpers, strict TLV, contact/action/orientation/static/posture decoding | Entry: WP1 48 h feasibility and O12 source pinning; exit: captured fixtures and unit/SDK tests; no phantom events |
+| WP1 Diagnostics | Integrated passive/controlled diagnostics, captures, firmware inventory | Offline integration reviewed before alpha; pairing, native reports, 48 h gate and first configuration evidence during external alpha; root cause limits documented |
+| WP2 Protocol | Typed helpers, strict TLV, contact/action/orientation/static/posture decoding | Entry: applicable source provenance; offline tests and SDK verification before alpha; real captures and no phantom events qualified during alpha |
 | WP3 Configuration | Pending engine, preference encoding, mode evidence and restart recovery | Sleepy writes, retry limits, stale response protection, mode transitions qualified |
 | WP4 UX | Capabilities, presentations, profile migration, Routine tests | Native semantics and app/Routine behavior proven; fallback chosen if migration unsuitable |
-| WP5 Advanced | Remote calibration and tilt/duration experiments; tilted window investigation | Promote each feature independently only if verified; unsupported features omitted/documented |
-| WP6 Qualification/release | Private/beta package, release notes, installation instructions and results | 72 h private test, 7-day beta, two hub generations where practical; mandatory gaps resolved or explicit narrowed scope |
+| WP5 Advanced | Remote calibration and tilt/duration experiments; tilted window investigation | Reviewed provisional alpha behavior where safe; promote each feature independently only if hardware-verified; unsupported features omitted/documented |
+| WP6 Qualification/release | Private/beta package, release notes, installation instructions and results | 48 h feasibility and representative functional tests before public release; additional private observation, beta and hub coverage as practical; resolve mandatory gaps or explicitly narrow support |
 
-WP1a may run alongside passive WP1. WP2–WP5 may overlap after the applicable diagnostic evidence; WP1 48 h feasibility is a precondition for WP2–WP4 production work, and O12 must close before WP2. The later 72 h private qualification and proposed 7-day beta are distinct release gates, not substitutes for WP1. Keep advanced experiments in the initial scope but don't hold a reliable core release indefinitely for unsupported optional attributes. Maintainer go/no-go and independent reviews are proposed. No release version or schedule promised.
+WP1a baseline is merged (#325). WP1–WP5 offline implementation may proceed in independently reviewed increments before external hardware access, subject to the feature-specific evidence and safety gates in DEVELOPMENT_PLAN.md. Implementation-relevant O12 must close before the private alpha is distributed. The 48 h feasibility gate is performed on that alpha before public distribution or stable promotion. Additional 72 h private observation and seven-day beta are optional practical targets, not separate mandatory release-management stages. Review actual findings and decide readiness without unnecessary ceremony. Keep advanced experiments in the initial scope but don't hold a reliable core release indefinitely for unsupported optional attributes. Maintainer go/no-go and independent reviews are proposed. No release version or schedule promised.
 
 ## 13. Acceptance matrix
 
@@ -439,7 +439,7 @@ Record each case as PASS / FAIL / BLOCKED / NOT APPLICABLE with exact driver bui
 | H25 | Routine behavior | Contact, orientation, repeated action, button, acceleration if shipped; one triple tap emits two intended capability events, single-representation Routine fires once; test overlapping/separate triggers and document; actual local execution only claimed if measured |
 | H26 | Refresh and battery consumption | No sticky event read, no aggressive polling, bounded traffic; longer battery observation documented |
 | H27 | Faults and rollback | Unsupported firmware, missed frames, failed mode/profile update handled honestly, no false states |
-| H28 | Private/beta soak | 72 h private and proposed 7-day beta; record real event checks, restarts and tester feedback |
+| H28 | Extended field observation | As practical beyond mandatory H21; record real event checks, restarts and tester feedback; no separate fixed-duration release ceremony |
 | H29 | Initial mode and telemetry hypotheses | Preconfigured modes without writes; `0116`, fresh live reports, explicit declaration; test `65` across mode round trips and `0D` across firmware; conflict/unknown stays usable in comprehensive profile |
 | H30 | Functional health diagnostics | Separate last actual sensor event, `00F7` report and general traffic; measure cadence by mode/interval and cross daily boundary; quiet sensor not falsely marked offline |
 | H31 | Apply/retry UX | Preserve sentinel never sent, including sensitivity/interval; explicit default and full supported range accessible; retry unchanged failed request; preserve cancels unsent intent; migration/restart not an apply; clearly distinguish hardware mode change from local declaration and observed mode; declaration emits no Zigbee write; command/UI checked if shipped |
@@ -456,24 +456,24 @@ Record each case as PASS / FAIL / BLOCKED / NOT APPLICABLE with exact driver bui
 
 ## 14. Source register and open issues
 
-All web sources below were used in the research baseline; S1–S5 and S11 were reopened for v0.1.0; S2, S3 and S11 were rechecked for this revision, including the complete P100 extend list and both reset extensions. The remaining links are retained from prior research and require revision/claim verification. Use exact commit URLs or saved immutable source revision identifiers before WP2 (O12); no claim of completed source pinning is made here. No web source is a substitute for SmartThings hardware evidence.
+All web sources below were used in the research baseline; S1–S5 and S11 were reopened for v0.1.0; S2, S3 and S11 were rechecked for v0.1.1–0.1.2. S3/S11 and S4 were resolved to exact commits and fetched at those commits on 2026-12-12. Remaining sources require claim verification if used for implementation. O12 is only partially resolved; record exact SDK/test provenance and relevant license/protocol sources before alpha distribution. No web source is a substitute for SmartThings hardware evidence.
 
 | ID | Source |
 |---|---|
 | S1 | [Zigbee2MQTT device page](https://www.zigbee2mqtt.io/devices/DWZTCGQ11LM.html) — public interface, pairing/calibration |
 | S2 | [Z2M issue #31503](https://github.com/Koenkk/zigbee2mqtt/issues/31503) — interview, network failures and firmware reports |
-| S3 | [Upstream Lumi device definition](https://github.com/Koenkk/zigbee-herdsman-converters/blob/master/src/devices/lumi.ts) — exact P100 attributes and behavior |
-| S4 | [External P100 converter](https://github.com/absent42/Aqara-P100-Sensor/blob/main/p100.mjs) — advanced feature candidates; [repository](https://github.com/absent42/Aqara-P100-Sensor) |
+| S3 | [Upstream Lumi device definition](https://github.com/Koenkk/zigbee-herdsman-converters/blob/cb559f9d1eb45c4a32198226c42f2b27b67c21ef/src/devices/lumi.ts) — exact P100 attributes and behavior |
+| S4 | [External P100 converter](https://github.com/absent42/Aqara-P100-Sensor/blob/3219cffe028d0e99d25b217d18c6e0b77ed16902/p100.mjs) — advanced feature candidates; [repository](https://github.com/absent42/Aqara-P100-Sensor) |
 | S5 | [André Lung ZHA quirk](https://gist.github.com/andrelung/ae4272b205b7e781683f8de010d2e99b) — hardware corroboration, manufacturer flags and negative XYZ findings |
 | S6 | [ZHA PR #5134](https://github.com/zigpy/zha-device-handlers/pull/5134) and [issue #5009](https://github.com/zigpy/zha-device-handlers/issues/5009) — additional evidence, not assumed merged |
 | S7 | [Z2M PR #11974](https://github.com/Koenkk/zigbee-herdsman-converters/pull/11974), [#12250](https://github.com/Koenkk/zigbee-herdsman-converters/pull/12250) — initial support and static/polling |
 | S8 | [Aqara product](https://www.aqara.com/eu/product/multi-state-sensor-p100/) — physical and marketing details |
 | S9 | [Aqara door/window FAQ](https://forum.aqara.com/t/p100-multi-state-sensor-feature-definitions-and-faqs-01-door-and-window-sensor/328911) — physical detection and advanced leads |
 | S10 | [SmartThings capability reference](https://developer.smartthings.com/docs/devices/capabilities/capabilities-reference), [Zigbee message handlers](https://developer.smartthings.com/docs/edge-device-drivers/zigbee/zigbee_message_handlers.html), [Edge Zigbee driver](https://developer.smartthings.com/docs/edge-device-drivers/zigbee/driver.html), [ZCL Global Commands](https://developer.smartthings.com/docs/edge-device-drivers/zigbee/zcl/zcl_commands.html) — standard capabilities and SDK, global dispatch and list-based WriteAttribute construction |
-| S11 | [Upstream Lumi library](https://github.com/Koenkk/zigbee-herdsman-converters/blob/master/src/lib/lumi.ts) — shared telemetry and reset prevention |
+| S11 | [Upstream Lumi library](https://github.com/Koenkk/zigbee-herdsman-converters/blob/cb559f9d1eb45c4a32198226c42f2b27b67c21ef/src/lib/lumi.ts) — shared telemetry and reset prevention |
 | S12 | [Sprut issue #4809](https://github.com/sprut/Hub/issues/4809) — additional diagnostic lead |
 
-Content snapshots rechecked on 2026-12-12 (full Git blob SHA, not immutable source commit pins): S3 `src/devices/lumi.ts` = `e20b33562cff706928d8ab6a9d4bcd82ad7e902d`; S11 `src/lib/lumi.ts` = `9c448ce57692c05c06550d800289b4daf4f818c8`. These identify exact checked content and corroborate the second review. O12 still requires immutable upstream revision provenance and verification of remaining sources before WP2. S10 global-handler and WriteAttribute API documentation was checked for this revision; target SDK and physical device behavior remain unqualified.
+Content snapshots rechecked on 2026-12-12 (full Git blob SHA, now fetched at the S3/S11 commit pinned above): S3 `src/devices/lumi.ts` = `e20b33562cff706928d8ab6a9d4bcd82ad7e902d`; S11 `src/lib/lumi.ts` = `9c448ce57692c05c06550d800289b4daf4f818c8`. These identify exact checked content and corroborate the second review. S4 commit `3219cffe028d0e99d25b217d18c6e0b77ed16902`: `p100.mjs` blob `1f6554b30273bb47df66a38aa9f9e7a838457f5c`; `README.md` blob `52706c2596de64475d1e018f361d897c893ac68e` (external converter targets firmware 0.0.0_0024). S4 has no LICENSE file at the pinned revision (repository reviewer inspection and independent LICENSE lookup returned 404); no redistribution permission is assumed. Reimplement protocol facts, not source code. O12 still requires verification of remaining implementation-relevant sources, license and SDK provenance before external alpha distribution. S10 global-handler and WriteAttribute API documentation was checked for this revision; target SDK and physical device behavior remain unqualified.
 
 ### Open decisions / evidence ledger
 
@@ -490,7 +490,7 @@ Content snapshots rechecked on 2026-12-12 (full Git blob SHA, not immutable sour
 | O09 | Tilted-window state and posture semantics | Medium | WP1/WP5 |
 | O10 | Standard/custom schemas and namespace, sentinel rendering, explicit retry command, declaration and functional-health diagnostics | High | WP4/H30/H31 |
 | O11 | Raw XYZ or unidentified diagnostic records | Low | WP1/WP5 if evidence arises |
-| O12 | Immutable upstream revisions, verify remaining sources S6–S10/S12 and claims, SDK test version, code provenance/license | High | Mandatory WP2 entry gate |
+| O12 | S3/S11/S4 pinned; verify remaining implementation-relevant sources, SDK test version, code provenance/license | High | Per-feature implementation provenance; mandatory before external alpha distribution |
 | O13 | New Lua/SDK test foundation and scoped CI; Hydro precedent | High | WP1a/WP2 |
 
 ## 15. Revision history and next step
@@ -515,4 +515,4 @@ Content snapshots rechecked on 2026-12-12 (full Git blob SHA, not immutable sour
 
 **0.1.2 — 2026-12-12:** Second independent review approves WP1/WP1a subject to maintainer sign-off; incorporate non-blocking refinements. Record exact upstream reset handshake and source blob identifiers, require global diagnostic handlers, qualify bounded fresh-setting chaining and optional multi-attribute writes, distinguish mode controls and prefer labelled enum sentinels, clarify repository provenance, and expand H16/H31/H32 and automated test requirements. Keep O12 and feasibility gates unchanged.
 
-Next: maintainer approval and merge of the documentation baseline; implement only private diagnostic functionality and new minimal test foundation, then characterize a physical P100 in Zigbee mode. Hardware availability, firmware and current protocol mode remain unconfirmed. O12 and the WP1 feasibility gate must close before WP2. This specification revision changes documentation only; no driver code, driver uploads, capability registrations or hub changes are included.
+**0.1.3 — 2026-12-12:** External tester constraint changes AD-04 sequencing. Combine diagnostics and best-effort features in a single private alpha, retain evidence classifications and the safety/qualification gates, pin core and advanced converter sources, move the hardware feasibility gate to external alpha before public distribution. See DEVELOPMENT_PLAN.md for explicit provisional feature behavior and review sequence. WP1a merged in #325. No physical SmartThings P100 results are available.

@@ -10,3 +10,4 @@ while IFS= read -r -d '' file; do
   P100_SYNTAX_FILE="$file" "$LUA_BIN" -e 'assert(loadfile(assert(os.getenv("P100_SYNTAX_FILE"))))'
 done < <(find . -type f -name '*.lua' -print0)
 "$LUA_BIN" test/test_fixtures.lua
+"$LUA_BIN" test/test_protocol.lua
