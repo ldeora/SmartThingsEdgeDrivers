@@ -103,3 +103,78 @@ fields; truncated or ambiguous frames still cannot update battery. Never log
 raw address or key values. Numeric inputs are normalized to integer subtypes.
 The suite contains 21 protocol cases in addition to the 19 fixture cases.
 No SDK serialization, capability emission or physical behavior is tested here.
+
+## External alpha step B — pure behavior and transactions
+
+`test/test_engine.lua` adds 39 cases to the existing 19 fixture and 21
+protocol cases. The pure modules consume explicitly decoded records, not
+SDK data structures, and emit semantic descriptors, not SmartThings events.
+The record adapter must supply endpoint, cluster, command, direction,
+manufacturer (false when absent), attribute/type/value, and successful
+read status. Only global report/read-response records are passed to this
+classifier. The SDK's actual Float32 and octet-string representations
+remain a step C integration test.
+
+- Native contact polarity, all action codes, report-only momentary events,
+  repeated state_change, static true/false, orientation and posture.
+- All six provisional external-converter measurements, finite angles,
+  valid durations and units; no XYZ or derived angles.
+- Separate direct mode observation, provisional inference, declaration,
+  conflict latch and mode-change transition. For this conservative initial
+  alpha, a contrary live report invalidates inference but is diagnostic-only
+  for declared mode, preserving compatible events; a contrary direct mode
+  observation still invalidates the declaration. An unsent request leaves
+  monitoring intact; once a mode write is reserved, explicitly recommission
+  after it settles or is cancelled. Stale reports or acknowledgment are not
+  active-mode proof. Declaration is local only, not a hardware write.
+  Mode-dependent settings require explicit declaration; report-based inference
+  alone permits relevant events, not writes or profile migration.
+- Per-device intent, supersession, preserve, bounded retry, exact response
+  matching, unexpected Default Response success, independent trusted
+  readback, local send errors, stale transaction, restart and clock guards.
+
+`engine.lua` is the integration boundary. Start with `engine.new(saved)`
+where saved is a trusted snapshot from this driver, not external input.
+Persist `engine.snapshot` after intent, reservation, response, timeout,
+observation or commissioning changes. No live outstanding transaction or
+wake opportunity is restored. The adapter supplies a durable clock in
+seconds. Small backward jumps (up to 10 s) defer sends; larger rollbacks
+discard live correlation and the wake window, preserve attempt counts,
+rebase retained sequence quarantines to now + 130 s and record a diagnostic.
+Wait for a distinct wake before resuming; persist the rebased snapshot.
+The provisional defaults are a 3 s inter-frame gap, 2 s opportunity window,
+10 s response timeout, 120 s additional sequence quarantine and four
+possible transmissions per explicit idempotent request. These are bounded
+engineering defaults, not measured P100 timings. Sequence reuse outside
+the finite guard is not proof that late delivery is impossible.
+
+For delivery: the third return of `engine.ingest` is wake eligibility.
+Aggregate across records and call wake once per eligible unsolicited
+application frame, not on write responses, read responses or individual
+attributes. Malformed telemetry and unrecognized records are excluded.
+`engine.status` returns the transaction status plus the waiting reason for
+pending settings, including missing/mismatched mode declaration. Obtain the next candidate,
+build the SDK frame, extract its actual sequence, reserve against that
+candidate, persist successfully **before** sending exactly once. If
+persistence fails, do not send. Schedule a bounded timeout callback in the
+adapter; timeouts never autonomously retry. Local send failure is uncertain,
+counts against budget, and must refer to the exact sent reservation.
+No automatic startup writes, burst chaining, batching or calibration in
+this pure engine. Verify the manufacturer/sequence/response visibility
+using real SDK libraries. Explicitly absent manufacturer flag (false) can
+correlate with otherwise exact metadata; record the unflagged response.
+Unavailable metadata (nil) or wrong manufacturer cannot correlate.
+Malformed command (0x80) and unsupported manufacturer-specific global
+command (0x84) are terminal; retries cannot correct them. Check the actual
+SDK success-only Write Attributes Response representation in step C.
+Only explicitly correlated fresh observations may be marked trusted by the
+adapter; a matching passive observation preserves existing verification,
+but cannot establish it. Basic firmware identification (application, stack
+and hardware version, date code and software build ID) remains step C work. No SDK, real device, hub
+timing, custom capability registration or package testing has occurred here.
+
+Step C must redact opaque TLV IEEE address and key records by **type**
+(0xF0/0xF1), not tag, and avoid exporting unsanitized enclosing payloads or
+unparsed tails. Add tests that verbose output contains neither raw value.
+The classifier's reset-request result is detection only; a separately
+reviewed, default-off response mechanism is required.
