@@ -1,6 +1,6 @@
 # Aqara Multi-State Sensor P100 — Edge Driver Technical Specification
 
-**Version:** 0.1.3 | **Date:** 2026-12-12 | **Status:** Proposed external-alpha sequencing amendment; no SmartThings hardware qualification yet
+**Version:** 0.1.4 | **Date:** 2026-12-12 | **Status:** External-alpha specification with Step C SDK adapter in progress; no SmartThings hardware qualification yet
 
 **Target:** SmartThings Zigbee Edge (Lua); `lumi.vibration.agl002`
 
@@ -552,3 +552,5 @@ Content snapshots rechecked on 2026-12-12 (full Git blob SHA, now fetched at the
 **0.1.2 — 2026-12-12:** Second independent review approves WP1/WP1a subject to maintainer sign-off; incorporate non-blocking refinements. Record exact upstream reset handshake and source blob identifiers, require global diagnostic handlers, qualify bounded fresh-setting chaining and optional multi-attribute writes, distinguish mode controls and prefer labelled enum sentinels, clarify repository provenance, and expand H16/H31/H32 and automated test requirements. Keep O12 and feasibility gates unchanged.
 
 **0.1.3 — 2026-12-12:** External tester constraint changes AD-04 sequencing. Combine diagnostics and best-effort features in a single private alpha, retain evidence classifications and the safety/qualification gates, pin core and advanced converter sources, move the hardware feasibility gate to external alpha before public distribution. See DEVELOPMENT_PLAN.md for explicit provisional feature behavior and review sequence. WP1a merged in #325. No physical SmartThings P100 results are available.
+
+**0.1.4 — 2026-12-12:** Record Step C implementation baseline: official SmartThings APIv22 0.63.x library release pinned by tag commit and SHA-256; scoped CI downloads and verifies the artifact; actual integration-test cases cover global report dispatch, read/write/default response parsing, Float32 and OctetString decoding, manufacturer-specific SDK builders, passive lifecycle and no-radio-send behavior. Add the exact Aqara/lumi.vibration.agl002 fingerprint and passive driver skeleton; document sanitized diagnostics and Basic firmware capture. No production profiles/capabilities/preferences or hardware qualification are included yet; SDK CI must be green before claiming SDK test completion.
