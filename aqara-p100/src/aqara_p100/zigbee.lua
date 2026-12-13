@@ -551,7 +551,8 @@ function M.handle_unhandled(driver, device, zb_rx)
       "Aqara P100 unhandled Zigbee traffic: cluster=0x%04X command=0x%02X direction=%s count=%d",
       meta.cluster, meta.command, tostring(meta.direction), count))
   end
-  event_adapter.publish_diagnostics(device, runtime.diagnostics)
+  -- Persist metadata only. The fallback deliberately emits no capability
+  -- event; the next ordinary Diagnostics publication will include the count.
   lifecycle.persist(device, runtime)
 end
 
