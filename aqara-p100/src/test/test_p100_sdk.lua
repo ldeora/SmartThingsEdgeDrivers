@@ -110,6 +110,7 @@ local function make_device(device_profile)
 end
 
 local p100_device
+local schema_device
 
 local function incoming_report(device, cluster, records, manufacturer, endpoint)
   local message = zigbee_test_utils.build_attribute_report(
@@ -127,6 +128,9 @@ zigbee_test_utils.prepare_zigbee_env_info()
 local function test_init()
   p100_device = make_device()
   test.mock_device.add_test_device(p100_device)
+  schema_device = make_device(comprehensive_profile)
+  schema_device.id = "p100-schema-device"
+  test.mock_device.add_test_device(schema_device)
 end
 
 test.set_test_init_function(test_init)
@@ -230,6 +234,26 @@ test.register_coroutine_test(
   "Aqara P100 Step D1 SDK lifecycle, profile migration, capability schemas and message builders",
   function()
     local template = require "driver_template"
+    local QUIET = { visibility = { displayed = false } }
+    local function expect_schema_message(event)
+      test.socket.capability:__expect_send(
+        schema_device:generate_test_message("main", event))
+    end
+    local function expect_schema_custom(capability_id, attribute, value, options)
+      local capability = assert(capabilities[capability_id], capability_id)
+      expect_schema_message(capability[attribute](value, options))
+    end
+
+    -- The second device starts with the comprehensive profile. Its init event
+    -- supplies the baseline metadata and mode values used by the SDK schema
+    -- and real command-dispatch checks later in this test.
+    expect_schema_message(capabilities.button.supportedButtonValues({ "pushed" }, QUIET))
+    expect_schema_message(capabilities.button.numberOfButtons(1, QUIET))
+    local schema_configuration = capabilities[constants.CAPABILITY.CONFIGURATION]
+    expect_schema_message(schema_configuration.operatingMode("unknown"))
+    expect_schema_message(schema_configuration.observedMode("unknown", QUIET))
+    expect_schema_message(schema_configuration.modeEvidence("unknown", QUIET))
+    expect_schema_message(schema_configuration.modeConflict(false, QUIET))
 
     -- Exercise the real framework dispatch path with a capability-bearing
     -- profile retained from a prior driver. This must use our override, not
@@ -503,7 +527,6 @@ test.register_coroutine_test(
     assert(saved.engine.mode.observed == 5)
     assert(saved.diagnostics.last_record.classification == "action")
 
-    local QUIET = { visibility = { displayed = false } }
     local function expect_message(event)
       test.socket.capability:__expect_send(
         p100_device:generate_test_message("main", event))
@@ -596,45 +619,15 @@ test.register_coroutine_test(
     template.lifecycle_handlers.doConfigure(nil, p100_device)
     test.wait_for_events()
 
-    -- The SDK MockDevice captures supported capability IDs at construction.
-    -- Use a second device created with the comprehensive profile for full
-    -- standard/custom schema validation and real command dispatch.
-    local schema_device = make_device(comprehensive_profile)
-    schema_device.id = "p100-schema-device"
-    local function expect_schema_message(event)
-      test.socket.capability:__expect_send(
-        schema_device:generate_test_message("main", event))
-    end
-    local function expect_schema_custom(capability_id, attribute, value, options)
-      local capability = assert(capabilities[capability_id], capability_id)
-      expect_schema_message(capability[attribute](value, options))
-    end
-
-    expect_schema_message(capabilities.button.supportedButtonValues({ "pushed" }, QUIET))
-    expect_schema_message(capabilities.button.numberOfButtons(1, QUIET))
-    local schema_configuration = capabilities[constants.CAPABILITY.CONFIGURATION]
-    expect_schema_message(schema_configuration.operatingMode("unknown"))
-    expect_schema_message(schema_configuration.observedMode("unknown", QUIET))
-    expect_schema_message(schema_configuration.modeEvidence("unknown", QUIET))
-    expect_schema_message(schema_configuration.modeConflict(false, QUIET))
-    local registered_schema_device = test.mock_device.add_test_device(schema_device)
-    if type(registered_schema_device) == "table"
-        or type(registered_schema_device) == "userdata" then
-      schema_device = registered_schema_device
-    end
-    assert(type(schema_device.emit_event) == "function",
-      "SDK test device must be registered before emitting capability events")
-    test.wait_for_events()
-
     -- All standard and custom D1 event values pass the real SDK capability
     -- channel schema validation, including every provisional advanced field.
-    local orientation_capability = capabilities[constants.CAPABILITY.ORIENTATION]
-    local posture_capability = capabilities[constants.CAPABILITY.POSTURE]
-    local advanced_capability = capabilities[constants.CAPABILITY.ADVANCED]
     for _, capability_id in ipairs(constants.REQUIRED_PROFILE_CAPABILITIES) do
       assert(event_adapter.supports(schema_device, capability_id),
         "SDK profile does not support " .. capability_id)
     end
+    local orientation_capability = capabilities[constants.CAPABILITY.ORIENTATION]
+    local posture_capability = capabilities[constants.CAPABILITY.POSTURE]
+    local advanced_capability = capabilities[constants.CAPABILITY.ADVANCED]
     local schema_observations = {
       { kind = "battery", value = 0 },
       { kind = "batteryVoltage", value = 2822 },
