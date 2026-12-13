@@ -315,7 +315,7 @@ zigbee.build_read = function() return { mode_read = true } end
 assert(zigbee.request_mode_read(zd, zr, clock))
 assert(#zd.sent == 1)
 local duplicate_read, duplicate_reason = zigbee.request_mode_read(zd, zr, clock)
-assert(not duplicate_read and duplicate_reason == "mode read awaiting response")
+assert(not duplicate_read and duplicate_reason == "read already active")
 assert(#zd.sent == 1)
 zigbee.build_read = original_read_builder
 
