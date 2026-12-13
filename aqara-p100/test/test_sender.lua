@@ -19,6 +19,9 @@ local event_adapter = require "aqara_p100.event_adapter"
 local zigbee = require "aqara_p100.zigbee"
 
 event_adapter.publish_configuration = function() end
+local timeout_publications = { mode = 0, diagnostics = 0 }
+event_adapter.publish_mode = function() timeout_publications.mode = timeout_publications.mode + 1 end
+event_adapter.publish_diagnostics = function() timeout_publications.diagnostics = timeout_publications.diagnostics + 1 end
 zigbee.build_write = function(device, setting)
   return { zcl_header = { seqno = 0x42 }, setting = setting }
 end
@@ -98,6 +101,8 @@ assert(runtime.engine.config.outstanding == nil)
 assert(engine.status(runtime.engine, "sensitivity") == "pending")
 assert(#d.sent == 1)
 assert(d.fields[constants.FIELD.PERSISTED].diagnostics.last_write.status == "timeout")
+assert(timeout_publications.mode == 1, "timeout must republish resolved operating mode")
+assert(timeout_publications.diagnostics == 1, "timeout must refresh H35 diagnostics")
 
 -- A late callback from an older transaction cannot expire a newer transaction.
 clock = 0
@@ -134,22 +139,30 @@ assert(r3.engine.config.durable.response_guard["01/FCC0/115F"] ~= nil)
 clock = 0
 local d4 = device()
 local r4 = prepare(d4, "sensitivity", 5, 0)
+r4.engine.mode = { mode = 3, source = "inferred-live-report", observed = 3, conflict = false, transition = nil }
 d4.fail_timer = true
 local no_timer, timer_reason = zigbee.send_pending(d4, r4, 0)
 assert(no_timer == nil and timer_reason == "timeout timer unavailable")
 assert(r4.engine.config.outstanding == nil)
 assert(r4.engine.config.durable.entries.sensitivity.attempts == 0)
+assert(r4.engine.mode.source == "inferred-live-report",
+  "timer rollback must preserve live inferred mode")
+assert(r4.engine.config.wake ~= nil, "timer rollback must preserve the live wake opportunity")
 assert(#d4.sent == 0)
 
 -- A failed durable reservation prevents sending and restores the old state.
 clock = 0
 local d5 = device()
 local r5 = prepare(d5, "sensitivity", 5, 0)
+r5.engine.mode = { mode = 3, source = "inferred-live-report", observed = 3, conflict = false, transition = nil }
 d5.fail_persist = true
 local no_persist, persist_reason = zigbee.send_pending(d5, r5, 0)
 assert(no_persist == nil and persist_reason == "reservation persistence failed")
 assert(r5.engine.config.outstanding == nil)
 assert(r5.engine.config.durable.entries.sensitivity.attempts == 0)
+assert(r5.engine.mode.source == "inferred-live-report",
+  "reservation rollback must preserve live inferred mode")
+assert(r5.engine.config.wake ~= nil, "reservation rollback must preserve the live wake opportunity")
 assert(#d5.sent == 0)
 
 -- There is no global write switch: an explicitly changed preference
