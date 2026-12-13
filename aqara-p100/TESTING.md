@@ -2,7 +2,7 @@
 
 ## WP1a baseline and current test suites
 
-Current specification: v0.1.9 (Step C and Step B correlation merged; Step D1 profile/capability/event projection in PR #330; custom capability registration and hardware qualification remain). Original v0.1.2
+Current specification: v0.1.10 (PR #330 incorporates the independent review fixes; custom capability registration and hardware qualification remain). Original v0.1.2
 baseline merged in PR #324 (commit `e40d9664c7d13b6f298cd31373111bb563e789f1`);
 WP1a foundation merged in #325. The offline protocol modules added for the
 external alpha are not yet a packageable driver or a WP1 hardware result.
@@ -147,7 +147,10 @@ PR #330 adds `profiles/aqara-p100-comprehensive.yml`, six custom capability
 definitions and presentations, and the account-level registration guide.
 The static validator parses the profile and fingerprint YAML, checks all
 profile capability references, validates the JSON definitions/presentations,
-and rejects unqualified motion/acceleration, switch or lock capabilities.
+enforces SDK-supported detail-view `list` layouts, and rejects unqualified
+motion/acceleration, switch or lock capabilities. It also checks that
+contactSensor is first in the profile so the generated device card prioritizes
+the contact state.
 
 The dependency-free `test/test_events_adapter.lua` suite supplies callable
 capability constructors and a profile-aware mock device. It verifies:
@@ -159,14 +162,16 @@ capability constructors and a profile-aware mock device. It verifies:
 - Mode/evidence and diagnostic summary publication without fabricated sensor
   defaults.
 
-The official APIv22 SDK integration test exercises the real framework
-`driverSwitched` dispatch and `device:try_update_metadata` request for the
-comprehensive profile plus `PROVISIONED` state. It also checks that
-`confirmOperatingMode` records a local declaration without adding a device
-setting intent. The old device profile remains in the MockDevice during this
-request; no Zigbee send is expected. The capability registry itself is not
-provided by the pinned SDK test artifact, so custom capability registration
-and app presentation still require maintainer-side SmartThings verification.
+The official APIv22 SDK integration test loads all six package capability
+definitions with `test.add_package_capability`, seeds their actual schemas in
+`integration_test.mock_capability_channel`, and validates emitted custom
+events through the SDK's real capability channel. It exercises the real
+framework `driverSwitched` and `infoChanged` lifecycle dispatch, exactly one
+profile-migration request, post-migration Button/mode/diagnostic publication,
+and the actual `confirmOperatingMode` command dispatcher. It also checks
+same-value confirmation state changes, rejection recovery, bounded migration
+retry and the absence of Zigbee sends. Account-level registration and actual
+SmartThings app presentation still require maintainer-side verification.
 
 D1 does not add preferences, refresh reads, retry commands or a production
 write sender. It is not a package or hardware acceptance result. Register the

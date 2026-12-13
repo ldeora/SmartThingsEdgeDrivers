@@ -1,6 +1,6 @@
 # Aqara Multi-State Sensor P100 — Edge Driver Technical Specification
 
-**Version:** 0.1.9 | **Date:** 2026-12-13 | **Status:** Step C and Step B correlation merged; Step D1 profile/capability/event projection in PR #330; hardware-setting preferences and bounded sender remain; duplicate/very-late response behavior still requires SmartThings hardware qualification
+**Version:** 0.1.10 | **Date:** 2026-12-13 | **Status:** Step C and Step B correlation merged; Step D1 presentation, migration and SDK-schema corrections in PR #330; hardware-setting preferences and bounded sender remain; duplicate/very-late response behavior still requires SmartThings hardware qualification
 
 **Target:** SmartThings Zigbee Edge (Lua); `lumi.vibration.agl002`
 
@@ -267,9 +267,11 @@ Standard `threeAxis.threeAxis` describes a three-element integer vector [S10]. I
 
 PR #330 proposes six custom capability IDs under the existing account namespace
 `oceancircle09600`. The JSON definitions and presentations are checked into
-`capabilities/` and `presentations/`; the registration script requires the
-organization ID and deliberately does not overwrite existing definitions.
-Registration is an account-level operation and has not been performed by CI.
+`capabilities/` and `presentations/`; the registration script explicitly
+targets the existing `oceancircle09600` namespace, verifies it is available
+to the current CLI account, and deliberately leaves existing resources
+unchanged. No organization ID is required. Registration is an account-level
+operation and has not been performed by CI.
 Inspect any pre-existing ID and its consumers before deciding whether it may
 be reused or updated. Standard capability mappings below use the pinned
 APIv22 SDK constructors; the actual SmartThings app presentation still needs
@@ -495,8 +497,14 @@ definitions/presentations, the read-only `event_adapter.lua`, standard
 battery/voltage/contact/button projection, mode-evidence presentation and the
 local-only `confirmOperatingMode` command. The driver requests the
 comprehensive profile on `driverSwitched` before marking provisioning
-complete, preserving device identity and persisted state. No hardware-setting
-preferences or production write sender are included in D1. The official
+complete, preserving device identity and persisted state. The first request
+is issued only by `driverSwitched`; `init` does not race it with a second
+profile request. Once the profile is current, `infoChanged` and subsequent
+`init` events republish Button metadata, mode state and saved diagnostics.
+Profile migration retries are persisted and capped at two requests. All
+diagnostic events, plus observed-mode/evidence attributes, use hidden event
+visibility to avoid filling device History. No hardware-setting preferences
+or production write sender are included in D1. The official
 APIv22 0.63.x library release remains pinned in SDK_PROVENANCE.md and
 downloaded by scoped CI. Custom capability registration is a maintainer-side
 account operation; no physical hub/P100 qualification is claimed.
@@ -638,3 +646,5 @@ Content snapshots rechecked on 2026-12-12 (full Git blob SHA, now fetched at the
 **0.1.8 — 2026-12-12:** Record the Step B response-correlation correction in PR #329: match the single outstanding write by endpoint, cluster, response command/original command, manufacturer context and timeout window; treat builder and received ZCL sequence values as diagnostics only; replace sequence quarantine with a durable 130-second response-signature guard; and identify local send attempts independently. The software gate for connecting a bounded sender in Step D/E is closed. Hardware qualification must still verify APS duplicate suppression and very-late response behavior; a response arriving after the guard expires can remain ambiguous.
 
 **0.1.9 — 2026-12-13:** Record the first Step D increment in PR #330: define the comprehensive profile and six custom capability contracts/presentations under the existing `oceancircle09600` namespace; map valid semantic observations to standard/custom capability events; preserve repeated actions and triple-tap Button semantics; add the read-only diagnostic summary and local-only operating-mode confirmation; and request comprehensive-profile migration on `driverSwitched` before marking provisioning complete. Capability registration remains a maintainer-side account operation. No hardware-setting preferences, write sender, package installation or SmartThings hardware qualification is claimed.
+
+**0.1.10 — 2026-12-13:** Incorporate the independent PR #330 review. Correct all seven detail-view enum layouts to SDK-supported state/list structures; combine operating-mode state and command into one list; put contactSensor first in the profile; publish Button metadata, mode and persisted diagnostics after profile migration and on restart; avoid duplicate init/driverSwitched metadata requests and cap persisted profile-migration attempts at two; force repeated operating-mode confirmations to emit state changes and re-emit the current value on rejection; hide diagnostic and secondary mode-evidence events from History; share one capability-support helper; and exercise all six custom capability schemas through the pinned SDK mock capability channel. Registration remains blocked pending final review and account-level presentation verification.

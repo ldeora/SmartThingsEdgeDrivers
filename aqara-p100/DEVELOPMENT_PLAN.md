@@ -202,17 +202,27 @@ custom capabilities represent exact action, orientation, diagnostic posture,
 provisional advanced measurements, mode evidence and read-only diagnostics.
 The driver projects only classified events, emits repeated action events with
 `state_change = true`, and maps triple tap to both exact action and standard
-Button events. No motion/acceleration capability is included because static
-clearing behavior is not qualified.
+Button events. Contact is first in the profile to prioritize the contact
+state on the generated device card. Detail-view enums use the SDK-supported
+state layout; the operating-mode selector combines its command and current
+state in one list. No motion/acceleration capability is included because
+static clearing behavior is not qualified.
 
 The local-only `confirmOperatingMode` command records commissioning evidence;
-it never writes `FCC0/0116`. On `driverSwitched`, the driver requests the
-comprehensive profile in the metadata update before marking local provisioning
-complete. This preserves the existing device identity and durable engine
-state. It does not bind, configure reporting, read or write Zigbee attributes.
-Custom capabilities are proposed but must be registered in the maintainer's
-SmartThings organization before packaging; CI validates their local contracts,
-not account-level registration.
+it never writes `FCC0/0116`. On `driverSwitched`, the driver makes one metadata request for the
+comprehensive profile and `PROVISIONED` state; `init` does not issue a
+competing request. After the platform applies the profile, `infoChanged`
+re-emits Button metadata, mode state and persisted diagnostics. Subsequent
+`init` events do the same after resetting ephemeral event-deduplication
+state. Migration attempts are persisted and capped at two, preventing an
+unbounded retry loop if the profile remains rejected. This preserves the
+existing device identity and durable engine state. It does not bind, configure
+reporting, read or write Zigbee attributes. Diagnostic attributes and the
+secondary observed-mode/evidence attributes are emitted with hidden visibility
+so changing timestamps do not flood device History. Custom capabilities are
+proposed but must be registered in the maintainer's SmartThings organization
+before packaging; CI validates their local contracts, not account-level
+registration.
 
 D1 intentionally contains no hardware-setting preferences, refresh reads,
 retry command or write sender. The next increment adds non-writing sentinels,

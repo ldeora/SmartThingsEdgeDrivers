@@ -31,6 +31,9 @@ capabilities = {
     for capability in components["main"]["capabilities"]
 }
 assert {"battery", "voltageMeasurement", "contactSensor", "button"} <= capabilities
+assert profile["components"][0]["capabilities"][0]["id"] == "contactSensor", (
+    "contactSensor must be first so the generated device card presents contact state"
+)
 assert {f"{NAMESPACE}.{name}" for name in EXPECTED} <= capabilities
 assert not (capabilities & FORBIDDEN), f"unsafe/unqualified capability present: {capabilities & FORBIDDEN}"
 
@@ -43,6 +46,27 @@ for name in EXPECTED:
     assert isinstance(definition.get("attributes"), dict), name
     assert presentation["id"] == f"{NAMESPACE}.{name}", name
     assert presentation["version"] == 1, name
+    for index, item in enumerate(presentation.get("detailView", [])):
+        if item.get("displayType") == "list":
+            layout = item.get("list")
+            assert isinstance(layout, dict), (name, index, "missing detail list")
+            assert set(layout) <= {"command", "state"}, (name, index, set(layout))
+            assert layout, (name, index, "empty detail list")
+            if "command" in layout:
+                command_view = layout["command"]
+                assert isinstance(command_view.get("name"), str), (name, index, "command name")
+                assert isinstance(command_view.get("alternatives"), list), (name, index, "command alternatives")
+            if "state" in layout:
+                state_view = layout["state"]
+                assert isinstance(state_view.get("value"), str), (name, index, "state value")
+                assert state_view.get("valueType") in {"string", "number", "integer", "boolean"}, (
+                    name, index, "state valueType"
+                )
+                assert isinstance(state_view.get("alternatives"), list), (
+                    name, index, "state alternatives"
+                )
+        elif item.get("displayType") == "state":
+            assert isinstance(item.get("state"), dict), (name, index, "missing state layout")
     for attribute, spec in definition["attributes"].items():
         schema = spec["schema"]
         assert schema["type"] == "object", (name, attribute)
