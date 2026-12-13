@@ -2,7 +2,7 @@
 
 ## WP1a baseline and current test suites
 
-Current specification: v0.1.12 (Step D1 merged in #330; H33 idle soak, H34 reporting-configuration contingency and H35 supervised first write added; custom capability registration and hardware qualification remain). Original v0.1.2
+Current specification: v0.1.13 (Step D1 merged in #330; H33 idle soak, H34 reporting-configuration contingency and H35 supervised first write added; custom capability registration and hardware qualification remain). Original v0.1.2
 baseline merged in PR #324 (commit `e40d9664c7d13b6f298cd31373111bb563e789f1`);
 WP1a foundation merged in #325. The offline protocol modules added for the
 external alpha are not yet a packageable driver or a WP1 hardware result.
@@ -198,8 +198,9 @@ No H01–H35 result is recorded as passed here. Record PASS, FAIL, BLOCKED
 or NOT APPLICABLE with supporting evidence, not assumed results.
 
 H33 (idle soak) and H34 (reporting-configuration contingency) come from
-observations on a different Aqara device (source S13). Run H33 in every
-tester session. Run H34 only if the passive baseline delivers no contact or
+observations on a different Aqara device (source S13). Run H33 as the last
+step of every tester session, after all functional tests, in the mode the
+tester keeps; note any unstimulated event earlier in the session too. Run H34 only if the passive baseline delivers no contact or
 action reports; it must use change-only reporting intervals and stays off
 unless explicitly triggered.
 

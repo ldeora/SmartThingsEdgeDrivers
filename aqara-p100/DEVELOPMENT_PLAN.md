@@ -288,12 +288,17 @@ supervised first write (H35) of a low-impact setting and confirm exactly one
 matching response in the diagnostics view; stop configuration changes if a
 duplicate or ambiguous response appears. Only after a clean result explicitly
 declare/change mode and test other settings and both modes, physical
-calibration, optional advanced observations and Routines. Include the idle
-soak (H33): leave the sensor untouched for several hours in each mode and
-check that no action or Button event appears without stimulus. If the passive
+calibration, optional advanced observations and Routines. If the passive
 baseline delivers no contact or action reports, use the default-off reporting
 configuration experiment (H34) already included in the build instead of
-waiting for another build round. Request sanitized
+waiting for another build round. Throughout the session, note any action or
+Button event that appears without physical stimulus, so a ghost-event problem
+surfaces early. Run the idle soak (H33) last, after all functional tests, so
+that issues found earlier can be fixed while the soak runs: leave the sensor
+untouched for several hours in the mode the tester will keep and check that
+no action or Button event appears without stimulus. The soak may coincide
+with the quiet stretches of the ~24 h/~48 h observation; a soak in the other
+mode is optional. Request sanitized
 logs or screenshots only when useful; do not ask for secrets or device IDs.
 
 Record failures as evidence, not tester error. Preserve settings and identity
