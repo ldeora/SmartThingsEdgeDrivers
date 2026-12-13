@@ -1,6 +1,6 @@
 # Aqara Multi-State Sensor P100 — Edge Driver Technical Specification
 
-**Version:** 0.1.11 | **Date:** 2026-12-13 | **Status:** Step D1 merged (#330); idle-soak and reporting-configuration contingency cases added to the acceptance matrix; hardware-setting preferences and bounded sender remain; duplicate/very-late response behavior still requires SmartThings hardware qualification
+**Version:** 0.1.12 | **Date:** 2026-12-13 | **Status:** Step D1 merged (#330); write path ships in the alpha with the duplicate/very-late response check as the supervised first write (H35); alpha distribution gates G1–G7 defined; hardware-setting preferences and bounded sender remain to be implemented
 
 **Target:** SmartThings Zigbee Edge (Lua); `lumi.vibration.agl002`
 
@@ -128,9 +128,11 @@ Maintain a sparse per-device settings record: desired value (explicit intent onl
   endpoint/cluster/manufacturer/command signature is outstanding, cannot be
   distinguished from the later response without a verified on-air sequence
   or lower-layer token. Zigbee APS duplicate suppression is expected to limit
-  this risk, but it remains unqualified on physical hub/P100 hardware. If
-  duplicate or ambiguous responses are observed, keep writes disabled until
-  stronger correlation is available. The Step B implementation in PR #329
+  this risk, but it remains unqualified on physical hub/P100 hardware. Writes
+  ship in the alpha; the supervised first write in the tester session (H35)
+  checks this before broad use. If duplicate or ambiguous responses are
+  observed, configuration changes stop until stronger correlation is
+  available. Public distribution and stable promotion require the H35 result. The Step B implementation in PR #329
   now uses metadata-based matching and a durable 130-second response-signature
   guard; the software gate for connecting a bounded sender in Step D/E is
   closed.
@@ -564,6 +566,7 @@ Record each case as PASS / FAIL / BLOCKED / NOT APPLICABLE with exact driver bui
 | H32 | Reset / prevent-leave | Global handler capture of `FFF0` and `00FC`, including unknown records; exact five-byte prefix and nine-byte response, no reply to read/near-miss/truncated input; distinguish upstream P100 mechanism and FP300 precedent; passive phase has no writes; controlled intervention only with evidence/approval; normal leave preserved |
 | H33 | Idle soak (no ghost events) | Sensor untouched for at least 6 h in each mode, spanning at least one `00F7` telemetry report: zero action (`0101/0055`, static-true `FCC0/01F3`) and zero Button events without physical stimulus. For any unstimulated report record timestamp, attribute, value, whether it equals the previous value and its timing relative to `00F7` reports. Any unstimulated action event is FAIL; a fix must be separately reviewed and must still let genuine same-value actions trigger (H07), so no plain last-value deduplication. Repeated contact state reports are recorded but do not fail (S13 hypothesis, O14) |
 | H34 | Reporting-configuration contingency (conditional) | Only if the passive baseline (H01/H03/H06) delivers no contact or action reports. A default-off, explicitly triggered, one-shot experiment binds the affected cluster on endpoint 1 and configures reporting with minimum interval 0 and maximum interval `0x0000` (change-only), delivered through the bounded wake-aware sender; never `3600` (periodic re-report of sticky values) and never `0xFFFF` (reporting disabled). Record the Configure Reporting response status, confirm reports then arrive, and re-run H33 and H07. Never automatic at join, restart or `driverSwitched`. If passive reports arrive, NOT APPLICABLE and the experiment is not enabled (S13 hypothesis, O14) |
+| H35 | Supervised first write | In the alpha session, after the passive phase and before any other configuration change or mode change: one explicit write of a low-impact setting (sensitivity or detection interval) delivered at a wake opportunity. The diagnostics view shows exactly one matching response, no duplicate or unmatched response within the guard window, and an observed value consistent with the request where readable. A duplicate or ambiguous response is FAIL: stop configuration changes and keep evidence (O03). Mandatory before broad tester use of writes and before public distribution |
 
 ### 13.1 Automated tests minimum
 
@@ -602,7 +605,7 @@ Content snapshots rechecked on 2026-12-12 (full Git blob SHA, now fetched at the
 |---|---|---|---|
 | O01 | SmartThings daily network compatibility, hub-level Time handling and lower-layer visibility | Critical | WP1/H21/H22 |
 | O02 | Initial mode discovery: `0116`, live contact/action exclusivity, `00F7` tag `65`, declaration, conflicting evidence; unreadable settings | High | WP1/WP3/H29 |
-| O03 | `0x04`/`0x0B` response visibility, correlation, wake-opportunity grouping and hub queue expiry behavior | High | WP1/WP3 |
+| O03 | `0x04`/`0x0B` response visibility, correlation, wake-opportunity grouping and hub queue expiry behavior | High | WP1/WP3/H35 |
 | O04 | Static false reliability and event pairing across firmware | High | WP1/WP2/H09 |
 | O05 | Profile transitions and Routine continuity; comprehensive bootstrap/fallback usability | High | WP4/H19 |
 | O06 | Battery outer type/SDK decoding, unsupported TLV types, tag `0D` firmware hypothesis and unknown tag `1A` | High | WP1/WP2/H29 |
@@ -654,3 +657,5 @@ Content snapshots rechecked on 2026-12-12 (full Git blob SHA, now fetched at the
 **0.1.10 — 2026-12-13:** Incorporate the independent PR #330 review. Correct all seven detail-view enum layouts to SDK-supported state/list structures; combine operating-mode state and command into one list; put contactSensor first in the profile; publish Button metadata, mode and persisted diagnostics after profile migration and on restart; avoid duplicate init/driverSwitched metadata requests and cap persisted profile-migration attempts at two; force repeated operating-mode confirmations to emit state changes and re-emit the current value on rejection; hide diagnostic and secondary mode-evidence events from History; share one capability-support helper; and exercise all six custom capability schemas through the pinned SDK mock capability channel. Registration remains blocked pending final review and account-level presentation verification.
 
 **0.1.11 — 2026-12-13:** Add acceptance cases H33 (idle soak: no unstimulated action or Button events, without plain last-value deduplication) and H34 (conditional, default-off reporting-configuration contingency with change-only intervals; never `3600` or `0xFFFF`, never automatic). Register the Aqara W100 Edge driver as source S13 and open O14. Both cases are hypotheses taken from a different Aqara device; no P100 behavior is claimed and no code is reused.
+
+**0.1.12 — 2026-12-13:** Resolve the circular write gate: the complete write path ships in the alpha, and the duplicate/very-late response check becomes the supervised first write in the tester session (H35) rather than a precondition for the build. No separate master write switch; the non-writing sentinels and explicit preference changes are the control, and a duplicate or ambiguous response stops further configuration changes. Public distribution still requires the H35 result. Define alpha distribution gates G1–G7 in DEVELOPMENT_PLAN.md, including a concrete completion criterion for custom capability registration and app verification, and require the H34 experiment switched off in the Step E build.

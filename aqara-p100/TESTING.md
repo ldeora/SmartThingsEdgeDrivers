@@ -2,7 +2,7 @@
 
 ## WP1a baseline and current test suites
 
-Current specification: v0.1.11 (Step D1 merged in #330; H33 idle soak and H34 reporting-configuration contingency added; custom capability registration and hardware qualification remain). Original v0.1.2
+Current specification: v0.1.12 (Step D1 merged in #330; H33 idle soak, H34 reporting-configuration contingency and H35 supervised first write added; custom capability registration and hardware qualification remain). Original v0.1.2
 baseline merged in PR #324 (commit `e40d9664c7d13b6f298cd31373111bb563e789f1`);
 WP1a foundation merged in #325. The offline protocol modules added for the
 external alpha are not yet a packageable driver or a WP1 hardware result.
@@ -194,7 +194,7 @@ are verified against the recorded artifact. It does not exercise a physical hub 
 
 The authoritative acceptance matrix and gates are in
 [TECHNICAL_DOCUMENTATION.md](TECHNICAL_DOCUMENTATION.md), sections 10–14.
-No H01–H34 result is recorded as passed here. Record PASS, FAIL, BLOCKED
+No H01–H35 result is recorded as passed here. Record PASS, FAIL, BLOCKED
 or NOT APPLICABLE with supporting evidence, not assumed results.
 
 H33 (idle soak) and H34 (reporting-configuration contingency) come from
@@ -247,10 +247,11 @@ its original write, after the guard has expired, while a later write with the
 same signature is outstanding. Without a verified on-air sequence or another
 lower-layer token, that response cannot be distinguished from the newer
 write's response. Zigbee APS duplicate suppression is expected to discard
-duplicate frames, but this must be checked on a physical hub/P100. If hardware
-testing observes duplicate or ambiguous delivery, keep writes disabled until
-a stronger correlation signal is available. The software gate is otherwise
-closed: Step D/E may connect a bounded sender using this engine, with the
+duplicate frames, but this must be checked on a physical hub/P100. The check
+is the supervised first write in the alpha session (H35): if it shows
+duplicate or ambiguous delivery, configuration changes stop until a stronger
+correlation signal is available. The software gate is otherwise closed: Step
+D/E connect a bounded sender using this engine, with the
 persist-successfully-before-send rule. This is not hardware qualification.
 Only global report/read-response records are passed to this classifier. The
 SDK's actual Float32 and octet-string representations are exercised by the

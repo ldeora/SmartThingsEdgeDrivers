@@ -109,8 +109,8 @@ or promise of perfect compatibility.
 | A | Specification amendment, pinned protocol sources, pure TLV/battery decoder and typed setting contract | Strict fixtures, negative cases, no SDK dependency |
 | B | Pure report classification, mode evidence, configuration transaction engine | Invalid inputs, repeated events, stale responses, restart, retry exhaustion, per-device isolation |
 | C | Real Edge SDK adapter, global capture, lifecycle and exact fingerprint | Pin an official SmartThings Lua library release; real integration framework dispatch, message construction and test-only send-path checks, strict supplemental mocks, passive no-send invariant |
-| D | Comprehensive profile, native/custom capability definitions, preferences and provisional advanced readings | Actual schema verification, package/profile consistency, driverSwitched migration from an existing profile, no fake defaults, UI limitations recorded; Step D/E may connect a bounded sender using the implemented Step B correlation and persist-before-send policy; hardware qualification of duplicate/very-late response behavior remains before tester writes are enabled |
-| E | Controlled refresh/reset/calibration experiments as safely supportable, including the default-off reporting-configuration contingency (H34), diagnostics, tester guide, candidate assembly | Review, green CI, installable private build, short checklist and known limitations |
+| D | Comprehensive profile, native/custom capability definitions, preferences and provisional advanced readings | Actual schema verification, package/profile consistency, driverSwitched migration from an existing profile, no fake defaults, UI limitations recorded; Step D/E connect the bounded sender using the implemented Step B correlation and persist-before-send policy; the duplicate/very-late response check is the supervised first write in the tester session (H35), not a precondition for the build |
+| E | Controlled refresh/reset/calibration experiments as safely supportable, including the default-off reporting-configuration contingency (H34), diagnostics, tester guide, candidate assembly | Review, green CI, installable private build containing the complete write path and the H34 experiment switched off, short checklist and known limitations |
 
 ### Step C implementation status (PR #328 squash-merged; CI green; independent review complete)
 
@@ -184,13 +184,32 @@ mistaken for that write's response. Zigbee APS duplicate suppression is
 expected to discard duplicate frames, but this has not been qualified on a
 physical hub/P100. Hardware qualification must check duplicate suppression
 and very-late delivery. If duplicate or ambiguous responses are observed,
-keep writes disabled until a stronger correlation signal is available.
+stop further configuration changes until a stronger correlation signal is
+available.
 
-The software response-correlation gate is now closed. Step D/E may connect a
+The software response-correlation gate is now closed. Step D/E connect the
 bounded write sender using this engine, preserving the existing single-write,
-wake-aware retry limits and persist-successfully-before-send rule. This does
-not establish hardware qualification; tester writes remain subject to the
-hardware check above.
+wake-aware retry limits and persist-successfully-before-send rule.
+
+### Write enablement in the alpha
+
+Writes ship in the alpha. The tester's P100 is the only available hardware,
+so the duplicate/very-late response check cannot precede the alpha; it is a
+step inside the alpha session (H35), not a separate build or release stage.
+Before broad use, the tester performs one supervised write of a low-impact
+setting (sensitivity or detection interval) and confirms in the diagnostics
+view exactly one matching response. If a duplicate or ambiguous response is
+observed, further configuration changes stop until a stronger correlation
+signal exists. Public distribution and stable promotion require this result
+on recorded hardware.
+
+No separate master write switch is added: every setting preference defaults
+to a non-writing "keep device setting" sentinel and a write is only sent after
+an explicit preference change, so stopping configuration changes is the
+disable mechanism. The risk being checked is bounded: with one outstanding
+write per device, a late duplicate can at worst mark a later write to the same
+signature as acknowledged early. Observed/verified values stay independent of
+acknowledgment, and stale responses cannot settle newer attempts.
 
 ### Step D1 — comprehensive profile and read-only event projection (PR #330)
 
@@ -228,9 +247,10 @@ D1 intentionally contains no hardware-setting preferences, refresh reads,
 retry command or write sender. The next increment adds non-writing sentinels,
 explicit preference-change detection, configuration/status retry controls and
 the bounded wake-aware sender, retaining persist-before-send and the
-sequence-independent response policy. Hardware duplicate-suppression and
-very-late-response qualification remain separate gates before tester writes
-are enabled.
+sequence-independent response policy. The write path ships complete in the
+alpha; the duplicate/very-late response check is the supervised first write
+in the tester session (H35), as described under *Write enablement in the
+alpha*.
 
 Parallel review is possible; merge each self-contained increment before
 candidate assembly. Keep O12 open until implementation-relevant source,
@@ -239,13 +259,34 @@ applicable offline gates and maintainer sign-off; do not block preparation
 on unavailable hardware. Features without a defensible safe implementation
 stay disabled or diagnostic-only, even if desirable.
 
+## Alpha distribution gates
+
+The tester build is released only when all of these hold:
+
+| Gate | Requirement |
+|---|---|
+| G1 | Steps A–E merged as independently reviewed increments; no intermediate builds distributed |
+| G2 | CI green (fixtures, SDK integration, documentation links) on the candidate commit |
+| G3 | O12 closed: implementation-relevant source, SDK and license provenance verified; protocol facts reimplemented, no third-party code copied |
+| G4 | Custom capabilities registered and verified: all six capabilities and presentations exist in the account under `oceancircle09600`; definitions match the checked-in JSON; the packaged profile installs; on a test device the detail view renders every attribute, the operating-mode selector sends `confirmOperatingMode` and settles, the Action and Configuration conditions appear in Routines, and the device card shows contact state. Record screenshots |
+| G5 | Installable private build: package/profile consistent, driverSwitched migration handled, no fabricated defaults, app limitations documented; complete write path included; H34 experiment included and switched off |
+| G6 | Tester guide, single checklist (including H33 and the H35 supervised first write) and known limitations |
+| G7 | Maintainer sign-off after G1–G6 |
+
+Startup stays non-writing in every build, and every experiment stays
+individually disabled by default (reset reply, remote calibration,
+acceleration, verbose diagnostics, H34).
+
 ## One external alpha session
 
 Give the tester a private invitation, a short installation/commissioning
 guide and a single checklist. Record exact hub/firmware, sensor firmware,
 driver version, existing protocol and mode, pairing topology if known.
 Start passive: pair, capture native traffic, exercise the current mode,
-record contact/actions, orientation/static and battery. Then explicitly
+record contact/actions, orientation/static and battery. Then perform the
+supervised first write (H35) of a low-impact setting and confirm exactly one
+matching response in the diagnostics view; stop configuration changes if a
+duplicate or ambiguous response appears. Only after a clean result explicitly
 declare/change mode and test other settings and both modes, physical
 calibration, optional advanced observations and Routines. Include the idle
 soak (H33): leave the sensor untouched for several hours in each mode and
