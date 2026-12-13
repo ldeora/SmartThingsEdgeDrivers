@@ -109,7 +109,8 @@ function M.expire(s,now,expected)
   end
   if not tick(s,now) then return nil,"invalid clock" end
   tx=s.outstanding
-  if expected and (not tx or expected.name~=tx.name
+  if expected and not tx then return nil,"clock rollback" end
+  if expected and (expected.name~=tx.name
       or expected.revision~=tx.revision or expected.attempt~=tx.attempt
       or expected.deadline~=tx.deadline) then
     return nil,"stale timeout"
