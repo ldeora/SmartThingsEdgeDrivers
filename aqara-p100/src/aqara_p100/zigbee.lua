@@ -330,6 +330,8 @@ function M.send_reporting_experiment(driver, device, runtime, now)
   return true, "sent"
 end
 
+local send_reset_reply
+
 local function handle_attribute_message(driver, device, runtime, zb_rx, meta, body, now)
   local records = type(body.attr_records) == "table" and body.attr_records or {}
   diagnostics.observe_message(runtime.diagnostics, meta, now, #records)
@@ -400,7 +402,10 @@ local function handle_attribute_message(driver, device, runtime, zb_rx, meta, bo
         -- An explicit diagnostic or reset transaction occupies the live slot.
       elseif reset_match and reset_experiment.armed(runtime.diagnostics.reset_experiment) then
         -- Exact request only: do not queue a response for a later wake.
-        M.send_reset_reply(device, runtime, now)
+        local sent, reason = send_reset_reply(device, runtime, now)
+        if not sent and reset_experiment.armed(runtime.diagnostics.reset_experiment) then
+          runtime.diagnostics.reset_experiment.last_skipped = reason
+        end
       elseif reporting_experiment.is_busy(runtime.reporting_experiment) then
         if reporting_experiment.status(runtime.reporting_experiment) == "queued" then
           M.send_reporting_experiment(driver, device, runtime, now)
@@ -451,7 +456,9 @@ function M.handle_global(driver, device, zb_rx, expected_command)
     local response, reason = M.normalize_response(zb_rx)
     if response then
       if response.cluster == 0 then
-        reset_experiment.response(runtime.diagnostics.reset_experiment, response, now)
+        -- Basic is not a setting-write signature. Retain the reset outcome
+        -- independently, including unexpected/late responses on its signature.
+        reset_experiment.observe_response(runtime.diagnostics.reset_experiment, response, now)
       else
         local tx, status = engine.response(runtime.engine, response, now)
         diagnostics.observe_response(runtime.diagnostics, response, status, tx)
@@ -526,6 +533,15 @@ local function schedule_reset_expiry(device,state,delay)
   return ok and timer~=false
 end
 
+function M.cancel_reset_experiment(device,runtime,now)
+  local state=runtime.diagnostics.reset_experiment
+  reset_experiment.expire(state,now)
+  local cancelled=reset_experiment.cancel(state)
+  lifecycle.persist(device,runtime)
+  event_adapter.publish_diagnostics(device,runtime.diagnostics)
+  return cancelled, cancelled and "cancelled" or "no unsent arm"
+end
+
 function M.arm_reset_experiment(device,runtime,now)
   local previous=runtime.diagnostics.reset_experiment
   local state,reason=reset_experiment.arm(previous,now,
@@ -547,7 +563,7 @@ function M.arm_reset_experiment(device,runtime,now)
   return reset_experiment.armed(state),state.status
 end
 
-local function send_reset_reply(device,runtime,now)
+send_reset_reply = function(device,runtime,now)
   local state=runtime.diagnostics.reset_experiment
   reset_experiment.expire(state,now)
   if not reset_experiment.armed(state) then return nil,"not armed" end
@@ -585,10 +601,7 @@ local function send_reset_reply(device,runtime,now)
   return true,state.status
 end
 
--- The only call site is the current exact matched-report handler.
-M.send_reset_reply=send_reset_reply
-
-function M.build_read(device, cluster, attribute, manufacturer, endpoint)
+ function M.build_read(device, cluster, attribute, manufacturer, endpoint)
   local message = cluster_base.read_manufacturer_specific_attribute(
     device, cluster, attribute, manufacturer)
   if endpoint and type(message.to_endpoint) == "function" then

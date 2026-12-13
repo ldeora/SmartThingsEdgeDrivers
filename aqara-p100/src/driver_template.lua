@@ -104,6 +104,11 @@ local function arm_reset_experiment(driver, device, command)
   log.info("Aqara P100 explicit reset experiment: " .. tostring(reason))
 end
 
+local function cancel_reset_experiment(driver, device, command)
+  local ok, reason = zigbee.cancel_reset_experiment(device, lifecycle.get_state(device), cosock.socket.gettime())
+  log.info("Aqara P100 explicit reset experiment: " .. tostring(reason))
+end
+
 local supported_capabilities = {
   capabilities.battery,
   capabilities.voltageMeasurement,
@@ -139,6 +144,7 @@ return {
       retryPending = retry_pending,
       requestModeRead = request_mode_read,
       armResetExperiment = arm_reset_experiment,
+      cancelResetExperiment = cancel_reset_experiment,
       startContactReportingExperiment = start_contact_reporting_experiment,
       startActionReportingExperiment = start_action_reporting_experiment
     }

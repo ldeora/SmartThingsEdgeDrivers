@@ -134,6 +134,14 @@
     "requestModeRead": {
       "name": "requestModeRead",
       "arguments": []
+    },
+    "armResetExperiment": {
+      "name": "armResetExperiment",
+      "arguments": []
+    },
+    "cancelResetExperiment": {
+      "name": "cancelResetExperiment",
+      "arguments": []
     }
   }
 }

@@ -39,6 +39,7 @@ function M.reserve(s,now,seq)
   s.status,s.phase_at,s.deadline="awaiting_response",now,now+M.RESPONSE_TIMEOUT
   s.guard_at,s.guard_until=now,now+M.GUARD
   s.sequence_hint=seq
+  s.last_skipped=nil
   return true
 end
 function M.interrupt(s)
@@ -48,20 +49,38 @@ function M.interrupt(s)
   end
   return false
 end
-function M.response(s,r,now)
-  if not M.awaiting(s) or M.expire(s,now) or not valid(now) then return false end
-  if r.endpoint~=1 or r.cluster~=0 or r.direction~="server_to_client"
-      or (r.manufacturer~=false and r.manufacturer~=0x115F) then return false end
+function M.cancel(s)
+  if not M.armed(s) then return false end
+  s.status,s.deadline="cancelled",nil
+  return true
+end
+local function response_status(r)
+  if type(r)~="table" or r.endpoint~=1 or r.cluster~=0 or r.direction~="server_to_client"
+      or (r.manufacturer~=false and r.manufacturer~=0x115F) then return nil end
   local status
   if r.command==0x04 and type(r.records)=="table" and #r.records==1 then
     local rec=r.records[1]
     if rec.attribute==0xFFF0 or (rec.attribute==nil and rec.status==0) then status=rec.status end
   elseif r.command==0x0B and r.original_command==0x02 then status=r.status end
-  if type(status)~="number" or math.tointeger(status)==nil or status<0 or status>255 then return false end
+  if type(status)~="number" or math.tointeger(status)==nil or status<0 or status>255 then return nil end
+  return status
+end
+function M.observe_response(s,r,now)
+  if not s or not valid(now) then return false end
+  M.expire(s,now)
+  local status=response_status(r)
+  if status==nil then return false end
   -- Signature/time correlation, not proof of on-air identity or prevention.
-  s.status,s.deadline=status==0 and "acknowledged" or "zcl_error",nil
-  s.response_status,s.response_sequence=status,r.sequence
-  return true
+  if M.awaiting(s) then
+    s.status,s.deadline=status==0 and "acknowledged" or "zcl_error",nil
+    s.response_status,s.response_sequence=status,r.sequence
+    s.response_at=now
+    return true
+  end
+  if s.guard_at and s.guard_until and now>=s.guard_at and now<s.guard_until then
+    s.unmatched_count=(s.unmatched_count or 0)+1
+  end
+  return false
 end
 function M.describe(s,count,last_at)
   if not s and (count or 0)==0 then return nil end
@@ -73,6 +92,8 @@ function M.describe(s,count,last_at)
   result=result.."; "..(s and s.status or "passive observation only")
   if s and s.response_status~=nil then result=result..string.format(" (ZCL 0x%02X)",s.response_status) end
   if s and s.send_uncertain then result=result.."; local send uncertain" end
+  if s and s.last_skipped then result=result.."; skipped: "..s.last_skipped end
+  if s and s.unmatched_count then result=result.."; unmatched responses: "..s.unmatched_count end
   return result
 end
 return M

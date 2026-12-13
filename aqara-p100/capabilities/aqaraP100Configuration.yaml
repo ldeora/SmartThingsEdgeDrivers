@@ -77,6 +77,12 @@ attributes:
         - "value"
     enumCommands: []
 commands:
+  armResetExperiment:
+    name: "armResetExperiment"
+    arguments: []
+  cancelResetExperiment:
+    name: "cancelResetExperiment"
+    arguments: []
   requestModeRead:
     name: "requestModeRead"
     arguments: []

@@ -317,6 +317,23 @@
         ]
       },
       "enumCommands": []
+    },
+    "resetExperimentStatus": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "title": "Reset-prevention experiment status",
+            "type": "string",
+            "maxLength": 512
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "value"
+        ]
+      },
+      "enumCommands": []
     }
   },
   "commands": {}
