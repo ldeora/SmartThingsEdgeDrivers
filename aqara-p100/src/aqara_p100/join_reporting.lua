@@ -55,8 +55,10 @@ function M.begin(state, now)
 end
 
 function M.operation(state, target, operation)
-  local target_state = state.targets and state.targets[target]
-  return target_state and target_state[operation] or nil
+  local target_state = type(state.targets) == "table" and state.targets[target] or nil
+  if type(target_state) ~= "table" then return nil end
+  local record = target_state[operation]
+  return type(record) == "table" and record or nil
 end
 
 function M.attempted(state, target, operation)
@@ -76,7 +78,7 @@ function M.reserve(state, target, operation, now, sequence)
         or sequence < 0 or sequence > 0xFF) then
     return nil, "invalid Bind sequence"
   end
-  state.targets[target] = state.targets[target] or {}
+  if type(state.targets[target]) ~= "table" then state.targets[target] = {} end
   if state.targets[target][operation] then return nil, "already attempted" end
   local record = {
     status = "reserved",
@@ -107,9 +109,9 @@ end
 function M.interrupt(state)
   local changed = false
   for _, target in ipairs(ORDER) do
-    local target_state = state.targets and state.targets[target]
+    local target_state = type(state.targets) == "table" and state.targets[target] or nil
     for _, operation in ipairs(OPERATIONS) do
-      local record = target_state and target_state[operation]
+      local record = type(target_state) == "table" and target_state[operation] or nil
       if record and record.status == "reserved" then
         record.status = "send_uncertain"
         record.sent_at = record.attempted_at
