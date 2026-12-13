@@ -27,16 +27,22 @@ The script uses SmartThings CLI 1.x positional capability-version syntax
 `oceancircle09600`. It reads version 1 explicitly and creates only missing
 definitions/presentations after an explicit HTTP 404. Any other lookup error,
 malformed JSON or contract difference stops the procedure. Verify-only
-performs no creates. Existing resources are never overwritten, deleted or
-silently accepted when their contracts differ.
+performs no creates. Run registration first on a fresh account: verify-only
+stops at the first missing resource with an explicit absent (HTTP 404)
+message; this is expected, and it makes no changes. Existing resources are
+never overwritten, deleted or silently accepted when their contracts differ.
 
 Readback compares the complete attributes and commands (including argument
 schemas), name, ID, version and all authored presentation sections. Object
 key order is irrelevant; array order and nested values are preserved.
-Only documented/expected top-level service metadata may be omitted from
-the comparison. If the service normalizes a contract in an unanticipated
-way, stop and inspect the reported difference rather than weakening the
-check or updating the resource blindly. A partial create can be resumed
+Definition-level service metadata `status` may be present; `ephemeral`
+may be absent or the literal JSON Boolean `false`, matching the checked-in
+package definitions. True, numeric zero, null and other values are rejected.
+No new metadata exceptions apply to presentations. If the service normalizes
+a contract in an unanticipated way, stop and inspect the bounded unified
+diff (reviewed versus readback JSON, up to 80 diff lines per differing field)
+rather than weakening the check or updating the resource blindly. Unknown
+top-level keys are reported by name. A partial create can be resumed
 using the same reviewed inputs; already matching resources are left alone.
 Record the successful readback and the reviewed commit. Do not share CLI
 tokens or raw authentication diagnostics.

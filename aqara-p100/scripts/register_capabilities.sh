@@ -41,8 +41,12 @@ lookup_or_create() {
   fi
   echo "Checking $kind $id version 1"
   if ! smartthings "${get[@]}" >"$tmp/readback.json" 2>"$tmp/error"; then
-    if "$VERIFY_ONLY" || ! grep -Eq 'Request failed with status code 404([:[:space:]]|$)' "$tmp/error"; then
+    if ! grep -Eq 'Request failed with status code 404([:[:space:]]|$)' "$tmp/error"; then
       echo "ERROR: lookup failed for $id ($kind); no create attempted. Inspect CLI lookup locally." >&2
+      return 1
+    fi
+    if "$VERIFY_ONLY"; then
+      echo "ERROR: $id ($kind) absent (HTTP 404); verify-only makes no changes. Register missing resources first." >&2
       return 1
     fi
     echo "  absent (HTTP 404); creating once"

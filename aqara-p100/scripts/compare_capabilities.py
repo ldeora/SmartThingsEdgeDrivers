@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Compare reviewed P100 account contracts to SmartThings CLI JSON readback."""
+import difflib
 import json
 import sys
 from pathlib import Path
@@ -42,26 +43,41 @@ def preflight(root):
                 raise ValueError(f"unexpected presentation identity: {name}")
 
 
+def mismatch(identity, kind, key, expected, actual):
+    """Report a bounded, canonical JSON diff of the differing contract field."""
+    before = json.dumps(expected[key], sort_keys=True, indent=2).splitlines() if key in expected else ["<missing>"]
+    after = json.dumps(actual[key], sort_keys=True, indent=2).splitlines() if key in actual else ["<missing>"]
+    diff = list(difflib.unified_diff(before, after, fromfile="reviewed", tofile="readback", lineterm=""))
+    limit = 80
+    if len(diff) > limit:
+        diff = diff[:limit] + [f"... ({len(diff) - limit} further diff lines omitted)"]
+    raise ValueError(f"{identity}: {kind} differs at {key}\n" + "\n".join(diff))
+
+
 def compare(kind, identity, expected, actual):
     if identity not in {f"{NS}.{name}" for name in NAMES}:
         raise ValueError("unexpected capability ID")
-    if actual.get("id") != identity or type(actual.get("version")) is not int or actual["version"] != 1:
-        raise ValueError(f"{identity}: readback identity/version mismatch")
     if kind == "definition":
         expected = dict(expected, id=identity, version=1)
-        # API capability records carry a status; it is not part of the create body.
-        metadata = {"status"}
+        # Service metadata is not part of the create body. The reviewed package
+        # capability is non-ephemeral; accept only the literal Boolean false.
+        metadata = {"status", "ephemeral"}
+        if "ephemeral" in actual and actual["ephemeral"] is not False:
+            mismatch(identity, kind, "ephemeral", {"ephemeral": False}, actual)
     elif kind == "presentation":
         metadata = set()
     else:
         raise ValueError("unknown contract type")
+    for key, value in (("id", identity), ("version", 1)):
+        if key not in actual or type(actual[key]) is not type(value) or actual[key] != value:
+            mismatch(identity, kind, key, {key: value}, actual)
     unexpected = set(actual) - set(expected) - metadata
     if unexpected:
         raise ValueError(f"{identity}: unexpected top-level keys: {sorted(unexpected)}")
     for key, value in expected.items():
         # Canonical JSON also distinguishes booleans from numeric 0/1.
         if key not in actual or json.dumps(actual[key], sort_keys=True) != json.dumps(value, sort_keys=True):
-            raise ValueError(f"{identity}: {kind} differs at {key}; compare local and CLI JSON manually")
+            mismatch(identity, kind, key, expected, actual)
     return True
 
 
