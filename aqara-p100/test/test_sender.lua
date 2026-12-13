@@ -305,7 +305,6 @@ yd.fail_persist = true
 assert(not zigbee.request_mode_read(yd, yr, clock))
 assert(yr.diagnostics.mode_read.status == "reservation_failed")
 assert(#yd.sent == 0)
-assert(#yd.sent == 0)
 assert(not (yr.engine.config.wake and yr.engine.config.wake.used))
 -- A failed durable reservation sends nothing and opens no response guard.
 zigbee.build_read = original_read_builder
