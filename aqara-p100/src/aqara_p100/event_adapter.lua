@@ -208,6 +208,21 @@ local function configuration_summary(engine_state, writes_enabled)
       rows[#rows + 1] = row
     end
   end
+  local outstanding = engine.outstanding(engine_state)
+  if outstanding then
+    local represented = false
+    for _, name in ipairs(settings.order) do
+      if name == outstanding.name then
+        local status = engine.status(engine_state, name)
+        represented = status == "outstanding"
+        break
+      end
+    end
+    if not represented then
+      rows[#rows + 1] = string.format(
+        "In-flight write: %s (attempt %s)", outstanding.name, outstanding.attempt)
+    end
+  end
   if #rows == 0 then rows[1] = "No settings requested" end
   if writes_enabled ~= true then
     rows[#rows + 1] = "Hardware writes disabled pending physical qualification"
