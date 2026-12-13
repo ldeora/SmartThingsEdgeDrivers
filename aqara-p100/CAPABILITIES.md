@@ -5,27 +5,74 @@ existing `oceancircle09600` namespace. Their definitions and presentations
 must be registered in the SmartThings developer organization before the Edge
 driver is packaged or installed.
 
-Confirm that the existing namespace is visible to the intended SmartThings
-CLI account:
+## G4a — one-time account registration and readback
+
+The final Step E capability definitions and presentations are the registration
+inputs, including the read-only physical calibration guidance and all seven
+Configuration commands. Do not register an intermediate D1/D2 schema or
+modify an existing account resource automatically. The six IDs and version 1
+remain unchanged. Use the reviewed commit from this PR after merge.
+
+On the maintainer's Linux host, from the repository root:
 
 ```sh
+smartthings --version
 smartthings capabilities:namespaces
-smartthings capabilities
 ./aqara-p100/scripts/register_capabilities.sh
+./aqara-p100/scripts/register_capabilities.sh --verify-only
 ```
 
-The script explicitly creates under `--namespace oceancircle09600`; it does
-not rely on whichever namespace the CLI would select by default. It creates
-only missing capabilities and presentations. Existing definitions and
-presentations are left unchanged; inspect their schemas, presentations and
-consumers manually before any deliberate update.
+The script uses SmartThings CLI 1.x positional capability-version syntax
+(the maintainer's baseline is 1.10.2), Python 3 and the fixed namespace
+`oceancircle09600`. It reads version 1 explicitly and creates only missing
+definitions/presentations after an explicit HTTP 404. Any other lookup error,
+malformed JSON or contract difference stops the procedure. Verify-only
+performs no creates. Run registration first on a fresh account: verify-only
+stops at the first missing resource with an explicit absent (HTTP 404)
+message; this is expected, and it makes no changes. Existing resources are
+never overwritten, deleted or silently accepted when their contracts differ.
 
-These are account-level SmartThings resources, not files imported by an Edge
-driver package. **Do not run the registration script against the D1 definitions
-yet.** Step D2 extends `aqaraP100Configuration` with `configurationStatus`
-and `retryPending`; the script deliberately does not overwrite existing
-resources. Register once after the D2 schema is accepted, then package the
-driver using the existing `aqara-p100/config.yml` project.
+Readback compares the complete attributes and commands (including argument
+schemas), name, ID, version and all authored presentation sections. Object
+key order is irrelevant; array order and nested values are preserved.
+Definition-level service metadata `status` may be present; `ephemeral`
+may be absent or the literal JSON Boolean `false`, matching the checked-in
+package definitions. True, numeric zero, null and other values are rejected.
+No new metadata exceptions apply to presentations. If the service normalizes
+a contract in an unanticipated way, stop and inspect the bounded unified
+diff (reviewed versus readback JSON, up to 80 diff lines per differing field)
+rather than weakening the check or updating the resource blindly. Unknown
+top-level keys are reported by name. A partial create can be resumed
+using the same reviewed inputs; already matching resources are left alone.
+Record the successful readback and the reviewed commit. Do not share CLI
+tokens or raw authentication diagnostics.
+
+After successful comparison, package the exact reviewed candidate, assign
+it only to the intended private P100 channel and install on the maintainer's
+hub. This is part of G5 candidate assembly and completes G4a; no sensor is
+needed. Packaging success alone does not establish exact schema equality
+or app behavior. Do not assign to a public channel.
+
+```sh
+smartthings edge:drivers:package aqara-p100
+```
+
+Use the returned driver ID/version for the private channel assignment and
+hub install, recording the result. The tester guide and maintainer sign-off
+remain prerequisites to distributing the invitation.
+
+## G4b — app verification on the real P100
+
+The maintainer does not have a P100. No virtual device, artificial device
+state or maintainer screenshots are required. The tester checks the real
+device after pairing as described in [TESTING.md](TESTING.md): actual detail
+view, preferences, mode confirmation, contact card and Routine conditions.
+Report-dependent values and supervised commands are checked during their
+normal functional cases. Capture useful real-device screenshots and note
+any presentation issue. Continue unaffected tests; do not invoke unsafe
+or ambiguous controls. Presentation correction/cache behavior can be
+investigated if necessary; no automatic schema or presentation update.
+G4b is not a blocker for initial private alpha distribution.
 
 ## D1 scope
 
@@ -84,9 +131,8 @@ budget as setting writes. Configuration shows both target outcomes; Diagnostics
 retains Configure Reporting and Bind Response status, with unmatched Bind
 Responses identified as such. It never runs automatically at pairing, restart
 or driverSwitched.
-Account-level registration and SmartThings app presentation must be verified
-before packaging; do not run the create-only registration script until the
-final Step E capability schema is accepted.
+Account-level registration and readback (G4a) must precede packaging;
+real-device app presentation (G4b) is verified by the tester after pairing.
 
 ### Explicit diagnostic mode read and verbose diagnostics
 

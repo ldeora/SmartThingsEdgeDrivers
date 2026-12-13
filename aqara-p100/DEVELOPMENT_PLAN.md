@@ -284,24 +284,28 @@ supervised tester session, not treated as preconditions for the private alpha.
 Parallel review is possible; merge each self-contained increment before
 candidate assembly. The independent reviewer accepted the implementation-relevant
 source, SDK and license provenance audit in [SOURCE_PROVENANCE.md](SOURCE_PROVENANCE.md);
-O12/G3 close on merge of #337. No tester package before all
+O12/G3 closed with the merge of #337. No tester package before all
 applicable offline gates and maintainer sign-off; do not block preparation
 on unavailable hardware. Features without a defensible safe implementation
 stay disabled or diagnostic-only, even if desirable.
 
 ## Alpha distribution gates
 
-The tester build is released only when all of these hold:
+The tester build is released only when G1, G2, G3, G4a, G5, G6 and G7 hold.
+G4b is deliberately a real-device acceptance task during the external alpha,
+not a pre-distribution gate. The maintainer has no P100; no virtual device,
+simulated screenshots or separate layout fixture is required.
 
 | Gate | Requirement |
 |---|---|
 | G1 | Steps A–E merged as independently reviewed increments; no intermediate builds distributed |
 | G2 | CI green (fixtures, SDK integration, documentation links) on the candidate commit |
 | G3 | **Complete on merge of #337.** O12 independently accepted: [implementation-relevant source, SDK and license provenance audit](SOURCE_PROVENANCE.md); protocol facts reimplemented, no third-party implementation identified in scoped review |
-| G4 | First reconcile [CAPABILITIES.md](CAPABILITIES.md) and the registration procedure with the final Step E schemas; then custom capabilities registered and verified: all six capabilities and presentations exist in the account under `oceancircle09600`; definitions match the checked-in JSON; the packaged profile installs; on a test device the detail view renders every attribute, the operating-mode selector sends `confirmOperatingMode` and settles, the Action and Configuration conditions appear in Routines, and the device card shows contact state. Record screenshots |
+| G4a | Maintainer, before distribution: reconcile [CAPABILITIES.md](CAPABILITIES.md) with the final Step E schemas; register all six capabilities and version-1 presentations under `oceancircle09600`; read back and compare the checked-in contracts; package, assign privately and install the driver on the maintainer's hub (no P100 required). The exact private candidate must satisfy this check; packaging/install overlap G5 and need not be repeated solely for G4a. |
+| G4b | Tester, at the beginning of the real-device session after pairing: inspect detail view, preferences, contact card (once a real state is reported), confirm actual existing mode locally and check selector settling, Action/Configuration Routine conditions and applicable command controls. Record screenshots of actual available data as useful; verify report-dependent attributes and supervised command behavior as their functional cases run. Continue unaffected tests on a presentation failure; do not bypass safety or invent sensor values. No virtual device. This is not a pre-distribution gate. |
 | G5 | Installable private build: package/profile consistent, driverSwitched migration handled, no fabricated defaults, app limitations documented; complete write path included; H34 experiment included and switched off |
 | G6 | Tester guide, single checklist (including H33 and the H35 supervised first write) and known limitations |
-| G7 | Maintainer sign-off after G1–G6; record the outstanding own-code license decision before any public distribution (not a private-alpha blocker) |
+| G7 | Maintainer sign-off after G1, G2, G3, G4a, G5 and G6 (G4b pending tester); record the outstanding own-code license decision before any public distribution (not a private-alpha blocker) |
 
 Startup stays non-writing in every build, and every experiment stays
 individually disabled by default (reset reply, acceleration, verbose
@@ -313,8 +317,12 @@ alpha; the in-app physical instructions are read-only.
 Give the tester a private invitation, a short installation/commissioning
 guide and a single checklist. Record exact hub/firmware, sensor firmware,
 driver version, existing protocol and mode, pairing topology if known.
-Start passive: pair, capture native traffic, exercise the current mode,
-record contact/actions, orientation/static and battery. If contact or action
+Start passive: pair, capture native traffic, and perform the initial G4b app
+inspection on the real device. Confirm only its actual existing mode (local,
+no hardware write); observe contact/actions, orientation/static and battery
+in the current mode. Check report-dependent presentation as evidence arrives.
+Do not trigger experiments merely to test buttons; verify those controls in
+their applicable supervised functional cases. If contact or action
 reports are missing, explicitly request H34 only for the affected target;
 native contact reports do not prohibit the action experiment or vice versa.
 An acknowledged or ZCL-failed result is final per target. An interrupted or
@@ -369,12 +377,14 @@ its physical behavior. Step E implements the default-disarmed H32 reset interven
 existing delivery gate: physical guidance is included, remote frame tested
 offline only and H23 live transmission remains blocked. Steps A–E are merged.
 The independent reviewer accepted [SOURCE_PROVENANCE.md](SOURCE_PROVENANCE.md)
-as the O12/G3 record in #337; G3 is complete on merge. Unused research leads
+as the O12/G3 record in #337; G3 is complete. Unused research leads
 remain hypotheses and need reassessment only if they enter implementation scope.
-All SmartThings hardware cases are presently untested. The next task is G4:
-reconcile the registration guide with final Step E schemas, then register and
-verify the six account-level capabilities and presentations, including app evidence.
-The tester guide/checklist (G6), candidate assembly (G5), green candidate CI (G2)
-and maintainer sign-off (G7) remain required before private alpha distribution.
+All SmartThings hardware cases are presently untested. G4a is next: review the
+registration procedure, register and compare the six capability definitions
+and presentations, then package/install privately as part of candidate assembly
+(G5). Prepare the tester guide/checklist (G6) before distribution; green
+candidate CI (G2) and maintainer sign-off (G7) remain required. G4b begins
+with the real P100 at the tester's session; no virtual device or maintainer
+screenshots are prerequisites.
 The maintainer's own-code license decision remains outstanding before public
 distribution; it does not block the private alpha.

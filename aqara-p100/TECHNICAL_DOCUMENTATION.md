@@ -1,6 +1,6 @@
 # Aqara Multi-State Sensor P100 — Edge Driver Technical Specification
 
-**Version:** 0.1.24 | **Date:** 2026-12-13 | **Status:** Steps A–E merged; O12/G3 closed by PR #337 on merge; capability registration/app verification, private alpha assembly, tester guide and sign-off remain. H34 is default-off; H35 is the supervised first write in the tester session.
+**Version:** 0.1.25 | **Date:** 2026-12-13 | **Status:** Steps A–E merged; O12/G3 closed by PR #337; G4a account registration/readback and private hub installation, alpha assembly, tester guide and sign-off remain. G4b real-device app verification is performed by the tester after distribution. H34 is default-off; H35 is the supervised first write in the tester session.
 
 **Target:** SmartThings Zigbee Edge (Lua); `lumi.vibration.agl002`
 
@@ -327,8 +327,11 @@ durable engine snapshot are preserved. The profile update is asynchronous;
 `infoChanged` rechecks the capability set and permits a retry if the prior
 profile remains. UI default values are not hardware evidence. The six custom
 capability definitions must be registered in the owning organization before
-the profile can be packaged; defer registration until the D2 capability schema
-is final because the registration script deliberately does not overwrite.
+the profile can be packaged; register only after final Step E schema and
+registration procedure review because the script deliberately does not
+overwrite. G4a verifies account definitions/presentations and private hub
+installation; G4b verifies actual app behavior on the tester's P100 after
+pairing. The maintainer has no device; no virtual device is required.
 
 ### 8.1 Initial mode discovery and transitions (P)
 
@@ -699,3 +702,5 @@ Content snapshots rechecked on 2026-12-12 (full Git blob SHA, now fetched at the
 **0.1.23 — 2026-12-13:** Clarify both reference postures in the in-app physical calibration guidance. H23 additionally requires control of the physical reference at execution: movement-triggered wake opportunities and unscheduled telemetry alone cannot establish that posture. Pin the inspected SDK send signature/forwarding as a fail-closed review gate; no change to the physical-only decision or hardware qualification requirements.
 
 **0.1.24 — 2026-12-13:** Record independent acceptance of the O12/G3 implementation provenance audit in [SOURCE_PROVENANCE.md](SOURCE_PROVENANCE.md) and close O12 on merge of #337. Track final Step E schema reconciliation as the first G4 task, and the maintainer's own-code license decision before public distribution. No hardware status, runtime behavior, schema, delivery gate or release authorization changes.
+
+**0.1.25 — 2026-12-13:** Split G4 into pre-distribution maintainer account readback/private package-install qualification (G4a) and real-device app acceptance during the external tester session (G4b). No virtual device or synthetic screenshots. Reconcile the registration procedure with the final Step E contracts and require explicit JSON readback comparison; no capability schema or driver behavior changes.
