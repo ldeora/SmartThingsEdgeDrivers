@@ -171,14 +171,14 @@ local function handle_attribute_message(device, runtime, zb_rx, meta, body, now)
     if not opened then
       runtime.diagnostics.clock_deferred_frames =
         (runtime.diagnostics.clock_deferred_frames or 0) + 1
-    elseif constants.WRITE_SENDER_ENABLED then
+    else
       -- Only eligible unsolicited application traffic opens a send opportunity.
       -- Preference changes, reads, and write responses never trigger a write.
       M.send_pending(device, runtime, now)
     end
   end
   event_adapter.publish_mode(device, runtime.engine)
-  event_adapter.publish_configuration(device, runtime.engine, constants.WRITE_SENDER_ENABLED)
+  event_adapter.publish_configuration(device, runtime.engine)
   event_adapter.publish_diagnostics(device, runtime.diagnostics)
   lifecycle.persist(device, runtime)
 end
@@ -212,7 +212,7 @@ function M.handle_global(driver, device, zb_rx, expected_command)
       runtime.diagnostics.last_response_issue = reason
     end
     event_adapter.publish_mode(device, runtime.engine)
-    event_adapter.publish_configuration(device, runtime.engine, constants.WRITE_SENDER_ENABLED)
+    event_adapter.publish_configuration(device, runtime.engine)
     event_adapter.publish_diagnostics(device, runtime.diagnostics)
     lifecycle.persist(device, runtime)
   end
@@ -261,11 +261,11 @@ function M.sequence(message)
   return header and scalar(header.seqno) or nil
 end
 
--- One bounded send from one eligible wake opportunity. The production gate is
--- intentionally closed until physical duplicate/late-response qualification.
--- A reservation and its response guard are persisted before device:send().
+-- One bounded send from one eligible wake opportunity. Only explicit,
+-- previously changed preferences can create pending intent; preserve defaults
+-- never enter this sender. A reservation and response guard are persisted
+-- before device:send().
 function M.send_pending(device, runtime, now)
-  if constants.WRITE_SENDER_ENABLED ~= true then return nil, "writes disabled" end
   if not (device.thread and type(device.thread.call_with_delay) == "function") then
     return nil, "timeout timer unavailable"
   end
@@ -355,7 +355,7 @@ function M.send_pending(device, runtime, now)
   end
 
   diagnostics.observe_write(runtime.diagnostics, tx, now, "sent")
-  event_adapter.publish_configuration(device, runtime.engine, constants.WRITE_SENDER_ENABLED)
+  event_adapter.publish_configuration(device, runtime.engine)
   local saved, save_error = pcall(lifecycle.persist, device, runtime)
   if not saved then
     log.warn("Aqara P100 post-send diagnostic persistence failed: " .. tostring(save_error))
