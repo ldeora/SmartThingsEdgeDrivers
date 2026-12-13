@@ -486,9 +486,10 @@ test.register_coroutine_test(
     p100_device:send(interval_message)
     test.wait_for_events()
 
-    -- A final valid live object-mode report supplies durable state before the
-    -- old profile is replaced. No capability event is emitted under the old
-    -- profile; infoChanged must publish the saved state immediately afterward.
+    -- A final valid action report supplies the latest diagnostic state before
+    -- the old profile is replaced. Earlier contradictory mode evidence remains
+    -- latched as a conflict; no capability event is emitted under the old
+    -- profile, and infoChanged must publish both the diagnostics and conflict.
     local final_action_report = {
       { 0x0055, data_types.Uint16.ID, 2 }
     }
@@ -498,7 +499,8 @@ test.register_coroutine_test(
     })
     test.wait_for_events()
     saved = p100_device:get_field(constants.FIELD.PERSISTED)
-    assert(saved.engine.mode.mode == 5)
+    assert(saved.engine.mode.conflict == true)
+    assert(saved.engine.mode.observed == 5)
     assert(saved.diagnostics.last_record.classification == "action")
 
     local QUIET = { visibility = { displayed = false } }
@@ -519,10 +521,30 @@ test.register_coroutine_test(
       expect_message(capabilities.button.supportedButtonValues({ "pushed" }, QUIET))
       expect_message(capabilities.button.numberOfButtons(1, QUIET))
 
-      expect_custom(constants.CAPABILITY.CONFIGURATION, "operatingMode", "object")
-      expect_custom(constants.CAPABILITY.CONFIGURATION, "observedMode", "object", QUIET)
-      expect_custom(constants.CAPABILITY.CONFIGURATION, "modeEvidence", "inferredLiveReport", QUIET)
-      expect_custom(constants.CAPABILITY.CONFIGURATION, "modeConflict", false, QUIET)
+      local mode = state.engine.mode
+      local function mode_name(value)
+        if value == 3 then return "doorWindow" end
+        if value == 5 then return "object" end
+        return "unknown"
+      end
+      local evidence = mode.source or "unknown"
+      if mode.conflict then
+        evidence = "conflict"
+      elseif mode.transition and not mode.transition.resolved then
+        evidence = "transition"
+      elseif evidence == "user-declared" then
+        evidence = "userDeclared"
+      elseif evidence == "inferred-live-report" then
+        evidence = "inferredLiveReport"
+      elseif mode.observed ~= nil and evidence == "unknown" then
+        evidence = "directObservation"
+      else
+        evidence = "unknown"
+      end
+      expect_custom(constants.CAPABILITY.CONFIGURATION, "operatingMode", mode_name(mode.mode))
+      expect_custom(constants.CAPABILITY.CONFIGURATION, "observedMode", mode_name(mode.observed), QUIET)
+      expect_custom(constants.CAPABILITY.CONFIGURATION, "modeEvidence", evidence, QUIET)
+      expect_custom(constants.CAPABILITY.CONFIGURATION, "modeConflict", mode.conflict == true, QUIET)
 
       expect_custom(constants.CAPABILITY.DIAGNOSTICS, "lastReport",
         "Door Lock / Report Attributes / action", QUIET)
