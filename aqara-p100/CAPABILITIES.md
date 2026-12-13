@@ -66,10 +66,11 @@ last response outcome, including the number of matching responses and later
 unmatched responses with the same response signature. This lets the tester
 verify exactly one matching response during H35.
 
-Step E adds the H34 reporting-configuration experiment as a default-off,
-explicitly triggered, one-shot operation. It binds only the affected cluster
-on endpoint 1 and configures change-only reporting (minimum 0, maximum 0x0000).
-It must never run automatically at pairing, restart or driverSwitched.
+Step E implements the H34 reporting-configuration experiment as a
+default-off, explicitly triggered, one-shot operation. The tester selects the
+affected contact or action cluster after the passive phase. It binds only that
+cluster on endpoint 1 and configures change-only reporting (minimum 0, maximum
+0x0000). It must never run automatically at pairing, restart or driverSwitched.
 Account-level registration and SmartThings app presentation must be verified
 before packaging; do not run the create-only registration script until the
 final Step E capability schema is accepted.
