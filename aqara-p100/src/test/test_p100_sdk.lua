@@ -163,6 +163,8 @@ local function make_rx(cluster, command, zcl_body, frame_control, manufacturer_c
 end
 
 local function check_sdk_parsers_and_handler_registration()
+  local registered_template = require "driver_template"
+  assert(type(registered_template.zigbee_handlers.fallback) == "function")
   local report = report_attr.ReportAttribute.deserialize(
     buf.Reader("\xF2\x01\x39\x00\x00\x48\x41"))
   local report_rx = make_rx(0xFCC0, 0x0A, report, 0x0C, 0x115F)
