@@ -5,6 +5,7 @@ local diagnostics = require "aqara_p100.diagnostics"
 local constants = require "aqara_p100.constants"
 local events = require "aqara_p100.event_adapter"
 local preferences = require "aqara_p100.preferences"
+local reporting_experiment = require "aqara_p100.reporting_experiment"
 local log = require "log"
 
 local M = {}
@@ -16,7 +17,8 @@ function M.get_state(device)
   local saved = device:get_field(constants.FIELD.PERSISTED)
   runtime = {
     engine = engine.new(saved and saved.engine),
-    diagnostics = diagnostics.new(saved and saved.diagnostics)
+    diagnostics = diagnostics.new(saved and saved.diagnostics),
+    reporting_experiment = reporting_experiment.new(saved and saved.reporting_experiment)
   }
   device:set_field(constants.FIELD.RUNTIME, runtime)
   return runtime
@@ -26,7 +28,8 @@ function M.persist(device, runtime)
   local saved = {
     version = 1,
     engine = engine.snapshot(runtime.engine),
-    diagnostics = diagnostics.snapshot(runtime.diagnostics)
+    diagnostics = diagnostics.snapshot(runtime.diagnostics),
+    reporting_experiment = reporting_experiment.snapshot(runtime.reporting_experiment)
   }
   device:set_field(constants.FIELD.PERSISTED, saved, { persist = true })
   device:set_field(constants.FIELD.RUNTIME, runtime)
@@ -58,7 +61,7 @@ local function publish_current_profile(device, runtime)
   if not profile_is_current(device) then return false end
   events.initialize(device)
   events.publish_mode(device, runtime.engine)
-  events.publish_configuration(device, runtime.engine)
+  events.publish_configuration(device, runtime.engine, runtime.reporting_experiment)
   events.publish_diagnostics(device, runtime.diagnostics)
   return true
 end
@@ -114,6 +117,9 @@ local function reset_runtime(device)
   device:set_field(constants.FIELD.RUNTIME, nil)
   events.reset_published_state(device)
   local runtime = M.get_state(device)
+  -- H34 is one-shot. A queued or in-flight experiment is never replayed
+  -- after restart or driverSwitched.
+  reporting_experiment.interrupt(runtime.reporting_experiment)
   M.persist(device, runtime)
   return runtime
 end
@@ -158,7 +164,7 @@ local function apply_preference_changes(device, runtime, args)
     events.publish_mode(device, runtime.engine)
     log.info("Aqara P100 explicit hardware setting intent queued: " .. table.concat(queued, ", "))
   end
-  events.publish_configuration(device, runtime.engine)
+  events.publish_configuration(device, runtime.engine, runtime.reporting_experiment)
 end
 
 function M.info_changed(driver, device, event, args)
