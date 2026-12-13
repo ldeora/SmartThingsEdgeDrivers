@@ -234,7 +234,6 @@ test.register_coroutine_test(
   "Aqara P100 Step D1 SDK lifecycle, profile migration, capability schemas and message builders",
   function()
     local template = require "driver_template"
-    local template = require "driver_template"
     local QUIET = { visibility = { displayed = false } }
     local function expect_schema_message(event)
       test.socket.capability:__expect_send(
