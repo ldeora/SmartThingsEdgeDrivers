@@ -293,16 +293,18 @@ local xd = device()
 local xr = lifecycle.get_state(xd)
 clock = 500
 assert(zigbee.request_mode_read(xd, xr, clock))
+assert(xr.diagnostics.mode_read.status == "awaiting_response")
+assert(#xd.sent == 1)
 clock = 560
 xd.timers[1].callback()
-assert(xr.diagnostics.mode_read.status == "request_expired")
-assert(#xd.sent == 0)
+assert(xr.diagnostics.mode_read.status == "response_timeout")
+assert(#xd.sent == 1)
 local yd = device()
 local yr = lifecycle.get_state(yd)
-assert(zigbee.request_mode_read(yd, yr, clock))
-assert(engine.wake(yr.engine, clock))
 yd.fail_persist = true
-assert(not zigbee.send_mode_read(yd, yr, clock))
+assert(not zigbee.request_mode_read(yd, yr, clock))
+assert(yr.diagnostics.mode_read.status == "reservation_failed")
+assert(#yd.sent == 0)
 assert(#yd.sent == 0 and not yr.engine.config.wake.used)
 -- Failed reservation is not a frame-construction failure and must restore
 -- the live wake, without a send or response guard.
