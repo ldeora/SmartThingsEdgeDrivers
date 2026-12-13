@@ -604,7 +604,7 @@ test.register_coroutine_test(
         capabilities.button.numberOfButtons(1, QUIET)))
     expect_mode_events("unknown", "unknown", "unknown", false)
     expect_custom(constants.CAPABILITY.CONFIGURATION, "configurationStatus",
-      "No settings requested; Hardware writes disabled pending physical qualification", QUIET)
+      "No settings requested", QUIET)
     expect_diagnostics(diagnostics.summary(runtime.diagnostics))
     test.socket.device_lifecycle:__queue_receive(schema_device:generate_info_changed({}))
     test.wait_for_events()
@@ -716,14 +716,13 @@ test.register_coroutine_test(
     lifecycle.persist(schema_device, runtime)
     event_adapter.reset_published_state(schema_device)
     expect_custom(constants.CAPABILITY.CONFIGURATION, "configurationStatus",
-      "sensitivity: failed (ZCL error 0x86); Hardware writes disabled pending physical qualification", QUIET)
-    event_adapter.publish_configuration(
-      schema_device, runtime.engine, constants.WRITE_SENDER_ENABLED)
+      "sensitivity: failed (ZCL error 0x86)", QUIET)
+    event_adapter.publish_configuration(schema_device, runtime.engine)
     test.wait_for_events()
 
     event_adapter.reset_published_state(schema_device)
     expect_custom(constants.CAPABILITY.CONFIGURATION, "configurationStatus",
-      "sensitivity: pending (waiting for wake opportunity); Hardware writes disabled pending physical qualification", QUIET)
+      "sensitivity: pending (waiting for wake opportunity)", QUIET)
     test.socket.capability:__queue_receive({
       schema_device.id,
       { capability = constants.CAPABILITY.CONFIGURATION, component = "main",
@@ -752,7 +751,7 @@ test.register_coroutine_test(
       exp(CONF.modeEvidence("unknown", Q))
       exp(CONF.modeConflict(false, Q))
       exp(CONF.configurationStatus(
-        "No settings requested; Hardware writes disabled pending physical qualification", Q))
+        "No settings requested", Q))
     end }
 )
 
