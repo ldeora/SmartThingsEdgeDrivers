@@ -287,6 +287,10 @@ assert(adapter.emit_observations(device, {{kind="acceleration",value="unknown"}}
 supported.accelerationSensor = false
 assert(adapter.emit_observations(device, {{kind="acceleration",value="active"}}) == 0)
 assert(#device.events == n + 2)
+adapter.publish_diagnostics(device, {acceleration={enabled=true,eligible=true,
+  phase="active",active_since="2026-12-13T12:00:00Z"}})
+assert(find(constants.CAPABILITY.DIAGNOSTICS,"accelerationStatus",
+  "Experimental: active since 2026-12-13T12:00:00Z; awaiting genuine static-true report"))
 adapter.publish_diagnostics(device, {acceleration={enabled=false,last_value="active"}})
 assert(find(constants.CAPABILITY.DIAGNOSTICS,"accelerationStatus",
   "Disabled; last native value active may be stale"))

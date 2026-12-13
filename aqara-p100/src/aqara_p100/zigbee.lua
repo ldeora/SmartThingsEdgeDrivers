@@ -357,7 +357,7 @@ local function handle_attribute_message(driver, device, runtime, zb_rx, meta, bo
         local candidate = acceleration.candidate(state, observation)
         if candidate and event_adapter.emit_observations(device,
             { { kind = "acceleration", value = candidate } }) == 1 then
-          acceleration.commit(state, candidate)
+          acceleration.commit(state, candidate, now)
         end
       end
       diagnostics.observe_record(runtime.diagnostics, meta, record.attribute,

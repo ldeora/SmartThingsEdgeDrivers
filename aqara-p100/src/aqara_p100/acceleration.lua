@@ -16,7 +16,7 @@ function M.sync(state, enabled, mode, reset)
   state = state or {}
   local eligible = enabled and object_mode(mode) == true
   if reset or state.enabled ~= enabled or state.eligible ~= eligible then
-    state.phase = nil
+    state.phase, state.active_since = nil, nil
   end
   state.enabled, state.eligible = enabled, eligible
   return state
@@ -36,9 +36,24 @@ function M.candidate(state, observation)
   end
 end
 
-function M.commit(state, value)
+local function utc(now)
+  if type(now) ~= "number" or now ~= now or now < 0 or now == math.huge then
+    return nil
+  end
+  local ok, formatted = pcall(os.date, "!%Y-%m-%dT%H:%M:%SZ", math.floor(now))
+  if ok and type(formatted) == "string" then return formatted end
+end
+
+function M.commit(state, value, now)
   if not state or not state.eligible then return false end
   if value ~= "active" and value ~= "inactive" then return false end
+  -- Timestamp the accepted report only after native emission succeeds.
+  -- No elapsed-time timer and no reset on repeated movement.
+  if value == "active" and state.phase ~= "active" then
+    state.active_since = utc(now) or "unknown time"
+  elseif value == "inactive" then
+    state.active_since = nil
+  end
   state.phase, state.last_value = value, value
   return true
 end
@@ -49,7 +64,10 @@ function M.describe(state)
     ("; last native value " .. state.last_value .. " may be stale") or ""
   if not state.enabled then return "Disabled" .. stale end
   if not state.eligible then return "Waiting for object-mode evidence" .. stale end
-  if state.phase == "active" then return "Experimental: active; awaiting genuine static-true report" end
+  if state.phase == "active" then
+    return "Experimental: active since " .. (state.active_since or "unknown time")
+      .. "; awaiting genuine static-true report"
+  end
   if state.phase == "inactive" then return "Experimental: inactive; movement/static pair observed" end
   return "Experimental: waiting for fresh movement report" .. stale
 end

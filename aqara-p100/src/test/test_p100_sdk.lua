@@ -958,9 +958,15 @@ test.register_coroutine_test(
     acceleration_device.preferences = {experimentalAcceleration=true}
     static() -- cannot clear an unpaired report
     movement("active")
+    local initial = acceleration_device:get_field(constants.FIELD.PERSISTED)
+    local since = initial.diagnostics.acceleration.active_since
+    assert(type(since) == "string" and since:match("^%d%d%d%d%-%d%d%-%d%dT%d%d:%d%d:%d%dZ$"))
     movement() -- retain every exact action but don't repeat native state
+    assert(acceleration_device:get_field(constants.FIELD.PERSISTED).diagnostics.acceleration.active_since == since)
     receive(0xFCC0,0x01F3,data_types.Boolean.ID,false,0x115F)
+    assert(acceleration_device:get_field(constants.FIELD.PERSISTED).diagnostics.acceleration.active_since == since)
     static("inactive")
+    assert(acceleration_device:get_field(constants.FIELD.PERSISTED).diagnostics.acceleration.active_since == nil)
     static()
     movement("active")
     local saved = acceleration_device:get_field(constants.FIELD.PERSISTED)
@@ -969,6 +975,7 @@ test.register_coroutine_test(
     static()
     saved = acceleration_device:get_field(constants.FIELD.PERSISTED)
     assert(saved.diagnostics.acceleration.phase == nil)
+    assert(saved.diagnostics.acceleration.active_since == nil)
     assert(saved.diagnostics.acceleration.last_value == "active")
     acceleration_device.preferences = {experimentalAcceleration=true}
     static()
@@ -979,6 +986,7 @@ test.register_coroutine_test(
     test.wait_for_events()
     local runtime = lifecycle.get_state(acceleration_device)
     assert(runtime.diagnostics.acceleration.phase == nil)
+    assert(runtime.diagnostics.acceleration.active_since == nil)
     assert(runtime.engine.mode.mode == nil)
     movement("active")
     static("inactive")
