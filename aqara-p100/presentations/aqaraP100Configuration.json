@@ -114,6 +114,20 @@
           }
         ]
       }
+    },
+    {
+      "label": "Hardware configuration status",
+      "displayType": "state",
+      "state": {
+        "label": "{{configurationStatus.value}}"
+      }
+    },
+    {
+      "label": "Retry failed settings",
+      "displayType": "pushButton",
+      "pushButton": {
+        "command": "retryPending"
+      }
     }
   ],
   "automation": {
