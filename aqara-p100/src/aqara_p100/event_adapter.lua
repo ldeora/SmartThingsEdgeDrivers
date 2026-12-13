@@ -44,6 +44,7 @@ local PUBLISHED_ATTRIBUTES = {
     "configurationStatus"
   },
   [C.DIAGNOSTICS] = {
+    "lastWriteStatus", "lastWriteResponse",
     "lastReport", "lastReportAt", "lastApplicationReportAt",
     "lastSensorEvent", "lastSensorEventAt", "telemetryStatus",
     "lastTelemetryReportAt", "applicationVersion", "stackVersion",
