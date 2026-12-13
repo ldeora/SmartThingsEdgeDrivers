@@ -135,6 +135,8 @@ local function test_init()
   package.loaded["driver_template"] = nil
   p100_device = make_device(profile)
   test.mock_device.add_test_device(p100_device)
+  assert(p100_device:get_field(constants.FIELD.FRESH_PAIRING_PENDING) == true,
+    "fresh add marker must survive the framework's added/init lifecycle")
 end
 
 test.set_test_init_function(test_init)
