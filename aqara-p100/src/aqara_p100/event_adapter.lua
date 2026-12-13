@@ -266,9 +266,13 @@ function M.publish_diagnostics(device, state)
 
   local response = state.last_response
   if response then
+    local zcl_status = type(response.zcl_status) == "number"
+      and math.tointeger(response.zcl_status) ~= nil
+      and string.format("0x%02X", response.zcl_status)
+      or tostring(response.zcl_status or "unknown")
     local status = string.format("matched=%s; result=%s; ZCL status=%s; response sequence=%s; request sequence hint=%s; sequence hint match=%s",
       tostring(response.matched == true), tostring(response.result or "unknown"),
-      response.zcl_status ~= nil and string.format("0x%02X", response.zcl_status) or "unknown",
+      zcl_status,
       tostring(response.response_sequence or "unknown"),
       tostring(response.request_sequence_hint or "unknown"),
       tostring(response.sequence_hint_match))
