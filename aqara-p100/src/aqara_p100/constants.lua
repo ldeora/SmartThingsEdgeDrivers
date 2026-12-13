@@ -24,10 +24,6 @@ local M = {
     DEFAULT_RESPONSE = 0x0B
   },
   PROFILE_NAME = "aqara-p100-comprehensive",
-  -- Physical duplicate-suppression and very-late-response qualification is
-  -- still outstanding. Keep this false until a separately reviewed hardware
-  -- acceptance decision explicitly opens the production write gate.
-  WRITE_SENDER_ENABLED = false,
   PROFILE_UPDATE_FIELD = "aqara_p100_profile_update_sent_v1",
   PROFILE_UPDATE_ATTEMPTS_FIELD = "aqara_p100_profile_update_attempts_v1",
   PROFILE_UPDATE_MAX_ATTEMPTS = 2,
