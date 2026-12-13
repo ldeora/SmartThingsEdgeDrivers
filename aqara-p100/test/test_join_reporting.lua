@@ -27,6 +27,14 @@ local configure_match, configure_target, status, configure_result =
   }, 14)
 assert(configure_match and configure_target == "contact")
 assert(status == 0 and configure_result == "acknowledged")
+local duplicate_configure, _, _, duplicate_configure_reason =
+  join.match_reporting_response(state, {
+    endpoint = 1, cluster = 0x0006, command = 0x07,
+    direction = "server_to_client", manufacturer = false,
+    global_status = 0
+  }, 15)
+assert(not duplicate_configure)
+assert(duplicate_configure_reason == "duplicate pairing Configure Reporting response")
 
 assert(join.reserve(state, "action", "bind", 15, 0x22))
 assert(join.mark(state, "action", "bind", "send_uncertain", 15, "local send failed"))
