@@ -201,4 +201,16 @@ attributes:
       required:
         - "value"
     enumCommands: []
+  lastModeReadStatus:
+    schema:
+      type: "object"
+      properties:
+        value:
+          title: "Last diagnostic mode read"
+          type: "string"
+          maxLength: 256
+      additionalProperties: false
+      required:
+        - "value"
+    enumCommands: []
 commands: {}

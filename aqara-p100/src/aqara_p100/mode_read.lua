@@ -93,6 +93,7 @@ function M.describe(state)
     return string.format("Mode read: ZCL status 0x%02X", state.response_status)
   end
   return "Mode read: " .. tostring(state.status)
+    .. (state.send_uncertain and " (local send uncertain)" or "")
 end
 
 return M

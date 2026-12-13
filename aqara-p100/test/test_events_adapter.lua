@@ -65,7 +65,7 @@ custom[constants.CAPABILITY.CONFIGURATION] = custom_capability(
   })
 custom[constants.CAPABILITY.DIAGNOSTICS] = custom_capability(
   constants.CAPABILITY.DIAGNOSTICS, {
-    "lastWriteStatus", "lastWriteResponse", "lastReportingResponse",
+    "lastWriteStatus", "lastWriteResponse", "lastReportingResponse", "lastModeReadStatus",
     "lastReport", "lastReportAt", "lastApplicationReportAt",
     "lastSensorEvent", "lastSensorEventAt", "lastTelemetryReportAt",
     "telemetryStatus", "applicationVersion", "stackVersion", "hardwareVersion",
@@ -212,6 +212,7 @@ assert(restored_mode.value == "unknown")
 assert(restored_mode.options == nil)
 
 adapter.publish_diagnostics(device, {
+  mode_read = { status = "observed", observed = 5 },
   last_write = {
     at = 99, name = "sensitivity", attempt = 1, status = "acknowledged",
     matching_response_count = 1, unmatched_same_signature_count = 0
@@ -234,6 +235,8 @@ adapter.publish_diagnostics(device, {
   last_telemetry_report_at = 101,
   firmware = { application_version = 21, model_identifier = "lumi.vibration.agl002" }
 })
+assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastModeReadStatus",
+  "Mode setting observed: object (not active-mode verification)"))
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastWriteStatus",
   "sensitivity attempt 1: acknowledged; matching responses=1; unmatched same-signature responses=0"))
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastWriteResponse",

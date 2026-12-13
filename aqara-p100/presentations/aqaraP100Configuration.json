@@ -142,6 +142,13 @@
       "pushButton": {
         "command": "startActionReportingExperiment"
       }
+    },
+    {
+      "label": "Read device mode setting (diagnostic)",
+      "displayType": "pushButton",
+      "pushButton": {
+        "command": "requestModeRead"
+      }
     }
   ],
   "automation": {

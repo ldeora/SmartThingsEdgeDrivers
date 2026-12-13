@@ -141,3 +141,11 @@ preferences:
         enabled: "Enabled"
         disabled: "Disabled"
       default: preserve
+
+  - title: Verbose protocol diagnostics
+    name: verboseDiagnostics
+    description: "Experimental: log bounded protocol metadata (attribute IDs, types, status and TLV tag/type pairs). No payload values or extra Zigbee traffic. Default off."
+    required: false
+    preferenceType: boolean
+    definition:
+      default: false

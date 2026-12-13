@@ -482,7 +482,8 @@ local function schedule_read_expiry(device, state, delay)
   local id, phase = state.id, state.status
   local ok, timer = pcall(device.thread.call_with_delay, device.thread, delay, function()
     local current = lifecycle.get_state(device)
-    if mode_read.expire(current.diagnostics.mode_read, socket.gettime(), id, phase) then
+    if current.diagnostics.mode_read == state
+        and mode_read.expire(state, socket.gettime(), id, phase) then
       lifecycle.persist(device, current)
       event_adapter.publish_diagnostics(device, current.diagnostics)
     end
@@ -536,9 +537,9 @@ function M.send_mode_read(device, runtime, now)
     return nil, state.status
   end
   if not pcall(device.send, device, message) then
-    state.status, state.deadline = "send_uncertain", nil
+    state.send_uncertain = true
     pcall(lifecycle.persist, device, runtime)
-    return nil, state.status
+    return nil, "local send uncertain"
   end
   return true, state.status
 end
