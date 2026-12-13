@@ -222,7 +222,11 @@ function M.removed(driver, device)
   device:set_field(constants.FIELD.RUNTIME, nil)
   -- A real removal/unpair starts a new pairing lifecycle if the device is
   -- subsequently added again; discard the old one-shot commissioning marker.
-  device:set_field(constants.FIELD.PERSISTED, nil, { persist = true })
+  local ok, err = pcall(device.set_field, device,
+    constants.FIELD.PERSISTED, nil, { persist = true })
+  if not ok then
+    log.warn("Aqara P100 persisted state could not be cleared on removal: " .. tostring(err))
+  end
 end
 
 return M
