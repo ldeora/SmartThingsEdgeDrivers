@@ -12,6 +12,13 @@
   },
   "detailView": [
     {
+      "label": "Last reporting experiment response",
+      "displayType": "state",
+      "state": {
+        "label": "{{lastReportingResponse.value}}"
+      }
+    },
+    {
       "label": "Last setting write status",
       "displayType": "state",
       "state": {
