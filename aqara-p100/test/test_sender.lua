@@ -5,7 +5,12 @@ package.preload["log"] = function()
   return { info = function() end, warn = function() end, debug = function() end }
 end
 package.preload["st.capabilities"] = function() return {} end
-package.preload["st.zigbee.cluster_base"] = function() return {} end
+package.preload["st.zigbee.cluster_base"] = function()
+  return { configure_reporting = function() return {} end }
+end
+package.preload["st.zigbee.device_management"] = function()
+  return { build_bind_request = function() return {} end }
+end
 package.preload["st.zigbee.data_types"] = function() return {} end
 package.preload["cosock"] = function()
   return { socket = { gettime = function() return clock end } }
