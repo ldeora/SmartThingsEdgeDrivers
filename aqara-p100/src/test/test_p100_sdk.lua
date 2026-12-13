@@ -135,8 +135,6 @@ local function test_init()
   package.loaded["driver_template"] = nil
   p100_device = make_device(profile)
   test.mock_device.add_test_device(p100_device)
-  assert(p100_device:get_field(constants.FIELD.FRESH_PAIRING_PENDING) == true,
-    "fresh add marker must survive the framework's added/init lifecycle")
 end
 
 test.set_test_init_function(test_init)
@@ -336,18 +334,18 @@ test.register_coroutine_test(
       return pairing_messages[target]
     end
 
-    -- A later provisioning callback on an existing device has no fresh-add
-    -- marker and must not run AD-05.
-    local existing_device = {
+    -- Rejoining without deleting the SmartThings device card can invoke
+    -- doConfigure without added/init; AD-05 must still run in that case.
+    local rejoin_device = {
       fields = {}, sent = {},
       get_field = pairing_device.get_field,
       set_field = pairing_device.set_field,
       send = pairing_device.send
     }
-    template.lifecycle_handlers.doConfigure(pairing_driver, existing_device)
-    assert(#existing_device.sent == 0)
+    template.lifecycle_handlers.doConfigure(pairing_driver, rejoin_device)
+    assert(#rejoin_device.sent == 4)
 
-    -- A driver switch follows added/init but is not a fresh pairing.
+    -- Driver switching itself remains radio-passive.
     local switched_device = {
       fields = {}, sent = {},
       get_field = pairing_device.get_field,
@@ -357,11 +355,9 @@ test.register_coroutine_test(
     template.lifecycle_handlers.added(pairing_driver, switched_device)
     lifecycle.init(nil, switched_device)
     lifecycle.driver_switched(nil, switched_device)
-    template.lifecycle_handlers.doConfigure(pairing_driver, switched_device)
     assert(#switched_device.sent == 0)
 
-    -- The real fresh-add lifecycle sets the transient marker consumed by
-    -- exactly one doConfigure.
+    -- A normal first pairing also reaches doConfigure after added/init.
     template.lifecycle_handlers.added(pairing_driver, pairing_device)
     lifecycle.init(nil, pairing_device)
     template.lifecycle_handlers.doConfigure(pairing_driver, pairing_device)
@@ -437,15 +433,16 @@ test.register_coroutine_test(
     diagnostics.observe_join_reporting(interrupted_runtime.diagnostics,
       "contact", "bind", "reserved", interrupted_at)
     lifecycle.persist(interrupted_device, interrupted_runtime)
-    -- Simulate a process restart: the non-persisted fresh-add marker is gone.
-    interrupted_device:set_field(constants.FIELD.FRESH_PAIRING_PENDING, nil)
     lifecycle.init(nil, interrupted_device)
     local recovered_runtime = lifecycle.get_state(interrupted_device)
     assert(join_reporting.operation(recovered_runtime.join_reporting,
       "contact", "bind").status == "send_uncertain")
     assert(recovered_runtime.diagnostics.join_reporting.contact.bind.status == "send_uncertain")
     template.lifecycle_handlers.doConfigure(pairing_driver, interrupted_device)
-    assert(#interrupted_device.sent == 0)
+    assert(#interrupted_device.sent == 3)
+    assert(interrupted_device.sent[1] == contact_pairing_messages.configure)
+    assert(interrupted_device.sent[2] == action_pairing_messages.bind)
+    assert(interrupted_device.sent[3] == action_pairing_messages.configure)
 
     -- The SDK fallback sees otherwise-unhandled Time, OTA and cluster-specific
     -- traffic, but does not emit sensor events, open a wake or send Zigbee.
