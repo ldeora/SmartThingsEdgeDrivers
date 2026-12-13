@@ -60,7 +60,8 @@ custom[constants.CAPABILITY.ADVANCED] = custom_capability(
   })
 custom[constants.CAPABILITY.CONFIGURATION] = custom_capability(
   constants.CAPABILITY.CONFIGURATION, {
-    "operatingMode", "observedMode", "modeEvidence", "modeConflict"
+    "operatingMode", "observedMode", "modeEvidence", "modeConflict",
+    "configurationStatus"
   })
 custom[constants.CAPABILITY.DIAGNOSTICS] = custom_capability(
   constants.CAPABILITY.DIAGNOSTICS, {
@@ -146,7 +147,11 @@ assert(find(constants.CAPABILITY.CONFIGURATION, "operatingMode", "unknown"))
 assert(find(constants.CAPABILITY.CONFIGURATION, "observedMode", "unknown"))
 assert(find(constants.CAPABILITY.CONFIGURATION, "modeEvidence", "unknown"))
 assert(find(constants.CAPABILITY.CONFIGURATION, "modeConflict", false))
-for _, attribute in ipairs({ "observedMode", "modeEvidence", "modeConflict" }) do
+adapter.publish_configuration(device, runtime, false)
+local configuration_status = find(constants.CAPABILITY.CONFIGURATION, "configurationStatus")
+assert(configuration_status and configuration_status.value:find("Hardware writes disabled"))
+assert(configuration_status.options.visibility.displayed == false)
+for _, attribute in ipairs({ "observedMode", "modeEvidence", "modeConflict", "configurationStatus" }) do
   local item = find(constants.CAPABILITY.CONFIGURATION, attribute)
   assert(item and item.options.visibility.displayed == false,
     attribute .. " must be hidden from device History")
