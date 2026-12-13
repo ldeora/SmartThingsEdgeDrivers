@@ -47,8 +47,10 @@ local function profile_is_current(device)
 end
 
 local function clear_profile_update_state(device)
+  -- Keep the completed attempt count as a small persisted audit value. A new
+  -- driverSwitched event starts a fresh budget; only the pending marker clears
+  -- when the platform confirms the new profile.
   device:set_field(constants.PROFILE_UPDATE_FIELD, nil, { persist = true })
-  device:set_field(constants.PROFILE_UPDATE_ATTEMPTS_FIELD, nil, { persist = true })
 end
 
 local function publish_current_profile(device, runtime)
