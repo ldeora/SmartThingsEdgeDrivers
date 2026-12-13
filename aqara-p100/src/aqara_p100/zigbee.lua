@@ -260,20 +260,13 @@ function M.send_reporting_experiment(driver, device, runtime, now)
   end
 
   local before = reporting_experiment.snapshot(state)
-  local before_engine = engine.checkpoint(runtime.engine)
   local previous_persisted = device:get_field(constants.FIELD.PERSISTED)
-  local consumed, wake_error = engine.consume_wake(runtime.engine, now)
-  if not consumed then return nil, wake_error end
   local token, reserve_error = reporting_experiment.reserve(state, now)
-  if not token then
-    runtime.engine = engine.restore(before_engine)
-    return nil, reserve_error
-  end
+  if not token then return nil, reserve_error end
   state.bind_sequence = zdo_sequence(messages.bind)
   local persisted, persist_error = pcall(lifecycle.persist, device, runtime)
   if not persisted then
     runtime.reporting_experiment = reporting_experiment.new(before)
-    runtime.engine = engine.restore(before_engine)
     pcall(function()
       device:set_field(constants.FIELD.PERSISTED, previous_persisted, { persist = true })
       device:set_field(constants.FIELD.RUNTIME, runtime)
@@ -303,7 +296,6 @@ function M.send_reporting_experiment(driver, device, runtime, now)
   end)
   if not scheduled then
     reporting_experiment.rollback_reservation(state, token)
-    runtime.engine = engine.restore(before_engine)
     pcall(lifecycle.persist, device, runtime)
     log.warn("Aqara P100 H34 not sent; timeout scheduling failed: "
       .. tostring(schedule_error))
