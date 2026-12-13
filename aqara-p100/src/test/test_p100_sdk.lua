@@ -23,6 +23,7 @@ local lifecycle = require "aqara_p100.lifecycle"
 local engine = require "aqara_p100.engine"
 local event_adapter = require "aqara_p100.event_adapter"
 local reporting_experiment = require "aqara_p100.reporting_experiment"
+local join_reporting = require "aqara_p100.join_reporting"
 
 -- Load the exact package capability definitions and seed the SDK mock channel
 -- with their real schemas. This validates events through the APIv22 runtime,
@@ -388,6 +389,34 @@ test.register_coroutine_test(
       pairing_runtime.reporting_experiment.guard_started_at + 1)
     assert(h34_during_pairing_guard == nil)
     assert(h34_guard_reason == "H34 waiting for late response guard")
+
+    -- A restart after a durable reservation marks that operation
+    -- uncertain and does not replay it; unattempted operations may continue.
+    local interrupted_device = {
+      fields = {}, sent = {},
+      get_field = pairing_device.get_field,
+      set_field = pairing_device.set_field,
+      send = pairing_device.send
+    }
+    local interrupted_runtime = lifecycle.get_state(interrupted_device)
+    local interrupted_at = cosock.socket.gettime()
+    assert(join_reporting.begin(interrupted_runtime.join_reporting, interrupted_at))
+    assert(join_reporting.reserve(interrupted_runtime.join_reporting,
+      "contact", "bind", interrupted_at, 0x55))
+    reporting_experiment.start_guard(interrupted_runtime.reporting_experiment, interrupted_at)
+    diagnostics.observe_join_reporting(interrupted_runtime.diagnostics,
+      "contact", "bind", "reserved", interrupted_at)
+    lifecycle.persist(interrupted_device, interrupted_runtime)
+    lifecycle.init(nil, interrupted_device)
+    local recovered_runtime = lifecycle.get_state(interrupted_device)
+    assert(join_reporting.operation(recovered_runtime.join_reporting,
+      "contact", "bind").status == "send_uncertain")
+    assert(recovered_runtime.diagnostics.join_reporting.contact.bind.status == "send_uncertain")
+    template.lifecycle_handlers.doConfigure(pairing_driver, interrupted_device)
+    assert(#interrupted_device.sent == 3)
+    assert(interrupted_device.sent[1] == contact_pairing_messages.configure)
+    assert(interrupted_device.sent[2] == action_pairing_messages.bind)
+    assert(interrupted_device.sent[3] == action_pairing_messages.configure)
 
     -- The SDK fallback sees otherwise-unhandled Time, OTA and cluster-specific
     -- traffic, but does not emit sensor events, open a wake or send Zigbee.
