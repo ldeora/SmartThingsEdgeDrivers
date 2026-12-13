@@ -168,3 +168,17 @@ Write Attributes Response success is labeled acknowledged; even that does
 not prove prevention. Cancel an unsent arm when no longer needed; leave disarmed
 for intentional network leave/recommissioning and the H33 idle soak.
 Physical behavior is unqualified until H32.
+
+### Calibration (physical button only)
+
+Configuration displays read-only calibration guidance. Keep the sensor
+stationary at its intended reference posture, fully close the door/window
+in that mode, or use the intended stable vertical/horizontal object
+reference. Press the top button three times, check the device's indicator
+and verify real sensor reports. This guidance is not a measured calibration
+state, a command, or an automation action; it sends no Zigbee traffic.
+
+The remote calibration candidate is only tested as an offline SDK frame.
+No live remote command or preference is exposed because the driver cannot
+establish that a sleepy sensor will not execute it late after the reference
+position changes. See §7 and H23 of [TECHNICAL_DOCUMENTATION.md](TECHNICAL_DOCUMENTATION.md).

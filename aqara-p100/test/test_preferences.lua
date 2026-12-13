@@ -124,4 +124,10 @@ changes, issues = preferences.collect(
 eq(#changes, 0, "experimental local preferences never queue hardware writes")
 eq(#issues, 0)
 
+changes, issues = preferences.collect(
+  { preferences = { remoteCalibration = "calibrate", calibrate = 1 } },
+  { old_st_store = { preferences = { remoteCalibration = "preserve", calibrate = 0 } } })
+eq(#changes, 0, "fabricated calibration preference creates no intent")
+eq(#issues, 0)
+
 print("Aqara P100 explicit preference tests passed")

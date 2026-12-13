@@ -44,7 +44,7 @@ local PUBLISHED_ATTRIBUTES = {
   },
   [C.CONFIGURATION] = {
     "operatingMode", "observedMode", "modeEvidence", "modeConflict",
-    "configurationStatus"
+    "configurationStatus", "calibrationGuidance"
   },
   [C.DIAGNOSTICS] = {
     "lastWriteStatus", "lastWriteResponse", "lastReportingResponse", "lastModeReadStatus",
@@ -154,6 +154,8 @@ function M.emit_observations(device, observations)
   return emitted
 end
 
+-- Instruction, not an observed calibration state or a command. No radio
+-- operation can be initiated by displaying this read-only guidance.
 function M.initialize(device)
   if supports(device, capabilities.button.ID) then
     emit_standard(device, capabilities.button.ID, function()
@@ -164,6 +166,8 @@ function M.initialize(device)
       return capabilities.button.numberOfButtons(1, QUIET)
     end)
   end
+  emit_custom(device, C.CONFIGURATION, "calibrationGuidance",
+    "Physical button only: keep the sensor still at the intended reference posture (door/window fully closed in door/window mode, or a stable vertical/horizontal reference in object mode). Press the top button three times. Check the LED and actual sensor reports. Remote calibration is unavailable.", QUIET, true)
 end
 
 local function mode_name(value)

@@ -119,7 +119,22 @@ assert report_interval["definition"]["default"] == 0
 configuration_presentation = json.loads(
     (ROOT / "presentations" / "aqaraP100Configuration.json").read_text()
 )
-assert len(configuration_presentation["detailView"]) == 10
+assert len(configuration_presentation["detailView"]) == 11
+guidance = configuration["attributes"]["calibrationGuidance"]
+assert guidance["schema"]["properties"]["value"]["type"] == "string"
+assert "setter" not in guidance and guidance["enumCommands"] == []
+assert any(item.get("displayType") == "state" and
+           item.get("state", {}).get("label") == "{{calibrationGuidance.value}}"
+           for item in configuration_presentation["detailView"])
+# No remote calibration command/intent exists in the alpha runtime.
+assert set(configuration["commands"]) == {
+    "confirmOperatingMode", "retryPending", "startContactReportingExperiment",
+    "startActionReportingExperiment", "requestModeRead", "armResetExperiment",
+    "cancelResetExperiment",
+}
+for path in (ROOT / "src").rglob("*.lua"):
+    if "test" not in path.relative_to(ROOT / "src").parts:
+        assert "0x0270" not in path.read_text().lower(), (path, "remote calibration must not reach runtime")
 for name in ("armResetExperiment", "cancelResetExperiment"):
     assert configuration["commands"][name] == {"name": name, "arguments": []}
 assert configuration["commands"]["requestModeRead"] == {"name": "requestModeRead", "arguments": []}

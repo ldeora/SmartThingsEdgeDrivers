@@ -1,6 +1,6 @@
 # Aqara Multi-State Sensor P100 — Edge Driver Technical Specification
 
-**Version:** 0.1.21 | **Date:** 2026-12-13 | **Status:** Steps C, B correlation and D1 merged; Step D2 implements explicit preferences, retry/status, response diagnostics and the complete bounded write path for the private alpha; H34 remains Step E and default-off; H35 is the supervised first write in the tester session
+**Version:** 0.1.23 | **Date:** 2026-12-13 | **Status:** Steps C, B correlation and D1 merged; Step D2 implements explicit preferences, retry/status, response diagnostics and the complete bounded write path for the private alpha; H34 remains Step E and default-off; H35 is the supervised first write in the tester session
 
 **Target:** SmartThings Zigbee Edge (Lua); `lumi.vibration.agl002`
 
@@ -50,7 +50,7 @@ Evidence: [S1], [S2], [S3], [S8]. Retail variants are not grounds for adding fin
 
 Commissioning (U/H, S1): Switch to Zigbee in Aqara Home via Bluetooth if necessary; no Aqara hub is required for the protocol switch according to Z2M. Open SmartThings pairing and hold the physical sensor button for approximately five seconds until the LED blinks. Verify actual pairing instructions and LED behavior on our sample.
 
-Modes are mutually exclusive. Door/window mode detects rotational opening relative to a calibrated baseline; pure sliding motion without rotation is outside the reliable contact use case. Object mode reports events and orientation. For physical calibration: close the door/window, or put the sensor face-up on a level surface in object mode, then press the physical button three times. Recalibrate after remounting or mode changes as necessary. Do not equate this button gesture with the object triple-tap event.
+Modes are mutually exclusive. Door/window mode detects rotational opening relative to a calibrated baseline; pure sliding motion without rotation is outside the reliable contact use case. Object mode reports events and orientation. For physical calibration: keep the sensor stationary at the intended reference posture, with the door/window completely closed in door/window mode; in object mode use a stable vertical or horizontal reference appropriate to the intended use (face-up on a level surface for a repeatable bench test). Press the top physical button three times and verify the indicator and actual reports. Recalibrate after remounting or mode changes as necessary. The official P100 user manual [S8a] describes stationary vertical/horizontal calibration and a closed door/window reference. Do not equate this button gesture with the object triple-tap event.
 
 ## 3. Zigbee fingerprint and topology
 
@@ -253,7 +253,7 @@ The external converter [S4] defines the following, not yet in the core upstream 
 
 | Attribute (`FCC0`) | Type | Proposed meaning |
 |---|---|---|
-| `0270` | UInt8 `0x20` | Remote calibration: write 1 |
+| `0270` | UInt8 `0x20` | Remote calibration candidate: write 1; offline frame test only, no live sender |
 | `01F2` | Float32 `0x39` | Initial tilt angle (degrees) |
 | `01F5` | Float32 `0x39` | Stationary/end tilt angle (degrees) |
 | `01F6` | Float32 `0x39` | Tilt deviation (degrees) |
@@ -263,7 +263,9 @@ The external converter [S4] defines the following, not yet in the core upstream 
 
 Record Basic application version (`0x0001`), stack/hardware version, date code (`0x0006`), software build ID (`0x4000`) where supported, and other firmware identifiers only once verified. Do not copy FP300 `0x00EE` semantics. Application version 21 is captured; external converter targets firmware 0.0.0_0024 (check README and revision); version 25 is reported in later hardware tests. No guarantee that these are the latest versions or that application version numerically equals every vendor firmware string. Use positive observed support plus version metadata, not a guessed monotonic cutoff.
 
-Calibration is a user-initiated momentary command, never an automatically applied preference. Require known mode, correct physical position and an explicit short-lived request. If delivery cannot be bounded safely for a sleepy device (including hub-side queueing), keep physical calibration as the only supported workflow. Do not persist/replay/retry remote calibration across restarts or after timeout; distinguish write acknowledgment from calibration success. Confirm exact response and user guidance.
+Calibration is a user-initiated momentary command, never an automatically applied preference. Require known mode, correct physical position and an explicit short-lived request. If delivery cannot be bounded safely for a sleepy device (including hub-side queueing), keep physical calibration as the only supported workflow. Do not persist/replay/retry remote calibration across restarts or after timeout; distinguish write acknowledgment from calibration success.
+
+**Step E/H23 decision: physical calibration only in the first alpha.** Rechecked S3/S4 at their pinned commits on 2026-12-13. S4 proposes FCC0/0270 UInt8 1, but S3's P100 definition does not include that command. S9 notes remote calibration on newer firmware; this does not establish support on every P100 or on SmartThings. The official SDK can construct the S4 candidate; its offline integration test checks endpoint, cluster, manufacturer, command, type and value without sending it. The public SmartThings Zigbee send and message references [S10] expose a transmit message and options but no documented per-command delivery deadline, no cancel handle and no guarantee of discarding a command buffered by a hub or Zigbee parent. A fresh application report and a driver-side deadline bound submission, not execution; a timeout after send cannot revoke a frame. There is also a separate posture problem even with immediate delivery: many eligible wake reports are generated by opening, movement, vibration or orientation changes, not by a stationary reference posture; periodic telemetry offers a quieter opportunity but its arrival cannot be commanded by the tester, and does not prove that the sensor is stationary. A safe remote workflow must establish the intended reference at execution as well as bound delivery. The pinned SDK test asserts the inspected send signature and forwarding/no-return interface as a review gate and records bounded transport-interface evidence; this must not be interpreted as physical queue qualification or automatically authorize remote calibration if the interface changes. Do not substitute guessed tx_options bits or a longer wake window. There is deliberately no runtime calibration sender, preference, command, Routine action or pending intent; the Configuration capability displays read-only physical calibration instructions without representing them as state or success. H23 live transmission is BLOCKED by the delivery gate (not PASS); H05/H18 remain required physical tests. Reopen H23 only with verified firmware support and a documented/tested transport mechanism or device-side constraint that prevents execution outside the confirmed physical reference interval, including direct/router sleepy-device delay and interruption cases. No remote calibration packet may be sent by this alpha.
 
 For angles: verify reference frame, sign, range, units, timing, behavior across mode/calibration changes and validity of zeros. Reject NaN/infinity. For duration: verify units with measured intervals, rounding and relation to action/static reports. No arbitrary synthetic values. Investigate tilted-window state separately; official FAQ [S9] is a lead, not a verified attribute. Do not implement three-state contact until evidence supports it.
 
@@ -301,7 +303,7 @@ maintainer-side verification.
 | Mode evidence | Yes | Yes | `oceancircle09600.aqaraP100Configuration`; operating/observed mode, provenance and local-only confirmation command |
 | Last application report / heartbeat | Diagnostic | Diagnostic | `oceancircle09600.aqaraP100Diagnostics`; separate timestamps, never infer offline from silence |
 | Tilt/duration | Provisional | Provisional | `oceancircle09600.aqaraP100AdvancedMeasurements`; numerical attributes only, no qualified production claim |
-| Calibration | Deferred | Deferred | No command in D1; only add after §7 gate |
+| Calibration | Physical button | Physical button | Read-only guidance; remote candidate verified offline, live delivery blocked by §7 gate |
 | Identify | Candidate | Candidate | Upstream supports sleepy Identify; evaluate useful SmartThings action and safe timeout |
 | Firmware | Diagnostic | Diagnostic | Read-only Basic metadata through the diagnostics capability; no firmware-update control |
 
@@ -547,7 +549,7 @@ Record each case as PASS / FAIL / BLOCKED / NOT APPLICABLE with exact driver bui
 | H02 | Existing device / driver change | Preserves current hardware settings; baseline without accidental writes |
 | H03 | Contact polarity | Repeated physical open/close in door/window mode matches 0/1 |
 | H04 | Window types | Test 1–4 with suitable physical fixtures; unsupported fixture is a documented gap |
-| H05 | Physical calibration | Correct closed baseline / level object placement; no phantom triple tap |
+| H05 | Physical calibration | Read-only guidance in app, stationary closed baseline / intended object reference (level face-up bench test); three physical button presses, verify indicator and real reports; no fabricated calibration success or phantom triple tap |
 | H06 | Action codes 0–4 | Each enabled physical gesture generates exact event; no lock/switch/motion misuse |
 | H07 | Repetition and reads | Two genuine same-value actions trigger twice; sticky read response triggers none |
 | H08 | Orientation | All four orientations, unknown 0, invalid values do not crash or fabricate state |
@@ -565,7 +567,7 @@ Record each case as PASS / FAIL / BLOCKED / NOT APPLICABLE with exact driver bui
 | H20 | Driver/hub restart | Pending intent survives; no replay of stale transaction/calibration; reports resume |
 | H21 | Daily network boundaries | Actual contact/action tests before/after 24 h and 48 h; no hidden rejoin/reset masking issue |
 | H22 | Router and hub generations | Repeat core network and functional checks on documented topology and at least two hub types |
-| H23 | Remote calibration (optional) | Explicit command, correct baseline and bounded delivery; no late/replayed request |
+| H23 | Remote calibration (optional) | BLOCKED for live transmission in first alpha: delivery lifetime not established. Offline typed candidate only; verify absence of command/intent and no radio send from guidance, preferences, retry, restart or 0270 report. Reopen only under §7 gate. |
 | H24 | Advanced angles/durations (optional) | Measured physical references, finite values, correct units/sign/association |
 | H25 | Routine behavior | Contact, orientation, repeated action, button, acceleration if shipped; one triple tap emits two intended capability events, single-representation Routine fires once; test overlapping/separate triggers and document; actual local execution only claimed if measured |
 | H26 | Refresh and battery consumption | No sticky event read, no aggressive polling, bounded traffic; longer battery observation documented |
@@ -603,8 +605,9 @@ All web sources below were used in the research baseline; S1–S5 and S11 were r
 | S6 | [ZHA PR #5134](https://github.com/zigpy/zha-device-handlers/pull/5134) and [issue #5009](https://github.com/zigpy/zha-device-handlers/issues/5009) — additional evidence, not assumed merged |
 | S7 | [Z2M PR #11974](https://github.com/Koenkk/zigbee-herdsman-converters/pull/11974), [#12250](https://github.com/Koenkk/zigbee-herdsman-converters/pull/12250) — initial support and static/polling |
 | S8 | [Aqara product](https://www.aqara.com/eu/product/multi-state-sensor-p100/) — physical and marketing details |
+| S8a | [Official P100 English user manual](https://cdn.aqara.com/cdn/opencloud-product/mainland/product-manual/material/prd/1448795344553353216/en-user-manual-20260119195123.pdf) — Device Calibration Method and Indicator Light Instructions; inspected 2026-12-13 (stationary reference posture, three presses, calibration indicator); no SmartThings remote delivery claim |
 | S9 | [Aqara door/window FAQ](https://forum.aqara.com/t/p100-multi-state-sensor-feature-definitions-and-faqs-01-door-and-window-sensor/328911) — physical detection and advanced leads |
-| S10 | [SmartThings capability reference](https://developer.smartthings.com/docs/devices/capabilities/capabilities-reference), [Zigbee message handlers](https://developer.smartthings.com/docs/edge-device-drivers/zigbee/zigbee_message_handlers.html), [Edge Zigbee driver](https://developer.smartthings.com/docs/edge-device-drivers/zigbee/driver.html), [ZCL Global Commands](https://developer.smartthings.com/docs/edge-device-drivers/zigbee/zcl/zcl_commands.html) — standard capabilities and SDK, global dispatch and list-based WriteAttribute construction |
+| S10 | [SmartThings capability reference](https://developer.smartthings.com/docs/devices/capabilities/capabilities-reference), [Zigbee message handlers](https://developer.smartthings.com/docs/edge-device-drivers/zigbee/zigbee_message_handlers.html), [Edge Zigbee driver](https://developer.smartthings.com/docs/edge-device-drivers/zigbee/driver.html), [ZCL Global Commands](https://developer.smartthings.com/docs/edge-device-drivers/zigbee/zcl/zcl_commands.html) — standard capabilities and SDK, global dispatch and list-based WriteAttribute construction; [Zigbee device send](https://developer.smartthings.com/docs/edge-device-drivers/zigbee/device.html) and [Zigbee messages](https://developer.smartthings.com/docs/edge-device-drivers/zigbee/messages.html) rechecked 2026-12-13 for H23 |
 | S11 | [Upstream Lumi library](https://github.com/Koenkk/zigbee-herdsman-converters/blob/cb559f9d1eb45c4a32198226c42f2b27b67c21ef/src/lib/lumi.ts) — shared telemetry and reset prevention |
 | S12 | [Sprut issue #4809](https://github.com/sprut/Hub/issues/4809) — additional diagnostic lead |
 | S13 | [Aqara W100 SmartThings Edge driver](https://github.com/ertlabs/smartthings-aqara-w100/tree/94e7a245b6434f256ba644c5d5e8ef8d91f55a87) (Apache-2.0, commit `94e7a245b6434f256ba644c5d5e8ef8d91f55a87`) — different device (`lumi.sensor_ht.agl001`). Author-reported SmartThings observations used only as P100 test hypotheses: buttons send nothing until reporting is configured; maximum reporting interval `0xFFFF` gives no reports, `3600` repeats the last value hourly (ghost presses), `0` is change-only (cited from Z2M issue #32584, not independently verified); standard Power Configuration reads back 0; the generated device card shows only the first capability; driver switch sends `driverSwitched`, not `doConfigure`. No code is reused |
@@ -622,7 +625,7 @@ Content snapshots rechecked on 2026-12-12 (full Git blob SHA, now fetched at the
 | O05 | Profile transitions and Routine continuity; comprehensive bootstrap/fallback usability | High | WP4/H19 |
 | O06 | Battery outer type/SDK decoding, unsupported TLV types, tag `0D` firmware hypothesis and unknown tag `1A` | High | WP1/WP2/H29 |
 | O07 | Reset-prevention `0000/FFF0` upstream prefix and reply documented (§10.3); verify actual SDK capture, device behavior and need; separate `FCC0/00FC` prevent-leave candidate (not in upstream P100); no blind writes | High | WP1/H32 |
-| O08 | Advanced calibration safety, firmware support, angle/duration semantics | High | WP5 |
+| O08 | Advanced calibration safety, firmware support, angle/duration semantics; remote transmission blocked by §7 delivery gate | High | WP5/H23/H24 |
 | O09 | Tilted-window state and posture semantics | Medium | WP1/WP5 |
 | O10 | Standard/custom schemas and namespace, sentinel rendering, explicit retry command, declaration and functional-health diagnostics | High | WP4/H30/H31 |
 | O11 | Raw XYZ or unidentified diagnostic records | Low | WP1/WP5 if evidence arises |
@@ -690,3 +693,7 @@ Content snapshots rechecked on 2026-12-12 (full Git blob SHA, now fetched at the
 **0.1.20 — 2026-12-13:** Implement supervised default-disarmed H32 reset prevention using the immutable S11 Basic FFF0 protocol facts. Explicit one-shot arm/cancel, prior matching request evidence, exact live trigger, shared wake/transaction budget, typed SDK reply, reserve/persist-before-send, separate response diagnostics and durable guard. Physical need and effectiveness remain O07/H32; no automatic reset or prevent-leave intervention.
 
 **0.1.21 — 2026-12-13:** H32 diagnostics retain the last two distinct request arrival timestamps and observed interval, invalidated on clock rollback. Document cadence-based supervised arming and immediate explicit re-arm after unsent expiry. Successful Default Response is separate evidence, not acknowledgment; the original deadline remains and only the actual matching Write Attributes Response can acknowledge the write. No change to radio payload, arming window, guard or other alpha gates.
+
+**0.1.22 — 2026-12-13:** Resolve Step E calibration scope using the pre-existing §7 delivery gate. Recheck S3/S4 and official physical guidance S8a; test the candidate 0270 frame only in the pinned SDK without transmission; expose read-only physical calibration instructions and assert no live remote calibration command/intent exists. H23 live transmission remains BLOCKED, H05/H18 physical qualification remains required. No claim of firmware support or bounded downstream delivery.
+
+**0.1.23 — 2026-12-13:** Clarify both reference postures in the in-app physical calibration guidance. H23 additionally requires control of the physical reference at execution: movement-triggered wake opportunities and unscheduled telemetry alone cannot establish that posture. Pin the inspected SDK send signature/forwarding as a fail-closed review gate; no change to the physical-only decision or hardware qualification requirements.
