@@ -55,13 +55,9 @@
     },
     {
       "label": "Telemetry parse status",
-      "displayType": "list",
+      "displayType": "state",
       "state": {
-        "label": "{{telemetryStatus.value}}"
-      },
-      "list": {
-        "value": "telemetryStatus.value",
-        "valueType": "string",
+        "label": "{{telemetryStatus.value}}",
         "alternatives": [
           {
             "key": "unknown",

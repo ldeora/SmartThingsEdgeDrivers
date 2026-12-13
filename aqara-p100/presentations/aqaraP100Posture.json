@@ -30,10 +30,9 @@
   "detailView": [
     {
       "label": "Posture (diagnostic)",
-      "displayType": "list",
-      "list": {
-        "value": "posture.value",
-        "valueType": "string",
+      "displayType": "state",
+      "state": {
+        "label": "{{posture.value}}",
         "alternatives": [
           {
             "key": "unknown",

@@ -40,10 +40,9 @@
   "detailView": [
     {
       "label": "Orientation",
-      "displayType": "list",
-      "list": {
-        "value": "orientation.value",
-        "valueType": "string",
+      "displayType": "state",
+      "state": {
+        "label": "{{orientation.value}}",
         "alternatives": [
           {
             "key": "unknown",

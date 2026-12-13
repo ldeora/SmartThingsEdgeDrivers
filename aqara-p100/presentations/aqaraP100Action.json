@@ -45,10 +45,9 @@
   "detailView": [
     {
       "label": "Last action",
-      "displayType": "list",
-      "list": {
-        "value": "lastAction.value",
-        "valueType": "string",
+      "displayType": "state",
+      "state": {
+        "label": "{{lastAction.value}}",
         "alternatives": [
           {
             "key": "tripleTap",
