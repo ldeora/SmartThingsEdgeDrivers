@@ -322,7 +322,9 @@ missing/mismatched mode declaration. Obtain the next candidate, build the SDK
 frame, retain its header sequence only as diagnostic evidence, reserve using
 the corrected metadata-based response policy, then persist successfully
 **before** sending exactly once. If persistence fails, do not send. Schedule a bounded timeout callback in the
-adapter; timeouts never autonomously retry. Local send failure is uncertain,
+adapter; a timeout does not trigger an immediate resend. A later distinct
+eligible wake after the 130-second response-signature guard, or an explicit
+retry, is required. Local send failure is uncertain,
 counts against budget, and must refer to the exact sent reservation.
 No automatic startup writes, burst chaining, batching or calibration in
 this pure engine. The official SDK integration tests cover response parsing;
