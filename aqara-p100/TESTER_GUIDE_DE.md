@@ -12,7 +12,7 @@ Für einen aussagekräftigen Vergleich:
 4. Unter **Configuration → Confirm existing operating mode (local only)** den tatsächlich eingestellten Modus (**Door/window** oder **Object**) bestätigen.
 5. Die üblichen physischen Tests durchführen:
    - **Door/window:** einmal öffnen und schließen; Contact prüfen.
-   - **Object:** einmal bewegen/neigen und die Taste entsprechend dem bisherigen Testablauf betätigen; Action prüfen.
+   - **Object:** den Sensor einmal bewegen/neigen und die Taste einmal drücken; Action prüfen.
 6. Bitte genau notieren, welche Aktionen durchgeführt wurden und ob Ereignisse ankamen.
 
 Wenn die Ereignisse jetzt eintreffen, ist der vorherige Funkweg die wahrscheinlichste Erklärung. Bitte das Ergebnis mitteilen und vor einer weiteren Neukopplung Rücksprache halten.
