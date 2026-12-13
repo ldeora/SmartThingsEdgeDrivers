@@ -2,7 +2,7 @@
 
 ## WP1a baseline and current test suites
 
-Current specification: v0.1.18 (PR #330 D1 baseline merged; PR #331 implements explicit preferences, retry/status, response diagnostics and the complete bounded alpha write path; Step E adds default-off H34; H35 is supervised during the tester session). Original v0.1.2
+Current specification: v0.1.19 (PR #330 D1 baseline merged; PR #331 implements explicit preferences, retry/status, response diagnostics and the complete bounded alpha write path; Step E adds default-off H34; H35 is supervised during the tester session). Original v0.1.2
 baseline merged in PR #324 (commit `e40d9664c7d13b6f298cd31373111bb563e789f1`);
 WP1a foundation merged in #325. The source tree contains the comprehensive
 driver/profile implementation. Packaging and installation remain blocked
@@ -227,19 +227,30 @@ bounded metadata-only logcat diagnostics; leave it off unless needed and
 turn it off before H33. Do not request raw payloads or device identifiers.
 
 For H09, enable Experimental acceleration state only after the passive and
-supervised configuration phases, in object mode. Exercise movement followed
-by genuine static true. The native acceleration state should become active
+supervised configuration phases, in object mode (declared or inferred from
+live object-mode reports). Explicit declaration is not required for
+acceleration monitoring: a first accepted movement can establish the mode
+inference and activate acceleration. Exercise movement followed by genuine
+static true. The native acceleration state should become active
 then inactive, without changing exact action events. Repeat the movement
 while active and static while inactive, exercise vibration, orientation,
 fall and triple tap separately, and record static false without treating it
-as movement. Check the Diagnostics pairing status. If static true never
-arrives, do not synthesize clearing: record the failure, disable the
+as movement. Check the Diagnostics pairing status and active-since UTC
+timestamp; repeated movement must not reset that timestamp. Genuine static
+true or pair invalidation clears it. If static true never arrives, do not
+synthesize clearing: record the failure and timestamp, disable the
 experiment and use exact actions instead. On restart, explicit mode
 confirmation, disablement or mode changes, the previous binary state may
 remain cached in the app; the diagnostic status warns when it is stale and
 a fresh pair is required. No extra radio send is expected. Test Routines
 for H25 only while fresh pairing is qualified; turn the experiment off if
-unreliable and keep H33 as the final idle soak.
+unreliable. Run H33 as the final idle soak in the tester's intended normal
+configuration. Keep acceleration enabled if H09/H25 passed and it is
+intended for use in the kept object mode; otherwise leave it disabled.
+Record its preference and starting native/diagnostic state. If enabled,
+zero unstimulated native acceleration transitions are required in addition
+to the existing zero action/Button requirement. Record any such transition
+as H33 FAIL; no stimulus or setting changes during the soak.
 
 The six custom capabilities must not be registered before the final Step E
 schemas are accepted; the registration script never overwrites existing

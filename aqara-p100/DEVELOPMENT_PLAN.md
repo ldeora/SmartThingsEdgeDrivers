@@ -34,7 +34,7 @@ A complete implementation is a goal, not a claim that the sensor or SDK is bug-f
 | Battery and voltage | Only genuine complete valid 00F7 fields; separate percentage/voltage, no estimation |
 | Contact and action | Native contact from valid live reports and standard button for triple tap, custom exact action; no sticky read events |
 | Orientation, static and posture | Native reported values via meaningful custom states/events; posture diagnostic |
-| Acceleration | Standard accelerationSensor in comprehensive alpha profile; independently default-off movement/static-true pairing in object mode. No synthetic inactive timer, initialization or polling. Diagnostics identifies stale cached state; H09/H25 gate reliable use |
+| Acceleration | Standard accelerationSensor in comprehensive alpha profile; independently default-off movement/static-true pairing in declared or live-inferred object mode. No synthetic inactive timer, initialization or polling. Diagnostics includes active-since UTC and identifies stale cached state; H09/H25 gate reliable use |
 | Mode discovery | Comprehensive profile; explicitly declared current mode or provisional evidence from matching native reports/direct 0116 values; label provenance; contrary live report invalidates inference but preserves explicit declaration; contrary direct configuration evidence invalidates mode; tag 65 diagnostic only |
 | Nine configuration settings | Non-writing sentinels, explicit intent, mode first, bounded wake-aware single transaction, ack distinct from observed state; no default apply |
 | Reset prevention | Exact upstream FFF0 recognition and diagnostic logging; opt-in narrowly scoped response only after SDK checks and explicit maintainer approval; no unconditional writes or 00FC intervention |
@@ -326,8 +326,11 @@ and Routines. Throughout the session, note any action or Button event that
 appears without physical stimulus. Run H33 idle soak last, after functional
 tests: leave the sensor untouched for at least six hours in the mode the
 tester will keep, spanning at least one telemetry report; zero unstimulated
-action or Button events is required. It may overlap quiet stretches of the
-48-hour observation; a soak in the other mode is optional. Request sanitized
+action or Button events is required. Keep acceleration enabled during H33
+if qualified and intended for normal use in the kept mode; otherwise leave
+it disabled. Record the preference and starting native/diagnostic state;
+if enabled, zero unstimulated native acceleration transitions are also
+required. It may overlap quiet stretches of the 48-hour observation; a soak in the other mode is optional. Request sanitized
 logs or screenshots only when useful; do not ask for secrets or device IDs.
 
 Record failures as evidence, not tester error. Preserve settings and identity

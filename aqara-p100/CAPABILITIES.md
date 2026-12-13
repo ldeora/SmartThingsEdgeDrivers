@@ -114,10 +114,14 @@ setting nor exposes payload values. It cannot authorize any send.
 ### Experimental native acceleration state
 
 The `experimentalAcceleration` Boolean preference defaults off. When
-enabled, the standard accelerationSensor publishes active only on a valid,
-mode-authorized unsolicited movement action (endpoint 1, Door Lock 0055,
-UInt16 value 1). A subsequent genuine static-true Boolean report (Lumi 01F3)
-clears an active pair to inactive. Static false, unrelated actions, read
+enabled, the standard accelerationSensor publishes active only on a valid
+unsolicited movement action (endpoint 1, Door Lock 0055, UInt16 value 1)
+accepted in object mode, either explicitly declared or inferred from a live
+object-mode report. The first valid movement report may establish that
+inference and activate acceleration without prior declaration. A subsequent
+genuine static-true Boolean report (Lumi 01F3), accepted in the same object-mode
+pair, clears it to inactive. This does not relax the mode authorization
+requirements for hardware setting writes. Static false, unrelated actions, read
 responses and repeated same-state reports do not generate native transitions.
 Exact custom actions, including repeated movement and static actions, remain
 independent and continue to be emitted normally. No extra Zigbee traffic or
@@ -127,9 +131,15 @@ The pairing is session-local and resets on disablement, mode loss/conflict,
 a mode transition, explicit recommissioning, restart or driverSwitched. No
 synthetic inactive event is emitted. SmartThings can retain a last-reported
 binary value after invalidation, so Diagnostics exposes the experimental
-pairing status and identifies potentially stale values. If never enabled,
+pairing status, including the UTC time at which the active state began, and
+identifies potentially stale values. Repeated movement does not reset that
+timestamp. It is cleared when the pair completes or is invalidated, not by
+a timer. If never enabled,
 the diagnostic status and native state are not initialized. To establish a
 fresh pair, exercise movement and then allow the sensor to become static in
 object mode. Do not rely on the cached binary state or production Routines
 until H09/H25 verify reliable physical clearing. Disable the experiment if
 a required static report is missing; the exact action path remains available.
+For H33, retain the experiment's qualified setting in the tester's intended
+normal configuration, record whether it is enabled, and require no
+unstimulated native acceleration transitions if enabled.
