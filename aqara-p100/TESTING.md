@@ -130,8 +130,9 @@ Coverage includes:
   wire types/values, message field/length/pretty-print checks and the official
   test-only device:send path. The production helper constructs only; Step C
   production code sends nothing.
-- Lifecycle behavior: existing-device `init`, hub restart, driver update,
-  `driverSwitched` and ordinary incoming reports produce no Zigbee sends.
+- Planned lifecycle contract for the next increment: existing-device `init`,
+  hub restart, driver update, `driverSwitched` and ordinary incoming reports
+  produce no Zigbee sends.
   On fresh pairing only, the first `doConfigure` performs the approved
   persisted one-shot Bind + change-only Configure Reporting attempt for both
   targets. Repeated `doConfigure` does not replay it; no setting writes are
@@ -223,10 +224,10 @@ report, so they may initially be blank. After a hub restart, a mode known
 only by live inference resets to `unknown` until the next qualifying report;
 this is expected and may appear in History.
 
-H34 remains default-off. Use Configuration to send the contact or action
-reporting experiment only when that target has no native reports; the other
-target's reports do not prevent it. H34 sends Bind and Configure Reporting
-immediately. Press the sensor button within 2–3 seconds of tapping the
+In the approved next build, H34 remains default-off. Use Configuration to
+send the contact or action reporting experiment only when that target has no
+native reports; the other target's reports do not prevent it. H34 sends Bind
+and Configure Reporting immediately. Press the sensor button within 2–3 seconds of tapping the
 command so the sleeping sensor has a chance to receive the indirect frame.
 Record the Bind Response (correlated by ZDO sequence), Configure Reporting
 Response (correlated by cluster/window), and subsequent physical reports.
@@ -235,7 +236,8 @@ are idempotent, an explicit repeat is allowed after the 130-second guard,
 including after a previous acknowledged or ZCL-failed result. No automatic
 retry or replay occurs.
 
-The diagnostic FCC0/0116 mode read is also send-now. Tap the command and
+The diagnostic FCC0/0116 mode read will also be send-now in the approved
+next build. Tap the command and
 press the button within 2–3 seconds. A matching response, including a ZCL
 error, proves the request reached the sensor; silence is inconclusive because
 read support is unqualified. A valid 3/5 read is direct evidence of the
