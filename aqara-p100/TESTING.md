@@ -2,12 +2,14 @@
 
 ## WP1a baseline and current test suites
 
-Current specification: v0.1.11 (PR #330 D1 baseline merged; Step D2 adds preferences, retry/status and a production-gated bounded sender; capability registration and hardware qualification remain). Original v0.1.2
+Current specification: v0.1.13 (PR #330 D1 baseline merged; PR #331 implements explicit preferences, retry/status, response diagnostics and the complete bounded alpha write path; Step E adds default-off H34; H35 is supervised during the tester session). Original v0.1.2
 baseline merged in PR #324 (commit `e40d9664c7d13b6f298cd31373111bb563e789f1`);
-WP1a foundation merged in #325. The source tree now contains the
-comprehensive driver/profile implementation, but packaging and installation
-remain blocked until the six account-level custom capabilities are registered.
-The closed production write gate is not a WP1 hardware qualification result.
+WP1a foundation merged in #325. The source tree contains the comprehensive
+driver/profile implementation. Packaging and installation remain blocked
+until all six account-level custom capabilities are registered and verified.
+The private alpha includes the complete write path; physical response
+qualification is performed in the supervised H35 session, not as a pre-build
+gate.
 
 From the repository root:
 
@@ -177,13 +179,14 @@ SmartThings app presentation still require maintainer-side verification.
 D1 itself was read-only. Step D2 adds dependency-free tests for preference
 normalization, missing-old-value safety, preserve cancellation, retryPending,
 stale timeout callbacks, persist-before-send ordering, timer/send/persistence
-failures, timeout non-retry and the closed production write gate. The official
-APIv22 SDK integration test also exercises the real retryPending dispatcher.
-These tests do not establish app preference rendering, account-level
-capability registration, or physical hardware behavior. Register the six
-custom capabilities in the organization owning `oceancircle09600` only after
-the D2 schema is final; the registration script never overwrites existing
-definitions or presentations.
+failures, timeout non-retry, response diagnostics and explicit-intent-only
+sending without a master write switch. The official APIv22 SDK integration
+test also exercises the real retryPending dispatcher. These tests do not
+establish app preference rendering, account-level capability registration,
+or physical hardware behavior. Step E must add H34 as a default-off,
+explicitly triggered one-shot reporting experiment before the six custom
+capabilities are registered; the registration script never overwrites
+existing definitions or presentations.
 
 The pinned APIv22 runtime's cluster_base builder returns a sendable ZCL
 message object exposing get_fields, get_length and pretty_print. Although the
