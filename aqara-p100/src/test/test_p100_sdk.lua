@@ -449,6 +449,9 @@ test.register_coroutine_test(
 
     -- The SDK fallback sees otherwise-unhandled Time, OTA and cluster-specific
     -- traffic, but does not emit sensor events, open a wake or send Zigbee.
+    event_adapter.publish_diagnostics = function()
+      error("unhandled fallback must not emit a capability event")
+    end
     template.zigbee_handlers.fallback(pairing_driver, pairing_device,
       make_rx(0x000A, 0x00, {}, 0x00))
     template.zigbee_handlers.fallback(pairing_driver, pairing_device,
@@ -461,6 +464,7 @@ test.register_coroutine_test(
     assert(pairing_diagnostics.unhandled_cluster_command_counts["0019/01"] == 1)
     assert(pairing_diagnostics.unhandled_cluster_command_counts["FCC0/44"] == 1)
     assert(#pairing_device.sent == 4)
+    assert(pairing_runtime.engine.config.wake == nil)
 
     lifecycle.do_configure = original_do_configure
     zigbee.build_reporting_experiment = original_pairing_builder
