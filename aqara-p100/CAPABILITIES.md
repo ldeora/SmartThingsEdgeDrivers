@@ -58,9 +58,18 @@ The Configuration capability adds a read-only status summary and the explicit
 `retryPending` command. It retries only failed, still-managed settings. The
 bounded sender is connected only to eligible unsolicited application frames,
 persists its reservation before sending, allows one outstanding transaction
-and does not retry autonomously on timeout.
+and does not retry autonomously on timeout. There is no master write switch:
+the preserve defaults and explicit preference-change detection are the control.
 
-**Production hardware writes remain disabled** until physical qualification
-covers APS duplicate suppression, very-late responses, wake timing and the
-need for any further physical button press. Account-level registration and
-SmartThings app presentation must also be verified before packaging.
+The Diagnostics capability exposes the last setting-write outcome and the
+last response outcome, including the number of matching responses and later
+unmatched responses with the same response signature. This lets the tester
+verify exactly one matching response during H35.
+
+Step E adds the H34 reporting-configuration experiment as a default-off,
+explicitly triggered, one-shot operation. It binds only the affected cluster
+on endpoint 1 and configures change-only reporting (minimum 0, maximum 0x0000).
+It must never run automatically at pairing, restart or driverSwitched.
+Account-level registration and SmartThings app presentation must be verified
+before packaging; do not run the create-only registration script until the
+final Step E capability schema is accepted.
