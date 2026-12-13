@@ -4,6 +4,7 @@ local capabilities = require "st.capabilities"
 local log = require "log"
 local constants = require "aqara_p100.constants"
 local engine = require "aqara_p100.engine"
+local settings = require "aqara_p100.settings"
 
 local M = {}
 local C = constants.CAPABILITY
@@ -39,7 +40,8 @@ local PUBLISHED_ATTRIBUTES = {
     "peakTiltAngle", "vibrationDuration", "movementDuration"
   },
   [C.CONFIGURATION] = {
-    "operatingMode", "observedMode", "modeEvidence", "modeConflict"
+    "operatingMode", "observedMode", "modeEvidence", "modeConflict",
+    "configurationStatus"
   },
   [C.DIAGNOSTICS] = {
     "lastReport", "lastReportAt", "lastApplicationReportAt",
@@ -191,6 +193,33 @@ function M.republish_operating_mode(device, engine_state)
   local state = engine.snapshot(engine_state).mode
   return emit_custom(device, C.CONFIGURATION, "operatingMode",
     mode_name(state.mode), nil, false)
+end
+
+local function configuration_summary(engine_state, writes_enabled)
+  local snapshot = engine.snapshot(engine_state)
+  local rows = {}
+  for _, name in ipairs(settings.order) do
+    local status, reason = engine.status(engine_state, name)
+    if status ~= "unmanaged" then
+      local entry = snapshot.config.entries[name]
+      local detail = status == "failed" and entry and entry.last_error or reason
+      local row = name .. ": " .. status
+      if detail and detail ~= "" then row = row .. " (" .. tostring(detail) .. ")" end
+      rows[#rows + 1] = row
+    end
+  end
+  if #rows == 0 then rows[1] = "No settings requested" end
+  if writes_enabled ~= true then
+    rows[#rows + 1] = "Hardware writes disabled pending physical qualification"
+  end
+  local value = table.concat(rows, "; ")
+  if #value > 512 then value = value:sub(1, 509) .. "..." end
+  return value
+end
+
+function M.publish_configuration(device, engine_state, writes_enabled)
+  return emit_custom(device, C.CONFIGURATION, "configurationStatus",
+    configuration_summary(engine_state, writes_enabled), QUIET, true)
 end
 
 local function timestamp(value)
