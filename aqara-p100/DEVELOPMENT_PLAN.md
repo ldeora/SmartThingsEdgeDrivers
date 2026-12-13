@@ -84,9 +84,10 @@ Keep the same comprehensive profile and package identity across updates.
 Provide a compact read-only app summary (subject to verified capability schema):
 last report class/time, telemetry parse status, configuration status, mode
 provenance and firmware where available. Screenshots should suffice for common
-findings; CLI logcat is optional for deeper investigation, not a tester prerequisite.
-Never expose raw identifiers, address/key bytes, secrets or unsanitized frames
-in the app summary or exported diagnostic logs. Map SmartThings enum preference
+findings. For the revised supervised tester session, start CLI logcat at the
+beginning so raw SDK receive lines are available for unhandled traffic; this
+is not a normal-use prerequisite. Never expose raw identifiers, address/key
+bytes, secrets or unsanitized frames in the app summary or exported logs. Map SmartThings enum preference
 strings explicitly to canonical values before calling the typed settings encoder.
 Step D1 provides a distinct local-only **Confirm operating mode** command so
 a tester can recommission the currently selected mode without changing a
@@ -120,12 +121,15 @@ PR #328 was squash-merged into `main` as `8fbaf960b8a8ea01520da80f5e1c5513a41d46
 Aqara/lumi.vibration.agl002 fingerprint, passive lifecycle handlers and global
 capture for Basic, On/Off, Analog Input, Door Lock and Lumi. Each cluster
 registers Report Attributes, Read Attributes Response, Write Attributes
-Response and Default Response handlers. The passive lifecycle does not bind,
-configure reporting, read or write Zigbee attributes. doConfigure and
-driverSwitched mark local provisioning complete without radio traffic.
-driverSwitched also resets ephemeral runtime state; it deliberately leaves the
-prior profile unchanged in Step C. PR #330 requests
-aqara-p100-comprehensive on this event before marking the migration complete.
+Response and Default Response handlers. At the Step C baseline, the passive lifecycle did not bind, configure
+reporting, read or write Zigbee attributes; `doConfigure` and `driverSwitched`
+marked local provisioning complete without radio traffic. The approved AD-05
+policy supersedes only the fresh-pairing `doConfigure` behavior: its first
+invocation will make the persisted one-shot Bind + Configure Reporting attempt
+for both targets. `init`, restart, driver update and `driverSwitched` remain
+radio-passive. `driverSwitched` also resets ephemeral runtime state; it
+deliberately leaves the prior profile unchanged in Step C. PR #330 requests
+`aqara-p100-comprehensive` on this event before marking the migration complete.
 
 The SDK adapter normalizes actual SDK ZCL records into the pure classifier,
 feeds the transaction response correlator, captures Basic firmware metadata,
@@ -391,8 +395,10 @@ The official Edge SDK provenance is pinned in SDK_PROVENANCE.md; its SDK
 integration and fixture CI are green on the merged Step C baseline. PR #331
 adds the Step D2 write path and response diagnostics; PR #332 implements the
 default-off, per-target H34 reporting contingency. The diagnostic-refresh
-increment adds one explicit read of FCC0/0116 at an eligible wake and a
-default-off verbose metadata preference (PR #333). The acceleration
+increment added the FCC0/0116 read, originally sent only after an eligible
+unsolicited frame, and a default-off verbose metadata preference (PR #333).
+The approved next increment changes that read to explicit send-now while
+retaining read-only semantics and adds unhandled-frame counting. The acceleration
 increment implements a default-off movement/static-true native pairing
 with stale-state diagnostics and no hardware writes. H09/H25 still qualify
 its physical behavior. Step E implements the default-disarmed H32 reset intervention; only a supervised one-shot after passive matching evidence and approval is permitted. The calibration scope is closed for the first alpha under the
