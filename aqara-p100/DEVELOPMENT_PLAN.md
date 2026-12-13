@@ -14,7 +14,7 @@ implements explicit hardware preferences, retry/status controls, visible
 matching/unmatched response diagnostics and the complete bounded wake-aware
 sender for the private alpha. There is no master write switch; only explicit
 preference changes create intent. PR #332 adds the default-off H34 reporting
-contingency. The bounded diagnostic mode read and default-off metadata-only verbose diagnostics are already implemented; this approved increment makes the mode read send-now and adds unhandled-frame counting. The maintainer approved one-shot pairing-time Bind + change-only Configure Reporting for both targets on fresh pairing. H34 remains default-off and becomes send-now; H35 remains the supervised first setting write. The candidate at main 20c0ab2 has been packaged, assigned to the existing tester channel and installed on a hub; no P100-specific hardware qualification is claimed yet.
+contingency. PR #344 implements the approved one-shot fresh-pairing Bind + change-only Configure Reporting for both targets, send-now H34 and FCC0/0116 diagnostics, and metadata-only unhandled-frame counting. CI is green on the implementation head (Lua suites, SDK integration 5/5 and documentation links). H34 remains default-off; H35 remains the supervised first setting write. The earlier candidate at main 20c0ab2 was packaged, assigned to the existing tester channel and installed on a hub; no P100-specific hardware qualification is claimed yet.
 
 Build one private alpha (working version 0.1.0-alpha.1) through small
 reviewed PRs. Do not distribute intermediate development builds to the tester.
