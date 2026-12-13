@@ -365,7 +365,7 @@ test.register_coroutine_test(
     assert(pairing_runtime.diagnostics.last_bind_response.matched == true)
 
     local pairing_configure_response =
-      configure_reporting_response.ConfigureReportingResponse.deserialize(buf.Reader("\\x00"))
+      configure_reporting_response.ConfigureReportingResponse.deserialize(buf.Reader("\x00"))
     template.zigbee_handlers.global[0x0006][0x07](pairing_driver, pairing_device,
       make_rx(0x0006, 0x07, pairing_configure_response, 0x08))
     assert(pairing_runtime.join_reporting.targets.contact.configure.response_status == 0)
@@ -719,7 +719,7 @@ test.register_coroutine_test(
     assert(h34_saved.reporting_experiment.status == "awaiting_response")
 
     local h34_response = configure_reporting_response.ConfigureReportingResponse.deserialize(
-      buf.Reader("\\x00"))
+      buf.Reader("\x00"))
     local h34_response_rx = make_rx(0x0006, 0x07, h34_response, 0x08)
     template.zigbee_handlers.global[0x0006][0x07](
       fake_driver, p100_device, h34_response_rx)
