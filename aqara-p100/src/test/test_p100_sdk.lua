@@ -22,6 +22,7 @@ local zigbee = require "aqara_p100.zigbee"
 local lifecycle = require "aqara_p100.lifecycle"
 local engine = require "aqara_p100.engine"
 local event_adapter = require "aqara_p100.event_adapter"
+local reporting_experiment = require "aqara_p100.reporting_experiment"
 
 -- Load the exact package capability definitions and seed the SDK mock channel
 -- with their real schemas. This validates events through the APIv22 runtime,
@@ -563,6 +564,65 @@ test.register_coroutine_test(
     lifecycle.info_changed(nil, probe)
     assert(#probe.metadata_updates == 2)
     assert(probe:get_field(constants.PROFILE_UPDATE_ATTEMPTS_FIELD) == 2)
+
+    -- H34 is not applicable once a passive contact/action event has arrived.
+    local h34_runtime = lifecycle.get_state(p100_device)
+    h34_runtime.engine = engine.new()
+    h34_runtime.diagnostics = diagnostics.new()
+    h34_runtime.reporting_experiment = reporting_experiment.new()
+    h34_runtime.diagnostics.last_application_event = {
+      at = 1, kind = "action", value = "vibration"
+    }
+    lifecycle.persist(p100_device, h34_runtime)
+    local fake_driver = {
+      environment_info = { hub_zigbee_eui = zigbee_test_utils.mock_hub_eui }
+    }
+    local config_handlers =
+      template.capability_handlers[constants.CAPABILITY.CONFIGURATION]
+    config_handlers.startContactReportingExperiment(fake_driver, p100_device, {})
+    assert(h34_runtime.reporting_experiment.status == "not_started")
+
+    -- With no passive contact/action reports, the explicit command queues the
+    -- one-shot experiment but does not itself send. Only a later eligible
+    -- unsolicited report opens the wake opportunity.
+    h34_runtime.diagnostics.last_application_event = nil
+    lifecycle.persist(p100_device, h34_runtime)
+    config_handlers.startContactReportingExperiment(fake_driver, p100_device, {})
+    assert(h34_runtime.reporting_experiment.status == "queued")
+    local h34_messages = assert(zigbee.build_reporting_experiment(
+      p100_device, zigbee_test_utils.mock_hub_eui, "contact"))
+    local original_h34_builder = zigbee.build_reporting_experiment
+    zigbee.build_reporting_experiment = function()
+      return h34_messages
+    end
+    test.socket.zigbee:__expect_send({ p100_device.id, h34_messages.bind })
+    test.socket.zigbee:__expect_send({ p100_device.id, h34_messages.configure })
+    local telemetry_payload = "\x17\x21\x06\x0B\x18\x20\x64"
+    local telemetry_wake = incoming_report(p100_device, 0xFCC0, {
+      { 0x00F7, data_types.OctetString.ID, telemetry_payload }
+    }, constants.MANUFACTURER_CODE)
+    template.zigbee_handlers.global[0xFCC0][0x0A](
+      fake_driver, p100_device, telemetry_wake)
+    test.wait_for_events()
+    zigbee.build_reporting_experiment = original_h34_builder
+    local h34_saved = p100_device:get_field(constants.FIELD.PERSISTED)
+    assert(h34_saved.reporting_experiment.status == "awaiting_response")
+
+    local h34_response = configure_reporting_response.ConfigureReportingResponse.deserialize(
+      buf.Reader("\x00"))
+    local h34_response_rx = make_rx(0x0006, 0x07, h34_response, 0x08)
+    template.zigbee_handlers.global[0x0006][0x07](
+      fake_driver, p100_device, h34_response_rx)
+    test.wait_for_events()
+    h34_saved = p100_device:get_field(constants.FIELD.PERSISTED)
+    assert(h34_saved.reporting_experiment.status == "acknowledged")
+    assert(h34_saved.reporting_experiment.response_status == 0)
+    assert(h34_saved.diagnostics.last_reporting_response.matched == true)
+
+    config_handlers.startActionReportingExperiment(fake_driver, p100_device, {})
+    h34_saved = p100_device:get_field(constants.FIELD.PERSISTED)
+    assert(h34_saved.reporting_experiment.target == "contact")
+    assert(h34_saved.reporting_experiment.status == "acknowledged")
   end
 )
 
