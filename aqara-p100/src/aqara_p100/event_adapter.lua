@@ -4,6 +4,7 @@ local capabilities = require "st.capabilities"
 local log = require "log"
 local constants = require "aqara_p100.constants"
 local engine = require "aqara_p100.engine"
+local settings = require "aqara_p100.settings"
 
 local M = {}
 local C = constants.CAPABILITY
@@ -39,9 +40,11 @@ local PUBLISHED_ATTRIBUTES = {
     "peakTiltAngle", "vibrationDuration", "movementDuration"
   },
   [C.CONFIGURATION] = {
-    "operatingMode", "observedMode", "modeEvidence", "modeConflict"
+    "operatingMode", "observedMode", "modeEvidence", "modeConflict",
+    "configurationStatus"
   },
   [C.DIAGNOSTICS] = {
+    "lastWriteStatus", "lastWriteResponse",
     "lastReport", "lastReportAt", "lastApplicationReportAt",
     "lastSensorEvent", "lastSensorEventAt", "telemetryStatus",
     "lastTelemetryReportAt", "applicationVersion", "stackVersion",
@@ -193,6 +196,49 @@ function M.republish_operating_mode(device, engine_state)
     mode_name(state.mode), nil, false)
 end
 
+local function configuration_summary(engine_state, preference_issues)
+  local snapshot = engine.snapshot(engine_state)
+  local rows = {}
+  for _, name in ipairs(settings.order) do
+    local status, reason = engine.status(engine_state, name)
+    if status ~= "unmanaged" then
+      local entry = snapshot.config.entries[name]
+      local detail = status == "failed" and entry and entry.last_error or reason
+      local row = name .. ": " .. status
+      if detail and detail ~= "" then row = row .. " (" .. tostring(detail) .. ")" end
+      rows[#rows + 1] = row
+    end
+  end
+  local outstanding = engine.outstanding(engine_state)
+  if outstanding then
+    local represented = false
+    for _, name in ipairs(settings.order) do
+      if name == outstanding.name then
+        local status = engine.status(engine_state, name)
+        represented = status == "outstanding"
+        break
+      end
+    end
+    if not represented then
+      rows[#rows + 1] = string.format(
+        "In-flight write: %s (attempt %s)", outstanding.name, outstanding.attempt)
+    end
+  end
+  for _, issue in ipairs(preference_issues or {}) do
+    rows[#rows + 1] = "Preference rejected: " .. tostring(issue.name)
+      .. " (" .. tostring(issue.reason) .. ")"
+  end
+  if #rows == 0 then rows[1] = "No settings requested" end
+  local value = table.concat(rows, "; ")
+  if #value > 512 then value = value:sub(1, 509) .. "..." end
+  return value
+end
+
+function M.publish_configuration(device, engine_state, preference_issues)
+  return emit_custom(device, C.CONFIGURATION, "configurationStatus",
+    configuration_summary(engine_state, preference_issues), QUIET, true)
+end
+
 local function timestamp(value)
   if type(value) ~= "number" or value ~= value or value < 0
       or value == math.huge then return nil end
@@ -214,6 +260,30 @@ local command_names = {
 }
 
 function M.publish_diagnostics(device, state)
+  local write = state.last_write
+  if write then
+    local status = string.format("%s attempt %s: %s; matching responses=%s; unmatched same-signature responses=%s",
+      tostring(write.name), tostring(write.attempt), tostring(write.status or write.result or "unknown"),
+      tostring(write.matching_response_count or 0),
+      tostring(write.unmatched_same_signature_count or 0))
+    emit_custom(device, C.DIAGNOSTICS, "lastWriteStatus", status, QUIET, true)
+  end
+
+  local response = state.last_response
+  if response then
+    local zcl_status = type(response.zcl_status) == "number"
+      and math.tointeger(response.zcl_status) ~= nil
+      and string.format("0x%02X", response.zcl_status)
+      or tostring(response.zcl_status or "unknown")
+    local status = string.format("matched=%s; result=%s; ZCL status=%s; response sequence=%s; request sequence hint=%s; sequence hint match=%s",
+      tostring(response.matched == true), tostring(response.result or "unknown"),
+      zcl_status,
+      tostring(response.response_sequence or "unknown"),
+      tostring(response.request_sequence_hint or "unknown"),
+      tostring(response.sequence_hint_match))
+    emit_custom(device, C.DIAGNOSTICS, "lastWriteResponse", status, QUIET, true)
+  end
+
   local record = state.last_record
   if record and record.command == constants.COMMAND.REPORT_ATTRIBUTES then
     local cluster = cluster_names[record.cluster] or "Unknown cluster"

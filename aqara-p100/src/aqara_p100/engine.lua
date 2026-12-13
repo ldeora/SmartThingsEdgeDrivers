@@ -3,7 +3,8 @@
 local cfg = require "aqara_p100.configuration"
 local mode = require "aqara_p100.mode"
 local events = require "aqara_p100.events"
-local M = {}
+local settings = require "aqara_p100.settings"
+local M = { RESPONSE_TIMEOUT = cfg.RESPONSE_TIMEOUT }
 local function copy(t)
   if type(t)~="table" then return t end
   local out={}; for k,v in pairs(t) do out[k]=copy(v) end; return out
@@ -30,8 +31,25 @@ function M.new(saved)
   sync(s)
   return s
 end
+function M.outstanding(s)
+  local tx=s.config.outstanding
+  if not tx then return nil end
+  return {
+    name=tx.name,
+    attempt=tx.attempt,
+    revision=tx.revision,
+    deadline=tx.deadline
+  }
+end
+
 function M.snapshot(s)
   return {config=cfg.snapshot(s.config),mode=copy(s.mode)}
+end
+function M.checkpoint(s)
+  return {config=cfg.checkpoint(s.config),mode=copy(s.mode)}
+end
+function M.restore(checkpoint)
+  return {config=cfg.restore(checkpoint.config),mode=copy(checkpoint.mode)}
 end
 function M.request(s,name,value)
   local revision,reason=cfg.request(s.config,name,value)
@@ -50,6 +68,18 @@ function M.retry(s,name)
     mode.begin_change(s.mode,s.config.durable.entries[name].desired,revision)
   end
   return revision,reason
+end
+-- Explicit retry applies only to failed, still-managed requests. It never
+-- creates intent from displayed preferences or includes calibration.
+function M.retry_pending(s)
+  local retried={}
+  for _,name in ipairs(settings.order) do
+    local revision=M.retry(s,name)
+    if revision then retried[#retried+1]=name end
+  end
+  sync(s)
+  if #retried==0 then return false,"no failed managed settings" end
+  return true,retried
 end
 function M.declare(s,value)
   sync(s)
@@ -95,8 +125,8 @@ function M.status(s,name)
   end
   return status
 end
-function M.expire(s,now)
-  local tx,reason=cfg.expire(s.config,now); sync(s); return tx,reason
+function M.expire(s,now,expected)
+  local tx,reason=cfg.expire(s.config,now,expected); sync(s); return tx,reason
 end
 function M.send_failed(s,tx,now)
   local ok=cfg.send_failed(s.config,tx,now); sync(s); return ok

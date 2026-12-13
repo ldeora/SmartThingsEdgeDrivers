@@ -232,6 +232,40 @@
         ]
       },
       "enumCommands": []
+    },
+    "lastWriteStatus": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "title": "Last setting write status",
+            "type": "string",
+            "maxLength": 512
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "value"
+        ]
+      },
+      "enumCommands": []
+    },
+    "lastWriteResponse": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "title": "Last setting write response",
+            "type": "string",
+            "maxLength": 512
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "value"
+        ]
+      },
+      "enumCommands": []
     }
   },
   "commands": {}

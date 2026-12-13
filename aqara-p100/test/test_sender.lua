@@ -1,0 +1,179 @@
+package.path = "src/?.lua;" .. package.path
+
+local clock = 0
+package.preload["log"] = function()
+  return { info = function() end, warn = function() end, debug = function() end }
+end
+package.preload["st.capabilities"] = function() return {} end
+package.preload["st.zigbee.cluster_base"] = function() return {} end
+package.preload["st.zigbee.data_types"] = function() return {} end
+package.preload["cosock"] = function()
+  return { socket = { gettime = function() return clock end } }
+end
+
+local constants = require "aqara_p100.constants"
+local engine = require "aqara_p100.engine"
+local lifecycle = require "aqara_p100.lifecycle"
+local diagnostics = require "aqara_p100.diagnostics"
+local event_adapter = require "aqara_p100.event_adapter"
+local zigbee = require "aqara_p100.zigbee"
+
+event_adapter.publish_configuration = function() end
+local timeout_publications = { mode = 0, diagnostics = 0 }
+event_adapter.publish_mode = function() timeout_publications.mode = timeout_publications.mode + 1 end
+event_adapter.publish_diagnostics = function() timeout_publications.diagnostics = timeout_publications.diagnostics + 1 end
+zigbee.build_write = function(device, setting)
+  return { zcl_header = { seqno = 0x42 }, setting = setting }
+end
+
+local function device()
+  local d = { fields = {}, timers = {}, sent = {} }
+  d.thread = {}
+  function d.thread:call_with_delay(delay, callback)
+    if d.fail_timer then error("timer unavailable") end
+    d.timers[#d.timers + 1] = { delay = delay, callback = callback }
+    return #d.timers
+  end
+  function d:get_field(key) return self.fields[key] end
+  function d:set_field(key, value, options)
+    if key == constants.FIELD.PERSISTED and options and options.persist and self.fail_persist then
+      error("persistence unavailable")
+    end
+    self.fields[key] = value
+  end
+  function d:send(message)
+    local saved = self.fields[constants.FIELD.PERSISTED]
+    local entry = saved and saved.engine and saved.engine.config.entries[message.setting.name]
+    assert(entry and entry.attempts >= 1, "reservation must be persisted before device:send")
+    if self.fail_send then error("local send failed") end
+    self.sent[#self.sent + 1] = message
+  end
+  return d
+end
+
+local function prepare(d, name, value, now)
+  local runtime = lifecycle.get_state(d)
+  assert(engine.request(runtime.engine, name, value))
+  assert(engine.wake(runtime.engine, now))
+  lifecycle.persist(d, runtime)
+  return runtime
+end
+
+local function success_response(tx)
+  return {
+    endpoint = tx.endpoint, cluster = tx.cluster, manufacturer = tx.manufacturer,
+    sequence = 0xA7, direction = "server_to_client", command = 0x04,
+    records = { { status = 0 } }
+  }
+end
+
+clock = 0
+local d = device()
+local runtime = prepare(d, "sensitivity", 5, 0)
+local tx, status = zigbee.send_pending(d, runtime, 0)
+assert(tx and status == "sent")
+assert(tx.name == "sensitivity" and tx.attempt == 1)
+assert(#d.sent == 1)
+assert(#d.timers == 1 and d.timers[1].delay == engine.RESPONSE_TIMEOUT)
+assert(d.fields[constants.FIELD.PERSISTED].engine.config.entries.sensitivity.attempts == 1)
+
+-- The diagnostics record one matching response, then keeps a later
+-- same-signature unmatched response visible without counting it as a match.
+local response_diagnostics = diagnostics.new()
+diagnostics.observe_write(response_diagnostics, tx, 0, "sent")
+local response_meta = {
+  endpoint = tx.endpoint, cluster = tx.cluster,
+  manufacturer = tx.manufacturer, command = 0x04, sequence = 0xA7
+}
+diagnostics.observe_message(response_diagnostics, response_meta, 1, 0)
+diagnostics.observe_response(response_diagnostics, success_response(tx), "acknowledged", tx)
+diagnostics.observe_message(response_diagnostics, response_meta, 2, 0)
+diagnostics.observe_response(response_diagnostics, success_response(tx), "unmatched", nil)
+assert(response_diagnostics.last_write.matching_response_count == 1)
+assert(response_diagnostics.last_write.unmatched_same_signature_count == 1)
+assert(response_diagnostics.last_response.matched == false)
+assert(response_diagnostics.last_response.result == "unmatched")
+
+-- Timeout releases the slot but does not schedule an autonomous retransmission.
+clock = engine.RESPONSE_TIMEOUT
+d.timers[1].callback()
+assert(runtime.engine.config.outstanding == nil)
+assert(engine.status(runtime.engine, "sensitivity") == "pending")
+assert(#d.sent == 1)
+assert(d.fields[constants.FIELD.PERSISTED].diagnostics.last_write.status == "timeout")
+assert(timeout_publications.mode == 1, "timeout must republish resolved operating mode")
+assert(timeout_publications.diagnostics == 1, "timeout must refresh H35 diagnostics")
+
+-- A late callback from an older transaction cannot expire a newer transaction.
+clock = 0
+local d2 = device()
+local r2 = prepare(d2, "sensitivity", 5, 0)
+local first = assert(zigbee.send_pending(d2, r2, 0))
+local _, ack_status = engine.response(r2.engine, success_response(first), 1)
+assert(ack_status == "acknowledged")
+assert(engine.request(r2.engine, "reportInterval", 60))
+assert(engine.wake(r2.engine, 4))
+lifecycle.persist(d2, r2)
+local second = assert(zigbee.send_pending(d2, r2, 4))
+assert(second.name == "reportInterval")
+clock = 10
+d2.timers[1].callback()
+assert(r2.engine.config.outstanding and r2.engine.config.outstanding.name == "reportInterval")
+clock = 14
+d2.timers[2].callback()
+assert(r2.engine.config.outstanding == nil)
+
+-- A local send exception is uncertain, consumes the attempt and keeps the guard.
+clock = 0
+local d3 = device()
+d3.fail_send = true
+local r3 = prepare(d3, "sensitivity", 5, 0)
+local failed, failure = zigbee.send_pending(d3, r3, 0)
+assert(failed == nil and failure == "local send uncertain")
+assert(#d3.sent == 0)
+assert(r3.engine.config.outstanding == nil)
+assert(r3.engine.config.durable.entries.sensitivity.attempts == 1)
+assert(r3.engine.config.durable.response_guard["01/FCC0/115F"] ~= nil)
+
+-- No timer or failed timer scheduling means no reservation and no radio send.
+clock = 0
+local d4 = device()
+local r4 = prepare(d4, "sensitivity", 5, 0)
+r4.engine.mode = { mode = 3, source = "inferred-live-report", observed = 3, conflict = false, transition = nil }
+d4.fail_timer = true
+local no_timer, timer_reason = zigbee.send_pending(d4, r4, 0)
+assert(no_timer == nil and timer_reason == "timeout timer unavailable")
+assert(r4.engine.config.outstanding == nil)
+assert(r4.engine.config.durable.entries.sensitivity.attempts == 0)
+assert(r4.engine.mode.source == "inferred-live-report",
+  "timer rollback must preserve live inferred mode")
+assert(r4.engine.config.wake ~= nil, "timer rollback must preserve the live wake opportunity")
+assert(#d4.sent == 0)
+
+-- A failed durable reservation prevents sending and restores the old state.
+clock = 0
+local d5 = device()
+local r5 = prepare(d5, "sensitivity", 5, 0)
+r5.engine.mode = { mode = 3, source = "inferred-live-report", observed = 3, conflict = false, transition = nil }
+d5.fail_persist = true
+local no_persist, persist_reason = zigbee.send_pending(d5, r5, 0)
+assert(no_persist == nil and persist_reason == "reservation persistence failed")
+assert(r5.engine.config.outstanding == nil)
+assert(r5.engine.config.durable.entries.sensitivity.attempts == 0)
+assert(r5.engine.mode.source == "inferred-live-report",
+  "reservation rollback must preserve live inferred mode")
+assert(r5.engine.config.wake ~= nil, "reservation rollback must preserve the live wake opportunity")
+assert(#d5.sent == 0)
+
+-- There is no global write switch: an explicitly changed preference
+-- is eligible for sending, while preserve/default preferences create no intent.
+assert(constants.WRITE_SENDER_ENABLED == nil)
+clock = 0
+local d6 = device()
+local r6 = lifecycle.get_state(d6)
+assert(engine.next(r6.engine, 0) == nil)
+local no_default, no_default_reason = zigbee.send_pending(d6, r6, 0)
+assert(no_default == nil and no_default_reason == "no wake")
+assert(#d6.sent == 0)
+
+print("Aqara P100 bounded sender tests passed")

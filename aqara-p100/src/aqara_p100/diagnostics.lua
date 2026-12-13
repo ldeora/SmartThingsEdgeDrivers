@@ -1,5 +1,6 @@
 -- Read-only, bounded diagnostics. Never retain or format raw Zigbee frames.
 -- Opaque TLV address/key records are redacted by ZCL data type, not tag.
+local configuration = require "aqara_p100.configuration"
 local M = {}
 
 local function copy(value)
@@ -92,14 +93,42 @@ function M.observe_observation(state, observation, now)
   end
 end
 
+function M.observe_write(state, tx, now, status)
+  state.last_write = {
+    at = now,
+    name = tx.name,
+    value = tx.value,
+    revision = tx.revision,
+    attempt = tx.attempt,
+    endpoint = tx.endpoint,
+    cluster = tx.cluster,
+    manufacturer = tx.manufacturer,
+    attribute = tx.attr,
+    sequence_hint = tx.seq,
+    matching_response_count = 0,
+    unmatched_same_signature_count = 0,
+    status = status or "reserved"
+  }
+end
+
+function M.observe_timeout(state, tx, now, status)
+  local last = state.last_write
+  if last and last.name == tx.name and last.revision == tx.revision
+      and last.attempt == tx.attempt then
+    last.status = status or "timeout"
+    last.timeout_at = now
+  end
+end
+
 function M.observe_response(state, response, status, tx)
   local request_sequence_hint = tx and tx.seq or nil
   local sequence_hint_match
   if type(request_sequence_hint) == "number" and type(response.sequence) == "number" then
     sequence_hint_match = request_sequence_hint == response.sequence
   end
+  local response_at = state.last_message and state.last_message.at
   state.last_response = {
-    at = state.last_message and state.last_message.at,
+    at = response_at,
     command = response.command,
     zcl_status = response.status or (response.records and response.records[1]
       and response.records[1].status),
@@ -110,6 +139,29 @@ function M.observe_response(state, response, status, tx)
     request_sequence_hint = request_sequence_hint,
     sequence_hint_match = sequence_hint_match
   }
+  local last = state.last_write
+  if tx and last and last.name == tx.name and last.revision == tx.revision
+      and last.attempt == tx.attempt then
+    last.response_at = response_at
+    if type(response_at) == "number" and type(tx.sent_at) == "number" then
+      last.response_delay_seconds = response_at - tx.sent_at
+    end
+    last.result = status
+    last.status = status
+    last.response_sequence = response.sequence
+    last.matching_response_count = (last.matching_response_count or 0) + 1
+  elseif not tx and last and response.endpoint == last.endpoint
+      and response.cluster == last.cluster
+      and (response.manufacturer == last.manufacturer or response.manufacturer == false)
+      and type(response_at) == "number" and type(last.at) == "number"
+      and response_at >= last.at and response_at <= last.at + configuration.RESPONSE_TIMEOUT
+        + configuration.LATE_GUARD then
+    -- It cannot be attributed to an earlier transaction with certainty, but
+    -- it is an unmatched response on the last write's signature and should
+    -- remain visible during the duplicate/late-response observation window.
+    last.unmatched_same_signature_count =
+      (last.unmatched_same_signature_count or 0) + 1
+  end
 end
 
 function M.observe_firmware(state, attribute, dtype, value, status)
@@ -170,6 +222,7 @@ function M.summary(state)
     last_message = copy(state.last_message),
     last_record = copy(state.last_record),
     last_response = copy(state.last_response),
+    last_write = copy(state.last_write),
     last_telemetry = copy(state.last_telemetry),
     last_telemetry_report_at = state.last_telemetry_report_at,
     last_application_event = copy(state.last_application_event),

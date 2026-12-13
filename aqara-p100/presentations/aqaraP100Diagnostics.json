@@ -12,6 +12,20 @@
   },
   "detailView": [
     {
+      "label": "Last setting write status",
+      "displayType": "state",
+      "state": {
+        "label": "{{lastWriteStatus.value}}"
+      }
+    },
+    {
+      "label": "Last setting write response",
+      "displayType": "state",
+      "state": {
+        "label": "{{lastWriteResponse.value}}"
+      }
+    },
+    {
       "label": "Last report",
       "displayType": "state",
       "state": {

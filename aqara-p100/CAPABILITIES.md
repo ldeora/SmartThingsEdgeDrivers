@@ -21,8 +21,11 @@ presentations are left unchanged; inspect their schemas, presentations and
 consumers manually before any deliberate update.
 
 These are account-level SmartThings resources, not files imported by an Edge
-driver package. Register them once, then package the driver using the existing
-`aqara-p100/config.yml` project.
+driver package. **Do not run the registration script against the D1 definitions
+yet.** Step D2 extends `aqaraP100Configuration` with `configurationStatus`
+and `retryPending`; the script deliberately does not overwrite existing
+resources. Register once after the D2 schema is accepted, then package the
+driver using the existing `aqara-p100/config.yml` project.
 
 ## D1 scope
 
@@ -34,10 +37,43 @@ P100's static-false pairing and reliable clearing behavior are not qualified.
 
 `Confirm existing operating mode` is a local commissioning assertion only.
 It does not write `FCC0/0116`, change a hardware preference, or claim that the
-mode has been independently verified. Hardware configuration preferences and
-the bounded sleepy-device sender are a subsequent Step D increment.
+mode has been independently verified.
 
 No sensor state is initialized to a fabricated value. The `unknown` mode and
 mode-evidence values describe the driver's actual lack of evidence; contact,
 battery, orientation, posture, action and advanced measurement states appear
 only after corresponding valid device reports.
+
+
+## D2 scope — explicit hardware preferences and bounded sender
+
+The comprehensive profile now defines all nine hardware settings. Initial
+values are non-writing sentinels: `preserve` for mode, window type, sensitivity
+and the five detection selectors; report interval uses integer `0` to mean
+preserve, with valid requests from 5 through 300 seconds. A missing previous
+preference value never creates intent. Selecting Preserve cancels unsent intent
+but cannot undo a write already delivered.
+
+The Configuration capability adds a read-only status summary and the explicit
+`retryPending` command. It retries only failed, still-managed settings. The
+bounded sender is connected only to eligible unsolicited application frames,
+persists its reservation before sending, allows one outstanding transaction
+and does not trigger an immediate timer-driven resend on timeout. The
+request remains pending and may be sent again on a later distinct eligible
+wake opportunity only after the 130-second response-signature guard expires,
+within the four-attempt budget. Failed requests can also be retried explicitly
+with `retryPending`. There is no master write switch: the preserve defaults
+and explicit preference-change detection are the control.
+
+The Diagnostics capability exposes the last setting-write outcome and the
+last response outcome, including the number of matching responses and later
+unmatched responses with the same response signature. This lets the tester
+verify exactly one matching response during H35.
+
+Step E adds the H34 reporting-configuration experiment as a default-off,
+explicitly triggered, one-shot operation. It binds only the affected cluster
+on endpoint 1 and configures change-only reporting (minimum 0, maximum 0x0000).
+It must never run automatically at pairing, restart or driverSwitched.
+Account-level registration and SmartThings app presentation must be verified
+before packaging; do not run the create-only registration script until the
+final Step E capability schema is accepted.

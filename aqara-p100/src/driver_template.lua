@@ -41,7 +41,26 @@ local function confirm_operating_mode(driver, device, command)
   -- state_change option ensures the app's command selector settles and
   -- downstream observers can distinguish a new confirmation.
   events.publish_mode(device, runtime.engine, true)
+  events.publish_configuration(device, runtime.engine, runtime.preference_issues)
   -- This is local commissioning evidence only. It never writes attribute 0116.
+end
+
+local function retry_pending(driver, device, command)
+  local runtime = lifecycle.get_state(device)
+  local retried, result = engine.retry_pending(runtime.engine)
+  if retried then
+    lifecycle.persist(device, runtime)
+    for _, name in ipairs(result) do
+      if name == "deviceMode" then
+        events.publish_mode(device, runtime.engine)
+        break
+      end
+    end
+    log.info("Aqara P100 explicit retry queued for: " .. table.concat(result, ", "))
+  else
+    log.info("Aqara P100 retryPending: " .. tostring(result))
+  end
+  events.publish_configuration(device, runtime.engine, runtime.preference_issues)
 end
 
 local supported_capabilities = {
@@ -73,7 +92,8 @@ return {
   },
   capability_handlers = {
     [constants.CAPABILITY.CONFIGURATION] = {
-      confirmOperatingMode = confirm_operating_mode
+      confirmOperatingMode = confirm_operating_mode,
+      retryPending = retry_pending
     }
   },
   -- Generic Zigbee defaults can bind clusters and configure reporting. The

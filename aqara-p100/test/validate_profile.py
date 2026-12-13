@@ -89,15 +89,44 @@ command = configuration["commands"]["confirmOperatingMode"]
 assert command["name"] == "confirmOperatingMode"
 assert command["arguments"][0]["name"] == "mode"
 assert command["arguments"][0]["schema"]["enum"] == ["doorWindow", "object"]
+retry_command = configuration["commands"]["retryPending"]
+assert retry_command["name"] == "retryPending"
+assert retry_command.get("arguments", []) == []
+
+preference_items = profile.get("preferences", [])
+preferences = {item["name"]: item for item in preference_items}
+expected_preferences = {
+    "deviceMode", "doorWindowType", "sensitivity", "reportInterval",
+    "orientationDetection", "movementDetection", "fallDetection",
+    "vibrationDetection", "tripleTapDetection",
+}
+assert set(preferences) == expected_preferences
+for name in expected_preferences - {"reportInterval"}:
+    preference = preferences[name]
+    assert preference["preferenceType"] == "enumeration", name
+    assert preference["definition"]["default"] == "preserve", name
+    assert "preserve" in preference["definition"]["options"], name
+report_interval = preferences["reportInterval"]
+assert report_interval["preferenceType"] == "integer"
+assert report_interval["definition"]["minimum"] == 0
+assert report_interval["definition"]["maximum"] == 300
+assert report_interval["definition"]["default"] == 0
 
 configuration_presentation = json.loads(
     (ROOT / "presentations" / "aqaraP100Configuration.json").read_text()
 )
-assert len(configuration_presentation["detailView"]) == 3
+assert len(configuration_presentation["detailView"]) == 5
 mode_layout = configuration_presentation["detailView"][0]["list"]
 assert set(mode_layout) == {"command", "state"}
 assert mode_layout["command"]["name"] == "confirmOperatingMode"
 assert mode_layout["state"]["value"] == "operatingMode.value"
+status_view = next(item for item in configuration_presentation["detailView"]
+                   if item.get("displayType") == "state"
+                   and item.get("state", {}).get("label") == "{{configurationStatus.value}}")
+assert status_view
+retry_view = next(item for item in configuration_presentation["detailView"]
+                  if item.get("displayType") == "pushButton")
+assert retry_view["pushButton"]["command"] == "retryPending"
 
 registration_script = (ROOT / "scripts" / "register_capabilities.sh").read_text()
 assert "--namespace \"$NS\"" in registration_script

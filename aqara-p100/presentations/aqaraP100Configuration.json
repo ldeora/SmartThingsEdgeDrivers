@@ -12,7 +12,7 @@
   },
   "detailView": [
     {
-      "label": "Operating mode (commissioning evidence)",
+      "label": "Confirm existing operating mode (local only)",
       "displayType": "list",
       "list": {
         "command": {
@@ -113,6 +113,20 @@
             "type": "active"
           }
         ]
+      }
+    },
+    {
+      "label": "Hardware configuration status",
+      "displayType": "state",
+      "state": {
+        "label": "{{configurationStatus.value}}"
+      }
+    },
+    {
+      "label": "Retry failed settings",
+      "displayType": "pushButton",
+      "pushButton": {
+        "command": "retryPending"
       }
     }
   ],

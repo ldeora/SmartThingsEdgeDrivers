@@ -2,10 +2,14 @@
 
 ## WP1a baseline and current test suites
 
-Current specification: v0.1.10 (PR #330 incorporates the independent review fixes; custom capability registration and hardware qualification remain). Original v0.1.2
+Current specification: v0.1.14 (PR #330 D1 baseline merged; PR #331 implements explicit preferences, retry/status, response diagnostics and the complete bounded alpha write path; Step E adds default-off H34; H35 is supervised during the tester session). Original v0.1.2
 baseline merged in PR #324 (commit `e40d9664c7d13b6f298cd31373111bb563e789f1`);
-WP1a foundation merged in #325. The offline protocol modules added for the
-external alpha are not yet a packageable driver or a WP1 hardware result.
+WP1a foundation merged in #325. The source tree contains the comprehensive
+driver/profile implementation. Packaging and installation remain blocked
+until all six account-level custom capabilities are registered and verified.
+The private alpha includes the complete write path; physical response
+qualification is performed in the supervised H35 session, not as a pre-build
+gate.
 
 From the repository root:
 
@@ -20,8 +24,9 @@ On Gentoo or other Linux distributions, use the installed Lua 5.3 executable
 name, e.g. `LUA_BIN=lua bash aqara-p100/test/check.sh` if it is Lua 5.3.
 The script rejects another Lua language version, prints the runtime version,
 syntax-checks all Lua sources without executing them, validates the profile and
-custom-capability contracts, and runs the fixture,
-protocol, engine, diagnostics-redaction and capability-projection suites.
+custom-capability contracts, and runs the fixture, protocol, engine,
+explicit-preference, bounded-sender, diagnostics-redaction and
+capability-projection suites.
 No external Lua modules or hub are required. The GitHub workflow is scoped
 to this project and its own workflow file, plus manual dispatch.
 
@@ -135,11 +140,12 @@ The driver template registers global handlers for Basic, On/Off, Analog Input,
 Door Lock and Lumi. Its lifecycle restores only durable snapshots and drops
 ephemeral outstanding/wake state on restart. The exact fingerprint is
 Aqara / lumi.vibration.agl002. PR #330 adds the comprehensive profile and
-read-only event projection, including standard contact, battery, voltage and
-button events plus the proposed custom action/orientation/posture/advanced/
-configuration/diagnostics capabilities. The local-only mode-confirm command
-does not send a Zigbee write. Hardware-setting preferences, refresh reads,
-retry controls and the bounded write sender remain subsequent Step D work.
+read-only event projection. Step D2 adds nine explicit preference controls,
+the Configuration status/retry command and the complete bounded sender for
+the private alpha. Writes are controlled by non-writing preference sentinels
+and explicit changes, not a master switch. H35 is the supervised first
+physical write in the tester session, not a pre-build gate. Refresh reads
+remain out of scope.
 
 ## Step D1 — comprehensive profile and read-only capability projection
 
@@ -173,10 +179,26 @@ same-value confirmation state changes, rejection recovery, bounded migration
 retry and the absence of Zigbee sends. Account-level registration and actual
 SmartThings app presentation still require maintainer-side verification.
 
-D1 does not add preferences, refresh reads, retry commands or a production
-write sender. It is not a package or hardware acceptance result. Register the
-six custom capabilities in the organization owning `oceancircle09600` before
-attempting to package/install the profile.
+D1 itself was read-only. Step D2 adds dependency-free tests for preference
+normalization, missing-old-value safety, corrected report-interval recovery,
+visible rejection status, preserve cancellation, retryPending, stale timeout
+callbacks, persist-before-send ordering, timer/send/persistence failures,
+timeout and later-wake retry behavior, response diagnostics and
+explicit-intent-only sending without a master write switch. The official
+APIv22 SDK integration test also exercises the real retryPending dispatcher.
+These tests do not establish app preference rendering, account-level
+capability registration, or physical hardware behavior.
+
+For mode-dependent settings, the tester must use Configuration > Confirm
+existing operating mode to declare the mode the sensor is currently in.
+Door/window type and the five detection settings remain waiting until that
+local declaration exists. If the tester changes device mode through its
+preference, wait for the mode write to be acknowledged, then confirm the new
+operating mode again. This confirmation is local commissioning evidence only;
+it does not send another Zigbee write. Step E adds H34 as a default-off,
+explicitly triggered one-shot reporting experiment before the six custom
+capabilities are registered; the registration script never overwrites
+existing definitions or presentations.
 
 The pinned APIv22 runtime's cluster_base builder returns a sendable ZCL
 message object exposing get_fields, get_length and pretty_print. Although the
@@ -241,11 +263,12 @@ its original write, after the guard has expired, while a later write with the
 same signature is outstanding. Without a verified on-air sequence or another
 lower-layer token, that response cannot be distinguished from the newer
 write's response. Zigbee APS duplicate suppression is expected to discard
-duplicate frames, but this must be checked on a physical hub/P100. If hardware
-testing observes duplicate or ambiguous delivery, keep writes disabled until
-a stronger correlation signal is available. The software gate is otherwise
-closed: Step D/E may connect a bounded sender using this engine, with the
-persist-successfully-before-send rule. This is not hardware qualification.
+duplicate frames, but this must be checked on a physical hub/P100.
+The complete bounded sender ships in the private alpha; H35 is the supervised
+first physical write, not a pre-build gate. If H35 observes duplicate or
+ambiguous delivery, stop further configuration changes and preserve the
+evidence until correlation behavior has been reviewed. This is not hardware
+qualification or public-distribution approval.
 Only global report/read-response records are passed to this classifier. The
 SDK's actual Float32 and octet-string representations are exercised by the
 Step C SDK integration test; its final PR-head CI passed in run 49034938219
@@ -299,7 +322,9 @@ missing/mismatched mode declaration. Obtain the next candidate, build the SDK
 frame, retain its header sequence only as diagnostic evidence, reserve using
 the corrected metadata-based response policy, then persist successfully
 **before** sending exactly once. If persistence fails, do not send. Schedule a bounded timeout callback in the
-adapter; timeouts never autonomously retry. Local send failure is uncertain,
+adapter; a timeout does not trigger an immediate resend. A later distinct
+eligible wake after the 130-second response-signature guard, or an explicit
+retry, is required. Local send failure is uncertain,
 counts against budget, and must refer to the exact sent reservation.
 No automatic startup writes, burst chaining, batching or calibration in
 this pure engine. The official SDK integration tests cover response parsing;

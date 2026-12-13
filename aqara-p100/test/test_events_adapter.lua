@@ -60,10 +60,12 @@ custom[constants.CAPABILITY.ADVANCED] = custom_capability(
   })
 custom[constants.CAPABILITY.CONFIGURATION] = custom_capability(
   constants.CAPABILITY.CONFIGURATION, {
-    "operatingMode", "observedMode", "modeEvidence", "modeConflict"
+    "operatingMode", "observedMode", "modeEvidence", "modeConflict",
+    "configurationStatus"
   })
 custom[constants.CAPABILITY.DIAGNOSTICS] = custom_capability(
   constants.CAPABILITY.DIAGNOSTICS, {
+    "lastWriteStatus", "lastWriteResponse",
     "lastReport", "lastReportAt", "lastApplicationReportAt",
     "lastSensorEvent", "lastSensorEventAt", "lastTelemetryReportAt",
     "telemetryStatus", "applicationVersion", "stackVersion", "hardwareVersion",
@@ -146,7 +148,37 @@ assert(find(constants.CAPABILITY.CONFIGURATION, "operatingMode", "unknown"))
 assert(find(constants.CAPABILITY.CONFIGURATION, "observedMode", "unknown"))
 assert(find(constants.CAPABILITY.CONFIGURATION, "modeEvidence", "unknown"))
 assert(find(constants.CAPABILITY.CONFIGURATION, "modeConflict", false))
-for _, attribute in ipairs({ "observedMode", "modeEvidence", "modeConflict" }) do
+adapter.publish_configuration(device, runtime)
+local configuration_status = find(constants.CAPABILITY.CONFIGURATION, "configurationStatus")
+assert(configuration_status and configuration_status.value == "No settings requested")
+assert(configuration_status.options.visibility.displayed == false)
+
+local before_rejection = #device.events
+adapter.publish_configuration(device, runtime, {
+  { name = "reportInterval", reason = "expected 0 (preserve) or an integer from 5 through 300" }
+})
+assert(#device.events == before_rejection + 1)
+local rejected_preference = device.events[#device.events]
+assert(rejected_preference.attribute == "configurationStatus")
+assert(rejected_preference.value:find("Preference rejected: reportInterval", 1, true))
+assert(rejected_preference.value:find("integer from 5 through 300", 1, true))
+
+local in_flight = engine.new()
+assert(engine.request(in_flight, "sensitivity", 5))
+assert(engine.wake(in_flight, 0))
+local sent = assert(engine.reserve(in_flight, assert(engine.next(in_flight, 0)), 1, 0))
+assert(sent.name == "sensitivity")
+assert(engine.request(in_flight, "sensitivity", "preserve"))
+assert(engine.status(in_flight, "sensitivity") == "unmanaged")
+local before_in_flight = #device.events
+adapter.publish_configuration(device, in_flight)
+assert(#device.events == before_in_flight + 1)
+local in_flight_status = device.events[#device.events]
+assert(in_flight_status.attribute == "configurationStatus")
+assert(in_flight_status.value:find("In%-flight write: sensitivity %(attempt 1%)"),
+  "Preserve must not hide an already-reserved write")
+
+for _, attribute in ipairs({ "observedMode", "modeEvidence", "modeConflict", "configurationStatus" }) do
   local item = find(constants.CAPABILITY.CONFIGURATION, attribute)
   assert(item and item.options.visibility.displayed == false,
     attribute .. " must be hidden from device History")
@@ -168,6 +200,15 @@ assert(restored_mode.value == "unknown")
 assert(restored_mode.options == nil)
 
 adapter.publish_diagnostics(device, {
+  last_write = {
+    at = 99, name = "sensitivity", attempt = 1, status = "acknowledged",
+    matching_response_count = 1, unmatched_same_signature_count = 0
+  },
+  last_response = {
+    matched = true, result = "acknowledged", zcl_status = 0,
+    response_sequence = 0xA7, request_sequence_hint = 0x42,
+    sequence_hint_match = false
+  },
   last_record = {
     at = 100, cluster = 0x0006, command = 0x0A, classification = "contact"
   },
@@ -177,6 +218,10 @@ adapter.publish_diagnostics(device, {
   last_telemetry_report_at = 101,
   firmware = { application_version = 21, model_identifier = "lumi.vibration.agl002" }
 })
+assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastWriteStatus",
+  "sensitivity attempt 1: acknowledged; matching responses=1; unmatched same-signature responses=0"))
+assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastWriteResponse",
+  "matched=true; result=acknowledged; ZCL status=0x00; response sequence=167; request sequence hint=66; sequence hint match=false"))
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastReport"))
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastApplicationReportAt"))
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastSensorEvent", "contact: closed"))

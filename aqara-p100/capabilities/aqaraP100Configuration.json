@@ -83,6 +83,23 @@
         ]
       },
       "enumCommands": []
+    },
+    "configurationStatus": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "title": "Hardware configuration status",
+            "type": "string",
+            "maxLength": 512
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "value"
+        ]
+      },
+      "enumCommands": []
     }
   },
   "commands": {
@@ -101,6 +118,10 @@
           }
         }
       ]
+    },
+    "retryPending": {
+      "name": "retryPending",
+      "arguments": []
     }
   }
 }
