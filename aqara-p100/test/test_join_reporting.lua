@@ -17,7 +17,9 @@ assert(join.mark(state, "contact", "configure", "sent", 12))
 local matched, target, result = join.match_bind(state, 0x21, 0, 13)
 assert(matched and target == "contact" and result == "acknowledged")
 assert(join.operation(state, "contact", "bind").response_status == 0)
-assert(not join.match_bind(state, 0x21, 0, 14))
+local duplicate_bind, _, duplicate_bind_reason = join.match_bind(state, 0x21, 0, 14)
+assert(not duplicate_bind)
+assert(duplicate_bind_reason == "duplicate pairing Bind response")
 
 local configure_match, configure_target, status, configure_result =
   join.match_reporting_response(state, {
