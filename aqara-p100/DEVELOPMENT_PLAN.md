@@ -325,9 +325,11 @@ Ask which physical actions the tester performed during the original session.
 Install the new build on the already-paired device without deleting or
 re-pairing it; a driver update runs `init`, not the pairing-time
 `doConfigure`. Start logcat using the driver ID or `--all`, then perform
-and record the physical baseline tests in the current mode. Capture a fresh
-Diagnostics screenshot several hours after pairing as well as the original
-early screenshot.
+and record the physical baseline tests in the current mode. The original
+early screenshot (about two minutes after joining) shows Basic read responses
+reached the handler but no Report Attributes frame was recorded; it does not
+establish which physical tests the tester performed. Capture a fresh
+Diagnostics screenshot several hours after pairing as well.
 
 Next, explicitly run the send-now FCC0/0116 liveness read and press the
 sensor button within 2–3 seconds. Record a matching response, ZCL error or
