@@ -286,7 +286,7 @@ local command_names = {
 
 function M.publish_diagnostics(device, state)
   local reset_status = reset_experiment.describe(state.reset_experiment,
-    state.reset_request_count, state.last_reset_request_at)
+    state.reset_request_count, state.last_reset_request_at, state.previous_reset_request_at)
   if reset_status then
     emit_custom(device, C.DIAGNOSTICS, "resetExperimentStatus", reset_status, QUIET, true)
   end

@@ -1028,6 +1028,8 @@ test.register_coroutine_test(
     assert(state().reset_experiment==nil)
     receive(request)
     assert(state().reset_request_count==1 and state().reset_experiment==nil)
+    assert(state().previous_reset_request_at==nil)
+    local first_at=state().last_reset_request_at
     handlers.armResetExperiment(nil,reset_device,{})
     assert(state().reset_experiment.status=="armed")
     receive(request:sub(1,4))
@@ -1059,15 +1061,29 @@ test.register_coroutine_test(
     receive(request,0x115F)
     zigbee.build_reset_reply=original
     assert(state().reset_experiment.status=="awaiting_response")
+    assert(state().reset_request_count==2)
+    if state().last_reset_request_at>first_at then
+      assert(state().previous_reset_request_at==first_at)
+    end
     receive(request)
     handlers.cancelResetExperiment(nil,reset_device,{})
     assert(state().reset_experiment.status=="awaiting_response")
+    local deadline=state().reset_experiment.deadline
+    local default_ok=default_response.DefaultResponse.deserialize(buf.Reader("\x02\x00"))
+    template.zigbee_handlers.global[0][0x0B](nil,reset_device,
+      make_rx(0,0x0B,default_ok,0x08))
+    test.wait_for_events()
+    assert(state().reset_experiment.status=="awaiting_response")
+    assert(state().reset_experiment.default_success_count==1)
+    assert(state().reset_experiment.deadline==deadline)
+    assert(state().reset_experiment.response_status==nil)
     local success=write_attr_response.WriteAttributeResponse.deserialize(buf.Reader("\x00"))
     template.zigbee_handlers.global[0][0x04](nil,reset_device,
       make_rx(0,0x04,success,0x08))
     test.wait_for_events()
     assert(state().reset_experiment.status=="acknowledged")
     assert(state().reset_experiment.response_status==0)
+    assert(state().reset_experiment.default_success_count==1)
     receive(request)
     handlers.armResetExperiment(nil,reset_device,{})
     assert(state().reset_experiment.status=="acknowledged")

@@ -91,7 +91,18 @@ function M.observe_observation(state, observation, now)
   end
   if observation and observation.kind == "resetRequest" and observation.matched then
     state.reset_request_count = (state.reset_request_count or 0) + 1
-    state.last_reset_request_at = now
+    -- Keep only two distinct arrival times, not a purported periodicity.
+    -- Multiple matching records in the same frame share a timestamp.
+    if type(now)=="number" and now==now and now>=0 and now<math.huge then
+      local last=state.last_reset_request_at
+      if type(last)=="number" and last>=0 and last<now then
+        state.previous_reset_request_at=last
+      elseif last~=now then
+        -- Clock rollback/unknown old time: no valid interval across it.
+        state.previous_reset_request_at=nil
+      end
+      state.last_reset_request_at=now
+    end
   end
 end
 
@@ -300,6 +311,7 @@ function M.summary(state)
     firmware = copy(state.firmware),
     reset_request_count = state.reset_request_count or 0,
     last_reset_request_at = state.last_reset_request_at,
+    previous_reset_request_at = state.previous_reset_request_at,
     clock_deferred_frames = state.clock_deferred_frames or 0
   }
 end

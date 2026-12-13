@@ -303,4 +303,9 @@ adapter.publish_diagnostics(device, {reset_request_count=2,reset_experiment={
 assert(find(constants.CAPABILITY.DIAGNOSTICS,"resetExperimentStatus",
   "Matching requests: 2; acknowledged (ZCL 0x00)"))
 
+adapter.publish_diagnostics(device, {reset_request_count=2,last_reset_request_at=60,
+  previous_reset_request_at=0,reset_experiment={status="awaiting_response",default_success_count=1}})
+assert(find(constants.CAPABILITY.DIAGNOSTICS,"resetExperimentStatus",
+  "Matching requests: 2; last 1970-01-01T00:01:00Z; previous 1970-01-01T00:00:00Z; observed interval 60.0 s; awaiting_response; Default Response success (not acknowledgment): 1"))
+
 print("Aqara P100 capability projection tests passed")
