@@ -14,6 +14,7 @@ local settings = require "aqara_p100.settings"
 local reporting_experiment = require "aqara_p100.reporting_experiment"
 local event_adapter = require "aqara_p100.event_adapter"
 local mode_read = require "aqara_p100.mode_read"
+local acceleration = require "aqara_p100.acceleration"
 
 local M = {}
 local socket = cosock.socket
@@ -331,6 +332,7 @@ local function handle_attribute_message(driver, device, runtime, zb_rx, meta, bo
   local records = type(body.attr_records) == "table" and body.attr_records or {}
   diagnostics.observe_message(runtime.diagnostics, meta, now, #records)
   local wake_eligible = false
+  lifecycle.sync_acceleration(device, runtime)
   local verbose = device.preferences and device.preferences.verboseDiagnostics == true
   mode_read.expire(runtime.diagnostics.mode_read, now)
   if verbose then
@@ -343,6 +345,21 @@ local function handle_attribute_message(driver, device, runtime, zb_rx, meta, bo
       local previous_mode, previous_source = runtime.engine.mode.mode, runtime.engine.mode.source
       local emissions, observation, eligible = engine.ingest(runtime.engine, record, false)
       event_adapter.emit_observations(device, emissions)
+      lifecycle.sync_acceleration(device, runtime)
+      -- Only a mode-authorized, emitted semantic action can be a candidate.
+      -- Use the classifier's original report evidence; don't infer from reads.
+      local action_allowed = false
+      for _, item in ipairs(emissions) do
+        if item.kind == "action" then action_allowed = true end
+      end
+      if action_allowed then
+        local state = runtime.diagnostics.acceleration
+        local candidate = acceleration.candidate(state, observation)
+        if candidate and event_adapter.emit_observations(device,
+            { { kind = "acceleration", value = candidate } }) == 1 then
+          acceleration.commit(state, candidate)
+        end
+      end
       diagnostics.observe_record(runtime.diagnostics, meta, record.attribute,
         record.dtype, record.status, observation)
       diagnostics.observe_observation(runtime.diagnostics, observation, now)
@@ -387,6 +404,8 @@ local function handle_attribute_message(driver, device, runtime, zb_rx, meta, bo
       end
     end
   end
+  -- A setting reservation can start a mode transition during this wake.
+  lifecycle.sync_acceleration(device, runtime)
   event_adapter.publish_mode(device, runtime.engine)
   event_adapter.publish_configuration(device, runtime.engine, runtime.preference_issues, runtime.reporting_experiment)
   event_adapter.publish_diagnostics(device, runtime.diagnostics)

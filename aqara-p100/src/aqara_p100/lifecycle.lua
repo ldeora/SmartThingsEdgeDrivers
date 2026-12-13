@@ -7,6 +7,7 @@ local events = require "aqara_p100.event_adapter"
 local preferences = require "aqara_p100.preferences"
 local reporting_experiment = require "aqara_p100.reporting_experiment"
 local mode_read = require "aqara_p100.mode_read"
+local acceleration = require "aqara_p100.acceleration"
 local log = require "log"
 
 local M = {}
@@ -24,6 +25,12 @@ function M.get_state(device)
   }
   device:set_field(constants.FIELD.RUNTIME, runtime)
   return runtime
+end
+
+function M.sync_acceleration(device, runtime, reset)
+  local enabled = device.preferences and device.preferences.experimentalAcceleration == true
+  runtime.diagnostics.acceleration = acceleration.sync(
+    runtime.diagnostics.acceleration, enabled, runtime.engine.mode, reset)
 end
 
 function M.persist(device, runtime)
@@ -62,6 +69,7 @@ end
 
 local function publish_current_profile(device, runtime)
   if not profile_is_current(device) then return false end
+  M.sync_acceleration(device, runtime)
   events.initialize(device)
   events.publish_mode(device, runtime.engine)
   events.publish_configuration(device, runtime.engine, runtime.preference_issues, runtime.reporting_experiment)
@@ -122,6 +130,7 @@ local function reset_runtime(device)
   local runtime = M.get_state(device)
   reporting_experiment.interrupt(runtime.reporting_experiment)
   mode_read.interrupt(runtime.diagnostics.mode_read)
+  M.sync_acceleration(device, runtime, true)
   M.persist(device, runtime)
   return runtime
 end
@@ -171,7 +180,13 @@ local function apply_preference_changes(device, runtime, args)
     -- Rejections are visible and durable until the tester corrects the value.
     M.persist(device, runtime)
   end
+  M.sync_acceleration(device, runtime)
   events.publish_configuration(device, runtime.engine, runtime.preference_issues, runtime.reporting_experiment)
+  -- Persist preference-driven invalidation even if no hardware intent changed.
+  if runtime.diagnostics.acceleration then
+    M.persist(device, runtime)
+    events.publish_diagnostics(device, runtime.diagnostics)
+  end
 end
 
 function M.info_changed(driver, device, event, args)

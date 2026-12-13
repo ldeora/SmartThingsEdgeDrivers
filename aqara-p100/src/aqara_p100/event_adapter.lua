@@ -6,6 +6,7 @@ local constants = require "aqara_p100.constants"
 local engine = require "aqara_p100.engine"
 local settings = require "aqara_p100.settings"
 local mode_read = require "aqara_p100.mode_read"
+local acceleration = require "aqara_p100.acceleration"
 
 local M = {}
 local C = constants.CAPABILITY
@@ -46,6 +47,7 @@ local PUBLISHED_ATTRIBUTES = {
   },
   [C.DIAGNOSTICS] = {
     "lastWriteStatus", "lastWriteResponse", "lastReportingResponse", "lastModeReadStatus",
+    "accelerationStatus",
     "lastReport", "lastReportAt", "lastApplicationReportAt",
     "lastSensorEvent", "lastSensorEventAt", "telemetryStatus",
     "lastTelemetryReportAt", "applicationVersion", "stackVersion",
@@ -118,6 +120,11 @@ local function emit_observation(device, item)
         return capabilities.contactSensor.contact.open()
       end
       return capabilities.contactSensor.contact.closed()
+    end)
+  elseif kind == "acceleration" then
+    if item.value ~= "active" and item.value ~= "inactive" then return false end
+    return emit_standard(device, capabilities.accelerationSensor.ID, function()
+      return capabilities.accelerationSensor.acceleration[item.value]()
     end)
   elseif kind == "button" then
     return emit_standard(device, capabilities.button.ID, function()
@@ -277,6 +284,10 @@ local command_names = {
 }
 
 function M.publish_diagnostics(device, state)
+  local acceleration_status = acceleration.describe(state.acceleration)
+  if acceleration_status then
+    emit_custom(device, C.DIAGNOSTICS, "accelerationStatus", acceleration_status, QUIET, true)
+  end
   local read_status = mode_read.describe(state.mode_read)
   if read_status then emit_custom(device, C.DIAGNOSTICS, "lastModeReadStatus", read_status, QUIET, true) end
   local write = state.last_write

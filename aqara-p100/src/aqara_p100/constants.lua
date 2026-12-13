@@ -50,6 +50,7 @@ local M = {
     "voltageMeasurement",
     "contactSensor",
     "button",
+    "accelerationSensor",
     "oceancircle09600.aqaraP100Action",
     "oceancircle09600.aqaraP100Orientation",
     "oceancircle09600.aqaraP100Posture",
