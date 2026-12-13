@@ -24,3 +24,120 @@ components:
         version: 1
     categories:
       - name: ContactSensor
+
+preferences:
+  - title: Hardware operating mode
+    name: deviceMode
+    description: "Requests a hardware mode change (FCC0/0116). This is distinct from the local-only Confirm operating mode command and is not proof of active mode. Preserve means no write."
+    required: false
+    preferenceType: enumeration
+    definition:
+      options:
+        preserve: "Keep current device setting (no write)"
+        doorWindow: "Door/window"
+        object: "Object"
+      default: preserve
+
+  - title: Door/window type
+    name: doorWindowType
+    description: "Applies only in door/window mode. Preserve keeps the existing device setting; this preference is a request, not readback."
+    required: false
+    preferenceType: enumeration
+    definition:
+      options:
+        preserve: "Keep current device setting (no write)"
+        casement: "Casement"
+        hopper: "Hopper"
+        composite: "Composite"
+        hingedDoor: "Hinged door"
+      default: preserve
+
+  - title: Sensitivity
+    name: sensitivity
+    description: "Sensitivity request, 1–10. Preserve keeps the existing device setting; this preference is not readback."
+    required: false
+    preferenceType: enumeration
+    definition:
+      options:
+        preserve: "Keep current device setting (no write)"
+        "1": "1"
+        "2": "2"
+        "3": "3"
+        "4": "4"
+        "5": "5"
+        "6": "6"
+        "7": "7"
+        "8": "8"
+        "9": "9"
+        "10": "10"
+      default: preserve
+
+  - title: Report interval (seconds)
+    name: reportInterval
+    description: "Enter 0 to preserve the existing device setting (no write). Valid write values are 5–300 seconds; 1–4 are rejected. This is a request, not readback."
+    required: false
+    preferenceType: integer
+    definition:
+      minimum: 0
+      maximum: 300
+      default: 0
+
+  - title: Orientation detection
+    name: orientationDetection
+    description: "Object mode only. Preserve keeps the existing device setting; Enabled/Disabled are explicit requests, not readback."
+    required: false
+    preferenceType: enumeration
+    definition:
+      options:
+        preserve: "Keep current device setting (no write)"
+        enabled: "Enabled"
+        disabled: "Disabled"
+      default: preserve
+
+  - title: Movement detection
+    name: movementDetection
+    description: "Object mode only. Preserve keeps the existing device setting; Enabled/Disabled are explicit requests, not readback."
+    required: false
+    preferenceType: enumeration
+    definition:
+      options:
+        preserve: "Keep current device setting (no write)"
+        enabled: "Enabled"
+        disabled: "Disabled"
+      default: preserve
+
+  - title: Fall detection
+    name: fallDetection
+    description: "Object mode only. Preserve keeps the existing device setting; Enabled/Disabled are explicit requests, not readback."
+    required: false
+    preferenceType: enumeration
+    definition:
+      options:
+        preserve: "Keep current device setting (no write)"
+        enabled: "Enabled"
+        disabled: "Disabled"
+      default: preserve
+
+  - title: Vibration detection
+    name: vibrationDetection
+    description: "Object mode only. Preserve keeps the existing device setting; Enabled/Disabled are explicit requests, not readback."
+    required: false
+    preferenceType: enumeration
+    definition:
+      options:
+        preserve: "Keep current device setting (no write)"
+        enabled: "Enabled"
+        disabled: "Disabled"
+      default: preserve
+
+  - title: Triple-tap detection
+    name: tripleTapDetection
+    description: "Object mode only. Preserve keeps the existing device setting; Enabled/Disabled are explicit requests, not readback."
+    required: false
+    preferenceType: enumeration
+    definition:
+      options:
+        preserve: "Keep current device setting (no write)"
+        enabled: "Enabled"
+        disabled: "Disabled"
+      default: preserve
