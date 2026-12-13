@@ -3,6 +3,7 @@
 local cluster_base = require "st.zigbee.cluster_base"
 local data_types = require "st.zigbee.data_types"
 local cosock = require "cosock"
+local log = require "log"
 
 local constants = require "aqara_p100.constants"
 local engine = require "aqara_p100.engine"
@@ -170,9 +171,14 @@ local function handle_attribute_message(device, runtime, zb_rx, meta, body, now)
     if not opened then
       runtime.diagnostics.clock_deferred_frames =
         (runtime.diagnostics.clock_deferred_frames or 0) + 1
+    elseif constants.WRITE_SENDER_ENABLED then
+      -- Only eligible unsolicited application traffic opens a send opportunity.
+      -- Preference changes, reads, and write responses never trigger a write.
+      M.send_pending(device, runtime, now)
     end
   end
   event_adapter.publish_mode(device, runtime.engine)
+  event_adapter.publish_configuration(device, runtime.engine, constants.WRITE_SENDER_ENABLED)
   event_adapter.publish_diagnostics(device, runtime.diagnostics)
   lifecycle.persist(device, runtime)
 end
@@ -194,10 +200,19 @@ function M.handle_global(driver, device, zb_rx, expected_command)
     if response then
       local tx, status = engine.response(runtime.engine, response, now)
       diagnostics.observe_response(runtime.diagnostics, response, status, tx)
+      if tx then
+        local elapsed = tx.sent_at and (now - tx.sent_at) or nil
+        log.info(string.format(
+          "Aqara P100 setting response: name=%s attempt=%s result=%s elapsed=%s response_sequence=%s",
+          tostring(tx.name), tostring(tx.attempt), tostring(status),
+          elapsed and string.format("%.3f", elapsed) or "unknown",
+          tostring(response.sequence)))
+      end
     else
       runtime.diagnostics.last_response_issue = reason
     end
     event_adapter.publish_mode(device, runtime.engine)
+    event_adapter.publish_configuration(device, runtime.engine, constants.WRITE_SENDER_ENABLED)
     event_adapter.publish_diagnostics(device, runtime.diagnostics)
     lifecycle.persist(device, runtime)
   end
@@ -244,6 +259,98 @@ function M.sequence(message)
   local header = message and (message.zcl_header
       or (message.body and message.body.zcl_header))
   return header and scalar(header.seqno) or nil
+end
+
+-- One bounded send from one eligible wake opportunity. The production gate is
+-- intentionally closed until physical duplicate/late-response qualification.
+-- A reservation and its response guard are persisted before device:send().
+function M.send_pending(device, runtime, now)
+  if constants.WRITE_SENDER_ENABLED ~= true then return nil, "writes disabled" end
+  if not (device.thread and type(device.thread.call_with_delay) == "function") then
+    return nil, "timeout timer unavailable"
+  end
+
+  local item, reason = engine.next(runtime.engine, now)
+  if not item then return nil, reason end
+  local message, build_error = M.build_write(device, item)
+  if not message then
+    log.warn("Aqara P100 setting frame construction failed: " .. tostring(build_error))
+    return nil, build_error
+  end
+
+  local before_engine = engine.snapshot(runtime.engine)
+  local before_diagnostics = diagnostics.snapshot(runtime.diagnostics)
+  local previous_persisted = device:get_field(constants.FIELD.PERSISTED)
+  local tx, reserve_error = engine.reserve(runtime.engine, item, M.sequence(message), now)
+  if not tx then return nil, reserve_error end
+  diagnostics.observe_write(runtime.diagnostics, tx, now, "reserved")
+
+  local scheduled, schedule_error = pcall(function()
+    device.thread:call_with_delay(engine.RESPONSE_TIMEOUT, function()
+      local callback_now = socket.gettime()
+      local current = lifecycle.get_state(device)
+      local expired = engine.expire(current.engine, callback_now, tx)
+      if expired then
+        diagnostics.observe_timeout(current.diagnostics, expired, callback_now)
+        event_adapter.publish_configuration(
+          device, current.engine, constants.WRITE_SENDER_ENABLED)
+        local saved, save_error = pcall(lifecycle.persist, device, current)
+        if not saved then
+          log.warn("Aqara P100 timeout persistence failed: " .. tostring(save_error))
+        end
+        log.warn(string.format(
+          "Aqara P100 setting write timed out: name=%s attempt=%s",
+          tostring(expired.name), tostring(expired.attempt)))
+      end
+    end)
+  end)
+  if not scheduled then
+    runtime.engine = engine.new(before_engine)
+    runtime.diagnostics = diagnostics.new(before_diagnostics)
+    log.warn("Aqara P100 setting write not sent; timeout scheduling failed: "
+      .. tostring(schedule_error))
+    return nil, "timeout timer unavailable"
+  end
+
+  local persisted, persist_error = pcall(lifecycle.persist, device, runtime)
+  if not persisted then
+    -- No radio send has occurred. Restore the in-memory and, where possible,
+    -- persisted pre-reservation snapshot; the scheduled callback becomes stale.
+    runtime.engine = engine.new(before_engine)
+    runtime.diagnostics = diagnostics.new(before_diagnostics)
+    pcall(function()
+      device:set_field(constants.FIELD.PERSISTED, previous_persisted, { persist = true })
+      device:set_field(constants.FIELD.RUNTIME, runtime)
+    end)
+    log.warn("Aqara P100 setting write not sent; reservation persistence failed: "
+      .. tostring(persist_error))
+    return nil, "reservation persistence failed"
+  end
+
+  local sent, send_error = pcall(function() device:send(message) end)
+  if not sent then
+    engine.send_failed(runtime.engine, tx, now)
+    diagnostics.observe_write(runtime.diagnostics, tx, now, "local send uncertain")
+    event_adapter.publish_configuration(
+      device, runtime.engine, constants.WRITE_SENDER_ENABLED)
+    local saved, save_error = pcall(lifecycle.persist, device, runtime)
+    if not saved then
+      log.warn("Aqara P100 local-send failure persistence failed: " .. tostring(save_error))
+    end
+    log.warn("Aqara P100 setting send is uncertain: " .. tostring(send_error))
+    return nil, "local send uncertain"
+  end
+
+  diagnostics.observe_write(runtime.diagnostics, tx, now, "sent")
+  event_adapter.publish_configuration(device, runtime.engine, constants.WRITE_SENDER_ENABLED)
+  local saved, save_error = pcall(lifecycle.persist, device, runtime)
+  if not saved then
+    log.warn("Aqara P100 post-send diagnostic persistence failed: " .. tostring(save_error))
+  end
+  log.info(string.format(
+    "Aqara P100 setting write sent: name=%s attempt=%s at=%.3f sequence_hint=%s",
+    tostring(tx.name), tostring(tx.attempt), now, tostring(tx.seq)))
+  return tx, "sent"
 end
 
 M.message_meta = message_meta
