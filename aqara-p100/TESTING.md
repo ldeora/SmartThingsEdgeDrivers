@@ -149,7 +149,9 @@ ephemeral outstanding/wake state on restart. The alpha fingerprints are exact
 Aqara and LUMI manufacturer aliases for lumi.vibration.agl002; the LUMI alias
 is not evidence that such a unit exists. PR #344 adds the
 SDK unhandled-message fallback for otherwise-unhandled cluster/command pairs;
-it counts metadata only and emits no sensor state, wake or response. PR #330 adds the comprehensive profile and
+it persists metadata-only counts and emits no capability event, wake or response.
+The count appears in the next ordinary Diagnostics publication; raw SDK logcat
+is the evidence for the received frame itself. PR #330 adds the comprehensive profile and
 read-only event projection. Step D2 adds nine explicit preference controls,
 the Configuration status/retry command and the complete bounded sender for
 the private alpha. Writes are controlled by non-writing preference sentinels
