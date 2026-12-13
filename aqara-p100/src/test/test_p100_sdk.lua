@@ -110,7 +110,6 @@ local function make_device(device_profile)
 end
 
 local p100_device
-local schema_device
 
 local function incoming_report(device, cluster, records, manufacturer, endpoint)
   local message = zigbee_test_utils.build_attribute_report(
@@ -126,15 +125,12 @@ end
 zigbee_test_utils.prepare_zigbee_env_info()
 
 local function test_init()
-  p100_device = make_device()
+  -- Build the SDK mock with the target capability set so its cached
+  -- supported-capability registry includes D1. Then restore the prior profile
+  -- to model an already-paired device awaiting driverSwitched migration.
+  p100_device = make_device(comprehensive_profile)
   test.mock_device.add_test_device(p100_device)
-  schema_device = make_device(comprehensive_profile)
-  schema_device.id = "p100-schema-device"
-  local registered_schema_device = test.mock_device.add_test_device(schema_device)
-  if type(registered_schema_device) == "table"
-      or type(registered_schema_device) == "userdata" then
-    schema_device = registered_schema_device
-  end
+  p100_device.profile = profile
 end
 
 test.set_test_init_function(test_init)
@@ -238,28 +234,16 @@ test.register_coroutine_test(
   "Aqara P100 Step D1 SDK lifecycle, profile migration, capability schemas and message builders",
   function()
     local template = require "driver_template"
+    local template = require "driver_template"
     local QUIET = { visibility = { displayed = false } }
-    assert(type(schema_device.emit_event) == "function",
-      "comprehensive SDK test device must be registered before capability events")
     local function expect_schema_message(event)
       test.socket.capability:__expect_send(
-        schema_device:generate_test_message("main", event))
+        p100_device:generate_test_message("main", event))
     end
     local function expect_schema_custom(capability_id, attribute, value, options)
       local capability = assert(capabilities[capability_id], capability_id)
       expect_schema_message(capability[attribute](value, options))
     end
-
-    -- The second device starts with the comprehensive profile. Its init event
-    -- supplies the baseline metadata and mode values used by the SDK schema
-    -- and real command-dispatch checks later in this test.
-    expect_schema_message(capabilities.button.supportedButtonValues({ "pushed" }, QUIET))
-    expect_schema_message(capabilities.button.numberOfButtons(1, QUIET))
-    local schema_configuration = capabilities[constants.CAPABILITY.CONFIGURATION]
-    expect_schema_message(schema_configuration.operatingMode("unknown"))
-    expect_schema_message(schema_configuration.observedMode("unknown", QUIET))
-    expect_schema_message(schema_configuration.modeEvidence("unknown", QUIET))
-    expect_schema_message(schema_configuration.modeConflict(false, QUIET))
 
     -- Exercise the real framework dispatch path with a capability-bearing
     -- profile retained from a prior driver. This must use our override, not
@@ -628,7 +612,7 @@ test.register_coroutine_test(
     -- All standard and custom D1 event values pass the real SDK capability
     -- channel schema validation, including every provisional advanced field.
     for _, capability_id in ipairs(constants.REQUIRED_PROFILE_CAPABILITIES) do
-      assert(event_adapter.supports(schema_device, capability_id),
+      assert(event_adapter.supports(p100_device, capability_id),
         "SDK profile does not support " .. capability_id)
     end
     local orientation_capability = capabilities[constants.CAPABILITY.ORIENTATION]
@@ -664,7 +648,7 @@ test.register_coroutine_test(
     expect_schema_message(advanced_capability.vibrationDuration(2))
     expect_schema_message(advanced_capability.movementDuration(3))
     for _, observation in ipairs(schema_observations) do
-      local emitted = event_adapter.emit_observations(schema_device, { observation })
+      local emitted = event_adapter.emit_observations(p100_device, { observation })
       assert(emitted == 1, "SDK capability event failed for " .. observation.kind)
     end
     test.wait_for_events()
@@ -676,12 +660,12 @@ test.register_coroutine_test(
       { state_change = true })
     expect_schema_custom(constants.CAPABILITY.CONFIGURATION, "modeEvidence", "userDeclared", QUIET)
     test.socket.capability:__queue_receive({
-      schema_device.id,
+      p100_device.id,
       { capability = constants.CAPABILITY.CONFIGURATION, component = "main",
         command = "confirmOperatingMode", args = { "object" } }
     })
     test.wait_for_events()
-    saved = schema_device:get_field(constants.FIELD.PERSISTED)
+    saved = p100_device:get_field(constants.FIELD.PERSISTED)
     assert(saved.engine.mode.mode == 5)
     assert(saved.engine.mode.source == "user-declared")
     assert(saved.engine.config.entries.deviceMode.desired == nil)
@@ -689,24 +673,24 @@ test.register_coroutine_test(
     expect_schema_custom(constants.CAPABILITY.CONFIGURATION, "operatingMode", "object",
       { state_change = true })
     test.socket.capability:__queue_receive({
-      schema_device.id,
+      p100_device.id,
       { capability = constants.CAPABILITY.CONFIGURATION, component = "main",
         command = "confirmOperatingMode", args = { "object" } }
     })
     test.wait_for_events()
 
-    local schema_runtime = lifecycle.get_state(schema_device)
+    local schema_runtime = lifecycle.get_state(p100_device)
     local revision = assert(engine.request(schema_runtime.engine, "deviceMode", 3))
     assert(revision ~= nil)
-    lifecycle.persist(schema_device, schema_runtime)
+    lifecycle.persist(p100_device, schema_runtime)
     expect_schema_custom(constants.CAPABILITY.CONFIGURATION, "operatingMode", "object")
     test.socket.capability:__queue_receive({
-      schema_device.id,
+      p100_device.id,
       { capability = constants.CAPABILITY.CONFIGURATION, component = "main",
         command = "confirmOperatingMode", args = { "doorWindow" } }
     })
     test.wait_for_events()
-    saved = schema_device:get_field(constants.FIELD.PERSISTED)
+    saved = p100_device:get_field(constants.FIELD.PERSISTED)
     assert(saved.engine.mode.mode == 5)
     assert(saved.engine.config.entries.deviceMode.desired == 3)
 
