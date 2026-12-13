@@ -591,6 +591,17 @@ test.register_coroutine_test(
     assert(h34_runtime.reporting_experiment.status == "queued")
     local h34_messages = assert(zigbee.build_reporting_experiment(
       p100_device, zigbee_test_utils.mock_hub_eui, "contact"))
+    -- Keep the SDK integration deterministic: the sender must be able to
+    -- reserve a timeout before the two real SDK messages are sent.
+    local h34_timer_callbacks = {}
+    p100_device.thread = {
+      call_with_delay = function(_, delay, callback)
+        h34_timer_callbacks[#h34_timer_callbacks + 1] = {
+          delay = delay, callback = callback
+        }
+        return #h34_timer_callbacks
+      end
+    }
     local original_h34_builder = zigbee.build_reporting_experiment
     zigbee.build_reporting_experiment = function()
       return h34_messages
