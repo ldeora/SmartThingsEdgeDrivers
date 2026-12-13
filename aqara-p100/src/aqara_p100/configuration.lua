@@ -98,9 +98,16 @@ local function tick(s, now)
   s.last_time=now
   return true
 end
-function M.expire(s,now)
+function M.expire(s,now,expected)
   if not tick(s,now) then return nil,"invalid clock" end
   local tx=s.outstanding
+  -- A delayed timer belongs to the exact reservation that created it. It
+  -- must never expire a newer transaction merely because its callback ran late.
+  if expected and (not tx or expected.name~=tx.name
+      or expected.revision~=tx.revision or expected.attempt~=tx.attempt
+      or expected.deadline~=tx.deadline) then
+    return nil,"stale timeout"
+  end
   if tx and now>=tx.deadline then
     settle(s,tx,"timeout",false)
     return copy(tx),"timeout"
@@ -169,6 +176,7 @@ function M.reserve(s,item,seq_hint,now,authorized_mode)
   end
   local e=s.durable.entries[tx.name]
   tx.attempt=e.attempts+1
+  tx.sent_at=now
   tx.deadline=now+M.RESPONSE_TIMEOUT
   s.durable.response_guard[key]=tx.deadline+M.LATE_GUARD
   s.outstanding=tx; s.wake.used=true
