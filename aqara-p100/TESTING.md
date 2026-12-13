@@ -2,7 +2,7 @@
 
 ## WP1a baseline and current test suites
 
-Current specification: v0.1.13 (PR #330 D1 baseline merged; PR #331 implements explicit preferences, retry/status, response diagnostics and the complete bounded alpha write path; Step E adds default-off H34; H35 is supervised during the tester session). Original v0.1.2
+Current specification: v0.1.14 (PR #330 D1 baseline merged; PR #331 implements explicit preferences, retry/status, response diagnostics and the complete bounded alpha write path; Step E adds default-off H34; H35 is supervised during the tester session). Original v0.1.2
 baseline merged in PR #324 (commit `e40d9664c7d13b6f298cd31373111bb563e789f1`);
 WP1a foundation merged in #325. The source tree contains the comprehensive
 driver/profile implementation. Packaging and installation remain blocked
@@ -141,8 +141,11 @@ Door Lock and Lumi. Its lifecycle restores only durable snapshots and drops
 ephemeral outstanding/wake state on restart. The exact fingerprint is
 Aqara / lumi.vibration.agl002. PR #330 adds the comprehensive profile and
 read-only event projection. Step D2 adds nine explicit preference controls,
-the Configuration status/retry command and a bounded sender behind the
-default-false production write gate. Refresh reads remain out of scope.
+the Configuration status/retry command and the complete bounded sender for
+the private alpha. Writes are controlled by non-writing preference sentinels
+and explicit changes, not a master switch. H35 is the supervised first
+physical write in the tester session, not a pre-build gate. Refresh reads
+remain out of scope.
 
 ## Step D1 — comprehensive profile and read-only capability projection
 
@@ -177,13 +180,22 @@ retry and the absence of Zigbee sends. Account-level registration and actual
 SmartThings app presentation still require maintainer-side verification.
 
 D1 itself was read-only. Step D2 adds dependency-free tests for preference
-normalization, missing-old-value safety, preserve cancellation, retryPending,
-stale timeout callbacks, persist-before-send ordering, timer/send/persistence
-failures, timeout non-retry, response diagnostics and explicit-intent-only
-sending without a master write switch. The official APIv22 SDK integration
-test also exercises the real retryPending dispatcher. These tests do not
-establish app preference rendering, account-level capability registration,
-or physical hardware behavior. Step E must add H34 as a default-off,
+normalization, missing-old-value safety, corrected report-interval recovery,
+visible rejection status, preserve cancellation, retryPending, stale timeout
+callbacks, persist-before-send ordering, timer/send/persistence failures,
+timeout and later-wake retry behavior, response diagnostics and
+explicit-intent-only sending without a master write switch. The official
+APIv22 SDK integration test also exercises the real retryPending dispatcher.
+These tests do not establish app preference rendering, account-level
+capability registration, or physical hardware behavior.
+
+For mode-dependent settings, the tester must use Configuration > Confirm
+existing operating mode to declare the mode the sensor is currently in.
+Door/window type and the five detection settings remain waiting until that
+local declaration exists. If the tester changes device mode through its
+preference, wait for the mode write to be acknowledged, then confirm the new
+operating mode again. This confirmation is local commissioning evidence only;
+it does not send another Zigbee write. Step E adds H34 as a default-off,
 explicitly triggered one-shot reporting experiment before the six custom
 capabilities are registered; the registration script never overwrites
 existing definitions or presentations.
@@ -251,11 +263,12 @@ its original write, after the guard has expired, while a later write with the
 same signature is outstanding. Without a verified on-air sequence or another
 lower-layer token, that response cannot be distinguished from the newer
 write's response. Zigbee APS duplicate suppression is expected to discard
-duplicate frames, but this must be checked on a physical hub/P100. If hardware
-testing observes duplicate or ambiguous delivery, keep writes disabled until
-a stronger correlation signal is available. The software gate is otherwise
-closed: Step D/E may connect a bounded sender using this engine, with the
-persist-successfully-before-send rule. This is not hardware qualification.
+duplicate frames, but this must be checked on a physical hub/P100.
+The complete bounded sender ships in the private alpha; H35 is the supervised
+first physical write, not a pre-build gate. If H35 observes duplicate or
+ambiguous delivery, stop further configuration changes and preserve the
+evidence until correlation behavior has been reviewed. This is not hardware
+qualification or public-distribution approval.
 Only global report/read-response records are passed to this classifier. The
 SDK's actual Float32 and octet-string representations are exercised by the
 Step C SDK integration test; its final PR-head CI passed in run 49034938219
