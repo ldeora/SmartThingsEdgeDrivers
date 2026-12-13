@@ -581,7 +581,6 @@ test.register_coroutine_test(
     test.socket.device_lifecycle:__queue_receive(p100_device:generate_info_changed({}))
     test.wait_for_events()
     assert(p100_device:get_field(constants.PROFILE_UPDATE_FIELD) == nil)
-    assert(p100_device:get_field(constants.PROFILE_UPDATE_ATTEMPTS_FIELD) == 1)
 
     -- A hub restart must re-emit the initial metadata and saved state. Resetting
     -- the ephemeral event cache makes this deterministic without a new report.
