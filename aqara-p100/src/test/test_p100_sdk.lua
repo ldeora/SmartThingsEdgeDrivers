@@ -603,6 +603,8 @@ test.register_coroutine_test(
       schema_device:generate_test_message("main",
         capabilities.button.numberOfButtons(1, QUIET)))
     expect_mode_events("unknown", "unknown", "unknown", false)
+    expect_custom(constants.CAPABILITY.CONFIGURATION, "configurationStatus",
+      "No settings requested; Hardware writes disabled pending physical qualification", QUIET)
     expect_diagnostics(diagnostics.summary(runtime.diagnostics))
     test.socket.device_lifecycle:__queue_receive(schema_device:generate_info_changed({}))
     test.wait_for_events()
@@ -690,6 +692,38 @@ test.register_coroutine_test(
     saved = schema_device:get_field(constants.FIELD.PERSISTED)
     assert(saved.engine.mode.mode == 5)
     assert(saved.engine.config.entries.deviceMode.desired == 3)
+
+    -- Exercise the real SDK dispatcher for retryPending. Only a failed,
+    -- explicitly managed setting is reset; no Zigbee write is sent.
+    runtime = lifecycle.get_state(schema_device)
+    assert(engine.request(runtime.engine, "sensitivity", 5))
+    local retry_now = os.time()
+    assert(engine.wake(runtime.engine, retry_now))
+    local candidate = assert(engine.next(runtime.engine, retry_now))
+    local failed_tx = assert(engine.reserve(runtime.engine, candidate, 0, retry_now))
+    local _, failed_status = engine.response(runtime.engine, {
+      endpoint = failed_tx.endpoint,
+      cluster = failed_tx.cluster,
+      manufacturer = failed_tx.manufacturer,
+      direction = "server_to_client",
+      command = 0x04,
+      records = { { status = 0x86, attribute = failed_tx.attr } }
+    }, retry_now)
+    assert(failed_status == "error")
+    lifecycle.persist(schema_device, runtime)
+    event_adapter.reset_published_state(schema_device)
+    expect_custom(constants.CAPABILITY.CONFIGURATION, "configurationStatus",
+      "sensitivity: failed (ZCL error 0x86); Hardware writes disabled pending physical qualification", QUIET)
+    test.socket.capability:__queue_receive({
+      schema_device.id,
+      { capability = constants.CAPABILITY.CONFIGURATION, component = "main",
+        command = "retryPending", args = {} }
+    })
+    test.wait_for_events()
+    saved = schema_device:get_field(constants.FIELD.PERSISTED)
+    assert(saved.engine.config.entries.sensitivity.failed == nil)
+    assert(saved.engine.config.entries.sensitivity.attempts == 0)
+    assert(engine.status(lifecycle.get_state(schema_device).engine, "sensitivity") == "pending")
   end,
   { test_init = function()
       package.loaded["driver_template"] = nil
@@ -707,6 +741,8 @@ test.register_coroutine_test(
       exp(CONF.observedMode("unknown", Q))
       exp(CONF.modeEvidence("unknown", Q))
       exp(CONF.modeConflict(false, Q))
+      exp(CONF.configurationStatus(
+        "No settings requested; Hardware writes disabled pending physical qualification", Q))
     end }
 )
 
