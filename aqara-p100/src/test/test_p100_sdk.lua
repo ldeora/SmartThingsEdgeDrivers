@@ -381,9 +381,8 @@ test.register_coroutine_test(
       make_rx(0x0006, 0x07, pairing_configure_response, 0x08))
     assert(pairing_runtime.join_reporting.targets.contact.configure.response_status == 0)
     assert(pairing_runtime.diagnostics.last_reporting_response.result == "pairing_acknowledged")
-    assert(not (pairing_runtime.engine.config.wake
-      and pairing_runtime.engine.config.wake.used),
-      "pairing responses must not create or consume an application wake")
+    assert(pairing_runtime.engine.config.wake == nil,
+      "pairing responses must not create an application wake")
     local h34_during_pairing_guard, h34_guard_reason = reporting_experiment.request(
       pairing_runtime.reporting_experiment, "contact",
       pairing_runtime.reporting_experiment.guard_started_at + 1)
