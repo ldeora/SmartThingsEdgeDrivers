@@ -41,6 +41,11 @@ function M.new(saved)
     last_time=state.last_attempt_at}
 end
 function M.snapshot(s) return copy(s.durable) end
+
+-- In-memory rollback checkpoint. Unlike new(saved), this preserves ephemeral
+-- wake timing and inferred mode context when a reservation is not committed.
+function M.checkpoint(s) return copy(s) end
+function M.restore(checkpoint) return copy(checkpoint) end
 local function entry(s,name)
   local e=s.durable.entries[name]
   if not e then e={attempts=0}; s.durable.entries[name]=e end
