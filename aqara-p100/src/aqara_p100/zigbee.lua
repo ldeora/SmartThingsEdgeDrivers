@@ -341,10 +341,11 @@ function M.handle_global(driver, device, zb_rx, expected_command)
     diagnostics.observe_message(runtime.diagnostics, meta, now, 0)
     local response, reason = M.normalize_reporting_response(zb_rx)
     if response then
-      local accepted, status = reporting_experiment.response(
+      local _, status = reporting_experiment.response(
         runtime.reporting_experiment, response, now)
+      local matched = status == "acknowledged" or status == "failed"
       diagnostics.observe_reporting_response(
-        runtime.diagnostics, response, accepted and status or status, accepted)
+        runtime.diagnostics, response, status, matched)
     else
       runtime.diagnostics.last_reporting_response_issue = reason
     end
@@ -503,7 +504,7 @@ function M.send_pending(device, runtime, now)
     engine.send_failed(runtime.engine, tx, now)
     diagnostics.observe_write(runtime.diagnostics, tx, now, "local send uncertain")
     event_adapter.publish_configuration(
-      device, runtime.engine)
+      device, runtime.engine, runtime.reporting_experiment)
     local saved, save_error = pcall(lifecycle.persist, device, runtime)
     if not saved then
       log.warn("Aqara P100 local-send failure persistence failed: " .. tostring(save_error))
