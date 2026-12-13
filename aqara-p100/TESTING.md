@@ -183,10 +183,12 @@ failures, timeout non-retry, response diagnostics and explicit-intent-only
 sending without a master write switch. The official APIv22 SDK integration
 test also exercises the real retryPending dispatcher. These tests do not
 establish app preference rendering, account-level capability registration,
-or physical hardware behavior. Step E must add H34 as a default-off,
-explicitly triggered one-shot reporting experiment before the six custom
-capabilities are registered; the registration script never overwrites
-existing definitions or presentations.
+or physical hardware behavior. Step E adds H34 as a default-off,
+explicitly triggered one-shot reporting experiment. The SDK and fixture tests
+cover its request, wake-gated send, response and no-replay behavior, but they
+do not qualify it on physical hardware. Register the six custom capabilities
+only after the final Step E schemas are accepted; the registration script
+never overwrites existing definitions or presentations.
 
 The pinned APIv22 runtime's cluster_base builder returns a sendable ZCL
 message object exposing get_fields, get_length and pretty_print. Although the
