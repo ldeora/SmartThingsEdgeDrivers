@@ -1,6 +1,6 @@
 # Aqara Multi-State Sensor P100 — Edge Driver Technical Specification
 
-**Version:** 0.1.13 | **Date:** 2026-12-13 | **Status:** Steps C, B correlation and D1 merged; Step D2 implements explicit preferences, retry/status, response diagnostics and the complete bounded write path for the private alpha; H34 remains Step E and default-off; H35 is the supervised first write in the tester session
+**Version:** 0.1.14 | **Date:** 2026-12-13 | **Status:** Steps C, B correlation and D1 merged; Step D2 implements explicit preferences, retry/status, response diagnostics and the complete bounded write path for the private alpha; H34 remains Step E and default-off; H35 is the supervised first write in the tester session
 
 **Target:** SmartThings Zigbee Edge (Lua); `lumi.vibration.agl002`
 
@@ -128,12 +128,14 @@ Maintain a sparse per-device settings record: desired value (explicit intent onl
   endpoint/cluster/manufacturer/command signature is outstanding, cannot be
   distinguished from the later response without a verified on-air sequence
   or lower-layer token. Zigbee APS duplicate suppression is expected to limit
-  this risk, but it remains unqualified on physical hub/P100 hardware. If
-  duplicate or ambiguous responses are observed, keep writes disabled until
-  stronger correlation is available. The Step B implementation in PR #329
-  now uses metadata-based matching and a durable 130-second response-signature
-  guard; Step D2 connects the bounded sender, but its production write-enable gate
-  remains false pending physical qualification.
+  this risk, but it remains unqualified on physical hub/P100 hardware.
+  The complete bounded sender ships in the private alpha; H35 is the supervised
+  first physical write, not a pre-build gate. If H35 observes a duplicate or
+  ambiguous response, stop further configuration changes and preserve the
+  evidence until the correlation behavior has been reviewed. The Step B
+  implementation in PR #329 uses metadata-based matching and a durable
+  130-second response-signature guard. Public distribution still requires
+  a clean H35 result.
 - Apply mode first; hold mode-dependent settings until adequate mode evidence exists. Retain the explicit intent for applicable settings only; do not silently apply profile defaults. Recheck whether changing mode resets settings. Acknowledgment is not calibration or proof of operational behavior.
 - Readback only where supported, bounded, and preferably at a later qualified communication opportunity. Cache unsupported-read evidence per firmware; invalidate on firmware change. No periodic polling or sticky-event reads. Explicit refresh reads only qualified state attributes; it is not an implicit apply command.
 
@@ -599,6 +601,7 @@ All web sources below were used in the research baseline; S1–S5 and S11 were r
 | S10 | [SmartThings capability reference](https://developer.smartthings.com/docs/devices/capabilities/capabilities-reference), [Zigbee message handlers](https://developer.smartthings.com/docs/edge-device-drivers/zigbee/zigbee_message_handlers.html), [Edge Zigbee driver](https://developer.smartthings.com/docs/edge-device-drivers/zigbee/driver.html), [ZCL Global Commands](https://developer.smartthings.com/docs/edge-device-drivers/zigbee/zcl/zcl_commands.html) — standard capabilities and SDK, global dispatch and list-based WriteAttribute construction |
 | S11 | [Upstream Lumi library](https://github.com/Koenkk/zigbee-herdsman-converters/blob/cb559f9d1eb45c4a32198226c42f2b27b67c21ef/src/lib/lumi.ts) — shared telemetry and reset prevention |
 | S12 | [Sprut issue #4809](https://github.com/sprut/Hub/issues/4809) — additional diagnostic lead |
+| S13 | [Aqara W100 SmartThings Edge driver](https://github.com/ertlabs/smartthings-aqara-w100/tree/94e7a245b6434f256ba644c5d5e8ef8d91f55a87) (Apache-2.0, commit `94e7a245b6434f256ba644c5d5e8ef8d91f55a87`) — different device (`lumi.sensor_ht.agl001`). Author-reported SmartThings observations used only as P100 test hypotheses: buttons send nothing until reporting is configured; maximum reporting interval `0xFFFF` gives no reports, `3600` repeats the last value hourly (ghost presses), `0` is change-only (cited from Z2M issue #32584, not independently verified); standard Power Configuration reads back 0; the generated device card shows only the first capability; driver switch sends `driverSwitched`, not `doConfigure`. No code is reused |
 
 Content snapshots rechecked on 2026-12-12 (full Git blob SHA, now fetched at the S3/S11 commit pinned above): S3 `src/devices/lumi.ts` = `e20b33562cff706928d8ab6a9d4bcd82ad7e902d`; S11 `src/lib/lumi.ts` = `9c448ce57692c05c06550d800289b4daf4f818c8`. These identify exact checked content and corroborate the second review. S4 commit `3219cffe028d0e99d25b217d18c6e0b77ed16902`: `p100.mjs` blob `1f6554b30273bb47df66a38aa9f9e7a838457f5c`; `README.md` blob `52706c2596de64475d1e018f361d897c893ac68e` (external converter targets firmware 0.0.0_0024). S4 has no LICENSE file at the pinned revision (repository reviewer inspection and independent LICENSE lookup returned 404); no redistribution permission is assumed. Reimplement protocol facts, not source code. O12 still requires verification of remaining implementation-relevant sources, license and SDK provenance before external alpha distribution. S10 global-handler and WriteAttribute API documentation was checked for this revision; target SDK and physical device behavior remain unqualified.
 
@@ -608,7 +611,7 @@ Content snapshots rechecked on 2026-12-12 (full Git blob SHA, now fetched at the
 |---|---|---|---|
 | O01 | SmartThings daily network compatibility, hub-level Time handling and lower-layer visibility | Critical | WP1/H21/H22 |
 | O02 | Initial mode discovery: `0116`, live contact/action exclusivity, `00F7` tag `65`, declaration, conflicting evidence; unreadable settings | High | WP1/WP3/H29 |
-| O03 | `0x04`/`0x0B` response visibility, correlation, wake-opportunity grouping and hub queue expiry behavior | High | WP1/WP3 |
+| O03 | `0x04`/`0x0B` response visibility, correlation, wake-opportunity grouping and hub queue expiry behavior | High | WP1/WP3/H35 |
 | O04 | Static false reliability and event pairing across firmware | High | WP1/WP2/H09 |
 | O05 | Profile transitions and Routine continuity; comprehensive bootstrap/fallback usability | High | WP4/H19 |
 | O06 | Battery outer type/SDK decoding, unsupported TLV types, tag `0D` firmware hypothesis and unknown tag `1A` | High | WP1/WP2/H29 |
@@ -619,6 +622,7 @@ Content snapshots rechecked on 2026-12-12 (full Git blob SHA, now fetched at the
 | O11 | Raw XYZ or unidentified diagnostic records | Low | WP1/WP5 if evidence arises |
 | O12 | S3/S11/S4 pinned; verify remaining implementation-relevant sources, SDK test version, code provenance/license | High | Per-feature implementation provenance; mandatory before external alpha distribution |
 | O13 | New Lua/SDK test foundation and scoped CI; Hydro precedent | High | WP1a/WP2 and Step C SDK/diagnostic paths exercised by green CI run 49034224387 on commit f9405f0; hardware remains untested |
+| O14 | Whether the P100 re-reports sticky action/static values without stimulus, and whether the passive baseline delivers contact/action reports at all (S13 hypotheses from a different Aqara device) | High | H33 as the last step of every tester session, plus any unstimulated event noted earlier; H34 only if passive reports are missing |
 
 ## 15. Revision history and next step
 
@@ -659,8 +663,10 @@ Content snapshots rechecked on 2026-12-12 (full Git blob SHA, now fetched at the
 **0.1.10 — 2026-12-13:** Incorporate the independent PR #330 review. Correct all seven detail-view enum layouts to SDK-supported state/list structures; combine operating-mode state and command into one list; put contactSensor first in the profile; publish Button metadata, mode and persisted diagnostics after profile migration and on restart; avoid duplicate init/driverSwitched metadata requests and cap persisted profile-migration attempts at two; force repeated operating-mode confirmations to emit state changes and re-emit the current value on rejection; hide diagnostic and secondary mode-evidence events from History; share one capability-support helper; and exercise all six custom capability schemas through the pinned SDK mock capability channel. Registration remains blocked pending final review and account-level presentation verification.
 
 
-**0.1.11 — 2026-12-13:** Implement Step D2: add all nine hardware-setting preferences with non-writing defaults (including report-interval sentinel 0), detect only explicit changes from previously stored values, expose configuration status and failed-setting retry, and connect the complete bounded wake-aware Zigbee sender with persist-before-send reservation, transaction-specific timeout handling and stale-callback protection. Add visible matching/unmatched response diagnostics and tests for preference normalization, retries, timeout/clock rollback, sender failures and explicit-intent-only writes. H35 is the supervised first physical write in the tester session; no separate master write switch is used.
+**0.1.11 — 2026-12-13:** Add acceptance cases H33 (idle soak: no unstimulated action or Button events, without plain last-value deduplication) and H34 (conditional, default-off reporting-configuration contingency with change-only intervals; never `3600` or `0xFFFF`, never automatic). Register the Aqara W100 Edge driver as source S13 and open O14. Both cases are hypotheses taken from a different Aqara device; no P100 behavior is claimed and no code is reused.
 
-**0.1.12 — 2026-12-13:** Resolve the circular write gate: the complete write path ships in the alpha, and the duplicate/very-late response check becomes the supervised first write in the tester session (H35) rather than a precondition for the build. No separate master write switch; non-writing sentinels and explicit preference changes are the control, and a duplicate or ambiguous response stops further configuration changes. Public distribution still requires the H35 result. Define alpha distribution gates G1–G7 in DEVELOPMENT_PLAN.md, including a concrete completion criterion for custom capability registration and app verification, and require the H34 experiment switched off in the Step E build.
+**0.1.12 — 2026-12-13:** Implement Step D2: add all nine hardware-setting preferences with non-writing defaults (including report-interval sentinel 0), detect only explicit changes from previously stored values, expose configuration status and failed-setting retry, and connect the complete bounded wake-aware Zigbee sender with persist-before-send reservation, transaction-specific timeout handling and stale-callback protection. Add visible matching/unmatched response diagnostics and tests for preference normalization, retries, timeout/clock rollback, sender failures and explicit-intent-only writes. H35 is the supervised first physical write in the tester session; no separate master write switch is used.
 
-**0.1.13 — 2026-12-13:** Move the idle soak (H33) to the end of the tester session so issues found in functional testing can be fixed while it runs; require it in the mode the tester keeps (other mode optional), allow it to coincide with quiet stretches of the 48 h observation, and ask the tester to note any unstimulated event throughout the session.
+**0.1.13 — 2026-12-13:** Resolve the circular write gate: the complete write path ships in the alpha, and the duplicate/very-late response check becomes the supervised first write in the tester session (H35) rather than a precondition for the build. No separate master write switch; non-writing sentinels and explicit preference changes are the control, and a duplicate or ambiguous response stops further configuration changes. Public distribution still requires the H35 result. Define alpha distribution gates G1–G7 in DEVELOPMENT_PLAN.md, including a concrete completion criterion for custom capability registration and app verification, and require the H34 experiment switched off in the Step E build.
+
+**0.1.14 — 2026-12-13:** Move the idle soak (H33) to the end of the tester session so issues found in functional testing can be fixed while it runs; require it in the mode the tester keeps (other mode optional), allow it to coincide with quiet stretches of the 48 h observation, and ask the tester to note any unstimulated event throughout the session.
