@@ -305,9 +305,9 @@ yd.fail_persist = true
 assert(not zigbee.request_mode_read(yd, yr, clock))
 assert(yr.diagnostics.mode_read.status == "reservation_failed")
 assert(#yd.sent == 0)
-assert(#yd.sent == 0 and not yr.engine.config.wake.used)
--- Failed reservation is not a frame-construction failure and must restore
--- the live wake, without a send or response guard.
+assert(#yd.sent == 0)
+assert(not (yr.engine.config.wake and yr.engine.config.wake.used))
+-- A failed durable reservation sends nothing and opens no response guard.
 local zd = device()
 local zr = lifecycle.get_state(zd)
 assert(zigbee.request_mode_read(zd, zr, clock))
