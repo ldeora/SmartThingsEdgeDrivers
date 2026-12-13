@@ -141,17 +141,18 @@ Coverage includes:
   and software build ID capture.
 
 The driver template registers global handlers for Basic, On/Off, Analog Input,
-Door Lock and Lumi, plus the SDK unhandled-message fallback for otherwise
-unhandled cluster/command pairs. Its lifecycle restores only durable
-snapshots and drops ephemeral outstanding/wake state on restart. The alpha
-fingerprints are exact Aqara and LUMI manufacturer aliases for
-lumi.vibration.agl002; the LUMI alias is not evidence that such a unit exists. PR #330 adds the comprehensive profile and
+Door Lock and Lumi. Its lifecycle restores only durable snapshots and drops
+ephemeral outstanding/wake state on restart. The alpha fingerprints are exact
+Aqara and LUMI manufacturer aliases for lumi.vibration.agl002; the LUMI alias
+is not evidence that such a unit exists. The approved next increment adds the
+SDK unhandled-message fallback for otherwise unhandled cluster/command pairs. PR #330 adds the comprehensive profile and
 read-only event projection. Step D2 adds nine explicit preference controls,
 the Configuration status/retry command and the complete bounded sender for
 the private alpha. Writes are controlled by non-writing preference sentinels
 and explicit changes, not a master switch. H35 is the supervised first
-physical write in the tester session, not a pre-build gate. The diagnostic
-refresh increment adds only the explicitly requested FCC0/0116 read.
+physical write in the tester session, not a pre-build gate. The current diagnostic FCC0/0116 read waits for an eligible unsolicited
+application frame. The approved next increment converts it to an immediate
+send-now liveness probe while retaining read-only semantics.
 
 ## Step D1 — comprehensive profile and read-only capability projection
 
