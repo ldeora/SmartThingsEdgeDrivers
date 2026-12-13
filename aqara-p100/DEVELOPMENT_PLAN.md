@@ -345,9 +345,9 @@ at that revision. Reimplement protocol facts only. The 37-byte telemetry
 example is preserved from the original Z2M issue body in WP1a.
 The official Edge SDK provenance is pinned in SDK_PROVENANCE.md; its SDK
 integration and fixture CI are green on the merged Step C baseline. PR #331
-adds the Step D2 write path and response diagnostics; Step E adds the H34
-one-shot reporting contingency, then the tester guide and candidate assembly.
-Remaining implementation-relevant external sources must be assessed before
-alpha distribution. All SmartThings hardware cases are presently untested.
-The private alpha remains blocked on independent reviews, H34 completion,
-O12, capability registration/app verification and maintainer sign-off.
+implements Step D2's explicit preferences, response diagnostics and complete
+bounded write path; PR #332 implements Step E's default-off H34 one-shot
+reporting contingency. The remaining alpha work is independent review, O12
+provenance closure, capability registration/app verification, tester
+guide/checklist and candidate assembly. All SmartThings hardware cases are
+presently untested; maintainer sign-off and G1–G7 remain required.
