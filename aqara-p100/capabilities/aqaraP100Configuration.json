@@ -122,6 +122,14 @@
     "retryPending": {
       "name": "retryPending",
       "arguments": []
+    },
+    "startContactReportingExperiment": {
+      "name": "startContactReportingExperiment",
+      "arguments": []
+    },
+    "startActionReportingExperiment": {
+      "name": "startActionReportingExperiment",
+      "arguments": []
     }
   }
 }
