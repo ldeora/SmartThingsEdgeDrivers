@@ -71,7 +71,8 @@ function M.collect(device, args)
       local new_value, reason = M.normalize(name, new_raw)
       if new_value == nil then
         issues[#issues + 1] = { name = name, reason = reason }
-      elseif old_value == nil then
+      elseif old_value == nil
+          and not (name == "reportInterval" and integer(old_raw) ~= nil) then
         issues[#issues + 1] = {
           name = name,
           reason = "previous preference value is unrecognized; no intent inferred"
