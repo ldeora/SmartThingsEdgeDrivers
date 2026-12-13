@@ -78,8 +78,10 @@ local function start_reporting_experiment(driver, device, target)
     return
   end
   if engine.outstanding(runtime.engine)
-      or runtime.diagnostics.mode_read.status == "awaiting_response"
-      or runtime.diagnostics.reset_experiment.status == "awaiting_response" then
+      or (runtime.diagnostics.mode_read
+        and runtime.diagnostics.mode_read.status == "awaiting_response")
+      or (runtime.diagnostics.reset_experiment
+        and runtime.diagnostics.reset_experiment.status == "awaiting_response") then
     log.warn("Aqara P100 H34 request rejected: another transaction is outstanding")
     return
   end
