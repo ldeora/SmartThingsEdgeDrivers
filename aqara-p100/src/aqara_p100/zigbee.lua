@@ -178,7 +178,7 @@ local function handle_attribute_message(device, runtime, zb_rx, meta, body, now)
     end
   end
   event_adapter.publish_mode(device, runtime.engine)
-  event_adapter.publish_configuration(device, runtime.engine)
+  event_adapter.publish_configuration(device, runtime.engine, runtime.preference_issues)
   event_adapter.publish_diagnostics(device, runtime.diagnostics)
   lifecycle.persist(device, runtime)
 end
@@ -212,7 +212,7 @@ function M.handle_global(driver, device, zb_rx, expected_command)
       runtime.diagnostics.last_response_issue = reason
     end
     event_adapter.publish_mode(device, runtime.engine)
-    event_adapter.publish_configuration(device, runtime.engine)
+    event_adapter.publish_configuration(device, runtime.engine, runtime.preference_issues)
     event_adapter.publish_diagnostics(device, runtime.diagnostics)
     lifecycle.persist(device, runtime)
   end
@@ -278,7 +278,7 @@ function M.send_pending(device, runtime, now)
     return nil, build_error
   end
 
-  local before_engine = engine.snapshot(runtime.engine)
+  local before_engine = engine.checkpoint(runtime.engine)
   local before_diagnostics = diagnostics.snapshot(runtime.diagnostics)
   local previous_persisted = device:get_field(constants.FIELD.PERSISTED)
   local tx, reserve_error = engine.reserve(runtime.engine, item, M.sequence(message), now)
@@ -289,7 +289,7 @@ function M.send_pending(device, runtime, now)
   if not persisted then
     -- No radio send has occurred. Restore the in-memory and, where possible,
     -- persisted pre-reservation snapshot.
-    runtime.engine = engine.new(before_engine)
+    runtime.engine = engine.restore(before_engine)
     runtime.diagnostics = diagnostics.new(before_diagnostics)
     local restored = pcall(lifecycle.persist, device, runtime)
     if not restored then
@@ -311,8 +311,10 @@ function M.send_pending(device, runtime, now)
       if expired or expire_reason == "clock rollback" then
         diagnostics.observe_timeout(current.diagnostics, tx, callback_now,
           expired and "timeout" or "clock rollback")
+        event_adapter.publish_mode(device, current.engine)
         event_adapter.publish_configuration(
-          device, current.engine)
+          device, current.engine, current.preference_issues)
+        event_adapter.publish_diagnostics(device, current.diagnostics)
         local saved, save_error = pcall(lifecycle.persist, device, current)
         if not saved then
           log.warn("Aqara P100 timeout persistence failed: " .. tostring(save_error))
@@ -328,7 +330,7 @@ function M.send_pending(device, runtime, now)
     end)
   end)
   if not scheduled then
-    runtime.engine = engine.new(before_engine)
+    runtime.engine = engine.restore(before_engine)
     runtime.diagnostics = diagnostics.new(before_diagnostics)
     local restored, restore_error = pcall(lifecycle.persist, device, runtime)
     if not restored then
@@ -355,7 +357,7 @@ function M.send_pending(device, runtime, now)
   end
 
   diagnostics.observe_write(runtime.diagnostics, tx, now, "sent")
-  event_adapter.publish_configuration(device, runtime.engine)
+  event_adapter.publish_configuration(device, runtime.engine, runtime.preference_issues)
   local saved, save_error = pcall(lifecycle.persist, device, runtime)
   if not saved then
     log.warn("Aqara P100 post-send diagnostic persistence failed: " .. tostring(save_error))
