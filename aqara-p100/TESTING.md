@@ -4,8 +4,10 @@
 
 Current specification: v0.1.11 (PR #330 D1 baseline merged; Step D2 adds preferences, retry/status and a production-gated bounded sender; capability registration and hardware qualification remain). Original v0.1.2
 baseline merged in PR #324 (commit `e40d9664c7d13b6f298cd31373111bb563e789f1`);
-WP1a foundation merged in #325. The offline protocol modules added for the
-external alpha are not yet a packageable driver or a WP1 hardware result.
+WP1a foundation merged in #325. The source tree now contains the
+comprehensive driver/profile implementation, but packaging and installation
+remain blocked until the six account-level custom capabilities are registered.
+The closed production write gate is not a WP1 hardware qualification result.
 
 From the repository root:
 
