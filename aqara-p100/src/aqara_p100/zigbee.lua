@@ -187,11 +187,41 @@ function M.build_reporting_experiment(device, hub_eui, target_name)
   return { bind = bind, configure = configure, target = target }
 end
 
+local function zdo_sequence(message)
+  local envelope = type(message) == "table" and message.body or nil
+  local header = type(envelope) == "table" and envelope.zdo_header or nil
+  return header and scalar(header.seqno) or nil
+end
+
+function M.handle_bind_response(driver, device, zb_rx)
+  local envelope = type(zb_rx) == "table" and zb_rx.body or nil
+  local body = type(envelope) == "table" and envelope.zdo_body or nil
+  local status = body and scalar(body.status)
+  if type(status) ~= "number" then return end
+  local runtime = lifecycle.get_state(device)
+  local now, sequence = socket.gettime(), zdo_sequence(zb_rx)
+  local matched = reporting_experiment.bind_response(
+    runtime.reporting_experiment, sequence, status, now)
+  diagnostics.observe_bind_response(runtime.diagnostics, sequence, status, now, matched)
+  event_adapter.publish_configuration(device, runtime.engine,
+    runtime.preference_issues, runtime.reporting_experiment)
+  event_adapter.publish_diagnostics(device, runtime.diagnostics)
+  lifecycle.persist(device, runtime)
+end
+
 function M.send_reporting_experiment(driver, device, runtime, now)
   local state = runtime.reporting_experiment
   if reporting_experiment.status(state) ~= "queued" then
     return nil, "H34 not queued"
   end
+  if diagnostics.has_application_report(runtime.diagnostics, state.target) then
+    reporting_experiment.cancel_if_observed(state)
+    lifecycle.persist(device, runtime)
+    event_adapter.publish_configuration(device, runtime.engine, runtime.preference_issues, state)
+    return nil, "native report already observed"
+  end
+  local ready, wait_reason = reporting_experiment.ready(state, now)
+  if not ready then return nil, wait_reason end
   if engine.outstanding(runtime.engine) then
     return nil, "setting write outstanding"
   end
@@ -212,12 +242,20 @@ function M.send_reporting_experiment(driver, device, runtime, now)
   end
 
   local before = reporting_experiment.snapshot(state)
+  local before_engine = engine.checkpoint(runtime.engine)
   local previous_persisted = device:get_field(constants.FIELD.PERSISTED)
+  local consumed, wake_error = engine.consume_wake(runtime.engine, now)
+  if not consumed then return nil, wake_error end
   local token, reserve_error = reporting_experiment.reserve(state, now)
-  if not token then return nil, reserve_error end
+  if not token then
+    runtime.engine = engine.restore(before_engine)
+    return nil, reserve_error
+  end
+  state.bind_sequence = zdo_sequence(messages.bind)
   local persisted, persist_error = pcall(lifecycle.persist, device, runtime)
   if not persisted then
     runtime.reporting_experiment = reporting_experiment.new(before)
+    runtime.engine = engine.restore(before_engine)
     pcall(function()
       device:set_field(constants.FIELD.PERSISTED, previous_persisted, { persist = true })
       device:set_field(constants.FIELD.RUNTIME, runtime)
@@ -247,6 +285,7 @@ function M.send_reporting_experiment(driver, device, runtime, now)
   end)
   if not scheduled then
     reporting_experiment.rollback_reservation(state, token)
+    runtime.engine = engine.restore(before_engine)
     pcall(lifecycle.persist, device, runtime)
     log.warn("Aqara P100 H34 not sent; timeout scheduling failed: "
       .. tostring(schedule_error))
@@ -312,6 +351,7 @@ local function handle_attribute_message(driver, device, runtime, zb_rx, meta, bo
   end
 
   if wake_eligible then
+    reporting_experiment.expire(runtime.reporting_experiment, now)
     local opened = engine.wake(runtime.engine, now)
     if not opened then
       runtime.diagnostics.clock_deferred_frames =
@@ -432,6 +472,9 @@ end
 -- never enter this sender. A reservation and response guard are persisted
 -- before device:send().
 function M.send_pending(device, runtime, now)
+  if reporting_experiment.is_busy(runtime.reporting_experiment) then
+    return nil, "H34 experiment active"
+  end
   if not (device.thread and type(device.thread.call_with_delay) == "function") then
     return nil, "timeout timer unavailable"
   end

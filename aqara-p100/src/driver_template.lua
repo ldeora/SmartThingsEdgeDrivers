@@ -9,6 +9,7 @@ local zigbee = require "aqara_p100.zigbee"
 local engine = require "aqara_p100.engine"
 local events = require "aqara_p100.event_adapter"
 local reporting_experiment = require "aqara_p100.reporting_experiment"
+local diagnostics = require "aqara_p100.diagnostics"
 
 local global_handlers = {}
 for _, cluster_id in ipairs(constants.CAPTURE_CLUSTERS) do
@@ -67,8 +68,8 @@ end
 
 local function start_reporting_experiment(driver, device, target)
   local runtime = lifecycle.get_state(device)
-  if runtime.diagnostics.last_application_event then
-    log.warn("Aqara P100 H34 is not applicable: a passive contact/action report was already observed")
+  if diagnostics.has_application_report(runtime.diagnostics, target) then
+    log.warn("Aqara P100 H34 is not applicable: native " .. target .. " report already observed")
     events.publish_configuration(device, runtime.engine, runtime.preference_issues, runtime.reporting_experiment)
     return
   end
@@ -108,7 +109,8 @@ return {
   NAME = "Aqara Multi-State Sensor P100",
   supported_capabilities = supported_capabilities,
   zigbee_handlers = {
-    global = global_handlers
+    global = global_handlers,
+    zdo = { [0x8021] = zigbee.handle_bind_response }
   },
   lifecycle_handlers = {
     init = lifecycle.init,

@@ -99,6 +99,9 @@ end
 function M.wake(s,now)
   local ok=cfg.wake(s.config,now); sync(s); return ok
 end
+function M.consume_wake(s,now)
+  local ok,reason=cfg.consume_wake(s.config,now); sync(s); return ok,reason
+end
 function M.next(s,now)
   local item,reason=cfg.next(s.config,now,mode.authorized_mode(s.mode))
   sync(s); return item,reason

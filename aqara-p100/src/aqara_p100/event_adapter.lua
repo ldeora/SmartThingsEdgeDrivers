@@ -228,18 +228,21 @@ local function configuration_summary(engine_state, preference_issues, reporting_
     rows[#rows + 1] = "Preference rejected: " .. tostring(issue.name)
       .. " (" .. tostring(issue.reason) .. ")"
   end
-  if reporting_state and reporting_state.status
-      and reporting_state.status ~= "not_started" then
-    local target = reporting_state.target or "unknown"
-    local row = "H34 " .. target .. ": " .. reporting_state.status
-    if type(reporting_state.response_status) == "number"
-        and math.tointeger(reporting_state.response_status) ~= nil then
-      row = row .. string.format(" (Configure Reporting ZCL status 0x%02X)",
-        reporting_state.response_status)
-    elseif reporting_state.last_error then
-      row = row .. " (" .. tostring(reporting_state.last_error) .. ")"
+  for _, target in ipairs({ "contact", "action" }) do
+    local result = reporting_state and (reporting_state.target == target
+        and reporting_state or reporting_state.results and reporting_state.results[target])
+    if result and result.status and result.status ~= "not_started" then
+      local row = "H34 " .. target .. ": " .. result.status
+      if type(result.response_status) == "number" then
+        row = row .. string.format(" (Configure Reporting ZCL status 0x%02X)", result.response_status)
+      elseif result.last_error then
+        row = row .. " (" .. tostring(result.last_error) .. ")"
+      end
+      if type(result.bind_status) == "number" then
+        row = row .. string.format("; Bind ZDO status 0x%02X", result.bind_status)
+      end
+      rows[#rows + 1] = row
     end
-    rows[#rows + 1] = row
   end
   if #rows == 0 then rows[1] = "No settings requested" end
   local value = table.concat(rows, "; ")
