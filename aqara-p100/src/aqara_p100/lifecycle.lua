@@ -4,6 +4,7 @@ local engine = require "aqara_p100.engine"
 local diagnostics = require "aqara_p100.diagnostics"
 local constants = require "aqara_p100.constants"
 local events = require "aqara_p100.event_adapter"
+local preferences = require "aqara_p100.preferences"
 local log = require "log"
 
 local M = {}
@@ -57,6 +58,7 @@ local function publish_current_profile(device, runtime)
   if not profile_is_current(device) then return false end
   events.initialize(device)
   events.publish_mode(device, runtime.engine)
+  events.publish_configuration(device, runtime.engine, constants.WRITE_SENDER_ENABLED)
   events.publish_diagnostics(device, runtime.diagnostics)
   return true
 end
@@ -135,11 +137,36 @@ function M.do_configure(driver, device)
   publish_current_profile(device, runtime)
 end
 
+local function apply_preference_changes(device, runtime, args)
+  local changes, issues = preferences.collect(device, args)
+  for _, issue in ipairs(issues) do
+    log.warn("Aqara P100 preference rejected for " .. issue.name .. ": " .. issue.reason)
+  end
+
+  local queued = {}
+  for _, change in ipairs(changes) do
+    local revision, reason = engine.request(runtime.engine, change.name, change.value)
+    if revision then
+      queued[#queued + 1] = change.name
+    elseif reason ~= "unchanged" then
+      log.warn("Aqara P100 preference not queued for " .. change.name .. ": " .. tostring(reason))
+    end
+  end
+
+  if #queued > 0 then
+    M.persist(device, runtime)
+    events.publish_mode(device, runtime.engine)
+    log.info("Aqara P100 explicit hardware setting intent queued: " .. table.concat(queued, ", "))
+  end
+  events.publish_configuration(device, runtime.engine, constants.WRITE_SENDER_ENABLED)
+end
+
 function M.info_changed(driver, device, event, args)
   local runtime = M.get_state(device)
   if profile_is_current(device) then
     M.ensure_profile(device, false)
     publish_current_profile(device, runtime)
+    apply_preference_changes(device, runtime, args)
   else
     M.ensure_profile(device, false, true)
   end
