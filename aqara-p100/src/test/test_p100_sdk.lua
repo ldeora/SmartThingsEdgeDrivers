@@ -617,7 +617,13 @@ test.register_coroutine_test(
     expect_schema_message(schema_configuration.observedMode("unknown", QUIET))
     expect_schema_message(schema_configuration.modeEvidence("unknown", QUIET))
     expect_schema_message(schema_configuration.modeConflict(false, QUIET))
-    test.mock_device.add_test_device(schema_device)
+    local registered_schema_device = test.mock_device.add_test_device(schema_device)
+    if type(registered_schema_device) == "table"
+        or type(registered_schema_device) == "userdata" then
+      schema_device = registered_schema_device
+    end
+    assert(type(schema_device.emit_event) == "function",
+      "SDK test device must be registered before emitting capability events")
     test.wait_for_events()
 
     -- All standard and custom D1 event values pass the real SDK capability
