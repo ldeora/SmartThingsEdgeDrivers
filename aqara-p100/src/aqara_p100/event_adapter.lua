@@ -255,6 +255,26 @@ local command_names = {
 }
 
 function M.publish_diagnostics(device, state)
+  local write = state.last_write
+  if write then
+    local status = string.format("%s attempt %s: %s; matching responses=%s; unmatched same-signature responses=%s",
+      tostring(write.name), tostring(write.attempt), tostring(write.status or write.result or "unknown"),
+      tostring(write.matching_response_count or 0),
+      tostring(write.unmatched_same_signature_count or 0))
+    emit_custom(device, C.DIAGNOSTICS, "lastWriteStatus", status, QUIET, true)
+  end
+
+  local response = state.last_response
+  if response then
+    local status = string.format("matched=%s; result=%s; ZCL status=%s; response sequence=%s; request sequence hint=%s; sequence hint match=%s",
+      tostring(response.matched == true), tostring(response.result or "unknown"),
+      response.zcl_status ~= nil and string.format("0x%02X", response.zcl_status) or "unknown",
+      tostring(response.response_sequence or "unknown"),
+      tostring(response.request_sequence_hint or "unknown"),
+      tostring(response.sequence_hint_match))
+    emit_custom(device, C.DIAGNOSTICS, "lastWriteResponse", status, QUIET, true)
+  end
+
   local record = state.last_record
   if record and record.command == constants.COMMAND.REPORT_ATTRIBUTES then
     local cluster = cluster_names[record.cluster] or "Unknown cluster"
