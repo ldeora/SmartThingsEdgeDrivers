@@ -312,7 +312,7 @@ function M.send_pending(device, runtime, now)
         diagnostics.observe_timeout(current.diagnostics, tx, callback_now,
           expired and "timeout" or "clock rollback")
         event_adapter.publish_configuration(
-          device, current.engine, constants.WRITE_SENDER_ENABLED)
+          device, current.engine)
         local saved, save_error = pcall(lifecycle.persist, device, current)
         if not saved then
           log.warn("Aqara P100 timeout persistence failed: " .. tostring(save_error))
@@ -345,7 +345,7 @@ function M.send_pending(device, runtime, now)
     engine.send_failed(runtime.engine, tx, now)
     diagnostics.observe_write(runtime.diagnostics, tx, now, "local send uncertain")
     event_adapter.publish_configuration(
-      device, runtime.engine, constants.WRITE_SENDER_ENABLED)
+      device, runtime.engine)
     local saved, save_error = pcall(lifecycle.persist, device, runtime)
     if not saved then
       log.warn("Aqara P100 local-send failure persistence failed: " .. tostring(save_error))
