@@ -1,10 +1,10 @@
 # Aqara Multi-State Sensor P100 — Edge Driver Technical Specification
 
-**Version:** 0.1.26 | **Date:** 2026-12-13 | **Status:** Steps A–E merged; O12/G3 closed by PR #337; G4a account registration/readback passed; consolidated read-only verification, private hub installation, alpha assembly, tester guide and sign-off remain. G4b real-device app verification is performed by the tester after distribution. H34 is default-off; H35 is the supervised first write in the tester session.
+**Version:** 0.1.27 | **Date:** 2026-12-13 | **Status:** Steps A–E merged; O12/G3 closed by PR #337; G4a/G5 passed for candidate `20c0ab2` (all twelve account resources verified; package assigned and installed); German tester guide and pre-handover corrections are under review; G4b real-device qualification remains with the tester. H34 is default-off; H35 is the supervised first physical write.
 
 **Target:** SmartThings Zigbee Edge (Lua); `lumi.vibration.agl002`
 
-**Scope:** Protocol, architecture, reuse, diagnostic driver, implementation and qualification. Step D1 provides the comprehensive profile and read-only event projection. Step D2 adds nine non-writing-by-default hardware preferences, explicit retry/status controls, visible write-response diagnostics and a bounded wake-aware sender. Account-level custom capability registration remains outstanding. The complete write path ships in the private alpha; H35 supervises its first physical use, and H34 is a separate default-off Step E contingency.
+**Scope:** Protocol, architecture, reuse, diagnostic driver, implementation and qualification. Step D1 provides the comprehensive profile and read-only event projection. Step D2 adds nine non-writing-by-default hardware preferences, explicit retry/status controls, visible write-response diagnostics and a bounded wake-aware sender. All six custom capability definitions and presentations are registered and read-back verified; candidate `20c0ab2` is packaged, assigned to the existing alpha channel and installed on a hub. This revision adds an alpha-only exact-model fingerprint alias and makes post-write mode recommissioning visible; it changes no capability schema or write protocol. H35 supervises the first physical setting write, and H34 remains a separate default-off Step E contingency.
 
 ## 1. Purpose and approved decisions
 
@@ -38,7 +38,7 @@ A source can qualify several markers. No feature is considered SmartThings-quali
 |---|---|
 | Product | Aqara Multi-State Sensor P100 |
 | Retail identifiers | DWZTCGQ11LM (Z2M); VB-S03E standalone / VB-S03D kit (regional packaging) |
-| Manufacturer string | `Aqara` |
+| Manufacturer string | `Aqara` in the S2 interview; the alpha also matches an exact `LUMI` alias pending H01 hardware evidence |
 | Zigbee model | `lumi.vibration.agl002` |
 | Manufacturer ID | `0x115F` (4447) |
 | Power | CR2450 battery; sleepy end device |
@@ -46,7 +46,7 @@ A source can qualify several markers. No feature is considered SmartThings-quali
 | Protocol | Zigbee or Matter over Thread; Bluetooth used for setup |
 | Sensing | Accelerometer, gyroscope, geomagnetic sensing; firmware-derived states |
 
-Evidence: [S1], [S2], [S3], [S8]. Retail variants are not grounds for adding fingerprints without an actual Zigbee interview. WP1 records the exact manufacturer string, including whether a `LUMI` variant exists; the precedent in FP300 does not prove a P100 alias. Add an exact alias only after a real matching model interview.
+Evidence: [S1], [S2], [S3], [S8]. The S2 interview reports `Aqara`. Alpha exception (0.1.27): the package also matches `LUMI/lumi.vibration.agl002` with the same exact model and profile, so a unit reporting `LUMI` can still select the private alpha. This defensive alias is not evidence that such units exist. Record the actual manufacturer string in H01 and remove the alias before public distribution if no `LUMI` unit is observed.
 
 Commissioning (U/H, S1): Switch to Zigbee in Aqara Home via Bluetooth if necessary; no Aqara hub is required for the protocol switch according to Z2M. Open SmartThings pairing and hold the physical sensor button for approximately five seconds until the LED blinks. Verify actual pairing instructions and LED behavior on our sample.
 
@@ -70,6 +70,11 @@ zigbeeManufacturer:
   - id: Aqara/lumi.vibration.agl002
     deviceLabel: Aqara Multi-State Sensor P100
     manufacturer: Aqara
+    model: lumi.vibration.agl002
+    deviceProfileName: aqara-p100-comprehensive
+  - id: LUMI/lumi.vibration.agl002  # alpha-only defensive alias (§2)
+    deviceLabel: Aqara Multi-State Sensor P100
+    manufacturer: LUMI
     model: lumi.vibration.agl002
     deviceProfileName: aqara-p100-comprehensive
 ```
@@ -193,26 +198,8 @@ All known sensor functions below use endpoint 1. Require matching endpoint, attr
 `0xFCC0/0x00F7` contains a sequence of internal tag, ZCL type and encoded value records. Do not confuse the internal tag IDs with top-level ZCL attributes. Example from [S2]:
 
 ```text
-aqara-p100/
-  config.yml
-  fingerprints.yml
-  profiles/                         # aqara-p100-comprehensive.yml
-  src/
-    init.lua
-    driver_template.lua
-    aqara_p100/
-      constants.lua
-      lifecycle.lua
-      zigbee.lua
-      diagnostics.lua
-      tlv.lua
-      telemetry.lua
-      events.lua
-      settings.lua
-      configuration.lua
-      mode.lua
-      engine.lua
-    test/
+05 21 09 00 0A 21 F8 F9 0C 20 0A 0D 23 15 00 00 00 13 20 00
+17 21 06 0B 18 20 64 1A 21 30 0B 1C 10 00 65 20 05
       test_p100_sdk.lua             # official SmartThings integration_test
   test/                             # pure Lua fixtures and regressions
     fixtures/
@@ -327,13 +314,14 @@ before projecting events. On `driverSwitched`, it requests
 setting `provisioning_state = "PROVISIONED"`. The same device identity and
 durable engine snapshot are preserved. The profile update is asynchronous;
 `infoChanged` rechecks the capability set and permits a retry if the prior
-profile remains. UI default values are not hardware evidence. The six custom
-capability definitions must be registered in the owning organization before
-the profile can be packaged; register only after final Step E schema and
-registration procedure review because the script deliberately does not
-overwrite. G4a verifies account definitions/presentations and private hub
-installation; G4b verifies actual app behavior on the tester's P100 after
-pairing. The maintainer has no device; no virtual device is required.
+profile remains. UI default values are not hardware evidence. All twelve account resources (six definitions and six presentations) were
+registered and read-back verified on 2026-12-13. The consolidated verification
+script is now read-only and cannot create, update or delete them. The
+`20c0ab2` candidate was packaged, assigned to the existing alpha channel and
+installed on a hub; this pre-handover revision requires a new package before
+mode-change qualification. G4a/G5 are complete for that candidate; G4b
+verifies actual app behavior on the tester's P100 after pairing. The
+maintainer has no P100; no virtual device is required.
 
 ### 8.1 Initial mode discovery and transitions (P)
 
@@ -473,42 +461,46 @@ aqara-p100/
       constants.lua
       lifecycle.lua
       zigbee.lua
-      event_adapter.lua  # guarded SmartThings capability projection
-      constants.lua
-      lifecycle.lua
-      zigbee.lua
-      diagnostics.lua
+      event_adapter.lua
+      events.lua
       tlv.lua
       telemetry.lua
-      events.lua
       settings.lua
+      preferences.lua
       configuration.lua
       mode.lua
       engine.lua
-  test/                         # pure Lua fixtures and regressions
-    fixtures/
-    test_fixtures.lua
-    test_protocol.lua
-    test_engine.lua
-    test_diagnostics.lua
-  src/test/
-    test_p100_sdk.lua            # official SmartThings integration_test framework
-  TECHNICAL_DOCUMENTATION.md  # this reviewed specification
-  TESTING.md                 # qualification plan and evidence
-  CODE_REVIEW.md             # review dispositions and gates
-  docs/
-    firmware-compatibility.md
-  capabilities/           # six proposed D1 custom capability definitions
-  presentations/          # corresponding English app presentations
-  scripts/register_capabilities.sh
-  test/test_events_adapter.lua
-  test/validate_profile.py
-  README.md
-  CHANGELOG.md
+      diagnostics.lua
+      mode_read.lua
+      reporting_experiment.lua
+      reset_experiment.lua
+      acceleration.lua
+    test/
+      test_p100_sdk.lua           # official APIv22 integration_test
+  test/
+    fixtures/zigbee.lua
+    support.lua
+    check.sh
+    test_*.lua
+    test_capability_readback.py
+    validate_profile.py
+  capabilities/                    # six registered version-1 definitions
+  presentations/                   # six version-1 app presentations
+  scripts/
+    register_capabilities.sh       # read-only account verification
+    compare_capabilities.py
+  TECHNICAL_DOCUMENTATION.md
+  DEVELOPMENT_PLAN.md
+  TESTING.md
+  TESTER_GUIDE_DE.md
+  CAPABILITIES.md
+  SDK_PROVENANCE.md
+  SOURCE_PROVENANCE.md
 ```
 
 The implementation uses one package identity (`aqara-p100`), the exact
-Aqara/lumi.vibration.agl002 fingerprint and explicit global handlers. PR #328
+`lumi.vibration.agl002` model fingerprint (Aqara plus the alpha-only LUMI
+alias in §2) and explicit global handlers. PR #328
 merged the official APIv22 SDK adapter and passive driver skeleton; PR #329
 merged sequence-independent response correlation and its durable 130-second
 response-signature guard. PR #330 begins Step D1: it adds
@@ -565,7 +557,7 @@ Record each case as PASS / FAIL / BLOCKED / NOT APPLICABLE with exact driver bui
 | H13 | Interval | 5,300 s encoded UInt32, invalid 4,301 rejected; measure polling/report effects separately |
 | H14 | Detection toggles | Each on/off, isolation, button wake requirement and persistence |
 | H15 | Read/write support | Per-attribute positive/negative response matrix, distinguish timeout from unsupported |
-| H16 | Sleepy delivery | Change while asleep, wake manually, verify bounded retry and acknowledgment/readback; measure distinct wake opportunities and button presses, fresh-write chaining and stop conditions; optional batch only if SDK/device qualified |
+| H16 | Sleepy delivery | Change while asleep, wake manually, verify bounded retry and acknowledgment/readback; measure distinct wake opportunities and button presses, no chaining after an acknowledgment (a later distinct wake is required) and stop conditions; optional batch only if SDK/device qualified |
 | H17 | Concurrent intent | Rapid changes, one outstanding write, sent snapshot/token, stale/ambiguous acknowledgments and duplicate response handling |
 | H18 | Mode round trip | Door/window → object → door/window; mode-specific settings, calibration, no invented state |
 | H19 | Profile migration | Same ID, common state and preferences, no accidental settings writes; Routine implications recorded |
@@ -591,7 +583,8 @@ Record each case as PASS / FAIL / BLOCKED / NOT APPLICABLE with exact driver bui
 - Full published TLV capture, zero percent, missing tags, unknown tag of known type, unknown type, malformed length, truncated value/header, conflicting duplicate tags, incorrect battery type, sentinel/null, 101%, signed and float type skipping, preservation of existing state.
 - Exact endpoint/manufacturer flag/ID/type and serialized payload for each setting including Boolean false and UInt32 300; reject invalid/unknown preference without send; no startup force-all writes.
 - Report vs read response for every action and static, repeated event state_change, unexpected cluster/endpoint/type/code, contact Boolean false handling (Lua numeric zero is truthy), unknown orientation/posture, mode gate.
-- Queue transitions for success, failure, timeout, unsupported read, supersession, delayed old response, differing/missing response sequence, repeated builder sequence, response-signature quarantine, retry exhaustion, restart and multiple devices; verify one outstanding write and distinct wake-opportunity budgets, sentinel rejection/cancellation and explicit unchanged-value retry; bounded fresh-write chaining only after matching success, no same-burst retry or mode dependency bypass; matching and unmatched response counters in the Diagnostics view; optional batch partial-failure fixtures if adopted; no implicit calibration replay; no readback polling of sticky attributes.
+- Queue transitions for success, failure, timeout, unsupported read, supersession, delayed old response, differing/missing response sequence, repeated builder sequence, response-signature quarantine, retry exhaustion, restart and multiple devices; verify one outstanding write and distinct wake-opportunity budgets, sentinel rejection/cancellation and explicit unchanged-value retry; no fresh-write chaining after an acknowledgment, no same-burst retry or mode dependency bypass; matching and unmatched response counters in the Diagnostics view; optional batch partial-failure fixtures if adopted; no implicit calibration replay; no readback polling of sticky attributes.
+- Mode projection must show `transition` after a mode write is acknowledged, fails or is cancelled after possible transmission; Configuration status must instruct physical recalibration followed by local mode confirmation. Conflicts must instruct local confirmation, and confirmation must clear the guidance without sending a Zigbee write.
 - H34 reporting experiment: default-off state, independent native-report evidence and per-target commands, endpoint-1 Bind and Configure Reporting with min=0/max=0x0000, response success/error/timeout and Bind status, shared wake consumption, guarded explicit recovery, stale-timeout isolation and no automatic restart/driverSwitched replay.
 - Global dispatch fixtures for Basic/Lumi/OnOff/DoorLock/AnalogInput reports and responses; unknown attribute and manufacturer metadata preserved where SDK permits; exact `FFF0` match and response serialization, truncated/wrong-prefix/read-response rejection and passive no-write invariant.
 - Profile migration simulation including failure, observed mode disagreement, comprehensive fallback and first qualifying live report, local declaration distinct from hardware intent, preference callback during migration and event emission only for supported capability; SDK-specific tests must exercise the actual profile API. Test diagnostics with missing timestamps, quiet periods, restart and distinct report classes.
@@ -708,3 +701,5 @@ Content snapshots rechecked on 2026-12-12 (full Git blob SHA, now fetched at the
 **0.1.25 — 2026-12-13:** Split G4 into pre-distribution maintainer account readback/private package-install qualification (G4a) and real-device app acceptance during the external tester session (G4b). No virtual device or synthetic screenshots. Reconcile the registration procedure with the final Step E contracts and require explicit JSON readback comparison; no capability schema or driver behavior changes.
 
 **0.1.26 — 2026-12-13:** Record live account registration/readback acceptance for all six definitions and six presentations, narrowly normalize the three observed presentation defaults, retire automatic creation after incomplete inventory/duplicate-create evidence, and require a consolidated read-only verification before private packaging. No capability schema, presentation input, runtime, hardware status or distribution authorization changes.
+
+**0.1.27 — 2026-12-13:** Add the alpha-only exact-model `LUMI` fingerprint alias (not evidence of a LUMI unit); expose settled mode transitions and conflicts with explicit recalibration/confirmation guidance and regression coverage for acknowledgment, terminal failure and cancellation; correct the telemetry capture, package tree, read-only registration description and no-chaining statements; record the completed G4a/G5 candidate and add the German tester handover guide. No capability schema, presentation, write-frame or automatic radio behavior changes. The new source still requires packaging before the tester's mode-change qualification.

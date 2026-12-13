@@ -23,7 +23,14 @@ FORBIDDEN = {"motionSensor", "threeAxis", "switch", "lock"}
 profile = yaml.safe_load((ROOT / "profiles" / f"{PROFILE_NAME}.yml").read_text())
 fingerprints = yaml.safe_load((ROOT / "fingerprints.yml").read_text())
 assert profile["name"] == PROFILE_NAME
-assert fingerprints["zigbeeManufacturer"][0]["deviceProfileName"] == PROFILE_NAME
+entries = fingerprints["zigbeeManufacturer"]
+assert {(entry["manufacturer"], entry["model"]) for entry in entries} == {
+    ("Aqara", "lumi.vibration.agl002"),
+    ("LUMI", "lumi.vibration.agl002"),
+}
+for entry in entries:
+    assert entry["id"] == f'{entry["manufacturer"]}/{entry["model"]}'
+    assert entry["deviceProfileName"] == PROFILE_NAME
 components = {component["id"]: component for component in profile["components"]}
 assert "main" in components
 capabilities = {

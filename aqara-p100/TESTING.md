@@ -2,15 +2,17 @@
 
 ## WP1a baseline and current test suites
 
-Current specification: v0.1.26 (Steps A–E merged; #337 closed O12/G3; G4a account registration/readback passed; consolidated verification and private hub package/install precede distribution; G4b real-device app verification is part of the tester session; H34 remains default-off, H23 live calibration blocked, and H35 is supervised during the tester session). Original v0.1.2
+Current specification: v0.1.27 (Steps A–E merged; #337 closed O12/G3; G4a/G5 passed for candidate `20c0ab2`: all twelve account resources verified, package assigned to `ARoedl SmartThings Edge Drivers` and installed on hub `bccf8932-54cb-41f3-b047-813733182069`; G6 guide updated in this PR; G4b real-device app verification remains with the tester; H34 remains default-off, H23 live calibration blocked, and H35 is supervised during the tester session). Original v0.1.2
 baseline merged in PR #324 (commit `e40d9664c7d13b6f298cd31373111bb563e789f1`);
 WP1a foundation merged in #325. The source tree contains the comprehensive
 driver/profile implementation. All six account-level custom capabilities and
-presentations have been registered and verified by the maintainer; rerun
-the consolidated read-only verifier before private packaging/installation.
-The private alpha includes the complete write path; physical response
-qualification is performed in the supervised H35 session, not as a pre-build
-gate.
+presentations were registered and verified by the maintainer; the consolidated
+read-only verifier passed at `f9a6a80`. Candidate `20c0ab2` was packaged,
+assigned to the existing enrolled tester channel and installed on the hub
+recorded above. The pre-handover corrections in this revision require a new
+package before mode-change qualification. The private alpha includes the
+complete write path; physical response qualification is performed in the
+supervised H35 session, not as a pre-build gate.
 
 From the repository root:
 
@@ -193,13 +195,30 @@ APIv22 SDK integration test also exercises the real retryPending dispatcher.
 These tests do not establish app preference rendering, account-level
 capability registration, or physical hardware behavior.
 
-For mode-dependent settings, the tester must use Configuration > Confirm
-existing operating mode to declare the mode the sensor is currently in.
+Immediately after pairing, the tester should open Configuration and use
+`Confirm existing operating mode (local only)` to declare the sensor's
+actual current mode. This is local commissioning evidence; it sends no
+Zigbee write. Without a declaration, the driver may infer mode from live
+reports, but a contrary frame can latch a conflict and suppress
+mode-dependent events. Orientation may not appear until declaration or the
+first qualifying action report.
+
 Door/window type and the five detection settings remain waiting until that
-local declaration exists. If the tester changes device mode through its
-preference, wait for the mode write to be acknowledged, then confirm the new
-operating mode again. This confirmation is local commissioning evidence only;
-it does not send another Zigbee write.
+local declaration exists. After any hardware mode-change request has settled
+(acknowledged, failed or cancelled after a possible send), mode-dependent
+events remain suppressed. The app must show `transition` and a Configuration
+status instruction: physically recalibrate in the new mode, then use
+`Confirm existing operating mode (local only)` for the actual current mode.
+If a mode write never receives a response, set `Change device operating mode`
+back to `Preserve (no write)`, then confirm the actual current mode. Do not
+blindly assume that an acknowledgment proves the active mode. Confirmation
+does not send another Zigbee write.
+
+The main contact tile intentionally remains empty in object mode. Battery
+percentage and voltage appear only after the first valid 00F7 telemetry
+report, so they may initially be blank. After a hub restart, a mode known
+only by live inference resets to `unknown` until the next qualifying report;
+this is expected and may appear in History.
 
 H34 is default-off. In Configuration, select the contact or action reporting
 experiment only when that target has no native reports; the other target's
@@ -301,6 +320,11 @@ network leave while armed, and leave the experiment disarmed for H33. If
 no exact passive request occurs, mark the intervention NOT APPLICABLE.
 There is no FCC0/00FC intervention.
 
+
+## G6 — Tester handover
+
+The concise German commissioning message is maintained in [TESTER_GUIDE_DE.md](TESTER_GUIDE_DE.md). It covers channel installation, Zigbee pairing, mandatory local mode confirmation, expected mode-specific/telemetry behavior, restart inference, firmware limitations and the recovery path after an unresolved mode write. The detailed H01–H35 acceptance procedure remains in this document; H33 is the final idle soak and H35 is the supervised first physical setting write. Do not ask the tester to change hardware preferences or run H32/H34/experimental controls solely to check presentation.
+
 ## G4 — account contracts and real-device app acceptance
 
 **G4a (maintainer, pre-distribution):** use the reviewed final Step E files
@@ -328,9 +352,9 @@ operation whose safety depends on a missing or ambiguous control. Diagnose
 presentation caching/version behavior separately if needed. No virtual device
 or simulated screenshot; G4b cannot block initial private distribution.
 
-The six custom capabilities must not be registered before the final Step E
-schemas and registration procedure are accepted; the registration script
-never overwrites existing definitions or presentations.
+All six custom capability definitions and presentations are already
+registered and verified. The historical registration script is now
+read-only; it never creates, updates or deletes account resources.
 
 The pinned APIv22 runtime's cluster_base builder returns a sendable ZCL
 message object exposing get_fields, get_length and pretty_print. Although the
@@ -472,10 +496,13 @@ duplicate suppression remain hardware qualification items.
 Only explicitly correlated fresh observations may be marked trusted by the
 adapter; a matching passive observation preserves existing verification,
 but cannot establish it. Basic firmware identification (application, stack and hardware version,
-date code and software build ID) is implemented in Step C diagnostics.
-No real device, hub timing or package testing has occurred in this Step C
-offline evidence. Subsequent account registration/readback passed separately
-as recorded in CAPABILITIES.md.
+date code and software build ID) is implemented in Step C diagnostics only
+for Basic attributes the sensor sends on its own; the driver never reads the
+Basic cluster. If these fields remain empty, record the sensor firmware from
+another source, for example Aqara Home before switching the sensor to Zigbee.
+No real device or hub timing has been exercised in this Step C offline evidence.
+Subsequent account registration/readback and package installation are recorded
+separately in this document and CAPABILITIES.md.
 
 The Step C diagnostic formatter redacts opaque TLV IEEE address and key
 records by **type** (0xF0/0xF1), not tag, and does not export raw enclosing

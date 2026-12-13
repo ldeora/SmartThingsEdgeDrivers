@@ -181,7 +181,8 @@ function M.publish_mode(device, engine_state, force_operating_mode)
   local evidence = state.source or "unknown"
   if state.conflict then
     evidence = "conflict"
-  elseif state.transition and not state.transition.resolved then
+  elseif state.transition then
+    -- A settled hardware mode request still requires explicit recommissioning.
     evidence = "transition"
   elseif evidence == "user-declared" then
     evidence = "userDeclared"
@@ -236,6 +237,13 @@ local function configuration_summary(engine_state, preference_issues, reporting_
       rows[#rows + 1] = string.format(
         "In-flight write: %s (attempt %s)", outstanding.name, outstanding.attempt)
     end
+  end
+  -- Mode-dependent events stay suppressed until explicit recommissioning.
+  local mode_state = snapshot.mode or {}
+  if mode_state.conflict then
+    rows[#rows + 1] = "Mode conflict: use Confirm operating mode to resume mode-dependent events"
+  elseif mode_state.transition and mode_state.transition.resolved then
+    rows[#rows + 1] = "Mode change settled: recalibrate, then use Confirm operating mode to resume mode-dependent events"
   end
   for _, issue in ipairs(preference_issues or {}) do
     rows[#rows + 1] = "Preference rejected: " .. tostring(issue.name)
