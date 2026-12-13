@@ -55,27 +55,6 @@
     {
       "label": "Observed device setting (0116)",
       "displayType": "state",
-      "list": {
-        "value": "observedMode.value",
-        "valueType": "string",
-        "alternatives": [
-          {
-            "key": "unknown",
-            "value": "unknown",
-            "type": "inactive"
-          },
-          {
-            "key": "doorWindow",
-            "value": "Door/window",
-            "type": "active"
-          },
-          {
-            "key": "object",
-            "value": "Object",
-            "type": "active"
-          }
-        ]
-      },
       "state": {
         "label": "{{observedMode.value}}",
         "alternatives": [
@@ -100,42 +79,6 @@
     {
       "label": "Mode evidence",
       "displayType": "state",
-      "list": {
-        "value": "modeEvidence.value",
-        "valueType": "string",
-        "alternatives": [
-          {
-            "key": "unknown",
-            "value": "unknown",
-            "type": "inactive"
-          },
-          {
-            "key": "userDeclared",
-            "value": "User confirmed",
-            "type": "active"
-          },
-          {
-            "key": "inferredLiveReport",
-            "value": "Inferred from live report",
-            "type": "active"
-          },
-          {
-            "key": "directObservation",
-            "value": "Direct setting observation",
-            "type": "active"
-          },
-          {
-            "key": "conflict",
-            "value": "Conflict",
-            "type": "active"
-          },
-          {
-            "key": "transition",
-            "value": "Transition pending",
-            "type": "active"
-          }
-        ]
-      },
       "state": {
         "label": "{{modeEvidence.value}}",
         "alternatives": [
