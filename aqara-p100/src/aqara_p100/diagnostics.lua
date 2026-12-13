@@ -164,6 +164,25 @@ function M.observe_response(state, response, status, tx)
   end
 end
 
+function M.observe_reporting_response(state, response, result, matched)
+  local status = response.global_status
+  local attribute
+  if type(response.records) == "table" and response.records[1] then
+    status = response.records[1].status
+    attribute = response.records[1].attribute
+  end
+  state.last_reporting_response = {
+    at = state.last_message and state.last_message.at,
+    endpoint = response.endpoint,
+    cluster = response.cluster,
+    attribute = attribute,
+    status = status,
+    result = result,
+    matched = matched == true,
+    sequence = response.sequence
+  }
+end
+
 function M.observe_firmware(state, attribute, dtype, value, status)
   if status ~= 0 then return false end
   local numeric = {

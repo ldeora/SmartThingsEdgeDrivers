@@ -266,6 +266,23 @@
         ]
       },
       "enumCommands": []
+    },
+    "lastReportingResponse": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "title": "Last reporting experiment response",
+            "type": "string",
+            "maxLength": 512
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "value"
+        ]
+      },
+      "enumCommands": []
     }
   },
   "commands": {}

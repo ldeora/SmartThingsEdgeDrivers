@@ -44,7 +44,7 @@ local PUBLISHED_ATTRIBUTES = {
     "configurationStatus"
   },
   [C.DIAGNOSTICS] = {
-    "lastWriteStatus", "lastWriteResponse",
+    "lastWriteStatus", "lastWriteResponse", "lastReportingResponse",
     "lastReport", "lastReportAt", "lastApplicationReportAt",
     "lastSensorEvent", "lastSensorEventAt", "telemetryStatus",
     "lastTelemetryReportAt", "applicationVersion", "stackVersion",
@@ -196,7 +196,7 @@ function M.republish_operating_mode(device, engine_state)
     mode_name(state.mode), nil, false)
 end
 
-local function configuration_summary(engine_state, preference_issues)
+local function configuration_summary(engine_state, preference_issues, reporting_state)
   local snapshot = engine.snapshot(engine_state)
   local rows = {}
   for _, name in ipairs(settings.order) do
@@ -228,15 +228,28 @@ local function configuration_summary(engine_state, preference_issues)
     rows[#rows + 1] = "Preference rejected: " .. tostring(issue.name)
       .. " (" .. tostring(issue.reason) .. ")"
   end
+  if reporting_state and reporting_state.status
+      and reporting_state.status ~= "not_started" then
+    local target = reporting_state.target or "unknown"
+    local row = "H34 " .. target .. ": " .. reporting_state.status
+    if type(reporting_state.response_status) == "number"
+        and math.tointeger(reporting_state.response_status) ~= nil then
+      row = row .. string.format(" (Configure Reporting ZCL status 0x%02X)",
+        reporting_state.response_status)
+    elseif reporting_state.last_error then
+      row = row .. " (" .. tostring(reporting_state.last_error) .. ")"
+    end
+    rows[#rows + 1] = row
+  end
   if #rows == 0 then rows[1] = "No settings requested" end
   local value = table.concat(rows, "; ")
   if #value > 512 then value = value:sub(1, 509) .. "..." end
   return value
 end
 
-function M.publish_configuration(device, engine_state, preference_issues)
+function M.publish_configuration(device, engine_state, preference_issues, reporting_state)
   return emit_custom(device, C.CONFIGURATION, "configurationStatus",
-    configuration_summary(engine_state, preference_issues), QUIET, true)
+    configuration_summary(engine_state, preference_issues, reporting_state), QUIET, true)
 end
 
 local function timestamp(value)
@@ -282,6 +295,23 @@ function M.publish_diagnostics(device, state)
       tostring(response.request_sequence_hint or "unknown"),
       tostring(response.sequence_hint_match))
     emit_custom(device, C.DIAGNOSTICS, "lastWriteResponse", status, QUIET, true)
+  end
+
+  local reporting_response = state.last_reporting_response
+  if reporting_response then
+    local status = type(reporting_response.status) == "number"
+        and math.tointeger(reporting_response.status) ~= nil
+        and string.format("0x%02X", reporting_response.status)
+        or tostring(reporting_response.status or "unknown")
+    local rendered = string.format(
+      "matched=%s; result=%s; ZCL status=%s; cluster=0x%04X; attribute=%s; sequence=%s",
+      tostring(reporting_response.matched == true),
+      tostring(reporting_response.result or "unknown"),
+      status,
+      reporting_response.cluster or 0,
+      reporting_response.attribute and string.format("0x%04X", reporting_response.attribute) or "unknown",
+      tostring(reporting_response.sequence or "unknown"))
+    emit_custom(device, C.DIAGNOSTICS, "lastReportingResponse", rendered, QUIET, true)
   end
 
   local record = state.last_record
