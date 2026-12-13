@@ -442,9 +442,23 @@ function M.handle_global(driver, device, zb_rx, expected_command)
     diagnostics.observe_message(runtime.diagnostics, meta, now, 0)
     local response, reason = M.normalize_reporting_response(zb_rx)
     if response then
-      local _, status = reporting_experiment.response(
-        runtime.reporting_experiment, response, now)
-      local matched = status == "acknowledged" or status == "failed"
+      local pairing_match, target, pairing_status, pairing_result =
+        join_reporting.match_reporting_response(runtime.join_reporting, response, now)
+      local status, matched
+      if pairing_match then
+        status = "pairing_" .. tostring(pairing_result)
+        matched = true
+        diagnostics.observe_join_reporting(runtime.diagnostics, target,
+          "configure", pairing_result, now, pairing_status)
+        log.info(string.format(
+          "Aqara P100 pairing Configure Reporting response: target=%s status=0x%02X",
+          target, pairing_status))
+      else
+        local _, h34_status = reporting_experiment.response(
+          runtime.reporting_experiment, response, now)
+        status = h34_status
+        matched = status == "acknowledged" or status == "failed"
+      end
       diagnostics.observe_reporting_response(
         runtime.diagnostics, response, status, matched)
     else
