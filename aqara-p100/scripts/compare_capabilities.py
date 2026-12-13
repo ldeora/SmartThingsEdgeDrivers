@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Compare reviewed P100 account contracts to SmartThings CLI JSON readback."""
+import copy
 import difflib
 import json
 import sys
@@ -30,32 +31,6 @@ def load(path):
     return value
 
 
-def inventory_state(identity, rows):
-    """Classify a successful, namespace-scoped CLI inventory; reject ambiguity."""
-    if identity not in {f"{NS}.{name}" for name in NAMES}:
-        raise ValueError("unexpected capability ID")
-    if not isinstance(rows, list):
-        raise ValueError("expected namespace inventory JSON array")
-    seen = set()
-    for row in rows:
-        if not isinstance(row, dict):
-            raise ValueError("invalid namespace inventory entry")
-        name, version = row.get("id"), row.get("version")
-        if (not isinstance(name, str) or not name.startswith(NS + ".")
-                or not name[len(NS) + 1:] or row.get("namespace") != NS
-                or type(version) is not int or version < 1):
-            raise ValueError("invalid namespace inventory identity/version")
-        key = (name, version)
-        if key in seen:
-            raise ValueError("duplicate namespace inventory identity/version")
-        seen.add(key)
-    if (identity, 1) in seen:
-        return "present"
-    if any(name == identity for name, _ in seen):
-        raise ValueError(f"{identity}: existing ID has no version 1; refusing create")
-    return "absent"
-
-
 def preflight(root):
     root = Path(root)
     for folder in ("capabilities", "presentations"):
@@ -84,6 +59,53 @@ def mismatch(identity, kind, key, expected, actual):
     raise ValueError(f"{identity}: {kind} differs at {key}\n" + "\n".join(diff))
 
 
+def normalized_presentation(identity, expected, actual):
+    """Undo only the three service defaults observed in all six live readbacks."""
+    result = copy.deepcopy(actual)
+    dashboard = result.get("dashboard")
+    reviewed = expected.get("dashboard")
+    if (isinstance(dashboard, dict) and isinstance(reviewed, dict)
+            and reviewed.get("basicPlus") == [] and "panelItems" not in reviewed
+            and dashboard.get("panelItems") == [] and "basicPlus" not in dashboard):
+        dashboard["basicPlus"] = dashboard.pop("panelItems")
+
+    def pairs(before, after):
+        # Do not normalize missing/extra/reordered content away.
+        if isinstance(before, list) and isinstance(after, list) and len(before) == len(after):
+            return ((a, b) for a, b in zip(before, after)
+                    if isinstance(a, dict) and isinstance(b, dict))
+        return ()
+
+    old_auto, new_auto = expected.get("automation"), result.get("automation")
+    if isinstance(old_auto, dict) and isinstance(new_auto, dict):
+        for old, new in pairs(old_auto.get("conditions"), new_auto.get("conditions")):
+            if old.get("displayType") == new.get("displayType") == "list":
+                before, after = old.get("list"), new.get("list")
+                if (isinstance(before, dict) and isinstance(after, dict)
+                        and "multiSelectable" not in before
+                        and after.get("multiSelectable") is False):
+                    del after["multiSelectable"]
+
+    if identity == f"{NS}.aqaraP100Configuration":
+        for old, new in pairs(expected.get("detailView"), result.get("detailView")):
+            if old.get("displayType") != "list" or new.get("displayType") != "list":
+                continue
+            before, after = old.get("list"), new.get("list")
+            if not isinstance(before, dict) or not isinstance(after, dict):
+                continue
+            before, after = before.get("command"), after.get("command")
+            if (not isinstance(before, dict) or not isinstance(after, dict)
+                    or before.get("name") != "confirmOperatingMode"
+                    or after.get("name") != "confirmOperatingMode"):
+                continue
+            for old_alt, new_alt in pairs(before.get("alternatives"), after.get("alternatives")):
+                if (old_alt.get("key") in ("doorWindow", "object")
+                        and new_alt.get("key") == old_alt["key"]
+                        and "type" not in old_alt and new_alt.get("type") == "active"):
+                    del new_alt["type"]
+    return result
+
+
 def compare(kind, identity, expected, actual):
     if identity not in {f"{NS}.{name}" for name in NAMES}:
         raise ValueError("unexpected capability ID")
@@ -106,12 +128,13 @@ def compare(kind, identity, expected, actual):
     unexpected = set(actual) - set(expected) - metadata
     if unexpected:
         raise ValueError(f"{identity}: unexpected top-level keys: {sorted(unexpected)}")
+    normalized = normalized_presentation(identity, expected, actual) if kind == "presentation" else actual
     for key, value in expected.items():
         # SmartThings adds sensitive:false to each command of the registered
         # Configuration definition (live readback, 2026-12-13). Ignore only
         # this observed default on an existing, reviewed command when the
         # local command does not specify sensitivity. Never alter either input.
-        candidate = actual.get(key)
+        candidate = normalized.get(key)
         if (kind == "definition" and key == "commands"
                 and isinstance(value, dict) and isinstance(candidate, dict)):
             candidate = dict(candidate)
@@ -132,9 +155,6 @@ def main(args):
     try:
         if len(args) == 2 and args[0] == "--preflight":
             preflight(args[1])
-            return 0
-        if len(args) == 3 and args[0] == "--inventory":
-            print(inventory_state(args[1], load_json(args[2])))
             return 0
         if len(args) != 4:
             raise ValueError("usage: compare_capabilities.py KIND ID EXPECTED ACTUAL")

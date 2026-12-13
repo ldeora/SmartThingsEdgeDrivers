@@ -161,9 +161,9 @@ assert {"armResetExperiment", "cancelResetExperiment"} <= h34_commands
 assert configuration_presentation["automation"]["actions"] == []
 
 registration_script = (ROOT / "scripts" / "register_capabilities.sh").read_text()
-assert "--namespace \"$NS\"" in registration_script
+assert "--capability-version 1 -j" in registration_script
 assert "SMARTTHINGS_ORGANIZATION_ID" not in registration_script
-assert "capabilities:presentation:update" not in registration_script
-assert "capabilities:update" not in registration_script
+for mutation in (":create", ":update", ":delete", "capabilities:namespaces:create"):
+    assert mutation not in registration_script, mutation
 
-print("Aqara P100 profile, custom capability definitions and safe registration script validated")
+print("Aqara P100 profile, custom capability definitions and read-only verification script validated")

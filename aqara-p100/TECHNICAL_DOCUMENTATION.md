@@ -1,6 +1,6 @@
 # Aqara Multi-State Sensor P100 — Edge Driver Technical Specification
 
-**Version:** 0.1.25 | **Date:** 2026-12-13 | **Status:** Steps A–E merged; O12/G3 closed by PR #337; G4a account registration/readback and private hub installation, alpha assembly, tester guide and sign-off remain. G4b real-device app verification is performed by the tester after distribution. H34 is default-off; H35 is the supervised first write in the tester session.
+**Version:** 0.1.26 | **Date:** 2026-12-13 | **Status:** Steps A–E merged; O12/G3 closed by PR #337; G4a account registration/readback passed; consolidated read-only verification, private hub installation, alpha assembly, tester guide and sign-off remain. G4b real-device app verification is performed by the tester after distribution. H34 is default-off; H35 is the supervised first write in the tester session.
 
 **Target:** SmartThings Zigbee Edge (Lua); `lumi.vibration.agl002`
 
@@ -283,7 +283,9 @@ PR #330 proposes six custom capability IDs under the existing account namespace
 targets the existing `oceancircle09600` namespace, verifies it is available
 to the current CLI account, and deliberately leaves existing resources
 unchanged. No organization ID is required. Registration is an account-level
-operation and has not been performed by CI.
+operation and has not been performed by CI. The maintainer registered and
+verified all twelve resources on 2026-12-13 (CAPABILITIES.md); the historical
+registration script is now strictly read-only.
 Inspect any pre-existing ID and its consumers before deciding whether it may
 be reused or updated. Standard capability mappings below use the pinned
 APIv22 SDK constructors; the actual SmartThings app presentation still needs
@@ -704,3 +706,5 @@ Content snapshots rechecked on 2026-12-12 (full Git blob SHA, now fetched at the
 **0.1.24 — 2026-12-13:** Record independent acceptance of the O12/G3 implementation provenance audit in [SOURCE_PROVENANCE.md](SOURCE_PROVENANCE.md) and close O12 on merge of #337. Track final Step E schema reconciliation as the first G4 task, and the maintainer's own-code license decision before public distribution. No hardware status, runtime behavior, schema, delivery gate or release authorization changes.
 
 **0.1.25 — 2026-12-13:** Split G4 into pre-distribution maintainer account readback/private package-install qualification (G4a) and real-device app acceptance during the external tester session (G4b). No virtual device or synthetic screenshots. Reconcile the registration procedure with the final Step E contracts and require explicit JSON readback comparison; no capability schema or driver behavior changes.
+
+**0.1.26 — 2026-12-13:** Record live account registration/readback acceptance for all six definitions and six presentations, narrowly normalize the three observed presentation defaults, retire automatic creation after incomplete inventory/duplicate-create evidence, and require a consolidated read-only verification before private packaging. No capability schema, presentation input, runtime, hardware status or distribution authorization changes.

@@ -379,10 +379,11 @@ offline only and H23 live transmission remains blocked. Steps A–E are merged.
 The independent reviewer accepted [SOURCE_PROVENANCE.md](SOURCE_PROVENANCE.md)
 as the O12/G3 record in #337; G3 is complete. Unused research leads
 remain hypotheses and need reassessment only if they enter implementation scope.
-All SmartThings hardware cases are presently untested. G4a is next: review the
-registration procedure, register and compare the six capability definitions
-and presentations, then package/install privately as part of candidate assembly
-(G5). Prepare the tester guide/checklist (G6) before distribution; green
+All SmartThings hardware cases are presently untested. The account portion
+of G4a passed on 2026-12-13: six definitions and six presentations registered
+and compared (see [CAPABILITIES.md](CAPABILITIES.md)). After the consolidated
+read-only verifier is reviewed and rerun, package/install privately as part
+of candidate assembly (G5). Prepare the tester guide/checklist (G6) before distribution; green
 candidate CI (G2) and maintainer sign-off (G7) remain required. G4b begins
 with the real P100 at the tester's session; no virtual device or maintainer
 screenshots are prerequisites.
