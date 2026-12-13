@@ -2,11 +2,12 @@
 
 ## WP1a baseline and current test suites
 
-Current specification: v0.1.25 (Steps A–E merged; #337 closed O12/G3; G4a account registration/readback and private hub package/install precede distribution; G4b real-device app verification is part of the tester session; H34 remains default-off, H23 live calibration blocked, and H35 is supervised during the tester session). Original v0.1.2
+Current specification: v0.1.26 (Steps A–E merged; #337 closed O12/G3; G4a account registration/readback passed; consolidated verification and private hub package/install precede distribution; G4b real-device app verification is part of the tester session; H34 remains default-off, H23 live calibration blocked, and H35 is supervised during the tester session). Original v0.1.2
 baseline merged in PR #324 (commit `e40d9664c7d13b6f298cd31373111bb563e789f1`);
 WP1a foundation merged in #325. The source tree contains the comprehensive
-driver/profile implementation. Packaging and installation remain blocked
-until all six account-level custom capabilities are registered and verified.
+driver/profile implementation. All six account-level custom capabilities and
+presentations have been registered and verified by the maintainer; rerun
+the consolidated read-only verifier before private packaging/installation.
 The private alpha includes the complete write path; physical response
 qualification is performed in the supervised H35 session, not as a pre-build
 gate.
@@ -303,9 +304,10 @@ There is no FCC0/00FC intervention.
 ## G4 — account contracts and real-device app acceptance
 
 **G4a (maintainer, pre-distribution):** use the reviewed final Step E files
-and [CAPABILITIES.md](CAPABILITIES.md). Register only missing resources; read
-back all six definitions and presentations and compare them against the local
-JSON. Record the candidate commit, CLI version, successful comparison and
+and [CAPABILITIES.md](CAPABILITIES.md). All twelve account resources passed
+live registration/readback on 2026-12-13. Rerun the read-only verifier against
+all six definitions and presentations before packaging. No automatic creation
+is permitted. Record the candidate commit, CLI version, successful comparison and
 private package/assignment/install result on the maintainer hub. No real
 P100, app screenshot or virtual device is required. Packaging is an additional
 platform check, not a substitute for explicit schema comparison.
@@ -471,8 +473,9 @@ Only explicitly correlated fresh observations may be marked trusted by the
 adapter; a matching passive observation preserves existing verification,
 but cannot establish it. Basic firmware identification (application, stack and hardware version,
 date code and software build ID) is implemented in Step C diagnostics.
-No real device, hub timing, custom capability registration or package testing
-has occurred here.
+No real device, hub timing or package testing has occurred in this Step C
+offline evidence. Subsequent account registration/readback passed separately
+as recorded in CAPABILITIES.md.
 
 The Step C diagnostic formatter redacts opaque TLV IEEE address and key
 records by **type** (0xF0/0xF1), not tag, and does not export raw enclosing

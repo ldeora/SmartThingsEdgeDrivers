@@ -13,88 +13,100 @@ Configuration commands. Do not register an intermediate D1/D2 schema or
 modify an existing account resource automatically. The six IDs and version 1
 remain unchanged. Use the reviewed commit from this PR after merge.
 
-On the maintainer's Linux host, from the repository root:
+### Live account acceptance — 2026-12-13
+
+All six version-1 definitions and all six presentations in
+`oceancircle09600` were created and independently read back by the maintainer
+using SmartThings CLI 1.10.2 on hydra. The reviewed contracts at main
+`e5de53b` were unchanged throughout. No account update or delete was used.
+
+| Capability suffix (aqaraP100…) | Definition | Presentation |
+| --- | --- | --- |
+| Action | PASS | PASS |
+| AdvancedMeasurements | PASS | PASS |
+| Configuration | PASS | PASS |
+| Diagnostics | PASS | PASS |
+| Orientation | PASS | PASS |
+| Posture | PASS | PASS |
+
+The account phase of G4a is complete based on the maintainer's terminal
+evidence. The consolidated verifier still needs a fresh read-only run on the
+merged correction before candidate packaging; private channel assignment
+and hub installation remain outstanding. G4b and all physical hardware
+cases remain pending. No P100 was used for this account work.
+
+Observed behavior (not a general API guarantee):
+
+- The version flag is `--capability-version 1`, not a positional argument.
+- A successful namespace inventory initially contained 52 existing IDs.
+  After #340, it omitted the already created and verified AdvancedMeasurements
+  ID. An unnecessary duplicate create was rejected with HTTP 422,
+  ConstraintViolationError / ConflictError; direct GET then verified the
+  existing resource. Namespace inventory absence is not evidence of absence.
+- Missing definition GETs returned HTTP 403 with an empty body. Orientation
+  and Posture also returned that response immediately after successful creation;
+  subsequent read-only retries succeeded (Posture on the second attempt of a
+  five-attempt, 15-second-spaced readback loop). A failed GET never establishes
+  that an ID is absent.
+- Missing presentation GETs returned HTTP 403 with application code
+  `4040000` and the explicit missing-presentation message naming the exact
+  ID and version 1. This was observed for each presentation before creation.
+  A bare HTTP 403 is not equivalent to this response.
+- #339/#340 enabled definition readback; remaining resources were completed
+  individually with the maintainer's controlled create/readback commands.
+  Each accepted create was treated as durable evidence; no blind retries.
+
+### Repeatable read-only verification
+
+From the repository root on the maintainer's Linux host:
 
 ```sh
 smartthings --version
-smartthings capabilities:namespaces
-./aqara-p100/scripts/register_capabilities.sh
 ./aqara-p100/scripts/register_capabilities.sh --verify-only
 ```
 
-The script uses the maintainer's SmartThings CLI 1.10.2 syntax,
-`--capability-version 1` for definition/presentation reads and presentation
-creation, Python 3 and the fixed namespace `oceancircle09600`. On 2026-12-13,
-the maintainer confirmed the syntax via CLI help, observed HTTP 403 on a
-direct GET of the unregistered P100 Action capability, and successfully
-listed 52 existing capabilities using `smartthings capabilities --namespace
-oceancircle09600 -j`; no P100 ID was listed at that initial preflight.
-After #339 merged (1c9573a), registration created and strictly verified
-Action and AdvancedMeasurements, then created Configuration and stopped
-on a command readback difference: SmartThings added `sensitive: false`
-to each of its seven commands. No further creates were attempted. The
-existing three definitions must be reused on the next run.
+The historical script name and no-argument invocation are retained, but
+both invocations are now **always read-only**. Automatic creation has been
+retired because all twelve resources exist and namespace/read errors are
+not reliable evidence of absence. The script preflights the reviewed files,
+checks namespace access and reads every exact ID/version directly. It
+does not query the namespace inventory or contain any create, update or
+delete path. A lookup failure or contract difference stops verification.
+Rerunning is safe: it can only read. Do not use an older revision of the
+registration script against this account.
 
-Before each definition, the script reads and validates the namespace
-inventory JSON array. Only an absent ID in a successful inventory allows a
-create; an existing ID without version 1 is an error. A failed/malformed
-inventory, duplicate entries or wrong namespace stop registration. An
-existing definition must be read back successfully; no GET failure permits
-definition creation. The presentation inventory is not exposed by this
-definition list, so presentation creation still requires an explicit HTTP
-404 from its own GET, recognizing both CLI diagnostic formats. A 403 never
-authorizes presentation creation. All creates are followed by strict
-readback; a failure stops further creates. Verify-only never creates and
-stops at the first absent resource. Run registration first on a fresh
-account. Existing resources are never overwritten, deleted or silently
-accepted when their contracts differ.
+Readback preserves ID, version, name, attributes, command arguments, array
+order and every authored presentation value. Definition metadata `status`
+may be present, `namespace` must match the owning namespace if present,
+and `ephemeral` must be absent or literal Boolean false. For reviewed
+commands omitting sensitivity, the observed literal `sensitive: false`
+default is accepted; explicitly authored sensitivity remains strict.
 
-Readback compares the complete attributes and commands (including argument
-schemas), name, ID, version and all authored presentation sections. Object
-key order is irrelevant; array order and nested values are preserved.
-Definition-level service metadata `status` may be present; `namespace`
-may be present only with the exact owning namespace. `ephemeral`
-may be absent or the literal JSON Boolean `false`, matching the checked-in
-package definitions. True, numeric zero, null and other values are rejected.
-The observed command-level `sensitive: false` service default is accepted
-only for a reviewed definition command that does not specify sensitivity.
-An explicit reviewed sensitivity must match exactly; true, numeric zero,
-null, strings and other values are not normalized. Unknown commands,
-other command fields, arguments and all presentation fields remain
-strictly compared. No metadata exceptions apply to presentations. If the service normalizes
-a contract in an unanticipated way, stop and inspect the bounded unified
-diff (reviewed versus readback JSON, up to 80 diff lines per differing field)
-rather than weakening the check or updating the resource blindly. Unknown
-top-level keys are reported by name. A partial create can be resumed
-using the same reviewed inputs; already matching resources are left alone.
-Record the successful readback and the reviewed commit. Do not share CLI
-tokens or raw authentication diagnostics.
+All six live presentations matched after accounting for these three
+service normalizations:
 
-### If the first registration run stops
+- Empty dashboard `basicPlus: []` returned as `panelItems: []` (all six).
+  Nonempty arrays and simultaneous presence of both keys are not normalized.
+- Omitted `multiSelectable` returned as literal false on automation
+  condition lists (Action, Configuration, Orientation, Posture).
+- Omitted alternative `type` returned as "active" on the two reviewed
+  Configuration detail-view `confirmOperatingMode` command alternatives
+  (doorWindow, object), not on state alternatives or arbitrary commands.
 
-- **Presentation lookup returns HTTP 403:** stop and retain the sanitized
-  terminal output (no tokens or raw authentication diagnostics). All six
-  definitions will already have been compared successfully if the script
-  reaches the presentation phase. A partially registered account is safe
-  to leave in that state; decide how to proceed with the maintainer and
-  reviewer before any manual create. Never interpret 403 as absence.
-- **Readback fails immediately after a successful create:** the service may
-  need a short time to make the new resource visible. Wait briefly, then
-  rerun the same reviewed registration command. Once a newly created
-  definition appears in the namespace inventory, the script reads back and
-  compares it without creating it again. A visible presentation is likewise
-  read back and compared. If visibility is still uncertain, stop and inspect
-  the account rather than repeatedly attempting creation. Do not delete or
-  overwrite a resource to recover.
-- **Contract comparison fails:** retain the printed diff for review before
-  changing any comparison rule or registered resource.
+These exceptions are path- and value-specific, apply only to omitted
+defaults (or the empty-array rename), preserve explicit authored values
+and do not modify either input. All other differences, including additional
+commands or alternatives, changed labels and argument schemas, remain
+errors with a bounded JSON diff (up to 80 diff lines per differing field).
+If verification fails, retain sanitized output and resolve the discrepancy
+before packaging. Do not share CLI tokens or raw authentication diagnostics.
 
-The definition absence check assumes the CLI returns the complete namespace
-inventory. The observed list contained 52 entries, with none of the six
-P100 IDs. If a future list omits an existing ID, the create-only API request
-should fail on the existing ID and the script stops; it does not fall back
-to updating or deleting anything. Do not run registration concurrently
-against the same IDs.
+Any exceptional future registration or account recovery requires an
+explicit maintainer decision and separate review of the individual ID,
+ownership, prior create evidence and reviewed contract. Never infer absence
+from a failed lookup or incomplete list. No automatic recreation, update
+or deletion; after an accepted create, retry only readback. Do not run
+concurrent registrations. The existing twelve resources need no creation.
 
 After successful comparison, package the exact reviewed candidate, assign
 it only to the intended private P100 channel and install on the maintainer's
