@@ -39,7 +39,7 @@ A complete implementation is a goal, not a claim that the sensor or SDK is bug-f
 | Nine configuration settings | Non-writing sentinels, explicit intent, mode first, bounded wake-aware single transaction, ack distinct from observed state; no default apply |
 | Reset prevention | Default-disarmed explicit H32 arm/cancel; requires prior exact passive FFF0 evidence and maintainer approval for hardware intervention. One reply on a fresh matching report within 120 s; observed cadence aids supervised arming, unsent expiry permits immediate explicit re-arm. Separate response diagnostics distinguish generic Default Response success from write acknowledgment; shared budget and durable guard. No unconditional writes or 00FC intervention |
 | Advanced tilt and duration | Implement candidate typed mappings from pinned external converter; show as provisional, only emit actual valid reports, no fake defaults; test units/reference frame |
-| Remote calibration | Implement only if explicit one-shot command and bounded delivery can be demonstrated; otherwise physical calibration remains available, experimental write disabled pending evidence |
+| Calibration | Physical button calibration with read-only in-app guidance. S4 remote 0270 candidate tested offline only; live sender excluded by the existing bounded-delivery gate (H23 BLOCKED), not an unfinished alpha command |
 | Functional health and firmware | Log general traffic, 00F7 and genuine application events separately; no inactivity alarm; Basic firmware metadata when observed |
 | Refresh/Identify | Explicit, expiring diagnostic read of FCC0/0116 only, using the shared wake/transaction budget; direct contrary mode evidence blocks mode-dependent settings until explicit confirmation. Read support unqualified. No polling, sticky action reads or Identify in the current increment |
 | Profile migration | Use the comprehensive profile for both modes; D1 migrates an existing device to it on driverSwitched. Defer mode-specific profile switching unless platform migration and Routine continuity are qualified |
@@ -73,10 +73,12 @@ or corroborated active mode for those writes.
 
 ### Tester controls and diagnostics
 
-Keep experimental reset replies, remote calibration availability, acceleration
-pairing and verbose diagnostics individually disabled by default. Enabling an
-experiment is not a calibration command: calibration still requires a separate
-explicit, short-lived one-shot action and safe delivery. Reset replies require
+Keep experimental reset replies, acceleration pairing and verbose diagnostics
+individually disabled by default. Calibration remains physical only; the
+remote candidate is excluded from the runtime because bounded downstream
+delivery has not been demonstrated. A future remote command requires a
+separate reviewed, explicit short-lived action and proof of safe execution.
+Reset replies require
 prior maintainer approval, the exact upstream request and bounded behavior.
 No experimental switch authorizes unrelated writes. Acceleration is provisional
 and must never invent a state; if unsafe or unreliable, leave it disabled.
@@ -301,8 +303,9 @@ The tester build is released only when all of these hold:
 | G7 | Maintainer sign-off after G1–G6 |
 
 Startup stays non-writing in every build, and every experiment stays
-individually disabled by default (reset reply, remote calibration,
-acceleration, verbose diagnostics, H34).
+individually disabled by default (reset reply, acceleration, verbose
+diagnostics, H34). Remote calibration has no live control or intent in this
+alpha; the in-app physical instructions are read-only.
 
 ## One external alpha session
 
@@ -361,10 +364,12 @@ increment adds one explicit read of FCC0/0116 at an eligible wake and a
 default-off verbose metadata preference (PR #333). The acceleration
 increment implements a default-off movement/static-true native pairing
 with stale-state diagnostics and no hardware writes. H09/H25 still qualify
-its physical behavior. Step E implements the default-disarmed H32 reset intervention; only a supervised one-shot after passive matching evidence and approval is permitted. Remote calibration, O12, tester
-guide and candidate assembly remain separate work; none is silently promoted
-or claimed as hardware-qualified.
+its physical behavior. Step E implements the default-disarmed H32 reset intervention; only a supervised one-shot after passive matching evidence and approval is permitted. The calibration scope is closed for the first alpha under the
+existing delivery gate: physical guidance is included, remote frame tested
+offline only and H23 live transmission remains blocked. O12, capability
+registration/app verification, tester guide and candidate assembly remain
+separate work; none is silently promoted or claimed as hardware-qualified.
 Remaining implementation-relevant external sources must be assessed before
 alpha distribution. All SmartThings hardware cases are presently untested.
-The private alpha remains blocked on independent reviews, remaining Step E decisions,
+The private alpha remains blocked on independent reviews, reviewed Step E completion,
 O12, capability registration/app verification and maintainer sign-off.

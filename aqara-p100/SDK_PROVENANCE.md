@@ -37,3 +37,17 @@ for SDK behavior; documentation/API discrepancies are recorded rather than
 silently assumed away.
 
 No SmartThings hub or P100 hardware is exercised by these offline tests.
+
+## H23 calibration delivery gate
+
+The public [Zigbee device send reference](https://developer.smartthings.com/docs/edge-device-drivers/zigbee/device.html)
+and [message reference](https://developer.smartthings.com/docs/edge-device-drivers/zigbee/messages.html)
+were checked on 2026-12-13. They document sending a Zigbee message and its
+transmit options, not a per-command expiry/cancellation guarantee covering
+hub and parent-router buffering. The APIv22 integration suite constructs the
+S4 calibration candidate in a test only, checks typed fields and length,
+and emits bounded source-interface evidence from the hash-verified SDK
+artifact. It deliberately does not send the candidate. A Lua timer cannot
+prove or enforce over-the-air delivery expiry. H23 live execution remains
+blocked until such a guarantee is demonstrated; physical calibration is
+supported and the runtime has no calibration intent or transmit path.

@@ -2,7 +2,7 @@
 
 ## WP1a baseline and current test suites
 
-Current specification: v0.1.21 (PR #330 D1 baseline merged; PR #331 implements explicit preferences, retry/status, response diagnostics and the complete bounded alpha write path; Step E adds default-off H34; H35 is supervised during the tester session). Original v0.1.2
+Current specification: v0.1.22 (PR #330 D1 baseline merged; PR #331 implements explicit preferences, retry/status, response diagnostics and the complete bounded alpha write path; Step E adds default-off H34; H35 is supervised during the tester session). Original v0.1.2
 baseline merged in PR #324 (commit `e40d9664c7d13b6f298cd31373111bb563e789f1`);
 WP1a foundation merged in #325. The source tree contains the comprehensive
 driver/profile implementation. Packaging and installation remain blocked
@@ -251,6 +251,27 @@ Record its preference and starting native/diagnostic state. If enabled,
 zero unstimulated native acceleration transitions are required in addition
 to the existing zero action/Button requirement. Record any such transition
 as H33 FAIL; no stimulus or setting changes during the soak.
+
+For H05/H18, use the Configuration view's read-only physical calibration
+guidance. Confirm the intended operating mode and finish any mode-changing
+write before calibration. With the sensor stationary, close the door/window
+fully in door/window mode, or choose the intended stable vertical/horizontal
+object reference (face-up on a level surface for the bench test). Quickly
+press the top button three times. The manufacturer's manual describes nine
+rapid blue flashes followed by two seconds lit; record the actual indicator
+and exercise the device to verify its reports. Do not confuse the calibration
+button presses with an object triple-tap action. Recalibrate after mode
+changes or remounting as necessary.
+
+Remote calibration is not available in the alpha. H23 live transmission is
+BLOCKED, not a missing tester task: the SDK candidate frame is verified
+offline but the downstream delivery lifetime is unqualified. Do not try to
+send 0270 through another utility during this session. The guide and
+capability presentation must not suggest remote calibration, an automatic
+calibration, or a successful calibration state from a write acknowledgment.
+The app guidance is an instruction only. Check it after initial pairing,
+profile update and restart; it must not generate Zigbee sends. No preference,
+command or Routine action may initiate remote calibration.
 
 For H32, keep reset prevention disarmed throughout the passive baseline
 and H35. If Diagnostics reports a matching Basic FFF0 request, record its
