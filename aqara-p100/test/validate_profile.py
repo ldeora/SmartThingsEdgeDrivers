@@ -46,6 +46,14 @@ for name in EXPECTED:
     assert isinstance(definition.get("attributes"), dict), name
     assert presentation["id"] == f"{NAMESPACE}.{name}", name
     assert presentation["version"] == 1, name
+    package_definition = yaml.safe_load(
+        (ROOT / "capabilities" / f"{name}.yaml").read_text()
+    )
+    assert package_definition["id"] == f"{NAMESPACE}.{name}", name
+    assert package_definition["version"] == 1, name
+    assert package_definition["status"] == "proposed", name
+    assert package_definition["attributes"] == definition["attributes"], name
+    assert package_definition.get("commands", {}) == definition.get("commands", {}), name
     for index, item in enumerate(presentation.get("detailView", [])):
         if item.get("displayType") == "list":
             layout = item.get("list")
@@ -80,6 +88,15 @@ command = configuration["commands"]["confirmOperatingMode"]
 assert command["name"] == "confirmOperatingMode"
 assert command["arguments"][0]["name"] == "mode"
 assert command["arguments"][0]["schema"]["enum"] == ["doorWindow", "object"]
+
+configuration_presentation = json.loads(
+    (ROOT / "presentations" / "aqaraP100Configuration.json").read_text()
+)
+assert len(configuration_presentation["detailView"]) == 3
+mode_layout = configuration_presentation["detailView"][0]["list"]
+assert set(mode_layout) == {"command", "state"}
+assert mode_layout["command"]["name"] == "confirmOperatingMode"
+assert mode_layout["state"]["value"] == "operatingMode.value"
 
 registration_script = (ROOT / "scripts" / "register_capabilities.sh").read_text()
 assert "--namespace \"$NS\"" in registration_script
