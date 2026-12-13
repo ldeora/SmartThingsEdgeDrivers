@@ -617,7 +617,7 @@ test.register_coroutine_test(
     expect_schema_message(schema_configuration.observedMode("unknown", schema_quiet))
     expect_schema_message(schema_configuration.modeEvidence("unknown", schema_quiet))
     expect_schema_message(schema_configuration.modeConflict(false, schema_quiet))
-    template.lifecycle_handlers.init(nil, schema_device)
+    test.mock_device.add_test_device(schema_device)
     test.wait_for_events()
 
     -- All standard and custom D1 event values pass the real SDK capability
