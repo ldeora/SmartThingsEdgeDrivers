@@ -2,7 +2,7 @@
 
 ## WP1a baseline and current test suites
 
-Current specification: v0.1.24 (Steps A–E merged; #337 closes O12/G3 on merge; final Step E schemas await registration/app verification; H34 remains default-off, H23 live calibration blocked, and H35 is supervised during the tester session). Original v0.1.2
+Current specification: v0.1.25 (Steps A–E merged; #337 closed O12/G3; G4a account registration/readback and private hub package/install precede distribution; G4b real-device app verification is part of the tester session; H34 remains default-off, H23 live calibration blocked, and H35 is supervised during the tester session). Original v0.1.2
 baseline merged in PR #324 (commit `e40d9664c7d13b6f298cd31373111bb563e789f1`);
 WP1a foundation merged in #325. The source tree contains the comprehensive
 driver/profile implementation. Packaging and installation remain blocked
@@ -90,7 +90,7 @@ qualification; the pure Lua suites remain distinct from SDK or hub qualification
 
 WP1a is intentionally small. Real handler/fixture tests follow in WP1,
 production protocol tests in WP2. Implementation-relevant O12 provenance is
-mandatory before external alpha distribution and closes on merge of #337;
+mandatory before external alpha distribution and closed with #337;
 see [SOURCE_PROVENANCE.md](SOURCE_PROVENANCE.md). The 48-hour feasibility gate
 is mandatory before public release, not before offline implementation (see
 [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md)). The SDK/diagnostic test-path portion
@@ -178,8 +178,9 @@ framework `driverSwitched` and `infoChanged` lifecycle dispatch, exactly one
 profile-migration request, post-migration Button/mode/diagnostic publication,
 and the actual `confirmOperatingMode` command dispatcher. It also checks
 same-value confirmation state changes, rejection recovery, bounded migration
-retry and the absence of Zigbee sends. Account-level registration and actual
-SmartThings app presentation still require maintainer-side verification.
+retry and the absence of Zigbee sends. Account-level registration/readback
+and private driver installation require maintainer verification (G4a).
+Actual SmartThings app presentation requires the tester's physical P100 (G4b).
 
 D1 itself was read-only. Step D2 adds dependency-free tests for preference
 normalization, missing-old-value safety, corrected report-interval recovery,
@@ -299,9 +300,35 @@ network leave while armed, and leave the experiment disarmed for H33. If
 no exact passive request occurs, mark the intervention NOT APPLICABLE.
 There is no FCC0/00FC intervention.
 
+## G4 — account contracts and real-device app acceptance
+
+**G4a (maintainer, pre-distribution):** use the reviewed final Step E files
+and [CAPABILITIES.md](CAPABILITIES.md). Register only missing resources; read
+back all six definitions and presentations and compare them against the local
+JSON. Record the candidate commit, CLI version, successful comparison and
+private package/assignment/install result on the maintainer hub. No real
+P100, app screenshot or virtual device is required. Packaging is an additional
+platform check, not a substitute for explicit schema comparison.
+
+**G4b (tester, first session after pairing):** inspect the real device's
+custom detail views and eleven preferences; check preserve/default-off
+values and lack of fabricated readings. Confirm the actual existing operating
+mode locally and check the selector settles; inspect available Action and
+Configuration Routine conditions (no Configuration Routine actions).
+Check the contact card after a native contact event and other attributes
+when their real reports arrive. Capture useful screenshots of available
+states or rendering problems. Check the configuration command controls as
+part of their respective functional cases; do not arm H32, request H34,
+queue writes or enable experiments solely to test rendering. Keep H35 as
+the first supervised setting write. Missing hardware evidence is pending,
+not PASS. Continue unaffected checks if a presentation fails; stop any
+operation whose safety depends on a missing or ambiguous control. Diagnose
+presentation caching/version behavior separately if needed. No virtual device
+or simulated screenshot; G4b cannot block initial private distribution.
+
 The six custom capabilities must not be registered before the final Step E
-schemas are accepted; the registration script never overwrites existing
-definitions or presentations.
+schemas and registration procedure are accepted; the registration script
+never overwrites existing definitions or presentations.
 
 The pinned APIv22 runtime's cluster_base builder returns a sendable ZCL
 message object exposing get_fields, get_length and pretty_print. Although the

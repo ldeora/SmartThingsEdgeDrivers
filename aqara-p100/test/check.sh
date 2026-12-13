@@ -21,4 +21,5 @@ done < <(find . -type f -name '*.lua' -print0)
 "$LUA_BIN" test/test_diagnostics.lua
 python3 test/validate_profile.py
 bash -n scripts/register_capabilities.sh
+python3 test/test_capability_readback.py
 "$LUA_BIN" test/test_events_adapter.lua
