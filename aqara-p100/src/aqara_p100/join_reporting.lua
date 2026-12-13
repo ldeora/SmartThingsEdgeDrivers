@@ -34,7 +34,7 @@ end
 function M.new(saved)
   local state = saved and copy(saved) or {}
   state.version = 1
-  state.targets = state.targets or {}
+  if type(state.targets) ~= "table" then state.targets = {} end
   return state
 end
 
