@@ -26,7 +26,7 @@ components:
       - name: ContactSensor
 
 preferences:
-  - title: Hardware operating mode
+  - title: Change device operating mode
     name: deviceMode
     description: "Requests a hardware mode change (FCC0/0116). This is distinct from the local-only Confirm operating mode command and is not proof of active mode. Preserve means no write."
     required: false
