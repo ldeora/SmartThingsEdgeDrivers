@@ -6,15 +6,13 @@ The maintainer cannot currently test with a P100 and requests a best-effort,
 full-featured first build for an external tester. This plan amends the sequencing
 of AD-04 in technical specification v0.1.3; it does not waive its safety rules
 or turn externally observed protocol facts into SmartThings hardware results.
-WP0 (#324), WP1a (#325), WP2 (#327), Step C (#328) and the Step B
-response-correlation correction (#329) are merged baselines. PR #328 adds the
-official APIv22 SDK adapter and passive driver skeleton; PR #329 removes
-sequence equality from write-response correlation and adds the durable
-130-second response-signature guard. Both passed their final CI and
-independent reviews. Step D1 is now in PR #330: comprehensive profile,
-capability contracts/presentations, read-only event projection and
-driverSwitched profile migration. No hub or P100 hardware qualification is
-claimed.
+WP0 (#324), WP1a (#325), WP2 (#327), Step C (#328), the Step B response-
+correlation correction (#329) and Step D1 (#330) are merged baselines. PR #330
+adds the comprehensive profile, six custom capability contracts/presentations,
+read-only event projection and driverSwitched profile migration. Step D2 now
+adds explicit hardware preferences, retry/status controls and the bounded
+wake-aware sender. The production write gate remains closed pending physical
+hardware qualification; no hub or P100 write qualification is claimed.
 
 Build one private alpha (working version 0.1.0-alpha.1) through small
 reviewed PRs. Do not distribute intermediate development builds to the tester.
@@ -186,11 +184,12 @@ physical hub/P100. Hardware qualification must check duplicate suppression
 and very-late delivery. If duplicate or ambiguous responses are observed,
 keep writes disabled until a stronger correlation signal is available.
 
-The software response-correlation gate is now closed. Step D/E may connect a
-bounded write sender using this engine, preserving the existing single-write,
-wake-aware retry limits and persist-successfully-before-send rule. This does
-not establish hardware qualification; tester writes remain subject to the
-hardware check above.
+The software response-correlation gate is now closed. Step D2 connects the
+bounded sender to eligible unsolicited application frames, with a durable
+reservation persisted before exactly one send and a transaction-specific
+timeout callback. The production write gate remains false; this implementation
+does not establish hardware qualification and cannot send tester writes until
+a separately reviewed hardware acceptance decision opens that gate.
 
 ### Step D1 — comprehensive profile and read-only event projection (PR #330)
 
@@ -224,13 +223,30 @@ proposed but must be registered in the maintainer's SmartThings organization
 before packaging; CI validates their local contracts, not account-level
 registration.
 
-D1 intentionally contains no hardware-setting preferences, refresh reads,
-retry command or write sender. The next increment adds non-writing sentinels,
-explicit preference-change detection, configuration/status retry controls and
-the bounded wake-aware sender, retaining persist-before-send and the
-sequence-independent response policy. Hardware duplicate-suppression and
-very-late-response qualification remain separate gates before tester writes
-are enabled.
+D1 was intentionally read-only. Step D2 adds nine explicit preference
+controls: eight labelled enum preferences with a non-writing `preserve`
+default, plus an integer report interval where 0 means preserve and 5–300
+seconds are accepted. Missing prior preference values never create intent;
+only a detected change from a previously stored value is queued. The
+Configuration capability now exposes a read-only status summary and an
+explicit `retryPending` command that resets only failed, still-managed
+settings. It does not retry defaults or calibration.
+
+The sender runs only after an eligible unsolicited application frame, allows
+one outstanding transaction and one send per distinct wake opportunity, and
+persists the reservation/response guard before sending exactly once. It uses
+the existing four-attempt budget, 10-second response timeout and
+130-second response-signature protection. Timeouts do not autonomously retry;
+a later distinct wake or explicit retry is required. The production sender
+gate is deliberately false until hardware qualification. The six account-
+level capabilities must not be registered until this final D2 schema is
+accepted, because the registration script never overwrites existing
+definitions or presentations.
+
+Hardware duplicate-suppression, very-late-response behavior, actual wake
+timing, app preference rendering and the need for a further physical press
+remain separate qualification gates. No tester writes are enabled by this
+software increment.
 
 Parallel review is possible; merge each self-contained increment before
 candidate assembly. Keep O12 open until implementation-relevant source,
