@@ -229,7 +229,12 @@ local function configure_pairing_reporting(driver, device)
 end
 
 local function do_configure(driver, device)
+  local fresh_pairing = lifecycle.consume_fresh_pairing(device)
   lifecycle.do_configure(driver, device)
+  if not fresh_pairing then
+    log.info("Aqara P100 pairing reporting setup skipped: no fresh-add lifecycle marker")
+    return
+  end
   configure_pairing_reporting(driver, device)
 end
 
