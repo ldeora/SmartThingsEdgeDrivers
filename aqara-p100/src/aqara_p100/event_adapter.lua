@@ -195,7 +195,7 @@ function M.republish_operating_mode(device, engine_state)
     mode_name(state.mode), nil, false)
 end
 
-local function configuration_summary(engine_state)
+local function configuration_summary(engine_state, reporting_state)
   local snapshot = engine.snapshot(engine_state)
   local rows = {}
   for _, name in ipairs(settings.order) do
@@ -223,15 +223,28 @@ local function configuration_summary(engine_state)
         "In-flight write: %s (attempt %s)", outstanding.name, outstanding.attempt)
     end
   end
+  if reporting_state and reporting_state.status
+      and reporting_state.status ~= "not_started" then
+    local target = reporting_state.target or "unknown"
+    local row = "H34 " .. target .. ": " .. reporting_state.status
+    if type(reporting_state.response_status) == "number"
+        and math.tointeger(reporting_state.response_status) ~= nil then
+      row = row .. string.format(" (Configure Reporting ZCL status 0x%02X)",
+        reporting_state.response_status)
+    elseif reporting_state.last_error then
+      row = row .. " (" .. tostring(reporting_state.last_error) .. ")"
+    end
+    rows[#rows + 1] = row
+  end
   if #rows == 0 then rows[1] = "No settings requested" end
   local value = table.concat(rows, "; ")
   if #value > 512 then value = value:sub(1, 509) .. "..." end
   return value
 end
 
-function M.publish_configuration(device, engine_state)
+function M.publish_configuration(device, engine_state, reporting_state)
   return emit_custom(device, C.CONFIGURATION, "configurationStatus",
-    configuration_summary(engine_state), QUIET, true)
+    configuration_summary(engine_state, reporting_state), QUIET, true)
 end
 
 local function timestamp(value)
