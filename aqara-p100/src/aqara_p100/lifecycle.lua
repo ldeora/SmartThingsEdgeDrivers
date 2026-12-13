@@ -1,7 +1,10 @@
--- Lifecycle and persistence boundary. Startup/restart is passive: no radio sends.
+-- Lifecycle, profile migration and persistence boundary.
+-- Startup/restart remains passive: no automatic Zigbee sends or preference apply.
 local engine = require "aqara_p100.engine"
 local diagnostics = require "aqara_p100.diagnostics"
 local constants = require "aqara_p100.constants"
+local events = require "aqara_p100.event_adapter"
+local log = require "log"
 
 local M = {}
 
@@ -28,40 +31,132 @@ function M.persist(device, runtime)
   device:set_field(constants.FIELD.RUNTIME, runtime)
 end
 
-function M.init(driver, device)
-  -- Drop ephemeral outstanding transaction/wake state; engine.new restores only
-  -- durable intent, attempt budgets, sequence quarantine and commissioning.
+local function profile_is_current(device)
+  local profile = device.profile
+  if type(profile) == "table"
+      and (profile.id == constants.PROFILE_NAME or profile.name == constants.PROFILE_NAME) then
+    return true
+  end
+  -- Capability presence is the reliable fallback across SDK representations
+  -- where profile.id is opaque or omitted. Older P100 profiles cannot contain
+  -- these newly introduced account-level capabilities.
+  for _, id in ipairs(constants.REQUIRED_PROFILE_CAPABILITIES) do
+    if not events.supports(device, id) then return false end
+  end
+  return true
+end
+
+local function clear_profile_update_state(device)
+  -- Keep the completed attempt count as a small persisted audit value. A new
+  -- driverSwitched event starts a fresh budget; only the pending marker clears
+  -- when the platform confirms the new profile.
+  device:set_field(constants.PROFILE_UPDATE_FIELD, nil, { persist = true })
+end
+
+local function publish_current_profile(device, runtime)
+  if not profile_is_current(device) then return false end
+  events.initialize(device)
+  events.publish_mode(device, runtime.engine)
+  events.publish_diagnostics(device, runtime.diagnostics)
+  return true
+end
+
+function M.ensure_profile(device, provisioning, allow_retry)
+  if profile_is_current(device) then
+    clear_profile_update_state(device)
+    if provisioning then
+      local ok, err = pcall(device.try_update_metadata, device,
+        { provisioning_state = "PROVISIONED" })
+      if not ok then
+        log.warn("Aqara P100 provisioning metadata update failed: " .. tostring(err))
+        return false
+      end
+    end
+    return true
+  end
+
+  -- A pending request already contains PROVISIONED when it originates from
+  -- driverSwitched/doConfigure. Only infoChanged may consume the one retry.
+  if device:get_field(constants.PROFILE_UPDATE_FIELD) and not allow_retry then
+    return true
+  end
+
+  if type(device.try_update_metadata) ~= "function" then
+    log.warn("Aqara P100 cannot request comprehensive profile migration on this runtime")
+    return false
+  end
+
+  local attempts = device:get_field(constants.PROFILE_UPDATE_ATTEMPTS_FIELD) or 0
+  if attempts >= constants.PROFILE_UPDATE_MAX_ATTEMPTS then
+    log.warn("Aqara P100 comprehensive profile migration retry limit reached")
+    return false
+  end
+
+  local metadata = { profile = constants.PROFILE_NAME }
+  if provisioning then metadata.provisioning_state = "PROVISIONED" end
+  device:set_field(constants.PROFILE_UPDATE_ATTEMPTS_FIELD, attempts + 1,
+    { persist = true })
+
+  local ok, result = pcall(device.try_update_metadata, device, metadata)
+  if not ok or result == false then
+    device:set_field(constants.PROFILE_UPDATE_FIELD, nil, { persist = true })
+    log.warn("Aqara P100 comprehensive profile migration request failed: "
+      .. tostring(result))
+    return false
+  end
+  device:set_field(constants.PROFILE_UPDATE_FIELD, true, { persist = true })
+  return true
+end
+
+local function reset_runtime(device)
   device:set_field(constants.FIELD.RUNTIME, nil)
+  events.reset_published_state(device)
   local runtime = M.get_state(device)
   M.persist(device, runtime)
+  return runtime
+end
+
+function M.init(driver, device)
+  local runtime = reset_runtime(device)
+  if profile_is_current(device) then
+    M.ensure_profile(device, false)
+    publish_current_profile(device, runtime)
+  end
 end
 
 function M.added(driver, device)
-  M.get_state(device)
-  -- Deliberately no default writes, binding, reporting, reads or capability defaults.
+  local runtime = M.get_state(device)
+  publish_current_profile(device, runtime)
 end
 
 function M.do_configure(driver, device)
-  M.get_state(device)
-  -- Complete local provisioning without radio traffic. Override the generic
-  -- Zigbee configure path: no binds, reporting, reads or default writes.
-  device:try_update_metadata({ provisioning_state = "PROVISIONED" })
+  local runtime = M.get_state(device)
+  M.ensure_profile(device, true)
+  publish_current_profile(device, runtime)
 end
 
 function M.info_changed(driver, device, event, args)
-  M.get_state(device)
-  -- Preferences and apply/retry commands are introduced in step D.
+  local runtime = M.get_state(device)
+  if profile_is_current(device) then
+    M.ensure_profile(device, false)
+    publish_current_profile(device, runtime)
+  else
+    M.ensure_profile(device, false, true)
+  end
 end
 
 function M.driver_switched(driver, device, event, args)
-  M.init(driver, device)
-  -- A driver switch is a local migration boundary. Do not fall through to
-  -- ZigbeeDriver's capability-matching default, which is not appropriate for
-  -- this passive driver skeleton.
-  device:try_update_metadata({ provisioning_state = "PROVISIONED" })
+  local runtime = reset_runtime(device)
+  -- A new driver switch starts a new bounded migration cycle. init never
+  -- issues a competing request, and the pending guard still suppresses
+  -- duplicate doConfigure requests within this cycle.
+  device:set_field(constants.PROFILE_UPDATE_FIELD, nil, { persist = true })
+  device:set_field(constants.PROFILE_UPDATE_ATTEMPTS_FIELD, nil, { persist = true })
+  M.ensure_profile(device, true)
+  publish_current_profile(device, runtime)
 end
 
-function M.removed(driver, device, event, args)
+function M.removed(driver, device)
   device:set_field(constants.FIELD.RUNTIME, nil)
 end
 

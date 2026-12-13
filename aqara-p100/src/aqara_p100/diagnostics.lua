@@ -60,7 +60,11 @@ function M.observe_record(state, meta, attr, dtype, status, observation)
   }
 end
 
-function M.observe_telemetry(state, telemetry, now)
+function M.observe_valid_application(state, now)
+  state.last_application_report_at = now
+end
+
+function M.observe_telemetry(state, telemetry, now, report)
   state.last_telemetry = {
     at = now,
     status = telemetry.status,
@@ -68,6 +72,9 @@ function M.observe_telemetry(state, telemetry, now)
     millivolts = telemetry.millivolts,
     issue_count = #(telemetry.issues or {})
   }
+  if report == true and telemetry.status == "complete" then
+    state.last_telemetry_report_at = now
+  end
 end
 
 function M.observe_observation(state, observation, now)
@@ -164,7 +171,9 @@ function M.summary(state)
     last_record = copy(state.last_record),
     last_response = copy(state.last_response),
     last_telemetry = copy(state.last_telemetry),
+    last_telemetry_report_at = state.last_telemetry_report_at,
     last_application_event = copy(state.last_application_event),
+    last_application_report_at = state.last_application_report_at,
     firmware = copy(state.firmware),
     reset_request_count = state.reset_request_count or 0,
     last_reset_request_at = state.last_reset_request_at,

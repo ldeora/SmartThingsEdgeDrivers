@@ -1,8 +1,12 @@
--- Explicit global handlers only. No capability defaults, startup reads,
--- binding, reporting configuration, or other automatic Zigbee traffic.
+-- Explicit global handlers and capability projections for the Aqara P100.
+-- No generic Zigbee defaults, startup reads, binding or reporting configuration.
+local capabilities = require "st.capabilities"
+local log = require "log"
 local constants = require "aqara_p100.constants"
 local lifecycle = require "aqara_p100.lifecycle"
 local zigbee = require "aqara_p100.zigbee"
+local engine = require "aqara_p100.engine"
+local events = require "aqara_p100.event_adapter"
 
 local global_handlers = {}
 for _, cluster_id in ipairs(constants.CAPTURE_CLUSTERS) do
@@ -15,8 +19,47 @@ for _, cluster_id in ipairs(constants.CAPTURE_CLUSTERS) do
   end
 end
 
+local function confirm_operating_mode(driver, device, command)
+  local runtime = lifecycle.get_state(device)
+  local selected = command and command.args and command.args.mode
+  local mode = selected == "doorWindow" and 3
+      or selected == "object" and 5 or nil
+  if mode == nil then
+    log.warn("Aqara P100 Confirm operating mode rejected: invalid mode")
+    events.republish_operating_mode(device, runtime.engine)
+    return
+  end
+
+  local ok, reason = engine.declare(runtime.engine, mode)
+  if not ok then
+    log.warn("Aqara P100 Confirm operating mode rejected: " .. tostring(reason))
+    events.republish_operating_mode(device, runtime.engine)
+    return
+  end
+  lifecycle.persist(device, runtime)
+  -- Re-selecting the same mode is an intentional confirmation event. The
+  -- state_change option ensures the app's command selector settles and
+  -- downstream observers can distinguish a new confirmation.
+  events.publish_mode(device, runtime.engine, true)
+  -- This is local commissioning evidence only. It never writes attribute 0116.
+end
+
+local supported_capabilities = {
+  capabilities.battery,
+  capabilities.voltageMeasurement,
+  capabilities.contactSensor,
+  capabilities.button
+}
+for _, id in ipairs(constants.CUSTOM_CAPABILITIES) do
+  local capability = capabilities[id]
+  if type(capability) == "table" then
+    supported_capabilities[#supported_capabilities + 1] = capability
+  end
+end
+
 return {
   NAME = "Aqara Multi-State Sensor P100",
+  supported_capabilities = supported_capabilities,
   zigbee_handlers = {
     global = global_handlers
   },
@@ -28,7 +71,12 @@ return {
     driverSwitched = lifecycle.driver_switched,
     removed = lifecycle.removed
   },
-  -- The generic Zigbee defaults would configure reporting, bind clusters,
-  -- and/or refresh attributes. The P100 is sleepy; passive startup is required.
+  capability_handlers = {
+    [constants.CAPABILITY.CONFIGURATION] = {
+      confirmOperatingMode = confirm_operating_mode
+    }
+  },
+  -- Generic Zigbee defaults can bind clusters and configure reporting. The
+  -- P100 is sleepy; passive startup is required.
   health_check = false
 }

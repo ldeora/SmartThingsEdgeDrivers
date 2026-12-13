@@ -1,0 +1,22 @@
+id: "oceancircle09600.aqaraP100Posture"
+version: 1
+status: "proposed"
+name: "Aqara P100 Posture"
+ephemeral: false
+attributes:
+  posture:
+    schema:
+      type: "object"
+      properties:
+        value:
+          title: "Posture"
+          type: "string"
+          enum:
+            - "unknown"
+            - "normal"
+            - "abnormal"
+      additionalProperties: false
+      required:
+        - "value"
+    enumCommands: []
+commands: {}

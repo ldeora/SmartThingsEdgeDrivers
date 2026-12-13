@@ -23,6 +23,38 @@ local M = {
     REPORT_ATTRIBUTES = 0x0A,
     DEFAULT_RESPONSE = 0x0B
   },
+  PROFILE_NAME = "aqara-p100-comprehensive",
+  PROFILE_UPDATE_FIELD = "aqara_p100_profile_update_sent_v1",
+  PROFILE_UPDATE_ATTEMPTS_FIELD = "aqara_p100_profile_update_attempts_v1",
+  PROFILE_UPDATE_MAX_ATTEMPTS = 2,
+  CAPABILITY = {
+    ACTION = "oceancircle09600.aqaraP100Action",
+    ORIENTATION = "oceancircle09600.aqaraP100Orientation",
+    POSTURE = "oceancircle09600.aqaraP100Posture",
+    ADVANCED = "oceancircle09600.aqaraP100AdvancedMeasurements",
+    CONFIGURATION = "oceancircle09600.aqaraP100Configuration",
+    DIAGNOSTICS = "oceancircle09600.aqaraP100Diagnostics"
+  },
+  CUSTOM_CAPABILITIES = {
+    "oceancircle09600.aqaraP100Action",
+    "oceancircle09600.aqaraP100Orientation",
+    "oceancircle09600.aqaraP100Posture",
+    "oceancircle09600.aqaraP100AdvancedMeasurements",
+    "oceancircle09600.aqaraP100Configuration",
+    "oceancircle09600.aqaraP100Diagnostics"
+  },
+  REQUIRED_PROFILE_CAPABILITIES = {
+    "battery",
+    "voltageMeasurement",
+    "contactSensor",
+    "button",
+    "oceancircle09600.aqaraP100Action",
+    "oceancircle09600.aqaraP100Orientation",
+    "oceancircle09600.aqaraP100Posture",
+    "oceancircle09600.aqaraP100AdvancedMeasurements",
+    "oceancircle09600.aqaraP100Configuration",
+    "oceancircle09600.aqaraP100Diagnostics"
+  },
   FIELD = {
     RUNTIME = "aqara_p100_runtime_v1",
     PERSISTED = "aqara_p100_persisted_v1"

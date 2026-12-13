@@ -1,0 +1,131 @@
+{
+  "id": "oceancircle09600.aqaraP100Action",
+  "version": 1,
+  "dashboard": {
+    "states": [
+      {
+        "label": "{{lastAction.value}}",
+        "alternatives": [
+          {
+            "key": "tripleTap",
+            "value": "Triple tap",
+            "type": "active"
+          },
+          {
+            "key": "movement",
+            "value": "Movement",
+            "type": "active"
+          },
+          {
+            "key": "vibration",
+            "value": "Vibration",
+            "type": "active"
+          },
+          {
+            "key": "orientation",
+            "value": "Orientation",
+            "type": "active"
+          },
+          {
+            "key": "fall",
+            "value": "Fall",
+            "type": "active"
+          },
+          {
+            "key": "static",
+            "value": "Static",
+            "type": "active"
+          }
+        ]
+      }
+    ],
+    "actions": [],
+    "basicPlus": []
+  },
+  "detailView": [
+    {
+      "label": "Last action",
+      "displayType": "state",
+      "state": {
+        "label": "{{lastAction.value}}",
+        "alternatives": [
+          {
+            "key": "tripleTap",
+            "value": "Triple tap",
+            "type": "active"
+          },
+          {
+            "key": "movement",
+            "value": "Movement",
+            "type": "active"
+          },
+          {
+            "key": "vibration",
+            "value": "Vibration",
+            "type": "active"
+          },
+          {
+            "key": "orientation",
+            "value": "Orientation",
+            "type": "active"
+          },
+          {
+            "key": "fall",
+            "value": "Fall",
+            "type": "active"
+          },
+          {
+            "key": "static",
+            "value": "Static",
+            "type": "active"
+          }
+        ]
+      }
+    }
+  ],
+  "automation": {
+    "conditions": [
+      {
+        "label": "Last action",
+        "displayType": "list",
+        "list": {
+          "value": "lastAction.value",
+          "valueType": "string",
+          "alternatives": [
+            {
+              "key": "tripleTap",
+              "value": "Triple tap",
+              "type": "active"
+            },
+            {
+              "key": "movement",
+              "value": "Movement",
+              "type": "active"
+            },
+            {
+              "key": "vibration",
+              "value": "Vibration",
+              "type": "active"
+            },
+            {
+              "key": "orientation",
+              "value": "Orientation",
+              "type": "active"
+            },
+            {
+              "key": "fall",
+              "value": "Fall",
+              "type": "active"
+            },
+            {
+              "key": "static",
+              "value": "Static",
+              "type": "active"
+            }
+          ]
+        }
+      }
+    ],
+    "actions": []
+  }
+}

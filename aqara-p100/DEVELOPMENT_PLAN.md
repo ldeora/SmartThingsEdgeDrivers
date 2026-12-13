@@ -6,14 +6,15 @@ The maintainer cannot currently test with a P100 and requests a best-effort,
 full-featured first build for an external tester. This plan amends the sequencing
 of AD-04 in technical specification v0.1.3; it does not waive its safety rules
 or turn externally observed protocol facts into SmartThings hardware results.
-WP0 (#324), WP1a (#325) and WP2 pure behavior/transactions (#327) are
-complete as reviewed baselines. Step C now has a real Edge SDK adapter,
-passive driver skeleton, exact manufacturer/model fingerprint and a CI job
-pinned to the official APIv22 library artifact. Its SDK and diagnostic test
-paths pass CI run 49034224387 on commit f9405f0; the documentation-link
-workflow (run 49034218279) also passes. The driverSwitched review correction
-is included; independent re-review remains pending. No hub or P100 hardware
-qualification is claimed.
+WP0 (#324), WP1a (#325), WP2 (#327), Step C (#328) and the Step B
+response-correlation correction (#329) are merged baselines. PR #328 adds the
+official APIv22 SDK adapter and passive driver skeleton; PR #329 removes
+sequence equality from write-response correlation and adds the durable
+130-second response-signature guard. Both passed their final CI and
+independent reviews. Step D1 is now in PR #330: comprehensive profile,
+capability contracts/presentations, read-only event projection and
+driverSwitched profile migration. No hub or P100 hardware qualification is
+claimed.
 
 Build one private alpha (working version 0.1.0-alpha.1) through small
 reviewed PRs. Do not distribute intermediate development builds to the tester.
@@ -26,7 +27,7 @@ A complete implementation is a goal, not a claim that the sensor or SDK is bug-f
 
 | Feature | Initial alpha policy |
 |---|---|
-| Pairing and lifecycle | Exact Aqara/lumi.vibration.agl002 fingerprint; no defaults, binding or reporting writes at join/restart; explicit driverSwitched override reinitializes state and marks PROVISIONED without radio traffic; Step D must set the comprehensive profile on driver switch |
+| Pairing and lifecycle | Exact Aqara/lumi.vibration.agl002 fingerprint; no defaults, binding or reporting writes at join/restart; explicit driverSwitched override reinitializes state and requests the comprehensive profile before marking PROVISIONED, without radio traffic (implemented in Step D1) |
 | Battery and voltage | Only genuine complete valid 00F7 fields; separate percentage/voltage, no estimation |
 | Contact and action | Native contact from valid live reports and standard button for triple tap, custom exact action; no sticky read events |
 | Orientation, static and posture | Native reported values via meaningful custom states/events; posture diagnostic |
@@ -38,7 +39,7 @@ A complete implementation is a goal, not a claim that the sensor or SDK is bug-f
 | Remote calibration | Implement only if explicit one-shot command and bounded delivery can be demonstrated; otherwise physical calibration remains available, experimental write disabled pending evidence |
 | Functional health and firmware | Log general traffic, 00F7 and genuine application events separately; no inactivity alarm; Basic firmware metadata when observed |
 | Refresh/Identify | Bounded explicit reads only of reviewed state attributes; optional short Identify if SDK supports it; no reads of sticky action |
-| Profile migration | Defer automatic switching for first alpha unless actual platform qualification becomes available; comprehensive profile provides both modes |
+| Profile migration | Use the comprehensive profile for both modes; D1 migrates an existing device to it on driverSwitched. Defer mode-specific profile switching unless platform migration and Routine continuity are qualified |
 | XYZ, tilted-window state, OTA, 00FC write | Diagnostic research only; no unsupported feature claims or custom OTA server |
 
 ### Mode evidence during alpha
@@ -85,7 +86,7 @@ findings; CLI logcat is optional for deeper investigation, not a tester prerequi
 Never expose raw identifiers, address/key bytes, secrets or unsanitized frames
 in the app summary or exported diagnostic logs. Map SmartThings enum preference
 strings explicitly to canonical values before calling the typed settings encoder.
-Step D must provide a distinct local-only **Confirm operating mode** command so
+Step D1 provides a distinct local-only **Confirm operating mode** command so
 a tester can recommission the currently selected mode without changing a
 preference away and back. The command must not write 0116 or imply hardware
 verification by itself.
@@ -121,7 +122,7 @@ Response and Default Response handlers. The passive lifecycle does not bind,
 configure reporting, read or write Zigbee attributes. doConfigure and
 driverSwitched mark local provisioning complete without radio traffic.
 driverSwitched also resets ephemeral runtime state; it deliberately leaves the
-prior profile unchanged in Step C. Step D must set
+prior profile unchanged in Step C. PR #330 requests
 aqara-p100-comprehensive on this event before marking the migration complete.
 
 The SDK adapter normalizes actual SDK ZCL records into the pure classifier,
@@ -144,10 +145,12 @@ octet-string representations, manufacturer-specific read/write message
 construction and test-only send, endpoint-2 capture, response-sequence
 diagnostics and passive no-radio-send behavior. The final PR-head CI run 49034938219 passed both lua-fixtures and sdk-integration
 on commit 5471da7; the separate documentation-link workflow (run 49034938242)
-also passed. Independent re-review is complete. The current
-fingerprint references the planned comprehensive profile; no profile YAML,
-capability definitions, preferences, app events or packageable alpha are
-included in Step C. Those remain Step D.
+also passed. Independent re-review is complete. At the Step C baseline, the fingerprint referenced the planned comprehensive
+profile and no profile YAML, capability definitions, preferences or app
+events were present. PR #330 begins Step D by adding the comprehensive profile,
+capability contracts/presentations, read-only event projection and profile
+migration. Hardware-setting preferences and the bounded write sender remain
+for the next Step D increment.
 
 
 ### Step B response correlation: implemented; hardware qualification remains
@@ -188,6 +191,46 @@ bounded write sender using this engine, preserving the existing single-write,
 wake-aware retry limits and persist-successfully-before-send rule. This does
 not establish hardware qualification; tester writes remain subject to the
 hardware check above.
+
+### Step D1 — comprehensive profile and read-only event projection (PR #330)
+
+The first Step D increment adds `profiles/aqara-p100-comprehensive.yml`, the
+six proposed custom capability definitions/presentations, and a registration
+script pinned to the existing `oceancircle09600` namespace. The profile uses
+standard battery, voltageMeasurement, contactSensor and button capabilities;
+custom capabilities represent exact action, orientation, diagnostic posture,
+provisional advanced measurements, mode evidence and read-only diagnostics.
+The driver projects only classified events, emits repeated action events with
+`state_change = true`, and maps triple tap to both exact action and standard
+Button events. Contact is first in the profile to prioritize the contact
+state on the generated device card. Detail-view enums use the SDK-supported
+state layout; the operating-mode selector combines its command and current
+state in one list. No motion/acceleration capability is included because
+static clearing behavior is not qualified.
+
+The local-only `confirmOperatingMode` command records commissioning evidence;
+it never writes `FCC0/0116`. On `driverSwitched`, the driver makes one metadata request for the
+comprehensive profile and `PROVISIONED` state; `init` does not issue a
+competing request. After the platform applies the profile, `infoChanged`
+re-emits Button metadata, mode state and persisted diagnostics. Subsequent
+`init` events do the same after resetting ephemeral event-deduplication
+state. Migration attempts are persisted and capped at two, preventing an
+unbounded retry loop if the profile remains rejected. This preserves the
+existing device identity and durable engine state. It does not bind, configure
+reporting, read or write Zigbee attributes. Diagnostic attributes and the
+secondary observed-mode/evidence attributes are emitted with hidden visibility
+so changing timestamps do not flood device History. Custom capabilities are
+proposed but must be registered in the maintainer's SmartThings organization
+before packaging; CI validates their local contracts, not account-level
+registration.
+
+D1 intentionally contains no hardware-setting preferences, refresh reads,
+retry command or write sender. The next increment adds non-writing sentinels,
+explicit preference-change detection, configuration/status retry controls and
+the bounded wake-aware sender, retaining persist-before-send and the
+sequence-independent response policy. Hardware duplicate-suppression and
+very-late-response qualification remain separate gates before tester writes
+are enabled.
 
 Parallel review is possible; merge each self-contained increment before
 candidate assembly. Keep O12 open until implementation-relevant source,

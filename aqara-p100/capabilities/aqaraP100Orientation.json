@@ -1,0 +1,29 @@
+{
+  "name": "Aqara P100 Orientation",
+  "attributes": {
+    "orientation": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "title": "Orientation",
+            "type": "string",
+            "enum": [
+              "unknown",
+              "faceUp",
+              "faceDown",
+              "vertical",
+              "tilted"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "value"
+        ]
+      },
+      "enumCommands": []
+    }
+  },
+  "commands": {}
+}

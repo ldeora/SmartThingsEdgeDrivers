@@ -1,0 +1,199 @@
+package.path = "src/?.lua;src/?/init.lua;" .. package.path
+
+package.preload["log"] = function()
+  return { warn = function() end, info = function() end }
+end
+
+local function event(id, attribute, value, options)
+  return { capability = id, attribute = attribute, value = value, options = options }
+end
+local function callable(id, attribute)
+  return setmetatable({}, {
+    __call = function(_, value, options)
+      return event(id, attribute, value, options)
+    end
+  })
+end
+
+local capabilities = {
+  battery = { ID = "battery", battery = callable("battery", "battery") },
+  voltageMeasurement = { ID = "voltageMeasurement", voltage = callable("voltageMeasurement", "voltage") },
+  contactSensor = {
+    ID = "contactSensor",
+    contact = {
+      open = callable("contactSensor", "contact.open"),
+      closed = callable("contactSensor", "contact.closed")
+    }
+  },
+  button = {
+    ID = "button",
+    button = {
+      pushed = setmetatable({}, {
+        __call = function(_, options)
+          return event("button", "button.pushed", "pushed", options)
+        end
+      })
+    },
+    supportedButtonValues = callable("button", "supportedButtonValues"),
+    numberOfButtons = callable("button", "numberOfButtons")
+  }
+}
+local custom = {}
+local constants = require "aqara_p100.constants"
+local function custom_capability(id, attributes)
+  local result = {}
+  for _, attribute in ipairs(attributes) do
+    result[attribute] = callable(id, attribute)
+  end
+  return result
+end
+custom[constants.CAPABILITY.ACTION] = custom_capability(
+  constants.CAPABILITY.ACTION, { "lastAction" })
+custom[constants.CAPABILITY.ORIENTATION] = custom_capability(
+  constants.CAPABILITY.ORIENTATION, { "orientation" })
+custom[constants.CAPABILITY.POSTURE] = custom_capability(
+  constants.CAPABILITY.POSTURE, { "posture" })
+custom[constants.CAPABILITY.ADVANCED] = custom_capability(
+  constants.CAPABILITY.ADVANCED, {
+    "initialTiltAngle", "stationaryTiltAngle", "tiltAngleDeviation",
+    "peakTiltAngle", "vibrationDuration", "movementDuration"
+  })
+custom[constants.CAPABILITY.CONFIGURATION] = custom_capability(
+  constants.CAPABILITY.CONFIGURATION, {
+    "operatingMode", "observedMode", "modeEvidence", "modeConflict"
+  })
+custom[constants.CAPABILITY.DIAGNOSTICS] = custom_capability(
+  constants.CAPABILITY.DIAGNOSTICS, {
+    "lastReport", "lastReportAt", "lastApplicationReportAt",
+    "lastSensorEvent", "lastSensorEventAt", "lastTelemetryReportAt",
+    "telemetryStatus", "applicationVersion", "stackVersion", "hardwareVersion",
+    "manufacturerName", "modelIdentifier", "dateCode", "softwareBuildId"
+  })
+setmetatable(capabilities, {
+  __index = function(_, key) return custom[key] end
+})
+package.preload["st.capabilities"] = function() return capabilities end
+
+local adapter = require "aqara_p100.event_adapter"
+local engine = require "aqara_p100.engine"
+
+local supported = {
+  battery = true,
+  voltageMeasurement = true,
+  contactSensor = true,
+  button = true
+}
+for _, id in ipairs(constants.CUSTOM_CAPABILITIES) do supported[id] = true end
+local device = { events = {}, fields = {} }
+function device:supports_capability_by_id(id, component)
+  return component == "main" and supported[id] == true
+end
+function device:emit_event(value)
+  self.events[#self.events + 1] = value
+end
+function device:get_field(key) return self.fields[key] end
+function device:set_field(key, value) self.fields[key] = value end
+
+adapter.initialize(device)
+adapter.emit_observations(device, {
+  { kind = "battery", value = 0 },
+  { kind = "batteryVoltage", value = 2822 },
+  { kind = "contact", value = "closed" },
+  { kind = "action", value = "tripleTap", state_change = true },
+  { kind = "action", value = "tripleTap", state_change = true },
+  { kind = "button", value = "pushed", state_change = true },
+  { kind = "orientation", value = "faceUp" },
+  { kind = "posture", value = "normal" },
+  { kind = "initialTiltAngle", value = 12.5, provisional = true },
+  { kind = "vibrationDuration", value = 2 }
+})
+
+local function find(id, attribute, value)
+  for _, item in ipairs(device.events) do
+    if item.capability == id and item.attribute == attribute
+        and (value == nil or item.value == value) then return item end
+  end
+  return nil
+end
+
+assert(find("battery", "battery", 0), "0% battery must be emitted")
+local voltage = find("voltageMeasurement", "voltage")
+assert(voltage and voltage.value.value == 2.822 and voltage.value.unit == "V")
+assert(find("contactSensor", "contact.closed"))
+local action = find(constants.CAPABILITY.ACTION, "lastAction", "tripleTap")
+assert(action and action.options.state_change == true)
+local action_count = 0
+for _, item in ipairs(device.events) do
+  if item.capability == constants.CAPABILITY.ACTION
+      and item.attribute == "lastAction" and item.value == "tripleTap"
+      and item.options and item.options.state_change == true then
+    action_count = action_count + 1
+  end
+end
+assert(action_count == 2, "repeated action values must both be state changes")
+local button = find("button", "button.pushed")
+assert(button and button.options.state_change == true)
+assert(find("button", "numberOfButtons", 1))
+assert(find("button", "supportedButtonValues"))
+assert(find(constants.CAPABILITY.ORIENTATION, "orientation", "faceUp"))
+assert(find(constants.CAPABILITY.POSTURE, "posture", "normal"))
+assert(find(constants.CAPABILITY.ADVANCED, "initialTiltAngle", 12.5))
+assert(find(constants.CAPABILITY.ADVANCED, "vibrationDuration", 2))
+
+local runtime = engine.new()
+adapter.publish_mode(device, runtime)
+assert(find(constants.CAPABILITY.CONFIGURATION, "operatingMode", "unknown"))
+assert(find(constants.CAPABILITY.CONFIGURATION, "observedMode", "unknown"))
+assert(find(constants.CAPABILITY.CONFIGURATION, "modeEvidence", "unknown"))
+assert(find(constants.CAPABILITY.CONFIGURATION, "modeConflict", false))
+for _, attribute in ipairs({ "observedMode", "modeEvidence", "modeConflict" }) do
+  local item = find(constants.CAPABILITY.CONFIGURATION, attribute)
+  assert(item and item.options.visibility.displayed == false,
+    attribute .. " must be hidden from device History")
+end
+
+local before_force = #device.events
+adapter.publish_mode(device, runtime, true)
+assert(#device.events == before_force + 1)
+local forced_mode = device.events[#device.events]
+assert(forced_mode.attribute == "operatingMode")
+assert(forced_mode.options.state_change == true)
+
+local before_republish = #device.events
+adapter.republish_operating_mode(device, runtime)
+assert(#device.events == before_republish + 1)
+local restored_mode = device.events[#device.events]
+assert(restored_mode.attribute == "operatingMode")
+assert(restored_mode.value == "unknown")
+assert(restored_mode.options == nil)
+
+adapter.publish_diagnostics(device, {
+  last_record = {
+    at = 100, cluster = 0x0006, command = 0x0A, classification = "contact"
+  },
+  last_application_report_at = 100,
+  last_application_event = { at = 100, kind = "contact", value = "closed" },
+  last_telemetry = { at = 101, status = "complete" },
+  last_telemetry_report_at = 101,
+  firmware = { application_version = 21, model_identifier = "lumi.vibration.agl002" }
+})
+assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastReport"))
+assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastApplicationReportAt"))
+assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastSensorEvent", "contact: closed"))
+assert(find(constants.CAPABILITY.DIAGNOSTICS, "telemetryStatus", "complete"))
+assert(find(constants.CAPABILITY.DIAGNOSTICS, "applicationVersion", 21))
+assert(find(constants.CAPABILITY.DIAGNOSTICS, "modelIdentifier", "lumi.vibration.agl002"))
+for _, item in ipairs(device.events) do
+  if item.capability == constants.CAPABILITY.DIAGNOSTICS then
+    assert(item.options and item.options.visibility.displayed == false,
+      item.attribute .. " diagnostic events must be hidden from device History")
+  end
+end
+
+local before_reset = #device.events
+adapter.reset_published_state(device)
+adapter.publish_mode(device, runtime)
+assert(#device.events > before_reset,
+  "initial mode state must be republished after an init/restart cache reset")
+
+print("Aqara P100 capability projection tests passed")

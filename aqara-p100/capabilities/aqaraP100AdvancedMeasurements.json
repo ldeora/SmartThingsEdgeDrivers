@@ -1,0 +1,102 @@
+{
+  "name": "Aqara P100 Advanced Measurements",
+  "attributes": {
+    "initialTiltAngle": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "title": "Initial tilt angle",
+            "type": "number"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "value"
+        ]
+      },
+      "enumCommands": []
+    },
+    "stationaryTiltAngle": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "title": "Stationary tilt angle",
+            "type": "number"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "value"
+        ]
+      },
+      "enumCommands": []
+    },
+    "tiltAngleDeviation": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "title": "Tilt angle deviation",
+            "type": "number"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "value"
+        ]
+      },
+      "enumCommands": []
+    },
+    "peakTiltAngle": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "title": "Peak tilt angle",
+            "type": "number"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "value"
+        ]
+      },
+      "enumCommands": []
+    },
+    "vibrationDuration": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "title": "Vibration duration",
+            "type": "number"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "value"
+        ]
+      },
+      "enumCommands": []
+    },
+    "movementDuration": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "title": "Movement duration",
+            "type": "number"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "value"
+        ]
+      },
+      "enumCommands": []
+    }
+  },
+  "commands": {}
+}

@@ -1,0 +1,86 @@
+{
+  "id": "oceancircle09600.aqaraP100Posture",
+  "version": 1,
+  "dashboard": {
+    "states": [
+      {
+        "label": "Posture: {{posture.value}}",
+        "alternatives": [
+          {
+            "key": "unknown",
+            "value": "unknown",
+            "type": "inactive"
+          },
+          {
+            "key": "normal",
+            "value": "Normal",
+            "type": "active"
+          },
+          {
+            "key": "abnormal",
+            "value": "Abnormal",
+            "type": "active"
+          }
+        ]
+      }
+    ],
+    "actions": [],
+    "basicPlus": []
+  },
+  "detailView": [
+    {
+      "label": "Posture (diagnostic)",
+      "displayType": "state",
+      "state": {
+        "label": "{{posture.value}}",
+        "alternatives": [
+          {
+            "key": "unknown",
+            "value": "unknown",
+            "type": "inactive"
+          },
+          {
+            "key": "normal",
+            "value": "Normal",
+            "type": "active"
+          },
+          {
+            "key": "abnormal",
+            "value": "Abnormal",
+            "type": "active"
+          }
+        ]
+      }
+    }
+  ],
+  "automation": {
+    "conditions": [
+      {
+        "label": "Posture (diagnostic)",
+        "displayType": "list",
+        "list": {
+          "value": "posture.value",
+          "valueType": "string",
+          "alternatives": [
+            {
+              "key": "unknown",
+              "value": "unknown",
+              "type": "inactive"
+            },
+            {
+              "key": "normal",
+              "value": "Normal",
+              "type": "active"
+            },
+            {
+              "key": "abnormal",
+              "value": "Abnormal",
+              "type": "active"
+            }
+          ]
+        }
+      }
+    ],
+    "actions": []
+  }
+}

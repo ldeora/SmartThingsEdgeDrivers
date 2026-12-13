@@ -1,0 +1,266 @@
+-- SmartThings capability projection. Pure protocol and mode decisions stay
+-- in events.lua/engine.lua; this module only emits supported profile events.
+local capabilities = require "st.capabilities"
+local log = require "log"
+local constants = require "aqara_p100.constants"
+local engine = require "aqara_p100.engine"
+
+local M = {}
+local C = constants.CAPABILITY
+local QUIET = { visibility = { displayed = false } }
+
+local function supports(device, id)
+  if type(device.supports_capability_by_id) == "function" then
+    local ok, result = pcall(device.supports_capability_by_id, device, id, "main")
+    if ok then return result == true end
+  end
+  local main = device.profile and device.profile.components
+      and device.profile.components.main
+  local listed = main and main.capabilities
+  if type(listed) ~= "table" then return false end
+  for key, capability in pairs(listed) do
+    if key == id or capability == id
+        or (type(capability) == "table"
+          and (capability.id == id or capability.ID == id)) then
+      return true
+    end
+  end
+  return false
+end
+
+M.supports = supports
+
+local PUBLISHED_ATTRIBUTES = {
+  [C.ACTION] = { "lastAction" },
+  [C.ORIENTATION] = { "orientation" },
+  [C.POSTURE] = { "posture" },
+  [C.ADVANCED] = {
+    "initialTiltAngle", "stationaryTiltAngle", "tiltAngleDeviation",
+    "peakTiltAngle", "vibrationDuration", "movementDuration"
+  },
+  [C.CONFIGURATION] = {
+    "operatingMode", "observedMode", "modeEvidence", "modeConflict"
+  },
+  [C.DIAGNOSTICS] = {
+    "lastReport", "lastReportAt", "lastApplicationReportAt",
+    "lastSensorEvent", "lastSensorEventAt", "telemetryStatus",
+    "lastTelemetryReportAt", "applicationVersion", "stackVersion",
+    "hardwareVersion", "manufacturerName", "modelIdentifier",
+    "dateCode", "softwareBuildId"
+  }
+}
+
+function M.reset_published_state(device)
+  for id, attributes in pairs(PUBLISHED_ATTRIBUTES) do
+    local prefix = "aqara_p100_published_" .. id:gsub("[^%w]", "_") .. "_"
+    for _, attribute in ipairs(attributes) do
+      device:set_field(prefix .. attribute, nil)
+    end
+  end
+end
+
+local function emit_standard(device, id, make_event)
+  if not supports(device, id) then return false end
+  local ok, err = pcall(function() device:emit_event(make_event()) end)
+  if not ok then
+    log.warn("Aqara P100 standard capability event failed: " .. tostring(err))
+    return false
+  end
+  return true
+end
+
+local function emit_custom(device, id, attribute, value, options, only_if_changed)
+  if not supports(device, id) then return false end
+  local field = "aqara_p100_published_" .. id:gsub("[^%w]", "_")
+      .. "_" .. attribute
+  if only_if_changed and device:get_field(field) == value then return true end
+
+  local ok, err = pcall(function()
+    local capability = capabilities[id]
+    if type(capability) ~= "table" then
+      error("custom capability unavailable: " .. id)
+    end
+    local constructor = capability[attribute]
+    if constructor == nil then
+      error("custom attribute unavailable: " .. id .. "." .. attribute)
+    end
+    local event = constructor(value, options)
+    device:emit_event(event)
+  end)
+  if not ok then
+    log.warn("Aqara P100 custom capability event failed: " .. tostring(err))
+    return false
+  end
+  if only_if_changed then device:set_field(field, value) end
+  return true
+end
+
+local function emit_observation(device, item)
+  local kind = item.kind
+  if kind == "battery" then
+    return emit_standard(device, capabilities.battery.ID, function()
+      return capabilities.battery.battery(item.value)
+    end)
+  elseif kind == "batteryVoltage" then
+    return emit_standard(device, capabilities.voltageMeasurement.ID, function()
+      return capabilities.voltageMeasurement.voltage({
+        value = item.value / 1000,
+        unit = "V"
+      })
+    end)
+  elseif kind == "contact" then
+    return emit_standard(device, capabilities.contactSensor.ID, function()
+      if item.value == "open" then
+        return capabilities.contactSensor.contact.open()
+      end
+      return capabilities.contactSensor.contact.closed()
+    end)
+  elseif kind == "button" then
+    return emit_standard(device, capabilities.button.ID, function()
+      return capabilities.button.button.pushed({ state_change = true })
+    end)
+  elseif kind == "action" then
+    return emit_custom(device, C.ACTION, "lastAction", item.value,
+      item.state_change and { state_change = true } or nil, false)
+  elseif kind == "orientation" then
+    return emit_custom(device, C.ORIENTATION, "orientation", item.value, nil, true)
+  elseif kind == "posture" then
+    return emit_custom(device, C.POSTURE, "posture", item.value, nil, true)
+  elseif kind == "initialTiltAngle" or kind == "stationaryTiltAngle"
+      or kind == "tiltAngleDeviation" or kind == "peakTiltAngle"
+      or kind == "vibrationDuration" or kind == "movementDuration" then
+    return emit_custom(device, C.ADVANCED, kind, item.value, nil, true)
+  end
+  return false
+end
+
+function M.emit_observations(device, observations)
+  local emitted = 0
+  for _, item in ipairs(observations or {}) do
+    if emit_observation(device, item) then emitted = emitted + 1 end
+  end
+  return emitted
+end
+
+function M.initialize(device)
+  if supports(device, capabilities.button.ID) then
+    emit_standard(device, capabilities.button.ID, function()
+      return capabilities.button.supportedButtonValues(
+        { "pushed" }, QUIET)
+    end)
+    emit_standard(device, capabilities.button.ID, function()
+      return capabilities.button.numberOfButtons(1, QUIET)
+    end)
+  end
+end
+
+local function mode_name(value)
+  if value == 3 then return "doorWindow" end
+  if value == 5 then return "object" end
+  return "unknown"
+end
+
+function M.publish_mode(device, engine_state, force_operating_mode)
+  local state = engine.snapshot(engine_state).mode
+  local evidence = state.source or "unknown"
+  if state.conflict then
+    evidence = "conflict"
+  elseif state.transition and not state.transition.resolved then
+    evidence = "transition"
+  elseif evidence == "user-declared" then
+    evidence = "userDeclared"
+  elseif evidence == "inferred-live-report" then
+    evidence = "inferredLiveReport"
+  elseif state.observed ~= nil and evidence == "unknown" then
+    evidence = "directObservation"
+  else
+    evidence = "unknown"
+  end
+  emit_custom(device, C.CONFIGURATION, "operatingMode",
+    mode_name(state.mode),
+    force_operating_mode and { state_change = true } or nil,
+    force_operating_mode ~= true)
+  emit_custom(device, C.CONFIGURATION, "observedMode",
+    mode_name(state.observed), QUIET, true)
+  emit_custom(device, C.CONFIGURATION, "modeEvidence", evidence, QUIET, true)
+  emit_custom(device, C.CONFIGURATION, "modeConflict",
+    state.conflict == true, QUIET, true)
+end
+
+function M.republish_operating_mode(device, engine_state)
+  local state = engine.snapshot(engine_state).mode
+  return emit_custom(device, C.CONFIGURATION, "operatingMode",
+    mode_name(state.mode), nil, false)
+end
+
+local function timestamp(value)
+  if type(value) ~= "number" or value ~= value or value < 0
+      or value == math.huge then return nil end
+  return os.date("!%Y-%m-%dT%H:%M:%SZ", math.floor(value))
+end
+
+local cluster_names = {
+  [0x0000] = "Basic",
+  [0x0006] = "On/Off",
+  [0x000C] = "Analog Input",
+  [0x0101] = "Door Lock",
+  [0xFCC0] = "Lumi"
+}
+local command_names = {
+  [0x01] = "Read Attributes Response",
+  [0x04] = "Write Attributes Response",
+  [0x0A] = "Report Attributes",
+  [0x0B] = "Default Response"
+}
+
+function M.publish_diagnostics(device, state)
+  local record = state.last_record
+  if record and record.command == constants.COMMAND.REPORT_ATTRIBUTES then
+    local cluster = cluster_names[record.cluster] or "Unknown cluster"
+    local command = command_names[record.command] or "ZCL message"
+    local classification = record.classification or "unclassified"
+    emit_custom(device, C.DIAGNOSTICS, "lastReport",
+      cluster .. " / " .. command .. " / " .. classification, QUIET, true)
+    emit_custom(device, C.DIAGNOSTICS, "lastReportAt",
+      timestamp(record.at) or "time unavailable", QUIET, true)
+  end
+
+  if state.last_application_report_at then
+    emit_custom(device, C.DIAGNOSTICS, "lastApplicationReportAt",
+      timestamp(state.last_application_report_at), QUIET, true)
+  end
+  if state.last_application_event then
+    local item = state.last_application_event
+    emit_custom(device, C.DIAGNOSTICS, "lastSensorEvent",
+      tostring(item.kind) .. ": " .. tostring(item.value), QUIET, true)
+    emit_custom(device, C.DIAGNOSTICS, "lastSensorEventAt",
+      timestamp(item.at) or "time unavailable", QUIET, true)
+  end
+  if state.last_telemetry then
+    emit_custom(device, C.DIAGNOSTICS, "telemetryStatus",
+      state.last_telemetry.status or "invalid", QUIET, true)
+  end
+  if state.last_telemetry_report_at then
+    emit_custom(device, C.DIAGNOSTICS, "lastTelemetryReportAt",
+      timestamp(state.last_telemetry_report_at), QUIET, true)
+  end
+
+  local firmware = state.firmware or {}
+  local firmware_attributes = {
+    { "application_version", "applicationVersion" },
+    { "stack_version", "stackVersion" },
+    { "hardware_version", "hardwareVersion" },
+    { "manufacturer_name", "manufacturerName" },
+    { "model_identifier", "modelIdentifier" },
+    { "date_code", "dateCode" },
+    { "software_build_id", "softwareBuildId" }
+  }
+  for _, pair in ipairs(firmware_attributes) do
+    local value = firmware[pair[1]]
+    if value ~= nil then
+      emit_custom(device, C.DIAGNOSTICS, pair[2], value, QUIET, true)
+    end
+  end
+end
+
+return M
