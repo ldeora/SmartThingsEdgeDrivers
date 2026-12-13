@@ -310,6 +310,8 @@ assert(find(constants.CAPABILITY.DIAGNOSTICS,"resetExperimentStatus",
 
 local guidance = assert(find(constants.CAPABILITY.CONFIGURATION, "calibrationGuidance"))
 assert(guidance.value:find("Physical button only",1,true))
+assert(guidance.value:find("door/window fully closed in door/window mode",1,true))
+assert(guidance.value:find("a stable vertical/horizontal reference in object mode",1,true))
 assert(guidance.value:find("Remote calibration is unavailable.",1,true))
 assert(guidance.options.visibility.displayed == false)
 local function guidance_count()

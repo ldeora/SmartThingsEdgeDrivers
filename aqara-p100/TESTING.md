@@ -2,7 +2,7 @@
 
 ## WP1a baseline and current test suites
 
-Current specification: v0.1.22 (PR #330 D1 baseline merged; PR #331 implements explicit preferences, retry/status, response diagnostics and the complete bounded alpha write path; Step E adds default-off H34; H35 is supervised during the tester session). Original v0.1.2
+Current specification: v0.1.23 (PR #330 D1 baseline merged; PR #331 implements explicit preferences, retry/status, response diagnostics and the complete bounded alpha write path; Step E adds default-off H34; H35 is supervised during the tester session). Original v0.1.2
 baseline merged in PR #324 (commit `e40d9664c7d13b6f298cd31373111bb563e789f1`);
 WP1a foundation merged in #325. The source tree contains the comprehensive
 driver/profile implementation. Packaging and installation remain blocked

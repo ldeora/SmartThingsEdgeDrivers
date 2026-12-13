@@ -167,7 +167,7 @@ function M.initialize(device)
     end)
   end
   emit_custom(device, C.CONFIGURATION, "calibrationGuidance",
-    "Physical button only: keep the sensor still at the intended reference posture (door/window fully closed in that mode). Press the top button three times. Check the LED and actual sensor reports. Remote calibration is unavailable.", QUIET, true)
+    "Physical button only: keep the sensor still at the intended reference posture (door/window fully closed in door/window mode, or a stable vertical/horizontal reference in object mode). Press the top button three times. Check the LED and actual sensor reports. Remote calibration is unavailable.", QUIET, true)
 end
 
 local function mode_name(value)

@@ -47,7 +47,12 @@ transmit options, not a per-command expiry/cancellation guarantee covering
 hub and parent-router buffering. The APIv22 integration suite constructs the
 S4 calibration candidate in a test only, checks typed fields and length,
 and emits bounded source-interface evidence from the hash-verified SDK
-artifact. It deliberately does not send the candidate. A Lua timer cannot
+artifact. The test asserts the inspected ZigbeeDevice:send(zb_tx) signature,
+forwarding of device ID and message to the Zigbee channel, and absence of a
+return statement in that implementation; a changed interface or unavailable
+device source fails the test and requires reassessment. This is a deliberately
+narrow review sentinel, not proof of downstream queue behavior or a complete
+API audit. It deliberately does not send the candidate. A Lua timer cannot
 prove or enforce over-the-air delivery expiry. H23 live execution remains
 blocked until such a guarantee is demonstrated; physical calibration is
 supported and the runtime has no calibration intent or transmit path.

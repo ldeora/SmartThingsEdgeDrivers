@@ -771,7 +771,7 @@ test.register_coroutine_test(
       schema_device:generate_test_message("main",
         capabilities.button.numberOfButtons(1, QUIET)))
     expect_custom(constants.CAPABILITY.CONFIGURATION, "calibrationGuidance",
-      "Physical button only: keep the sensor still at the intended reference posture (door/window fully closed in that mode). Press the top button three times. Check the LED and actual sensor reports. Remote calibration is unavailable.", QUIET)
+      "Physical button only: keep the sensor still at the intended reference posture (door/window fully closed in door/window mode, or a stable vertical/horizontal reference in object mode). Press the top button three times. Check the LED and actual sensor reports. Remote calibration is unavailable.", QUIET)
     expect_mode_events("unknown", "unknown", "unknown", false)
     expect_custom(constants.CAPABILITY.CONFIGURATION, "configurationStatus",
       "No settings requested", QUIET)
@@ -917,7 +917,7 @@ test.register_coroutine_test(
       end
       exp(capabilities.button.supportedButtonValues({ "pushed" }, Q))
       exp(capabilities.button.numberOfButtons(1, Q))
-      exp(CONF.calibrationGuidance("Physical button only: keep the sensor still at the intended reference posture (door/window fully closed in that mode). Press the top button three times. Check the LED and actual sensor reports. Remote calibration is unavailable.", Q))
+      exp(CONF.calibrationGuidance("Physical button only: keep the sensor still at the intended reference posture (door/window fully closed in door/window mode, or a stable vertical/horizontal reference in object mode). Press the top button three times. Check the LED and actual sensor reports. Remote calibration is unavailable.", Q))
       exp(CONF.operatingMode("unknown"))
       exp(CONF.observedMode("unknown", Q))
       exp(CONF.modeEvidence("unknown", Q))
@@ -1124,8 +1124,22 @@ test.register_coroutine_test(
     assert(candidate:get_length()>0 and #candidate:get_fields()>0)
 
     -- Audit the actual SDK module source in the hash-pinned test artifact.
-    -- This is a bounded diagnostic, not a proof of radio delivery or queue
-    -- lifetime. If source layout changes, do not infer a delivery guarantee.
+    -- Pin the inspected send interface as a review gate, not a proof of
+    -- radio delivery or queue lifetime. Any signature/forwarding change
+    -- requires a fresh H23 assessment, never automatic enablement.
+    local device_path=assert(package.searchpath("st.zigbee.device",package.path),
+      "H23: SDK device source missing; reassess delivery contract")
+    local device_source_file=assert(io.open(device_path,"r"))
+    local device_source=device_source_file:read("*a")
+    device_source_file:close()
+    local signature=device_source:match("function%s+ZigbeeDevice:send%s*%(([^)]*)%)")
+    assert(signature and signature:match("^%s*zb_tx%s*$"),
+      "H23: ZigbeeDevice:send signature changed; reassess delivery contract")
+    local send_body=device_source:match("function%s+ZigbeeDevice:send%s*%([^)]*%)(.-)\nend")
+    assert(send_body and send_body:find("self.zigbee_channel:send(self.id, zb_tx)",1,true)
+      and not send_body:match("%f[%w_]return%f[^%w_]"),
+      "H23: ZigbeeDevice:send forwarding/return contract changed; reassess")
+    print("H23 SDK send signature/forwarding review gate passed")
     for _, name in ipairs({"st.zigbee.device","st.zigbee.messages","st.zigbee.constants"}) do
       local path=package.searchpath(name,package.path)
       local file=path and io.open(path,"r")
