@@ -2,7 +2,7 @@
 
 ## WP1a baseline and current test suites
 
-Current specification: v0.1.16 (PR #330 D1 baseline merged; PR #331 implements explicit preferences, retry/status, response diagnostics and the complete bounded alpha write path; Step E adds default-off H34; H35 is supervised during the tester session). Original v0.1.2
+Current specification: v0.1.17 (PR #330 D1 baseline merged; PR #331 implements explicit preferences, retry/status, response diagnostics and the complete bounded alpha write path; Step E adds default-off H34; H35 is supervised during the tester session). Original v0.1.2
 baseline merged in PR #324 (commit `e40d9664c7d13b6f298cd31373111bb563e789f1`);
 WP1a foundation merged in #325. The source tree contains the comprehensive
 driver/profile implementation. Packaging and installation remain blocked
@@ -207,11 +207,18 @@ timed-out attempts (including an uncertain send after timeout), explicitly
 request again if needed; the 130-second guard still applies. Never automatically
 retry, re-pair, or restart to force an experiment. If a target begins native
 reporting before the queued send, the experiment becomes not applicable.
-After the passive baseline, the tester can explicitly choose Read device
-mode setting (diagnostic) in Configuration and produce a genuine report
-from the sensor within 60 seconds. Record the last diagnostic mode read in
-Diagnostics. A valid 3/5 read is not proof of active mode; continue to use
-the local Confirm existing operating mode command. Unsupported read,
+After the passive baseline, with no pending settings or H34 operation,
+the tester can explicitly choose Read device mode setting (diagnostic)
+in Configuration and produce a genuine report from the sensor within 60
+seconds. Settings and H34 take precedence and may cause the read to expire.
+Record the last diagnostic mode read in Diagnostics. A valid 3/5 read is
+direct evidence of the configured mode, not proof of active physical mode.
+If it contradicts the declared or inferred mode, Configuration shows a mode
+conflict, mode-dependent settings remain blocked, and Diagnostics records
+the conflict at read time. Check the actual physical operating mode and use
+Confirm existing operating mode to resolve the conflict; do not blindly
+confirm the returned value. A matching read does not replace confirmation.
+Unsupported read,
 request expiry, response timeout or interruption is evidence, not a reason
 to poll or automatically retry. The shared wake budget and 130-second
 cooldown limit traffic. The optional verboseDiagnostics preference enables

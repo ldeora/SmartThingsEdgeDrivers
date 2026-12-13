@@ -93,10 +93,16 @@ manufacturer-specific read of endpoint 1 `FCC0/0116`. The request expires
 after 60 seconds if no eligible wake is available. It shares the single
 transaction and wake budget with ordinary writes and H34. A sent request
 has a 10-second response window and a durable 130-second cooldown; no
-automatic retry, polling or restart replay. The observed value is diagnostic
-evidence, not proof of active hardware mode or verification of a write.
-The Diagnostics view reports the request outcome (including unsupported
-read status, timeout and interruption).
+automatic retry, polling or restart replay. A valid 3/5 read is a direct
+observation of the device's configured mode, not proof of active physical
+mode or verification of a write. As with spontaneous 0116 reports, a value
+contrary to the declared or inferred mode latches a mode conflict and blocks
+mode-dependent writes until the user confirms the actual mode again; matching
+readback does not establish a new declaration. The Diagnostics view reports
+the read outcome, including any conflict at the time of the read, unsupported
+read status, timeout and interruption. Configuration shows the current mode
+and conflict state. Request a read when no setting or H34 operation is pending,
+since those operations take precedence.
 
 The separate Boolean preference **Verbose protocol diagnostics** defaults
 off. It only adds bounded protocol metadata to logcat, including attribute

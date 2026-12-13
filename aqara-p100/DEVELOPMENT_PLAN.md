@@ -41,7 +41,7 @@ A complete implementation is a goal, not a claim that the sensor or SDK is bug-f
 | Advanced tilt and duration | Implement candidate typed mappings from pinned external converter; show as provisional, only emit actual valid reports, no fake defaults; test units/reference frame |
 | Remote calibration | Implement only if explicit one-shot command and bounded delivery can be demonstrated; otherwise physical calibration remains available, experimental write disabled pending evidence |
 | Functional health and firmware | Log general traffic, 00F7 and genuine application events separately; no inactivity alarm; Basic firmware metadata when observed |
-| Refresh/Identify | Explicit, expiring diagnostic read of FCC0/0116 only, using the shared wake/transaction budget; read support unqualified. No polling, sticky action reads or Identify in the current increment |
+| Refresh/Identify | Explicit, expiring diagnostic read of FCC0/0116 only, using the shared wake/transaction budget; direct contrary mode evidence blocks mode-dependent settings until explicit confirmation. Read support unqualified. No polling, sticky action reads or Identify in the current increment |
 | Profile migration | Use the comprehensive profile for both modes; D1 migrates an existing device to it on driverSwitched. Defer mode-specific profile switching unless platform migration and Routine continuity are qualified |
 | XYZ, tilted-window state, OTA, 00FC write | Diagnostic research only; no unsupported feature claims or custom OTA server |
 
