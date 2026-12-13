@@ -67,6 +67,11 @@ end
 
 local function start_reporting_experiment(driver, device, target)
   local runtime = lifecycle.get_state(device)
+  if runtime.diagnostics.last_application_event then
+    log.warn("Aqara P100 H34 is not applicable: a passive contact/action report was already observed")
+    events.publish_configuration(device, runtime.engine, runtime.reporting_experiment)
+    return
+  end
   local queued, reason = reporting_experiment.request(
     runtime.reporting_experiment, target, cosock.socket.gettime())
   if queued then
