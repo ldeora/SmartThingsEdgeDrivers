@@ -346,7 +346,7 @@ local function handle_attribute_message(driver, device, runtime, zb_rx, meta, bo
       local emissions, observation, eligible = engine.ingest(runtime.engine, record, false)
       event_adapter.emit_observations(device, emissions)
       lifecycle.sync_acceleration(device, runtime)
-      -- Only a mode-authorized, emitted semantic action can be a candidate.
+      -- Only a mode-authorized semantic action can be a candidate.
       -- Use the classifier's original report evidence; don't infer from reads.
       local action_allowed = false
       for _, item in ipairs(emissions) do

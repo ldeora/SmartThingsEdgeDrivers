@@ -314,4 +314,22 @@ assert(zr.diagnostics.mode_read.guard_until == nil)
 assert(#zd.sent == 0 and not zr.engine.config.wake.used)
 zigbee.build_read = original_read_builder
 
+-- A mode change transmitted on the same wake invalidates the pairing
+-- without inventing an inactive event; settings retain their own send path.
+local accel_device = device()
+accel_device.preferences = {experimentalAcceleration=true}
+local ar = lifecycle.get_state(accel_device)
+assert(engine.declare(ar.engine,5))
+lifecycle.sync_acceleration(accel_device,ar)
+local acceleration = require "aqara_p100.acceleration"
+assert(acceleration.commit(ar.diagnostics.acceleration,"active"))
+assert(engine.request(ar.engine,"deviceMode",3))
+assert(engine.wake(ar.engine,clock))
+assert(zigbee.send_pending(accel_device,ar,clock))
+lifecycle.sync_acceleration(accel_device,ar)
+assert(ar.engine.mode.transition)
+assert(ar.diagnostics.acceleration.phase == nil)
+assert(ar.diagnostics.acceleration.last_value == "active")
+assert(#accel_device.sent == 1)
+
 print("Aqara P100 bounded sender tests passed")
