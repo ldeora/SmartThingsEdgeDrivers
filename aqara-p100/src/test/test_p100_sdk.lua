@@ -594,14 +594,14 @@ test.register_coroutine_test(
     -- Keep the SDK integration deterministic: the sender must be able to
     -- reserve a timeout before the two real SDK messages are sent.
     local h34_timer_callbacks = {}
-    p100_device.thread = {
-      call_with_delay = function(_, delay, callback)
-        h34_timer_callbacks[#h34_timer_callbacks + 1] = {
-          delay = delay, callback = callback
-        }
-        return #h34_timer_callbacks
-      end
-    }
+    local h34_thread = p100_device.thread or {}
+    h34_thread.call_with_delay = function(_, delay, callback)
+      h34_timer_callbacks[#h34_timer_callbacks + 1] = {
+        delay = delay, callback = callback
+      }
+      return #h34_timer_callbacks
+    end
+    p100_device.thread = h34_thread
     local original_h34_builder = zigbee.build_reporting_experiment
     zigbee.build_reporting_experiment = function()
       return h34_messages
