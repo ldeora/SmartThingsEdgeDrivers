@@ -196,7 +196,7 @@ function M.republish_operating_mode(device, engine_state)
     mode_name(state.mode), nil, false)
 end
 
-local function configuration_summary(engine_state)
+local function configuration_summary(engine_state, preference_issues)
   local snapshot = engine.snapshot(engine_state)
   local rows = {}
   for _, name in ipairs(settings.order) do
@@ -224,15 +224,19 @@ local function configuration_summary(engine_state)
         "In-flight write: %s (attempt %s)", outstanding.name, outstanding.attempt)
     end
   end
+  for _, issue in ipairs(preference_issues or {}) do
+    rows[#rows + 1] = "Preference rejected: " .. tostring(issue.name)
+      .. " (" .. tostring(issue.reason) .. ")"
+  end
   if #rows == 0 then rows[1] = "No settings requested" end
   local value = table.concat(rows, "; ")
   if #value > 512 then value = value:sub(1, 509) .. "..." end
   return value
 end
 
-function M.publish_configuration(device, engine_state)
+function M.publish_configuration(device, engine_state, preference_issues)
   return emit_custom(device, C.CONFIGURATION, "configurationStatus",
-    configuration_summary(engine_state), QUIET, true)
+    configuration_summary(engine_state, preference_issues), QUIET, true)
 end
 
 local function timestamp(value)
