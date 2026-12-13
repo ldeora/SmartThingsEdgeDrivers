@@ -643,6 +643,7 @@ test.register_coroutine_test(
 
     -- Real SDK mode-read frame, sent only at the subsequent native wake.
     h34_runtime.engine = engine.new()
+    assert(engine.declare(h34_runtime.engine, 3))
     h34_runtime.reporting_experiment = reporting_experiment.new()
     h34_runtime.diagnostics = diagnostics.new()
     lifecycle.persist(p100_device, h34_runtime)
@@ -668,6 +669,17 @@ test.register_coroutine_test(
     assert(h34_runtime.diagnostics.mode_read.observed == 5)
     assert(h34_runtime.engine.mode.observed == 5)
     assert(h34_runtime.engine.mode.mode == nil)
+    assert(h34_runtime.engine.mode.conflict == true)
+    assert(h34_runtime.diagnostics.mode_read.conflicted_mode == 3)
+    assert(h34_runtime.diagnostics.mode_read.conflicted_source == "user-declared")
+    local saved_conflict = p100_device:get_field(constants.FIELD.PERSISTED)
+    assert(saved_conflict.engine.mode.conflict == true)
+    assert(saved_conflict.diagnostics.mode_read.conflicted_mode == 3)
+    assert(engine.request(h34_runtime.engine, "doorWindowType", 1))
+    local pending, why = engine.status(h34_runtime.engine, "doorWindowType")
+    assert(pending == "pending" and why:find("waiting for mode", 1, true))
+    assert(engine.declare(h34_runtime.engine, 5))
+    assert(not h34_runtime.engine.mode.conflict)
   end
 )
 

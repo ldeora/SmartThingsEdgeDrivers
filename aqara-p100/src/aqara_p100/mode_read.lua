@@ -83,11 +83,30 @@ function M.response(state, record, now)
   return true
 end
 
+-- Record the evidence at the time of this matched read. The live conflict
+-- remains owned by the mode engine; a later confirmation does not rewrite
+-- the historical read outcome.
+function M.observe_mode_effect(state, previous_mode, previous_source, current_mode)
+  if state.status ~= "observed" or not current_mode.conflict
+      or (previous_mode ~= 3 and previous_mode ~= 5)
+      or previous_mode == state.observed then return end
+  if previous_source == "user-declared" or previous_source == "inferred-live-report" then
+    state.conflicted_mode = previous_mode
+    state.conflicted_source = previous_source
+  end
+end
+
 function M.describe(state)
   if not state then return nil end
   if state.status == "observed" then
-    return "Mode setting observed: " .. (state.observed == 3 and "door/window" or "object")
-      .. " (not active-mode verification)"
+    local value = "Mode setting observed: " .. (state.observed == 3 and "door/window" or "object")
+    if state.conflicted_mode then
+      local source = state.conflicted_source == "user-declared" and "declared" or "inferred"
+      return value .. "; conflicted with " .. source .. " "
+        .. (state.conflicted_mode == 3 and "door/window" or "object")
+        .. " at read time; confirm actual mode before mode-dependent writes"
+    end
+    return value .. " (not active-mode verification)"
   end
   if state.status == "read_error" then
     return string.format("Mode read: ZCL status 0x%02X", state.response_status)

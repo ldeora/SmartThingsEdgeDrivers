@@ -48,4 +48,36 @@ assert(read.reserve(rollback, 101))
 assert(read.expire(rollback, 1))
 assert(rollback.guard_until == 1 + read.GUARD)
 assert(not read.request(rollback, 2))
+-- Use the actual mode engine: a contrary direct observation invalidates a
+-- declaration, while matching readback does not establish a new active mode.
+local engine = require "aqara_p100.engine"
+local e = engine.new()
+assert(engine.declare(e, 3))
+assert(engine.request(e, "doorWindowType", 1))
+assert(engine.status(e, "doorWindowType") == "pending")
+local conflict_read = assert(read.request(nil, 200))
+assert(read.reserve(conflict_read, 201))
+local direct = record(1,1,0xFCC0,0x0116,0x20,5,0,0x115F)
+local prior_mode, prior_source = e.mode.mode, e.mode.source
+engine.ingest(e, direct, false)
+assert(read.response(conflict_read, direct, 202))
+read.observe_mode_effect(conflict_read, prior_mode, prior_source, e.mode)
+assert(e.mode.conflict and e.mode.mode == nil and e.mode.observed == 5)
+local pending, reason = engine.status(e, "doorWindowType")
+assert(pending == "pending" and reason:find("waiting for mode",1,true))
+assert(read.describe(conflict_read):find("conflicted with declared door/window",1,true))
+assert(engine.declare(e, 5))
+assert(not e.mode.conflict and e.mode.mode == 5)
+assert(read.describe(conflict_read):find("at read time",1,true))
+
+local matching = assert(read.request(nil, 300))
+assert(read.reserve(matching, 301))
+prior_mode, prior_source = e.mode.mode, e.mode.source
+engine.ingest(e, direct, false)
+assert(read.response(matching, direct, 302))
+read.observe_mode_effect(matching, prior_mode, prior_source, e.mode)
+assert(not e.mode.conflict and e.mode.mode == 5)
+assert(matching.conflicted_mode == nil)
+assert(read.describe(matching):find("not active-mode verification",1,true))
+
 print("Aqara P100 explicit diagnostic mode read tests passed")

@@ -340,12 +340,16 @@ local function handle_attribute_message(driver, device, runtime, zb_rx, meta, bo
   for index, sdk_record in ipairs(records) do
     local record = normalize_attribute(meta, meta.command, sdk_record)
     if record and record.attribute ~= nil then
+      local previous_mode, previous_source = runtime.engine.mode.mode, runtime.engine.mode.source
       local emissions, observation, eligible = engine.ingest(runtime.engine, record, false)
       event_adapter.emit_observations(device, emissions)
       diagnostics.observe_record(runtime.diagnostics, meta, record.attribute,
         record.dtype, record.status, observation)
       diagnostics.observe_observation(runtime.diagnostics, observation, now)
-      mode_read.response(runtime.diagnostics.mode_read, record, now)
+      if mode_read.response(runtime.diagnostics.mode_read, record, now) then
+        mode_read.observe_mode_effect(runtime.diagnostics.mode_read,
+          previous_mode, previous_source, runtime.engine.mode)
+      end
       if verbose and index <= diagnostics.VERBOSE_RECORD_LIMIT then
         log.info(diagnostics.verbose_record(record, observation))
       end
@@ -523,9 +527,16 @@ function M.send_mode_read(device, runtime, now)
   local consumed, reason = engine.consume_wake(runtime.engine, now)
   if not consumed then return nil, reason end
   local built, message = pcall(M.build_read, device, 0xFCC0, 0x0116, constants.MANUFACTURER_CODE, 1)
-  if not built or not message or not mode_read.reserve(state, now) then
+  if not built or not message then
     runtime.engine = engine.restore(checkpoint)
     state.status, state.deadline = "build_failed", nil
+    return nil, state.status
+  end
+  if not mode_read.reserve(state, now) then
+    runtime.engine = engine.restore(checkpoint)
+    if mode_read.queued(state) then
+      state.status, state.deadline = "reservation_failed", nil
+    end
     return nil, state.status
   end
   if not schedule_read_expiry(device, state, mode_read.RESPONSE_TIMEOUT)

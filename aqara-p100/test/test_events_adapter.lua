@@ -237,6 +237,12 @@ adapter.publish_diagnostics(device, {
 })
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastModeReadStatus",
   "Mode setting observed: object (not active-mode verification)"))
+adapter.publish_diagnostics(device, {
+  mode_read = { status = "observed", observed = 5, conflicted_mode = 3,
+    conflicted_source = "user-declared" }
+})
+assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastModeReadStatus",
+  "Mode setting observed: object; conflicted with declared door/window at read time; confirm actual mode before mode-dependent writes"))
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastWriteStatus",
   "sensitivity attempt 1: acknowledged; matching responses=1; unmatched same-signature responses=0"))
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastWriteResponse",
