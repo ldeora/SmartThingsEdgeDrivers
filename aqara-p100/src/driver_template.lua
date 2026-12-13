@@ -20,22 +20,27 @@ for _, cluster_id in ipairs(constants.CAPTURE_CLUSTERS) do
 end
 
 local function confirm_operating_mode(driver, device, command)
+  local runtime = lifecycle.get_state(device)
   local selected = command and command.args and command.args.mode
   local mode = selected == "doorWindow" and 3
       or selected == "object" and 5 or nil
   if mode == nil then
     log.warn("Aqara P100 Confirm operating mode rejected: invalid mode")
+    events.republish_operating_mode(device, runtime.engine)
     return
   end
 
-  local runtime = lifecycle.get_state(device)
   local ok, reason = engine.declare(runtime.engine, mode)
   if not ok then
     log.warn("Aqara P100 Confirm operating mode rejected: " .. tostring(reason))
+    events.republish_operating_mode(device, runtime.engine)
     return
   end
   lifecycle.persist(device, runtime)
-  events.publish_mode(device, runtime.engine)
+  -- Re-selecting the same mode is an intentional confirmation event. The
+  -- state_change option ensures the app's command selector settles and
+  -- downstream observers can distinguish a new confirmation.
+  events.publish_mode(device, runtime.engine, true)
   -- This is local commissioning evidence only. It never writes attribute 0116.
 end
 

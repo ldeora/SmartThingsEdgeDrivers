@@ -31,25 +31,6 @@ function M.persist(device, runtime)
   device:set_field(constants.FIELD.RUNTIME, runtime)
 end
 
-local function supports(device, id)
-  if type(device.supports_capability_by_id) == "function" then
-    local ok, result = pcall(device.supports_capability_by_id, device, id, "main")
-    if ok then return result == true end
-  end
-  local main = device.profile and device.profile.components
-      and device.profile.components.main
-  local listed = main and main.capabilities
-  if type(listed) ~= "table" then return false end
-  for key, capability in pairs(listed) do
-    if key == id or capability == id
-        or (type(capability) == "table"
-          and (capability.id == id or capability.ID == id)) then
-      return true
-    end
-  end
-  return false
-end
-
 local function profile_is_current(device)
   local profile = device.profile
   if type(profile) == "table"
@@ -60,14 +41,27 @@ local function profile_is_current(device)
   -- where profile.id is opaque or omitted. Older P100 profiles cannot contain
   -- these newly introduced account-level capabilities.
   for _, id in ipairs(constants.REQUIRED_PROFILE_CAPABILITIES) do
-    if not supports(device, id) then return false end
+    if not events.supports(device, id) then return false end
   end
   return true
 end
 
-function M.ensure_profile(device, provisioning)
+local function clear_profile_update_state(device)
+  device:set_field(constants.PROFILE_UPDATE_FIELD, nil, { persist = true })
+  device:set_field(constants.PROFILE_UPDATE_ATTEMPTS_FIELD, nil, { persist = true })
+end
+
+local function publish_current_profile(device, runtime)
+  if not profile_is_current(device) then return false end
+  events.initialize(device)
+  events.publish_mode(device, runtime.engine)
+  events.publish_diagnostics(device, runtime.diagnostics)
+  return true
+end
+
+function M.ensure_profile(device, provisioning, allow_retry)
   if profile_is_current(device) then
-    device:set_field(constants.PROFILE_UPDATE_FIELD, nil)
+    clear_profile_update_state(device)
     if provisioning then
       local ok, err = pcall(device.try_update_metadata, device,
         { provisioning_state = "PROVISIONED" })
@@ -79,15 +73,9 @@ function M.ensure_profile(device, provisioning)
     return true
   end
 
-  if device:get_field(constants.PROFILE_UPDATE_FIELD) then
-    if provisioning then
-      local ok, err = pcall(device.try_update_metadata, device,
-        { provisioning_state = "PROVISIONED" })
-      if not ok then
-        log.warn("Aqara P100 provisioning metadata update failed: " .. tostring(err))
-        return false
-      end
-    end
+  -- A pending request already contains PROVISIONED when it originates from
+  -- driverSwitched/doConfigure. Only infoChanged may consume the one retry.
+  if device:get_field(constants.PROFILE_UPDATE_FIELD) and not allow_retry then
     return true
   end
 
@@ -95,10 +83,21 @@ function M.ensure_profile(device, provisioning)
     log.warn("Aqara P100 cannot request comprehensive profile migration on this runtime")
     return false
   end
+
+  local attempts = device:get_field(constants.PROFILE_UPDATE_ATTEMPTS_FIELD) or 0
+  if attempts >= constants.PROFILE_UPDATE_MAX_ATTEMPTS then
+    log.warn("Aqara P100 comprehensive profile migration retry limit reached")
+    return false
+  end
+
   local metadata = { profile = constants.PROFILE_NAME }
   if provisioning then metadata.provisioning_state = "PROVISIONED" end
+  device:set_field(constants.PROFILE_UPDATE_ATTEMPTS_FIELD, attempts + 1,
+    { persist = true })
+
   local ok, result = pcall(device.try_update_metadata, device, metadata)
   if not ok or result == false then
+    device:set_field(constants.PROFILE_UPDATE_FIELD, nil, { persist = true })
     log.warn("Aqara P100 comprehensive profile migration request failed: "
       .. tostring(result))
     return false
@@ -109,47 +108,45 @@ end
 
 local function reset_runtime(device)
   device:set_field(constants.FIELD.RUNTIME, nil)
+  events.reset_published_state(device)
   local runtime = M.get_state(device)
   M.persist(device, runtime)
-  events.publish_mode(device, runtime.engine)
-  events.publish_diagnostics(device, runtime.diagnostics)
   return runtime
 end
 
 function M.init(driver, device)
-  reset_runtime(device)
-  M.ensure_profile(device, false)
+  local runtime = reset_runtime(device)
+  if profile_is_current(device) then
+    M.ensure_profile(device, false)
+    publish_current_profile(device, runtime)
+  end
 end
 
 function M.added(driver, device)
   local runtime = M.get_state(device)
-  events.initialize(device)
-  events.publish_mode(device, runtime.engine)
-  -- Fingerprint already selects the comprehensive profile on a fresh join.
+  publish_current_profile(device, runtime)
 end
 
 function M.do_configure(driver, device)
   local runtime = M.get_state(device)
   M.ensure_profile(device, true)
-  events.initialize(device)
-  events.publish_mode(device, runtime.engine)
+  publish_current_profile(device, runtime)
 end
 
 function M.info_changed(driver, device, event, args)
-  M.get_state(device)
-  -- Profile changes are asynchronous. Recheck after the metadata callback;
-  -- if the old profile remains, one new migration request is permitted.
-  device:set_field(constants.PROFILE_UPDATE_FIELD, nil)
-  M.ensure_profile(device, false)
+  local runtime = M.get_state(device)
+  if profile_is_current(device) then
+    M.ensure_profile(device, false)
+    publish_current_profile(device, runtime)
+  else
+    M.ensure_profile(device, false, true)
+  end
 end
 
 function M.driver_switched(driver, device, event, args)
-  reset_runtime(device)
-  -- The comprehensive profile request is included in the same metadata
-  -- update that marks local provisioning complete. No radio configuration
-  -- is performed, and the previous device identity is preserved.
-  device:set_field(constants.PROFILE_UPDATE_FIELD, nil)
+  local runtime = reset_runtime(device)
   M.ensure_profile(device, true)
+  publish_current_profile(device, runtime)
 end
 
 function M.removed(driver, device)

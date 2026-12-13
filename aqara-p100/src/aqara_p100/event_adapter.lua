@@ -28,6 +28,37 @@ local function supports(device, id)
   return false
 end
 
+M.supports = supports
+
+local PUBLISHED_ATTRIBUTES = {
+  [C.ACTION] = { "lastAction" },
+  [C.ORIENTATION] = { "orientation" },
+  [C.POSTURE] = { "posture" },
+  [C.ADVANCED] = {
+    "initialTiltAngle", "stationaryTiltAngle", "tiltAngleDeviation",
+    "peakTiltAngle", "vibrationDuration", "movementDuration"
+  },
+  [C.CONFIGURATION] = {
+    "operatingMode", "observedMode", "modeEvidence", "modeConflict"
+  },
+  [C.DIAGNOSTICS] = {
+    "lastReport", "lastReportAt", "lastApplicationReportAt",
+    "lastSensorEvent", "lastSensorEventAt", "telemetryStatus",
+    "lastTelemetryReportAt", "applicationVersion", "stackVersion",
+    "hardwareVersion", "manufacturerName", "modelIdentifier",
+    "dateCode", "softwareBuildId"
+  }
+}
+
+function M.reset_published_state(device)
+  for id, attributes in pairs(PUBLISHED_ATTRIBUTES) do
+    local prefix = "aqara_p100_published_" .. id:gsub("[^%w]", "_") .. "_"
+    for _, attribute in ipairs(attributes) do
+      device:set_field(prefix .. attribute, nil)
+    end
+  end
+end
+
 local function emit_standard(device, id, make_event)
   if not supports(device, id) then return false end
   local ok, err = pcall(function() device:emit_event(make_event()) end)
@@ -129,7 +160,7 @@ local function mode_name(value)
   return "unknown"
 end
 
-function M.publish_mode(device, engine_state)
+function M.publish_mode(device, engine_state, force_operating_mode)
   local state = engine.snapshot(engine_state).mode
   local evidence = state.source or "unknown"
   if state.conflict then
@@ -146,12 +177,20 @@ function M.publish_mode(device, engine_state)
     evidence = "unknown"
   end
   emit_custom(device, C.CONFIGURATION, "operatingMode",
-    mode_name(state.mode), nil, true)
+    mode_name(state.mode),
+    force_operating_mode and { state_change = true } or nil,
+    force_operating_mode ~= true)
   emit_custom(device, C.CONFIGURATION, "observedMode",
-    mode_name(state.observed), nil, true)
-  emit_custom(device, C.CONFIGURATION, "modeEvidence", evidence, nil, true)
+    mode_name(state.observed), QUIET, true)
+  emit_custom(device, C.CONFIGURATION, "modeEvidence", evidence, QUIET, true)
   emit_custom(device, C.CONFIGURATION, "modeConflict",
-    state.conflict == true, nil, true)
+    state.conflict == true, QUIET, true)
+end
+
+function M.republish_operating_mode(device, engine_state)
+  local state = engine.snapshot(engine_state).mode
+  return emit_custom(device, C.CONFIGURATION, "operatingMode",
+    mode_name(state.mode), nil, false)
 end
 
 local function timestamp(value)
@@ -181,29 +220,29 @@ function M.publish_diagnostics(device, state)
     local command = command_names[record.command] or "ZCL message"
     local classification = record.classification or "unclassified"
     emit_custom(device, C.DIAGNOSTICS, "lastReport",
-      cluster .. " / " .. command .. " / " .. classification, nil, true)
+      cluster .. " / " .. command .. " / " .. classification, QUIET, true)
     emit_custom(device, C.DIAGNOSTICS, "lastReportAt",
-      timestamp(record.at) or "time unavailable", nil, true)
+      timestamp(record.at) or "time unavailable", QUIET, true)
   end
 
   if state.last_application_report_at then
     emit_custom(device, C.DIAGNOSTICS, "lastApplicationReportAt",
-      timestamp(state.last_application_report_at), nil, true)
+      timestamp(state.last_application_report_at), QUIET, true)
   end
   if state.last_application_event then
     local item = state.last_application_event
     emit_custom(device, C.DIAGNOSTICS, "lastSensorEvent",
-      tostring(item.kind) .. ": " .. tostring(item.value), nil, true)
+      tostring(item.kind) .. ": " .. tostring(item.value), QUIET, true)
     emit_custom(device, C.DIAGNOSTICS, "lastSensorEventAt",
-      timestamp(item.at) or "time unavailable", nil, true)
+      timestamp(item.at) or "time unavailable", QUIET, true)
   end
   if state.last_telemetry then
     emit_custom(device, C.DIAGNOSTICS, "telemetryStatus",
-      state.last_telemetry.status or "invalid", nil, true)
+      state.last_telemetry.status or "invalid", QUIET, true)
   end
   if state.last_telemetry_report_at then
     emit_custom(device, C.DIAGNOSTICS, "lastTelemetryReportAt",
-      timestamp(state.last_telemetry_report_at), nil, true)
+      timestamp(state.last_telemetry_report_at), QUIET, true)
   end
 
   local firmware = state.firmware or {}
@@ -219,7 +258,7 @@ function M.publish_diagnostics(device, state)
   for _, pair in ipairs(firmware_attributes) do
     local value = firmware[pair[1]]
     if value ~= nil then
-      emit_custom(device, C.DIAGNOSTICS, pair[2], value, nil, true)
+      emit_custom(device, C.DIAGNOSTICS, pair[2], value, QUIET, true)
     end
   end
 end

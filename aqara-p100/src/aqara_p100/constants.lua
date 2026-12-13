@@ -25,6 +25,8 @@ local M = {
   },
   PROFILE_NAME = "aqara-p100-comprehensive",
   PROFILE_UPDATE_FIELD = "aqara_p100_profile_update_sent_v1",
+  PROFILE_UPDATE_ATTEMPTS_FIELD = "aqara_p100_profile_update_attempts_v1",
+  PROFILE_UPDATE_MAX_ATTEMPTS = 2,
   CAPABILITY = {
     ACTION = "oceancircle09600.aqaraP100Action",
     ORIENTATION = "oceancircle09600.aqaraP100Orientation",
