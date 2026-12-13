@@ -640,6 +640,7 @@ test.register_coroutine_test(
       { state_change = true })
     expect_custom(constants.CAPABILITY.CONFIGURATION, "observedMode", "unknown", QUIET)
     expect_custom(constants.CAPABILITY.CONFIGURATION, "modeEvidence", "userDeclared", QUIET)
+    expect_custom(constants.CAPABILITY.CONFIGURATION, "modeConflict", false, QUIET)
     test.socket.capability:__queue_receive({
       p100_device.id,
       { capability = constants.CAPABILITY.CONFIGURATION, component = "main",
