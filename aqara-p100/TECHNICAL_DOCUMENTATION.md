@@ -1,6 +1,6 @@
 # Aqara Multi-State Sensor P100 — Edge Driver Technical Specification
 
-**Version:** 0.1.29 | **Date:** 2026-12-13 | **Status:** Steps A–E merged; O12/G3 closed by PR #337; G4a/G5 passed for candidate `20c0ab2`; pre-handover corrections and the AD-05 runtime implementation are in stacked PRs #343/#344. PR #344 includes one-shot pairing reporting, send-now H34/mode read, metadata-only unhandled fallback and regression tests. CI is green on head `f953ef1` (Lua suites, SDK integration 5/5 and documentation links); P100 hardware qualification remains pending. H34 stays default-off and H35 remains supervised.
+**Version:** 0.1.29 | **Date:** 2026-12-13 | **Status:** Steps A–E merged; O12/G3 closed by PR #337; G4a/G5 passed for candidate `20c0ab2`; pre-handover corrections and the AD-05 runtime implementation are in stacked PRs #343/#344. PR #344 includes one-shot pairing reporting, send-now H34/mode read, metadata-only unhandled fallback and regression tests. CI is green on head `19a1568` (Lua suites, SDK integration 5/5 and documentation links); P100 hardware qualification remains pending. H34 stays default-off and H35 remains supervised.
 
 **Target:** SmartThings Zigbee Edge (Lua); `lumi.vibration.agl002`
 
