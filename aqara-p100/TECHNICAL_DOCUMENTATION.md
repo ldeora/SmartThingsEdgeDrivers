@@ -132,8 +132,8 @@ Maintain a sparse per-device settings record: desired value (explicit intent onl
   duplicate or ambiguous responses are observed, keep writes disabled until
   stronger correlation is available. The Step B implementation in PR #329
   now uses metadata-based matching and a durable 130-second response-signature
-  guard; the software gate for connecting a bounded sender in Step D/E is
-  closed.
+  guard; Step D2 connects the bounded sender, but its production write-enable gate
+  remains false pending physical qualification.
 - Apply mode first; hold mode-dependent settings until adequate mode evidence exists. Retain the explicit intent for applicable settings only; do not silently apply profile defaults. Recheck whether changing mode resets settings. Acknowledgment is not calibration or proof of operational behavior.
 - Readback only where supported, bounded, and preferably at a later qualified communication opportunity. Cache unsupported-read evidence per firmware; invalidate on firmware change. No periodic polling or sticky-event reads. Explicit refresh reads only qualified state attributes; it is not an implicit apply command.
 
