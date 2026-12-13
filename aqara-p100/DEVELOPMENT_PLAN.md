@@ -37,7 +37,7 @@ A complete implementation is a goal, not a claim that the sensor or SDK is bug-f
 | Acceleration | Standard accelerationSensor in comprehensive alpha profile; independently default-off movement/static-true pairing in declared or live-inferred object mode. No synthetic inactive timer, initialization or polling. Diagnostics includes active-since UTC and identifies stale cached state; H09/H25 gate reliable use |
 | Mode discovery | Comprehensive profile; explicitly declared current mode or provisional evidence from matching native reports/direct 0116 values; label provenance; contrary live report invalidates inference but preserves explicit declaration; contrary direct configuration evidence invalidates mode; tag 65 diagnostic only |
 | Nine configuration settings | Non-writing sentinels, explicit intent, mode first, bounded wake-aware single transaction, ack distinct from observed state; no default apply |
-| Reset prevention | Exact upstream FFF0 recognition and diagnostic logging; opt-in narrowly scoped response only after SDK checks and explicit maintainer approval; no unconditional writes or 00FC intervention |
+| Reset prevention | Default-disarmed explicit H32 arm/cancel; requires prior exact passive FFF0 evidence and maintainer approval for hardware intervention. One reply on a fresh matching report within 120 s; separate diagnostics, shared budget and durable guard. No unconditional writes or 00FC intervention |
 | Advanced tilt and duration | Implement candidate typed mappings from pinned external converter; show as provisional, only emit actual valid reports, no fake defaults; test units/reference frame |
 | Remote calibration | Implement only if explicit one-shot command and bounded delivery can be demonstrated; otherwise physical calibration remains available, experimental write disabled pending evidence |
 | Functional health and firmware | Log general traffic, 00F7 and genuine application events separately; no inactivity alarm; Basic firmware metadata when observed |
@@ -361,7 +361,7 @@ increment adds one explicit read of FCC0/0116 at an eligible wake and a
 default-off verbose metadata preference (PR #333). The acceleration
 increment implements a default-off movement/static-true native pairing
 with stale-state diagnostics and no hardware writes. H09/H25 still qualify
-its physical behavior. Reset intervention, remote calibration, O12, tester
+its physical behavior. Step E implements the default-disarmed H32 reset intervention; only a supervised one-shot after passive matching evidence and approval is permitted. Remote calibration, O12, tester
 guide and candidate assembly remain separate work; none is silently promoted
 or claimed as hardware-qualified.
 Remaining implementation-relevant external sources must be assessed before

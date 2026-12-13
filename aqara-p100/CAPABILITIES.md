@@ -143,3 +143,22 @@ a required static report is missing; the exact action path remains available.
 For H33, retain the experiment's qualified setting in the tester's intended
 normal configuration, record whether it is enabled, and require no
 unstimulated native acceleration transitions if enabled.
+
+### Supervised reset-prevention experiment (H32)
+
+Configuration exposes **H32: arm one reset-prevention reply (supervised)**
+and **Cancel unsent reset-prevention reply**. The experiment is disarmed by
+default, requires prior exact passive request evidence and actual maintainer
+approval for the hardware test, and is not exposed as a Routine action.
+Arming itself sends nothing and expires after 120 seconds. Only a subsequent
+matching unsolicited Basic FFF0 report can trigger the fixed manufacturer-
+specific reply, at most once per arm, subject to the shared transaction and
+wake budget. A 10-second response window and durable 130-second guard
+prevent immediate replay; restart interrupts active experiments. No
+automatic reply, retry, polling or prevent-leave write.
+
+Diagnostics shows the matching-request count and last time, arm/response
+outcome and late/unmatched response count. A ZCL acknowledgment does not
+prove prevention. Cancel an unsent arm when no longer needed; leave disarmed
+for intentional network leave/recommissioning and the H33 idle soak.
+Physical behavior is unqualified until H32.
