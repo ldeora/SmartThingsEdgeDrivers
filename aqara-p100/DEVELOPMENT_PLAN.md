@@ -419,14 +419,19 @@ example is preserved from the original Z2M issue body in WP1a.
 The official Edge SDK provenance is pinned in SDK_PROVENANCE.md; its SDK
 integration and fixture CI are green on the merged Step C baseline. PR #331
 adds the Step D2 write path and response diagnostics; PR #332 implements the
-default-off, per-target H34 reporting contingency. The diagnostic-refresh
-increment added the FCC0/0116 read, originally sent only after an eligible
-unsolicited frame, and a default-off verbose metadata preference (PR #333).
-The approved next increment changes that read to explicit send-now while
-retaining read-only semantics and adds unhandled-frame counting. The acceleration
-increment implements a default-off movement/static-true native pairing
-with stale-state diagnostics and no hardware writes. H09/H25 still qualify
-its physical behavior. Step E implements the default-disarmed H32 reset intervention; only a supervised one-shot after passive matching evidence and approval is permitted. The calibration scope is closed for the first alpha under the
+default-off, per-target H34 reporting contingency. PR #333 added the
+FCC0/0116 diagnostic read and default-off verbose metadata preference. PR #344
+implements the approved AD-05 one-shot fresh-pairing Bind + change-only
+Configure Reporting attempt, makes H34 and the FCC0/0116 read explicit
+send-now operations with response windows and durable guards, and adds
+metadata-only SDK fallback counting for otherwise-unhandled Zigbee traffic.
+The implementation has pure-Lua and pinned-SDK regression coverage; none of
+these changes establishes P100 hardware behavior. The acceleration increment
+implements a default-off movement/static-true native pairing with stale-state
+diagnostics and no hardware writes. H09/H25 still qualify its physical
+behavior. Step E implements the default-disarmed H32 reset intervention; only
+a supervised one-shot after passive matching evidence and approval is
+permitted. The calibration scope is closed for the first alpha under the
 existing delivery gate: physical guidance is included, remote frame tested
 offline only and H23 live transmission remains blocked. Steps A–E are merged.
 The independent reviewer accepted [SOURCE_PROVENANCE.md](SOURCE_PROVENANCE.md)
