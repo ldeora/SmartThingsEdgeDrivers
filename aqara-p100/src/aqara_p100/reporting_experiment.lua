@@ -185,8 +185,9 @@ function M.expire(state, now, expected)
     return true, "clock rollback"
   end
   if now < (state.deadline or math.huge) then return nil, "not expired" end
+  local uncertain = state.status == "send_uncertain"
   state.status = "timeout"
-  state.last_error = state.status == "send_uncertain"
+  state.last_error = uncertain
     and "response timeout after uncertain local send"
     or "Configure Reporting response timeout"
   state.deadline = nil
