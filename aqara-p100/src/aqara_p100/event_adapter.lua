@@ -195,7 +195,7 @@ function M.republish_operating_mode(device, engine_state)
     mode_name(state.mode), nil, false)
 end
 
-local function configuration_summary(engine_state, writes_enabled)
+local function configuration_summary(engine_state)
   local snapshot = engine.snapshot(engine_state)
   local rows = {}
   for _, name in ipairs(settings.order) do
@@ -224,17 +224,14 @@ local function configuration_summary(engine_state, writes_enabled)
     end
   end
   if #rows == 0 then rows[1] = "No settings requested" end
-  if writes_enabled ~= true then
-    rows[#rows + 1] = "Hardware writes disabled pending physical qualification"
-  end
   local value = table.concat(rows, "; ")
   if #value > 512 then value = value:sub(1, 509) .. "..." end
   return value
 end
 
-function M.publish_configuration(device, engine_state, writes_enabled)
+function M.publish_configuration(device, engine_state)
   return emit_custom(device, C.CONFIGURATION, "configurationStatus",
-    configuration_summary(engine_state, writes_enabled), QUIET, true)
+    configuration_summary(engine_state), QUIET, true)
 end
 
 local function timestamp(value)
