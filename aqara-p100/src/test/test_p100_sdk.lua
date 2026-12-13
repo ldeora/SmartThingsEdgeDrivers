@@ -129,7 +129,10 @@ local function test_init()
   -- supported-capability registry includes D1. Then restore the prior profile
   -- to model an already-paired device awaiting driverSwitched migration.
   p100_device = make_device(comprehensive_profile)
-  test.mock_device.add_test_device(p100_device)
+  local registered_device = test.mock_device.add_test_device(p100_device)
+  if type(registered_device) == "table" or type(registered_device) == "userdata" then
+    p100_device = registered_device
+  end
   p100_device.profile = profile
 end
 
