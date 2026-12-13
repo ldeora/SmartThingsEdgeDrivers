@@ -80,6 +80,23 @@ eq(#changes, 0, "invalid report interval not queued")
 eq(#issues, 1, "invalid report interval diagnostic")
 eq(issues[1].name, "reportInterval")
 
+-- Rejections are rebuilt from the complete current preference set, not just
+-- the preference that changed in this infoChanged event.
+changes, issues = preferences.collect(
+  { preferences = { reportInterval = 3, sensitivity = "6" } },
+  { old_st_store = { preferences = { reportInterval = 3, sensitivity = "5" } } })
+eq(#changes, 1, "unrelated sensitivity change remains explicit")
+eq(changes[1].name, "sensitivity")
+eq(#issues, 1, "invalid interval remains visible after unrelated change")
+eq(issues[1].name, "reportInterval")
+
+changes, issues = preferences.collect(
+  { preferences = { reportInterval = 3, sensitivity = "6" } },
+  { old_st_store = { preferences = { reportInterval = 3, sensitivity = "6" } } })
+eq(#changes, 0, "no-op preference update creates no intent")
+eq(#issues, 1, "no-op update does not clear current rejection")
+eq(issues[1].name, "reportInterval")
+
 -- A correctly typed but out-of-range previous interval is recoverable: the
 -- tester can correct 3 directly to 10 without an unnecessary third change.
 changes, issues = preferences.collect(
