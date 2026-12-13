@@ -1,6 +1,8 @@
 local test = require "integration_test"
 local zigbee_test_utils = require "integration_test.zigbee_test_utils"
 local capabilities = require "st.capabilities"
+local mock_capability_channel = require "integration_test.mock_capability_channel"
+local st_json = require "st.json"
 local data_types = require "st.zigbee.data_types"
 local buf = require "st.buf"
 local zcl = require "st.zigbee.zcl"
@@ -15,6 +17,46 @@ local diagnostics = require "aqara_p100.diagnostics"
 local zigbee = require "aqara_p100.zigbee"
 local lifecycle = require "aqara_p100.lifecycle"
 local engine = require "aqara_p100.engine"
+local event_adapter = require "aqara_p100.event_adapter"
+
+-- Load the exact package capability definitions and seed the SDK mock channel
+-- with their real schemas. This validates events through the APIv22 runtime,
+-- rather than accepting them through placeholder constructors alone.
+for _, capability_id in ipairs(constants.CUSTOM_CAPABILITIES) do
+  local capability_name = capability_id:match("%.([^%.]+)$")
+  test.add_package_capability(capability_name .. ".yaml")
+end
+
+local function seed_custom_capability_schema(capability_id)
+  local capability = assert(capabilities[capability_id], capability_id)
+  local definition = {
+    id = capability.ID,
+    name = capability.NAME,
+    version = capability.version or 1,
+    attributes = {},
+    commands = {}
+  }
+  for attribute, value in pairs(capability) do
+    if attribute ~= "commands" and type(value) == "table" and value.schema ~= nil then
+      local spec = { schema = value.schema }
+      if value.enumCommands ~= nil then spec.enumCommands = value.enumCommands end
+      if value.setter ~= nil then spec.setter = value.setter end
+      definition.attributes[attribute] = spec
+    end
+  end
+  for command_name, command in pairs(capability.commands or {}) do
+    definition.commands[command_name] = {
+      name = command.NAME or command_name,
+      arguments = command.arg_list or {}
+    }
+  end
+  mock_capability_channel:__load_capability_definition(
+    capability_id, 1, st_json.encode(definition))
+end
+
+for _, capability_id in ipairs(constants.CUSTOM_CAPABILITIES) do
+  seed_custom_capability_schema(capability_id)
+end
 
 local profile = {
   id = "prior-p100-profile",
@@ -29,6 +71,23 @@ local profile = {
     }
   }
 }
+
+local comprehensive_profile = {
+  id = constants.PROFILE_NAME,
+  name = constants.PROFILE_NAME,
+  components = {
+    main = {
+      id = "main",
+      capabilities = {},
+      categories = {}
+    }
+  }
+}
+for _, capability_id in ipairs(constants.REQUIRED_PROFILE_CAPABILITIES) do
+  comprehensive_profile.components.main.capabilities[capability_id] = {
+    id = capability_id
+  }
+end
 
 local function make_device()
   return test.mock_device.build_test_zigbee_device({
@@ -168,7 +227,7 @@ local function check_sdk_parsers_and_handler_registration()
 end
 
 test.register_coroutine_test(
-  "Aqara P100 Step C SDK dispatch, lifecycle, parsing, diagnostics and message builders",
+  "Aqara P100 Step D1 SDK lifecycle, profile migration, capability schemas and message builders",
   function()
     local template = require "driver_template"
 
@@ -183,19 +242,8 @@ test.register_coroutine_test(
     test.wait_for_events()
     assert(p100_device:get_field(constants.FIELD.PERSISTED) ~= nil)
     assert(p100_device:get_field(constants.PROFILE_UPDATE_FIELD) == true)
+    assert(p100_device:get_field(constants.PROFILE_UPDATE_ATTEMPTS_FIELD) == 1)
     assert(p100_device.profile.components.main.capabilities[capabilities.switch.ID] ~= nil)
-
-    -- Exercise the remaining local lifecycle handlers directly; added is
-    -- passive and doConfigure is local-only.
-    template.lifecycle_handlers.added(nil, p100_device)
-    local original_update = p100_device.try_update_metadata
-    local metadata_update
-    p100_device.try_update_metadata = function(self, metadata)
-      metadata_update = metadata
-    end
-    template.lifecycle_handlers.doConfigure(nil, p100_device)
-    p100_device.try_update_metadata = original_update
-    assert(metadata_update and metadata_update.provisioning_state == "PROVISIONED")
 
     local contact_report = {
       { 0x0000, data_types.Boolean.ID, false }
@@ -375,17 +423,6 @@ test.register_coroutine_test(
     assert(saved.diagnostics.last_response.command == 0x0B)
     assert(saved.diagnostics.last_response.result == "unmatched")
 
-    -- The custom commissioning command only declares existing mode locally.
-    -- It must not write FCC0/0116 or create a configuration transaction.
-    local confirm = template.capability_handlers[constants.CAPABILITY.CONFIGURATION]
-      .confirmOperatingMode
-    confirm(nil, p100_device, { args = { mode = "object" } })
-    saved = p100_device:get_field(constants.FIELD.PERSISTED)
-    assert(saved.engine.mode.mode == 5)
-    assert(saved.engine.mode.source == "user-declared")
-    assert(saved.engine.config.entries.deviceMode.desired == nil)
-    assert(saved.engine.config.entries.deviceMode.attempts == 0)
-
     check_sdk_parsers_and_handler_registration()
 
     local item = assert(settings.encode("deviceMode", 5))
@@ -448,6 +485,199 @@ test.register_coroutine_test(
     test.socket.zigbee:__expect_send({ p100_device.id, interval_message })
     p100_device:send(interval_message)
     test.wait_for_events()
+
+    -- A final valid live object-mode report supplies durable state before the
+    -- old profile is replaced. No capability event is emitted under the old
+    -- profile; infoChanged must publish the saved state immediately afterward.
+    local final_action_report = {
+      { 0x0055, data_types.Uint16.ID, 2 }
+    }
+    test.socket.zigbee:__queue_receive({
+      p100_device.id,
+      incoming_report(p100_device, 0x0101, final_action_report)
+    })
+    test.wait_for_events()
+    saved = p100_device:get_field(constants.FIELD.PERSISTED)
+    assert(saved.engine.mode.mode == 5)
+    assert(saved.diagnostics.last_record.classification == "action")
+
+    local QUIET = { visibility = { displayed = false } }
+    local function expect_message(event)
+      test.socket.capability:__expect_send(
+        p100_device:generate_test_message("main", event))
+    end
+    local function expect_custom(capability_id, attribute, value, options)
+      local capability = assert(capabilities[capability_id], capability_id)
+      expect_message(capability[attribute](value, options))
+    end
+    local function utc(value)
+      return os.date("!%Y-%m-%dT%H:%M:%SZ", math.floor(value))
+    end
+    local function expect_initial_profile_events()
+      local state = p100_device:get_field(constants.FIELD.PERSISTED)
+      local d = state.diagnostics
+      expect_message(capabilities.button.supportedButtonValues({ "pushed" }, QUIET))
+      expect_message(capabilities.button.numberOfButtons(1, QUIET))
+
+      expect_custom(constants.CAPABILITY.CONFIGURATION, "operatingMode", "object")
+      expect_custom(constants.CAPABILITY.CONFIGURATION, "observedMode", "object", QUIET)
+      expect_custom(constants.CAPABILITY.CONFIGURATION, "modeEvidence", "inferredLiveReport", QUIET)
+      expect_custom(constants.CAPABILITY.CONFIGURATION, "modeConflict", false, QUIET)
+
+      expect_custom(constants.CAPABILITY.DIAGNOSTICS, "lastReport",
+        "Door Lock / Report Attributes / action", QUIET)
+      expect_custom(constants.CAPABILITY.DIAGNOSTICS, "lastReportAt",
+        utc(d.last_record.at), QUIET)
+      expect_custom(constants.CAPABILITY.DIAGNOSTICS, "lastApplicationReportAt",
+        utc(d.last_application_report_at), QUIET)
+      expect_custom(constants.CAPABILITY.DIAGNOSTICS, "lastSensorEvent",
+        "action: vibration", QUIET)
+      expect_custom(constants.CAPABILITY.DIAGNOSTICS, "lastSensorEventAt",
+        utc(d.last_application_event.at), QUIET)
+      expect_custom(constants.CAPABILITY.DIAGNOSTICS, "telemetryStatus",
+        "complete", QUIET)
+      expect_custom(constants.CAPABILITY.DIAGNOSTICS, "lastTelemetryReportAt",
+        utc(d.last_telemetry_report_at), QUIET)
+      expect_custom(constants.CAPABILITY.DIAGNOSTICS, "applicationVersion",
+        d.firmware.application_version, QUIET)
+      expect_custom(constants.CAPABILITY.DIAGNOSTICS, "stackVersion",
+        d.firmware.stack_version, QUIET)
+      expect_custom(constants.CAPABILITY.DIAGNOSTICS, "hardwareVersion",
+        d.firmware.hardware_version, QUIET)
+      expect_custom(constants.CAPABILITY.DIAGNOSTICS, "manufacturerName",
+        d.firmware.manufacturer_name, QUIET)
+      expect_custom(constants.CAPABILITY.DIAGNOSTICS, "modelIdentifier",
+        d.firmware.model_identifier, QUIET)
+      expect_custom(constants.CAPABILITY.DIAGNOSTICS, "dateCode",
+        d.firmware.date_code, QUIET)
+      expect_custom(constants.CAPABILITY.DIAGNOSTICS, "softwareBuildId",
+        d.firmware.software_build_id, QUIET)
+    end
+
+    p100_device.profile = comprehensive_profile
+    expect_initial_profile_events()
+    test.socket.device_lifecycle:__queue_receive({ p100_device.id, "infoChanged" })
+    test.wait_for_events()
+    assert(p100_device:get_field(constants.PROFILE_UPDATE_FIELD) == nil)
+    assert(p100_device:get_field(constants.PROFILE_UPDATE_ATTEMPTS_FIELD) == nil)
+
+    -- A hub restart must re-emit the initial metadata and saved state. Resetting
+    -- the ephemeral event cache makes this deterministic without a new report.
+    expect_initial_profile_events()
+    test.socket.device_lifecycle:__queue_receive({ p100_device.id, "init" })
+    test.wait_for_events()
+
+    -- doConfigure after migration only updates local provisioning metadata; it
+    -- must not request the profile a second time.
+    p100_device:expect_metadata_update({ provisioning_state = "PROVISIONED" })
+    expect_message(capabilities.button.supportedButtonValues({ "pushed" }, QUIET))
+    expect_message(capabilities.button.numberOfButtons(1, QUIET))
+    template.lifecycle_handlers.doConfigure(nil, p100_device)
+    test.wait_for_events()
+
+    -- All standard and custom D1 event values pass the real SDK capability
+    -- channel schema validation, including every provisional advanced field.
+    local action_capability = capabilities[constants.CAPABILITY.ACTION]
+    local orientation_capability = capabilities[constants.CAPABILITY.ORIENTATION]
+    local posture_capability = capabilities[constants.CAPABILITY.POSTURE]
+    local advanced_capability = capabilities[constants.CAPABILITY.ADVANCED]
+    expect_message(capabilities.battery.battery(0))
+    expect_message(capabilities.voltageMeasurement.voltage({ value = 2.822, unit = "V" }))
+    expect_message(capabilities.contactSensor.contact.closed())
+    expect_custom(constants.CAPABILITY.ACTION, "lastAction", "tripleTap",
+      { state_change = true })
+    expect_message(capabilities.button.button.pushed({ state_change = true }))
+    expect_message(orientation_capability.orientation("faceUp"))
+    expect_message(posture_capability.posture("normal"))
+    expect_message(advanced_capability.initialTiltAngle(12.5))
+    expect_message(advanced_capability.stationaryTiltAngle(1.5))
+    expect_message(advanced_capability.tiltAngleDeviation(2.5))
+    expect_message(advanced_capability.peakTiltAngle(3.5))
+    expect_message(advanced_capability.vibrationDuration(2))
+    expect_message(advanced_capability.movementDuration(3))
+    assert(event_adapter.emit_observations(p100_device, {
+      { kind = "battery", value = 0 },
+      { kind = "batteryVoltage", value = 2822 },
+      { kind = "contact", value = "closed" },
+      { kind = "action", value = "tripleTap", state_change = true },
+      { kind = "button", value = "pushed", state_change = true },
+      { kind = "orientation", value = "faceUp" },
+      { kind = "posture", value = "normal" },
+      { kind = "initialTiltAngle", value = 12.5, provisional = true },
+      { kind = "stationaryTiltAngle", value = 1.5, provisional = true },
+      { kind = "tiltAngleDeviation", value = 2.5, provisional = true },
+      { kind = "peakTiltAngle", value = 3.5, provisional = true },
+      { kind = "vibrationDuration", value = 2, provisional = true },
+      { kind = "movementDuration", value = 3, provisional = true }
+    }) == 13)
+    test.wait_for_events()
+
+    -- Exercise confirmOperatingMode through the actual SDK capability
+    -- dispatcher. Same-value selections are state changes; rejected commands
+    -- re-emit the current value without claiming a new confirmation.
+    expect_custom(constants.CAPABILITY.CONFIGURATION, "operatingMode", "object",
+      { state_change = true })
+    expect_custom(constants.CAPABILITY.CONFIGURATION, "observedMode", "unknown", QUIET)
+    expect_custom(constants.CAPABILITY.CONFIGURATION, "modeEvidence", "userDeclared", QUIET)
+    test.socket.capability:__queue_receive({
+      p100_device.id,
+      { capability = constants.CAPABILITY.CONFIGURATION, component = "main",
+        command = "confirmOperatingMode", args = { "object" } }
+    })
+    test.wait_for_events()
+    saved = p100_device:get_field(constants.FIELD.PERSISTED)
+    assert(saved.engine.mode.mode == 5)
+    assert(saved.engine.mode.source == "user-declared")
+    assert(saved.engine.config.entries.deviceMode.desired == nil)
+
+    expect_custom(constants.CAPABILITY.CONFIGURATION, "operatingMode", "object",
+      { state_change = true })
+    test.socket.capability:__queue_receive({
+      p100_device.id,
+      { capability = constants.CAPABILITY.CONFIGURATION, component = "main",
+        command = "confirmOperatingMode", args = { "object" } }
+    })
+    test.wait_for_events()
+
+    local runtime = lifecycle.get_state(p100_device)
+    local revision = assert(engine.request(runtime.engine, "deviceMode", 3))
+    assert(revision ~= nil)
+    lifecycle.persist(p100_device, runtime)
+    expect_custom(constants.CAPABILITY.CONFIGURATION, "operatingMode", "object")
+    test.socket.capability:__queue_receive({
+      p100_device.id,
+      { capability = constants.CAPABILITY.CONFIGURATION, component = "main",
+        command = "confirmOperatingMode", args = { "doorWindow" } }
+    })
+    test.wait_for_events()
+    saved = p100_device:get_field(constants.FIELD.PERSISTED)
+    assert(saved.engine.mode.mode == 5)
+    assert(saved.engine.config.entries.deviceMode.desired == 3)
+
+    -- A rejected profile migration gets one persisted retry, never an
+    -- unbounded infoChanged loop. init on the old profile makes no request.
+    local probe = { profile = profile, fields = {}, metadata_updates = {} }
+    function probe:get_field(key) return self.fields[key] end
+    function probe:set_field(key, value, options) self.fields[key] = value end
+    function probe:supports_capability_by_id() return false end
+    function probe:try_update_metadata(metadata)
+      self.metadata_updates[#self.metadata_updates + 1] = metadata
+    end
+    lifecycle.init(nil, probe)
+    assert(#probe.metadata_updates == 0)
+    lifecycle.driver_switched(nil, probe)
+    assert(#probe.metadata_updates == 1)
+    assert(probe.metadata_updates[1].profile == constants.PROFILE_NAME)
+    assert(probe.metadata_updates[1].provisioning_state == "PROVISIONED")
+    lifecycle.do_configure(nil, probe)
+    assert(#probe.metadata_updates == 1)
+    lifecycle.info_changed(nil, probe)
+    assert(#probe.metadata_updates == 2)
+    assert(probe.metadata_updates[2].profile == constants.PROFILE_NAME)
+    assert(probe.metadata_updates[2].provisioning_state == nil)
+    lifecycle.info_changed(nil, probe)
+    assert(#probe.metadata_updates == 2)
+    assert(probe:get_field(constants.PROFILE_UPDATE_ATTEMPTS_FIELD) == 2)
   end
 )
 
