@@ -78,7 +78,13 @@ assert(d.fields[constants.FIELD.PERSISTED].engine.config.entries.sensitivity.att
 -- same-signature unmatched response visible without counting it as a match.
 local response_diagnostics = diagnostics.new()
 diagnostics.observe_write(response_diagnostics, tx, 0, "sent")
+local response_meta = {
+  endpoint = tx.endpoint, cluster = tx.cluster,
+  manufacturer = tx.manufacturer, command = 0x04, sequence = 0xA7
+}
+diagnostics.observe_message(response_diagnostics, response_meta, 1, 0)
 diagnostics.observe_response(response_diagnostics, success_response(tx), "acknowledged", tx)
+diagnostics.observe_message(response_diagnostics, response_meta, 2, 0)
 diagnostics.observe_response(response_diagnostics, success_response(tx), "unmatched", nil)
 assert(response_diagnostics.last_write.matching_response_count == 1)
 assert(response_diagnostics.last_write.unmatched_same_signature_count == 1)
