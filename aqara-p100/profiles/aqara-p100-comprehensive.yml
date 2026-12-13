@@ -35,7 +35,7 @@ preferences:
     preferenceType: enumeration
     definition:
       options:
-        preserve: "Keep current device setting (no write)"
+        preserve: "Preserve (no write)"
         doorWindow: "Door/window"
         object: "Object"
       default: preserve
@@ -47,7 +47,7 @@ preferences:
     preferenceType: enumeration
     definition:
       options:
-        preserve: "Keep current device setting (no write)"
+        preserve: "Preserve (no write)"
         casement: "Casement"
         hopper: "Hopper"
         composite: "Composite"
@@ -61,7 +61,7 @@ preferences:
     preferenceType: enumeration
     definition:
       options:
-        preserve: "Keep current device setting (no write)"
+        preserve: "Preserve (no write)"
         "1": "1"
         "2": "2"
         "3": "3"
@@ -91,7 +91,7 @@ preferences:
     preferenceType: enumeration
     definition:
       options:
-        preserve: "Keep current device setting (no write)"
+        preserve: "Preserve (no write)"
         enabled: "Enabled"
         disabled: "Disabled"
       default: preserve
@@ -103,7 +103,7 @@ preferences:
     preferenceType: enumeration
     definition:
       options:
-        preserve: "Keep current device setting (no write)"
+        preserve: "Preserve (no write)"
         enabled: "Enabled"
         disabled: "Disabled"
       default: preserve
@@ -115,7 +115,7 @@ preferences:
     preferenceType: enumeration
     definition:
       options:
-        preserve: "Keep current device setting (no write)"
+        preserve: "Preserve (no write)"
         enabled: "Enabled"
         disabled: "Disabled"
       default: preserve
@@ -127,7 +127,7 @@ preferences:
     preferenceType: enumeration
     definition:
       options:
-        preserve: "Keep current device setting (no write)"
+        preserve: "Preserve (no write)"
         enabled: "Enabled"
         disabled: "Disabled"
       default: preserve
@@ -139,7 +139,7 @@ preferences:
     preferenceType: enumeration
     definition:
       options:
-        preserve: "Keep current device setting (no write)"
+        preserve: "Preserve (no write)"
         enabled: "Enabled"
         disabled: "Disabled"
       default: preserve
