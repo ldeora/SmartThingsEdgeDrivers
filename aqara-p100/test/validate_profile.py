@@ -18,7 +18,7 @@ EXPECTED = {
     "aqaraP100Configuration",
     "aqaraP100Diagnostics",
 }
-FORBIDDEN = {"motionSensor", "accelerationSensor", "threeAxis", "switch", "lock"}
+FORBIDDEN = {"motionSensor", "threeAxis", "switch", "lock"}
 
 profile = yaml.safe_load((ROOT / "profiles" / f"{PROFILE_NAME}.yml").read_text())
 fingerprints = yaml.safe_load((ROOT / "fingerprints.yml").read_text())
@@ -30,7 +30,7 @@ capabilities = {
     capability["id"]
     for capability in components["main"]["capabilities"]
 }
-assert {"battery", "voltageMeasurement", "contactSensor", "button"} <= capabilities
+assert {"battery", "voltageMeasurement", "contactSensor", "button", "accelerationSensor"} <= capabilities
 assert profile["components"][0]["capabilities"][0]["id"] == "contactSensor", (
     "contactSensor must be first so the generated device card presents contact state"
 )
@@ -100,7 +100,9 @@ expected_preferences = {
     "orientationDetection", "movementDetection", "fallDetection",
     "vibrationDetection", "tripleTapDetection",
 }
-assert set(preferences) == expected_preferences | {"verboseDiagnostics"}
+assert set(preferences) == expected_preferences | {"verboseDiagnostics", "experimentalAcceleration"}
+assert preferences["experimentalAcceleration"]["preferenceType"] == "boolean"
+assert preferences["experimentalAcceleration"]["definition"]["default"] is False
 assert preferences["verboseDiagnostics"]["preferenceType"] == "boolean"
 assert preferences["verboseDiagnostics"]["definition"]["default"] is False
 for name in expected_preferences - {"reportInterval"}:

@@ -118,4 +118,10 @@ changes, issues = preferences.collect(
 eq(#changes, 0, "untyped previous interval remains conservative")
 eq(#issues, 1, "untyped previous interval is diagnosed")
 
+changes, issues = preferences.collect(
+  { preferences = { experimentalAcceleration = true, verboseDiagnostics = true } },
+  { old_st_store = { preferences = { experimentalAcceleration = false, verboseDiagnostics = false } } })
+eq(#changes, 0, "experimental local preferences never queue hardware writes")
+eq(#issues, 0)
+
 print("Aqara P100 explicit preference tests passed")

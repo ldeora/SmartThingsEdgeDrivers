@@ -48,7 +48,8 @@ end
 local function profile_is_current(device)
   local profile = device.profile
   if type(profile) == "table"
-      and (profile.id == constants.PROFILE_NAME or profile.name == constants.PROFILE_NAME) then
+      and (profile.id == constants.PROFILE_NAME or profile.name == constants.PROFILE_NAME)
+      and events.supports(device, "accelerationSensor") then
     return true
   end
   -- Capability presence is the reliable fallback across SDK representations

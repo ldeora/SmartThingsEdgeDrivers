@@ -6,6 +6,8 @@ components:
         version: 1
       - id: button
         version: 1
+      - id: accelerationSensor
+        version: 1
       - id: battery
         version: 1
       - id: voltageMeasurement
@@ -145,6 +147,14 @@ preferences:
   - title: Verbose protocol diagnostics
     name: verboseDiagnostics
     description: "Experimental: log bounded protocol metadata (attribute IDs, types, status and TLV tag/type pairs). No payload values or extra Zigbee traffic. Default off."
+    required: false
+    preferenceType: boolean
+    definition:
+      default: false
+
+  - title: Experimental acceleration state
+    name: experimentalAcceleration
+    description: "Default off. Object mode only: pair genuine movement and static-true reports. No automatic clearing or hardware writes. The last native state may remain stale when disabled, after restart or during mode changes; check Diagnostics before using Routines."
     required: false
     preferenceType: boolean
     definition:
