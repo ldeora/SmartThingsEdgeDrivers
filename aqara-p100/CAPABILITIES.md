@@ -58,8 +58,12 @@ The Configuration capability adds a read-only status summary and the explicit
 `retryPending` command. It retries only failed, still-managed settings. The
 bounded sender is connected only to eligible unsolicited application frames,
 persists its reservation before sending, allows one outstanding transaction
-and does not retry autonomously on timeout. There is no master write switch:
-the preserve defaults and explicit preference-change detection are the control.
+and does not trigger an immediate timer-driven resend on timeout. The
+request remains pending and may be sent again on a later distinct eligible
+wake opportunity only after the 130-second response-signature guard expires,
+within the four-attempt budget. Failed requests can also be retried explicitly
+with `retryPending`. There is no master write switch: the preserve defaults
+and explicit preference-change detection are the control.
 
 The Diagnostics capability exposes the last setting-write outcome and the
 last response outcome, including the number of matching responses and later
