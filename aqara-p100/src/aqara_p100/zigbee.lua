@@ -498,6 +498,63 @@ function M.handle_global(driver, device, zb_rx, expected_command)
   end
 end
 
+-- The SDK dispatcher invokes this only when no registered handler
+-- matches. It is intentionally diagnostic-only: no sensor events, wake
+-- accounting, queued work or Zigbee sends.
+local function unhandled_meta(zb_rx)
+  local meta = message_meta(zb_rx)
+  if meta then return meta end
+  local address = type(zb_rx) == "table" and zb_rx.address_header or nil
+  local header = zcl_parts(zb_rx)
+  if type(address) ~= "table" or type(header) ~= "table" then return nil end
+  local cluster, command = scalar(address.cluster), scalar(header.cmd)
+  if type(cluster) ~= "number" or type(command) ~= "number" then return nil end
+  local frame_ctrl = header.frame_ctrl
+  local direction = "unknown"
+  if type(frame_ctrl) == "table" and type(frame_ctrl.get_direction) == "function" then
+    local value = scalar(frame_ctrl:get_direction())
+    if type(value) == "number" then
+      direction = value ~= 0 and "server_to_client" or "client_to_server"
+    end
+  end
+  local manufacturer, manufacturer_flag
+  if type(frame_ctrl) == "table" and type(frame_ctrl.is_mfg_specific_set) == "function" then
+    if frame_ctrl:is_mfg_specific_set() then
+      manufacturer_flag = true
+      manufacturer = scalar(header.mfg_code)
+    else
+      manufacturer_flag, manufacturer = false, false
+    end
+  end
+  return {
+    endpoint = scalar(address.src_endpoint),
+    cluster = cluster,
+    command = command,
+    sequence = scalar(header.seqno),
+    direction = direction,
+    manufacturer = manufacturer,
+    manufacturer_flag = manufacturer_flag
+  }
+end
+
+function M.handle_unhandled(driver, device, zb_rx)
+  local meta = unhandled_meta(zb_rx)
+  if not meta then
+    log.warn("Aqara P100 unhandled Zigbee message: cluster/command metadata unavailable")
+    return
+  end
+  local now = socket.gettime()
+  local runtime = lifecycle.get_state(device)
+  local count = diagnostics.observe_unhandled_message(runtime.diagnostics, meta, now)
+  if count == 1 or count % 25 == 0 then
+    log.info(string.format(
+      "Aqara P100 unhandled Zigbee traffic: cluster=0x%04X command=0x%02X direction=%s count=%d",
+      meta.cluster, meta.command, tostring(meta.direction), count))
+  end
+  event_adapter.publish_diagnostics(device, runtime.diagnostics)
+  lifecycle.persist(device, runtime)
+end
+
 local sdk_types = {
   [0x10] = data_types.Boolean,
   [0x20] = data_types.Uint8,
