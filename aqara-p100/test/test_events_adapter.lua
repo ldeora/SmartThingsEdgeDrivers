@@ -65,6 +65,7 @@ custom[constants.CAPABILITY.CONFIGURATION] = custom_capability(
   })
 custom[constants.CAPABILITY.DIAGNOSTICS] = custom_capability(
   constants.CAPABILITY.DIAGNOSTICS, {
+    "lastWriteStatus", "lastWriteResponse", "lastReportingResponse",
     "lastReport", "lastReportAt", "lastApplicationReportAt",
     "lastSensorEvent", "lastSensorEventAt", "lastTelemetryReportAt",
     "telemetryStatus", "applicationVersion", "stackVersion", "hardwareVersion",
