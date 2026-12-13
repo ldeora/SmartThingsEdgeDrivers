@@ -58,19 +58,30 @@ function M.collect(device, args)
   local changes, issues = {}, {}
   local old_prefs = args and args.old_st_store and args.old_st_store.preferences
   local new_prefs = device and device.preferences
-  if type(old_prefs) ~= "table" or type(new_prefs) ~= "table" then
+  if type(new_prefs) ~= "table" then
     return changes, issues
   end
+  if type(old_prefs) ~= "table" then old_prefs = {} end
 
   for _, name in ipairs(settings.order) do
     local old_raw, new_raw = old_prefs[name], new_prefs[name]
+    local new_value, reason
+    if new_raw ~= nil then
+      new_value, reason = M.normalize(name, new_raw)
+      -- Rebuild rejection status from every current preference on every
+      -- settings update. An unrelated change or no-op must not hide a value
+      -- that is still invalid in the app.
+      if new_value == nil then
+        issues[#issues + 1] = { name = name, reason = reason }
+      end
+    end
+
     -- Missing old values occur during initial setup and metadata migration.
     -- They are deliberately not interpreted as a user selection.
     if old_raw ~= nil and new_raw ~= nil and old_raw ~= new_raw then
       local old_value = M.normalize(name, old_raw)
-      local new_value, reason = M.normalize(name, new_raw)
       if new_value == nil then
-        issues[#issues + 1] = { name = name, reason = reason }
+        -- Already reported above from the current value.
       elseif old_value == nil
           and not (name == "reportInterval" and integer(old_raw) ~= nil) then
         issues[#issues + 1] = {
