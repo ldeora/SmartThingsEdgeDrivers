@@ -1,0 +1,198 @@
+-- One-shot fresh-pairing Bind + Configure Reporting state.
+-- Attempts are persisted before each send and are never replayed after restart.
+-- Responses are correlated separately from the explicit H34 experiment.
+local configuration = require "aqara_p100.configuration"
+
+local M = {
+  RESPONSE_WINDOW = configuration.RESPONSE_TIMEOUT + configuration.LATE_GUARD
+}
+
+local TARGETS = {
+  contact = { cluster = 0x0006, attribute = 0x0000 },
+  action = { cluster = 0x0101, attribute = 0x0055 }
+}
+local ORDER = { "contact", "action" }
+local OPERATIONS = { "bind", "configure" }
+
+local function copy(value)
+  if type(value) ~= "table" then return value end
+  local out = {}
+  for key, child in pairs(value) do out[key] = copy(child) end
+  return out
+end
+
+local function valid_time(value)
+  return type(value) == "number" and value == value
+    and value >= 0 and value < math.huge
+end
+
+local function valid_status(value)
+  return type(value) == "number" and math.tointeger(value) ~= nil
+    and value >= 0 and value <= 0xFF
+end
+
+function M.new(saved)
+  local state = saved and copy(saved) or {}
+  state.version = 1
+  state.targets = state.targets or {}
+  return state
+end
+
+function M.snapshot(state)
+  return copy(state)
+end
+
+function M.target(name)
+  return TARGETS[name] and copy(TARGETS[name]) or nil
+end
+
+function M.begin(state, now)
+  if not valid_time(now) then return nil, "invalid pairing time" end
+  if state.started_at ~= nil then return false, "already started" end
+  state.started_at = now
+  state.status = "attempting"
+  return true
+end
+
+function M.operation(state, target, operation)
+  local target_state = state.targets and state.targets[target]
+  return target_state and target_state[operation] or nil
+end
+
+function M.attempted(state, target, operation)
+  return M.operation(state, target, operation) ~= nil
+end
+
+-- Reserve exactly one operation. The caller must persist this marker before
+-- device:send(); an existing marker is never cleared or automatically replayed.
+function M.reserve(state, target, operation, now, sequence)
+  if not TARGETS[target] then return nil, "unsupported pairing target" end
+  if operation ~= "bind" and operation ~= "configure" then
+    return nil, "unsupported pairing operation"
+  end
+  if not valid_time(now) then return nil, "invalid pairing attempt time" end
+  if operation == "bind" and sequence ~= nil
+      and (type(sequence) ~= "number" or math.tointeger(sequence) == nil
+        or sequence < 0 or sequence > 0xFF) then
+    return nil, "invalid Bind sequence"
+  end
+  state.targets[target] = state.targets[target] or {}
+  if state.targets[target][operation] then return nil, "already attempted" end
+  local record = {
+    status = "reserved",
+    attempted_at = now,
+    sequence = operation == "bind" and sequence or nil
+  }
+  state.targets[target][operation] = record
+  return copy(record)
+end
+
+function M.mark(state, target, operation, status, now, reason)
+  local record = M.operation(state, target, operation)
+  if not record then return nil, "pairing operation was not reserved" end
+  if status ~= "sent" and status ~= "send_uncertain"
+      and status ~= "build_failed" then
+    return nil, "invalid pairing operation status"
+  end
+  if not valid_time(now) then return nil, "invalid pairing result time" end
+  record.status = status
+  record.completed_at = now
+  if status == "sent" or status == "send_uncertain" then
+    record.sent_at = now
+  end
+  record.last_error = reason and tostring(reason) or nil
+  return true
+end
+
+function M.interrupt(state)
+  local changed = false
+  for _, target in ipairs(ORDER) do
+    local target_state = state.targets and state.targets[target]
+    for _, operation in ipairs(OPERATIONS) do
+      local record = target_state and target_state[operation]
+      if record and record.status == "reserved" then
+        record.status = "send_uncertain"
+        record.sent_at = record.attempted_at
+        record.last_error = "driver restarted after reservation; not replayed"
+        changed = true
+      end
+    end
+  end
+  return changed
+end
+
+local function response_window(record, now)
+  return record and (record.status == "reserved" or record.status == "sent"
+      or record.status == "send_uncertain")
+    and valid_time(record.attempted_at) and valid_time(now)
+    and now >= record.attempted_at
+    and now <= record.attempted_at + M.RESPONSE_WINDOW
+end
+
+function M.match_bind(state, sequence, status, now)
+  if type(sequence) ~= "number" or math.tointeger(sequence) == nil
+      or not valid_status(status) or not valid_time(now) then
+    return false, nil, "invalid Bind response"
+  end
+  local candidate
+  for _, target in ipairs(ORDER) do
+    local record = M.operation(state, target, "bind")
+    if record and record.sequence == sequence and record.response_status == nil
+        and response_window(record, now) then
+      if candidate then return false, nil, "ambiguous Bind sequence" end
+      candidate = { target = target, record = record }
+    end
+  end
+  if not candidate then return false end
+  candidate.record.response_status = status
+  candidate.record.response_at = now
+  candidate.record.response_result = status == 0 and "acknowledged" or "failed"
+  return true, candidate.target, candidate.record.response_result
+end
+
+local function reporting_status(response, target)
+  if response.global_status ~= nil then
+    if valid_status(response.global_status) then return response.global_status end
+    return nil
+  end
+  for _, record in ipairs(response.records or {}) do
+    if record.attribute == target.attribute and record.direction == 0
+        and valid_status(record.status) then
+      return record.status
+    end
+  end
+  return nil
+end
+
+function M.match_reporting_response(state, response, now)
+  if type(response) ~= "table" or response.endpoint ~= 1
+      or response.command ~= 0x07
+      or response.direction ~= "server_to_client"
+      or response.manufacturer ~= false
+      or not valid_time(now) then
+    return false, nil, nil, "reporting response metadata mismatch"
+  end
+  local target_name
+  for _, name in ipairs(ORDER) do
+    if TARGETS[name].cluster == response.cluster then
+      target_name = name
+      break
+    end
+  end
+  if not target_name then return false end
+  local record = M.operation(state, target_name, "configure")
+  if not record or record.response_status ~= nil or not response_window(record, now) then
+    return false
+  end
+  local status = reporting_status(response, TARGETS[target_name])
+  if not valid_status(status) then
+    return false, nil, nil, "malformed or unrelated Configure Reporting response"
+  end
+  record.response_status = status
+  record.response_at = now
+  record.response_sequence = response.sequence
+  record.response_result = status == 0 and "acknowledged" or "failed"
+  return true, target_name, status, record.response_result
+end
+
+return M
