@@ -53,6 +53,13 @@
       }
     },
     {
+      "label": "Calibration (physical button only)",
+      "displayType": "state",
+      "state": {
+        "label": "{{calibrationGuidance.value}}"
+      }
+    },
+    {
       "label": "Observed device setting (0116)",
       "displayType": "state",
       "state": {

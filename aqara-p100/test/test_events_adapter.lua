@@ -68,7 +68,7 @@ custom[constants.CAPABILITY.ADVANCED] = custom_capability(
 custom[constants.CAPABILITY.CONFIGURATION] = custom_capability(
   constants.CAPABILITY.CONFIGURATION, {
     "operatingMode", "observedMode", "modeEvidence", "modeConflict",
-    "configurationStatus"
+    "configurationStatus", "calibrationGuidance"
   })
 custom[constants.CAPABILITY.DIAGNOSTICS] = custom_capability(
   constants.CAPABILITY.DIAGNOSTICS, {
@@ -307,5 +307,26 @@ adapter.publish_diagnostics(device, {reset_request_count=2,last_reset_request_at
   previous_reset_request_at=0,reset_experiment={status="awaiting_response",default_success_count=1}})
 assert(find(constants.CAPABILITY.DIAGNOSTICS,"resetExperimentStatus",
   "Matching requests: 2; last 1970-01-01T00:01:00Z; previous 1970-01-01T00:00:00Z; observed interval 60.0 s; awaiting_response; Default Response success (not acknowledgment): 1"))
+
+local guidance = assert(find(constants.CAPABILITY.CONFIGURATION, "calibrationGuidance"))
+assert(guidance.value:find("Physical button only",1,true))
+assert(guidance.value:find("Remote calibration is unavailable.",1,true))
+assert(guidance.options.visibility.displayed == false)
+local function guidance_count()
+  local n=0
+  for _,ev in ipairs(device.events) do
+    if ev.capability==constants.CAPABILITY.CONFIGURATION and ev.attribute=="calibrationGuidance" then n=n+1 end
+  end
+  return n
+end
+local before=guidance_count()
+adapter.initialize(device)
+assert(guidance_count()==before or guidance_count()==before+1)
+local once=guidance_count()
+adapter.initialize(device)
+assert(guidance_count()==once)
+adapter.reset_published_state(device)
+adapter.initialize(device)
+assert(guidance_count()==once+1)
 
 print("Aqara P100 capability projection tests passed")

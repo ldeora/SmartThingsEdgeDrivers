@@ -76,6 +76,18 @@ attributes:
       required:
         - "value"
     enumCommands: []
+  calibrationGuidance:
+    schema:
+      type: "object"
+      properties:
+        value:
+          title: "Physical calibration guidance"
+          type: "string"
+          maxLength: 512
+      additionalProperties: false
+      required:
+        - "value"
+    enumCommands: []
 commands:
   armResetExperiment:
     name: "armResetExperiment"

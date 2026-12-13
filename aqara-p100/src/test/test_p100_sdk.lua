@@ -770,6 +770,8 @@ test.register_coroutine_test(
     test.socket.capability:__expect_send(
       schema_device:generate_test_message("main",
         capabilities.button.numberOfButtons(1, QUIET)))
+    expect_custom(constants.CAPABILITY.CONFIGURATION, "calibrationGuidance",
+      "Physical button only: keep the sensor still at the intended reference posture (door/window fully closed in that mode). Press the top button three times. Check the LED and actual sensor reports. Remote calibration is unavailable.", QUIET)
     expect_mode_events("unknown", "unknown", "unknown", false)
     expect_custom(constants.CAPABILITY.CONFIGURATION, "configurationStatus",
       "No settings requested", QUIET)
@@ -915,6 +917,7 @@ test.register_coroutine_test(
       end
       exp(capabilities.button.supportedButtonValues({ "pushed" }, Q))
       exp(capabilities.button.numberOfButtons(1, Q))
+      exp(CONF.calibrationGuidance("Physical button only: keep the sensor still at the intended reference posture (door/window fully closed in that mode). Press the top button three times. Check the LED and actual sensor reports. Remote calibration is unavailable.", Q))
       exp(CONF.operatingMode("unknown"))
       exp(CONF.observedMode("unknown", Q))
       exp(CONF.modeEvidence("unknown", Q))
@@ -1096,6 +1099,83 @@ test.register_coroutine_test(
     package.loaded["driver_template"]=nil
     reset_device=make_device(profile)
     test.mock_device.add_test_device(reset_device)
+  end}
+)
+
+-- H23 feasibility only. Construct the S4 candidate using the pinned SDK
+-- and inspect the transport boundary; never call device:send on it.
+local calibration_probe
+test.register_coroutine_test(
+  "Aqara P100 calibration feasibility: candidate frame only, no live command",
+  function()
+    test.wait_for_events()
+    local candidate=cluster_base.write_manufacturer_specific_attribute(
+      calibration_probe,0xFCC0,0x0270,0x115F,data_types.Uint8,1)
+    candidate:to_endpoint(1)
+    local header=candidate.body.zcl_header
+    local body=candidate.body.zcl_body or candidate.body
+    assert(candidate.address_header.cluster.value==0xFCC0)
+    assert(candidate.address_header.dest_endpoint.value==1)
+    assert(header.frame_ctrl:is_mfg_specific_set() and header.mfg_code.value==0x115F)
+    assert(header.cmd.value==0x02 and #body.attr_records==1)
+    assert(body.attr_records[1].attr_id.value==0x0270)
+    assert(body.attr_records[1].data_type.value==0x20)
+    assert(body.attr_records[1].data.value==1)
+    assert(candidate:get_length()>0 and #candidate:get_fields()>0)
+
+    -- Audit the actual SDK module source in the hash-pinned test artifact.
+    -- This is a bounded diagnostic, not a proof of radio delivery or queue
+    -- lifetime. If source layout changes, do not infer a delivery guarantee.
+    for _, name in ipairs({"st.zigbee.device","st.zigbee.messages","st.zigbee.constants"}) do
+      local path=package.searchpath(name,package.path)
+      local file=path and io.open(path,"r")
+      print("H23 SDK source "..name..": "..(file and "available" or "unavailable"))
+      if file then
+        local remaining=0
+        local printed=0
+        local n=0
+        for line in file:lines() do
+          n=n+1
+          local lower=line:lower()
+          if lower:match("function%s+[%w_%.]+:send%s*%(")
+              or lower:match("function%s+[%w_%.]+%.send%s*%(") then remaining=12 end
+          if printed<35 and (remaining>0 or lower:find("tx_options",1,true)
+              or lower:find("deadline",1,true) or lower:find("expir",1,true)
+              or lower:find("cancel",1,true) or lower:find("indirect",1,true)) then
+            print(string.format("H23 SDK %s:%d %s",name,n,line))
+            printed=printed+1
+          end
+          if remaining>0 then remaining=remaining-1 end
+        end
+        file:close()
+      end
+    end
+    local template=require "driver_template"
+    local handlers=template.capability_handlers[constants.CAPABILITY.CONFIGURATION]
+    assert(handlers.calibrate==nil and handlers.remoteCalibration==nil)
+    local runtime=lifecycle.get_state(calibration_probe)
+    assert(engine.declare(runtime.engine,3))
+    assert(not engine.request(runtime.engine,"calibrate",1))
+    assert(not engine.request(runtime.engine,"remoteCalibration",1))
+    assert(not zigbee.build_write(calibration_probe,{name="calibrate",value=1,
+      endpoint=1,cluster=0xFCC0,manufacturer=0x115F,attr=0x0270,dtype=0x20}))
+    local observed=incoming_report(calibration_probe,0xFCC0,
+      {{0x0270,data_types.Uint8.ID,1}},0x115F)
+    template.zigbee_handlers.global[0xFCC0][0x0A](nil,calibration_probe,observed)
+    test.wait_for_events()
+    assert(runtime.diagnostics.last_record.classification=="ignored")
+    assert(not engine.outstanding(runtime.engine))
+    assert(not engine.retry_pending(runtime.engine))
+    lifecycle.init(nil,calibration_probe)
+    test.wait_for_events()
+    runtime=lifecycle.get_state(calibration_probe)
+    assert(not engine.outstanding(runtime.engine))
+    assert(not engine.retry_pending(runtime.engine))
+  end,
+  {test_init=function()
+    package.loaded["driver_template"]=nil
+    calibration_probe=make_device(profile)
+    test.mock_device.add_test_device(calibration_probe)
   end}
 )
 
