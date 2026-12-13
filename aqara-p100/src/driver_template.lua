@@ -50,6 +50,7 @@ local function retry_pending(driver, device, command)
   local retried, result = engine.retry_pending(runtime.engine)
   if retried then
     lifecycle.persist(device, runtime)
+    events.publish_mode(device, runtime.engine)
     log.info("Aqara P100 explicit retry queued for: " .. table.concat(result, ", "))
   else
     log.info("Aqara P100 retryPending: " .. tostring(result))
