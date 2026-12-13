@@ -198,6 +198,10 @@ adapter.publish_diagnostics(device, {
     response_sequence = 0xA7, request_sequence_hint = 0x42,
     sequence_hint_match = false
   },
+  last_reporting_response = {
+    matched = true, result = "acknowledged", status = 0,
+    endpoint = 1, cluster = 0x0006, attribute = 0x0000, sequence = 0x55
+  },
   last_record = {
     at = 100, cluster = 0x0006, command = 0x0A, classification = "contact"
   },
@@ -211,6 +215,8 @@ assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastWriteStatus",
   "sensitivity attempt 1: acknowledged; matching responses=1; unmatched same-signature responses=0"))
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastWriteResponse",
   "matched=true; result=acknowledged; ZCL status=0x00; response sequence=167; request sequence hint=66; sequence hint match=false"))
+assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastReportingResponse",
+  "matched=true; result=acknowledged; ZCL status=0x00; cluster=0x0006; attribute=0x0000; sequence=85"))
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastReport"))
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastApplicationReportAt"))
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastSensorEvent", "contact: closed"))
