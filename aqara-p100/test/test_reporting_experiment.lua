@@ -98,8 +98,8 @@ local failed_repeat, failed_repeat_reason = reporting.request(failed, "action", 
 eq(failed_repeat, nil)
 eq(failed_repeat_reason, "H34 waiting for late response guard")
 assert(reporting.request(failed, "contact", 11 + reporting.RESPONSE_TIMEOUT + reporting.LATE_GUARD))
-eq(failed.results.contact.status, "failed")
-eq(failed.results.contact.response_status, 0x86)
+eq(failed.results.action.status, "failed")
+eq(failed.results.action.response_status, 0x86)
 
 local timed = reporting.new()
 assert(reporting.request(timed, "contact", 20))
