@@ -21,7 +21,7 @@ Wenn weiterhin keine Ereignisse eintreffen, ist der bisherige Funkweg als Hauptu
 
 ## 2. Neuer Treiber — Pairing-Konfiguration prüfen
 
-Den neuen Treiber im Kanal **ARoedl SmartThings Edge Drivers** installieren. Ein Treiberupdate auf einem bereits gekoppelten Gerät löst keine erneute Pairing-Konfiguration aus. Um die neue Funktion zu testen, muss der Sensor deshalb nach Installation des neuen Treibers nochmals gelöscht und neu gekoppelt werden.
+Den neuen Treiber im Kanal **ARoedl SmartThings Edge Drivers** installieren. Ein Treiberupdate auf einem bereits gekoppelten Gerät setzt keinen Fresh-Pairing-Marker; auch ein späterer `doConfigure`-Aufruf löst deshalb keine erneute Pairing-Konfiguration aus. Um die neue Funktion zu testen, muss der Sensor nach Installation des neuen Treibers nochmals gelöscht und neu gekoppelt werden.
 
 1. Logcat starten, bevor der Sensor gelöscht und neu gekoppelt wird.
 2. Den Sensor in SmartThings löschen.
