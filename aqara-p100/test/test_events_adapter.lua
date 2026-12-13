@@ -189,6 +189,15 @@ assert(restored_mode.value == "unknown")
 assert(restored_mode.options == nil)
 
 adapter.publish_diagnostics(device, {
+  last_write = {
+    at = 99, name = "sensitivity", attempt = 1, status = "acknowledged",
+    matching_response_count = 1, unmatched_same_signature_count = 0
+  },
+  last_response = {
+    matched = true, result = "acknowledged", zcl_status = 0,
+    response_sequence = 0xA7, request_sequence_hint = 0x42,
+    sequence_hint_match = false
+  },
   last_record = {
     at = 100, cluster = 0x0006, command = 0x0A, classification = "contact"
   },
@@ -198,6 +207,10 @@ adapter.publish_diagnostics(device, {
   last_telemetry_report_at = 101,
   firmware = { application_version = 21, model_identifier = "lumi.vibration.agl002" }
 })
+assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastWriteStatus",
+  "sensitivity attempt 1: acknowledged; matching responses=1; unmatched same-signature responses=0"))
+assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastWriteResponse",
+  "matched=true; result=acknowledged; ZCL status=0x00; response sequence=167; request sequence hint=66; sequence hint match=false"))
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastReport"))
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastApplicationReportAt"))
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastSensorEvent", "contact: closed"))
