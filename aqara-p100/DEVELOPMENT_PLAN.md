@@ -307,9 +307,13 @@ Give the tester a private invitation, a short installation/commissioning
 guide and a single checklist. Record exact hub/firmware, sensor firmware,
 driver version, existing protocol and mode, pairing topology if known.
 Start passive: pair, capture native traffic, exercise the current mode,
-record contact/actions, orientation/static and battery. If no contact or
-action reports arrive, trigger the one-shot H34 reporting experiment for the
-affected cluster; otherwise leave H34 disabled. Then perform the supervised
+record contact/actions, orientation/static and battery. If contact or action
+reports are missing, explicitly request H34 only for the affected target;
+native contact reports do not prohibit the action experiment or vice versa.
+An acknowledged or ZCL-failed result is final per target. An interrupted or
+timed-out attempt may be requested again explicitly after the late-response
+guard; it is never replayed automatically. Record Bind and Configure Reporting
+responses and whether native reports begin. Then perform the supervised
 first write (H35) of one low-impact setting and confirm exactly one matching
 response in the diagnostics view. If a duplicate or ambiguous response
 appears, stop further configuration changes and preserve the evidence. Only
@@ -345,8 +349,9 @@ at that revision. Reimplement protocol facts only. The 37-byte telemetry
 example is preserved from the original Z2M issue body in WP1a.
 The official Edge SDK provenance is pinned in SDK_PROVENANCE.md; its SDK
 integration and fixture CI are green on the merged Step C baseline. PR #331
-adds the Step D2 write path and response diagnostics; Step E adds the H34
-one-shot reporting contingency, then the tester guide and candidate assembly.
+adds the Step D2 write path and response diagnostics; PR #332 implements the
+default-off, per-target H34 reporting contingency. The tester guide and candidate
+assembly remain separate work.
 Remaining implementation-relevant external sources must be assessed before
 alpha distribution. All SmartThings hardware cases are presently untested.
 The private alpha remains blocked on independent reviews, H34 completion,

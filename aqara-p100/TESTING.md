@@ -2,7 +2,7 @@
 
 ## WP1a baseline and current test suites
 
-Current specification: v0.1.14 (PR #330 D1 baseline merged; PR #331 implements explicit preferences, retry/status, response diagnostics and the complete bounded alpha write path; Step E adds default-off H34; H35 is supervised during the tester session). Original v0.1.2
+Current specification: v0.1.15 (PR #330 D1 baseline merged; PR #331 implements explicit preferences, retry/status, response diagnostics and the complete bounded alpha write path; Step E adds default-off H34; H35 is supervised during the tester session). Original v0.1.2
 baseline merged in PR #324 (commit `e40d9664c7d13b6f298cd31373111bb563e789f1`);
 WP1a foundation merged in #325. The source tree contains the comprehensive
 driver/profile implementation. Packaging and installation remain blocked
@@ -195,10 +195,21 @@ Door/window type and the five detection settings remain waiting until that
 local declaration exists. If the tester changes device mode through its
 preference, wait for the mode write to be acknowledged, then confirm the new
 operating mode again. This confirmation is local commissioning evidence only;
-it does not send another Zigbee write. Step E adds H34 as a default-off,
-explicitly triggered one-shot reporting experiment before the six custom
-capabilities are registered; the registration script never overwrites
-existing definitions or presentations.
+it does not send another Zigbee write.
+
+H34 is default-off. In Configuration, select the contact or action reporting
+experiment only when that target has no native reports; the other target's
+reports do not prevent it. The command queues but does not send; an eligible
+wake consumes the shared budget for one Bind and one Configure Reporting
+request. Record both response statuses and whether the target starts reporting.
+Acknowledged or ZCL-failed is final for that target. For interrupted or
+timed-out attempts (including an uncertain send after timeout), explicitly
+request again if needed; the 130-second guard still applies. Never automatically
+retry, re-pair, or restart to force an experiment. If a target begins native
+reporting before the queued send, the experiment becomes not applicable.
+The six custom capabilities must not be registered before the final Step E
+schemas are accepted; the registration script never overwrites existing
+definitions or presentations.
 
 The pinned APIv22 runtime's cluster_base builder returns a sendable ZCL
 message object exposing get_fields, get_length and pretty_print. Although the
