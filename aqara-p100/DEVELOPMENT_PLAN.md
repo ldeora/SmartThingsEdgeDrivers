@@ -9,10 +9,13 @@ or turn externally observed protocol facts into SmartThings hardware results.
 WP0 (#324), WP1a (#325), WP2 (#327), Step C (#328), the Step B response-
 correlation correction (#329) and Step D1 (#330) are merged baselines. PR #330
 adds the comprehensive profile, six custom capability contracts/presentations,
-read-only event projection and driverSwitched profile migration. Step D2 now
-adds explicit hardware preferences, retry/status controls and the bounded
-wake-aware sender. The production write gate remains closed pending physical
-hardware qualification; no hub or P100 write qualification is claimed.
+read-only event projection and driverSwitched profile migration. PR #331
+implements explicit hardware preferences, retry/status controls, visible
+matching/unmatched response diagnostics and the complete bounded wake-aware
+sender for the private alpha. There is no master write switch; only explicit
+preference changes create intent. Step E adds the default-off H34 reporting
+contingency. H35 is the supervised first physical write in the tester session;
+no hub or P100 hardware qualification is claimed yet.
 
 Build one private alpha (working version 0.1.0-alpha.1) through small
 reviewed PRs. Do not distribute intermediate development builds to the tester.
@@ -341,6 +344,10 @@ present at the checked LICENSE path; the reviewer also found no license file
 at that revision. Reimplement protocol facts only. The 37-byte telemetry
 example is preserved from the original Z2M issue body in WP1a.
 The official Edge SDK provenance is pinned in SDK_PROVENANCE.md; its SDK
-integration and fixture CI are green on the latest Step C commit. Remaining implementation-relevant external sources
-must be assessed before alpha distribution. All SmartThings hardware cases
-are presently untested. This Step C skeleton is not yet a packageable driver.
+integration and fixture CI are green on the merged Step C baseline. PR #331
+adds the Step D2 write path and response diagnostics; Step E adds the H34
+one-shot reporting contingency, then the tester guide and candidate assembly.
+Remaining implementation-relevant external sources must be assessed before
+alpha distribution. All SmartThings hardware cases are presently untested.
+The private alpha remains blocked on independent reviews, H34 completion,
+O12, capability registration/app verification and maintainer sign-off.
