@@ -136,23 +136,18 @@ function M.match_bind(state, sequence, status, now)
       or not valid_status(status) or not valid_time(now) then
     return false, nil, "invalid Bind response"
   end
-  local candidate
-  local duplicate = false
+  local candidates = {}
   for _, target in ipairs(ORDER) do
     local record = M.operation(state, target, "bind")
     if record and record.sequence == sequence and response_window(record, now) then
-      if record.response_status ~= nil then
-        duplicate = true
-      elseif candidate then
-        return false, nil, "ambiguous Bind sequence"
-      else
-        candidate = { target = target, record = record }
-      end
+      candidates[#candidates + 1] = { target = target, record = record }
     end
   end
-  if not candidate then
-    if duplicate then return false, nil, "duplicate pairing Bind response" end
-    return false
+  if #candidates > 1 then return false, nil, "ambiguous Bind sequence" end
+  local candidate = candidates[1]
+  if not candidate then return false end
+  if candidate.record.response_status ~= nil then
+    return false, nil, "duplicate pairing Bind response"
   end
   candidate.record.response_status = status
   candidate.record.response_at = now
