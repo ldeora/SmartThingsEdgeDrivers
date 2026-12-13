@@ -137,15 +137,23 @@ function M.match_bind(state, sequence, status, now)
     return false, nil, "invalid Bind response"
   end
   local candidate
+  local duplicate = false
   for _, target in ipairs(ORDER) do
     local record = M.operation(state, target, "bind")
-    if record and record.sequence == sequence and record.response_status == nil
-        and response_window(record, now) then
-      if candidate then return false, nil, "ambiguous Bind sequence" end
-      candidate = { target = target, record = record }
+    if record and record.sequence == sequence and response_window(record, now) then
+      if record.response_status ~= nil then
+        duplicate = true
+      elseif candidate then
+        return false, nil, "ambiguous Bind sequence"
+      else
+        candidate = { target = target, record = record }
+      end
     end
   end
-  if not candidate then return false end
+  if not candidate then
+    if duplicate then return false, nil, "duplicate pairing Bind response" end
+    return false
+  end
   candidate.record.response_status = status
   candidate.record.response_at = now
   candidate.record.response_result = status == 0 and "acknowledged" or "failed"
@@ -183,12 +191,13 @@ function M.match_reporting_response(state, response, now)
   end
   if not target_name then return false end
   local record = M.operation(state, target_name, "configure")
-  if not record or record.response_status ~= nil or not response_window(record, now) then
-    return false
+  if not record or not response_window(record, now) then return false end
+  if record.response_status ~= nil then
+    return false, target_name, nil, "duplicate pairing Configure Reporting response"
   end
   local status = reporting_status(response, TARGETS[target_name])
   if not valid_status(status) then
-    return false, nil, nil, "malformed or unrelated Configure Reporting response"
+    return false, target_name, nil, "malformed pairing Configure Reporting response"
   end
   record.response_status = status
   record.response_at = now
