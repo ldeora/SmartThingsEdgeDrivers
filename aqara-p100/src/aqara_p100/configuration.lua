@@ -99,10 +99,16 @@ local function tick(s, now)
   return true
 end
 function M.expire(s,now,expected)
-  if not tick(s,now) then return nil,"invalid clock" end
   local tx=s.outstanding
-  -- A delayed timer belongs to the exact reservation that created it. It
-  -- must never expire a newer transaction merely because its callback ran late.
+  -- Reject stale callbacks before ticking the clock: an old timer must not
+  -- mutate or settle a newer transaction, even if the wall clock moved back.
+  if expected and (not tx or expected.name~=tx.name
+      or expected.revision~=tx.revision or expected.attempt~=tx.attempt
+      or expected.deadline~=tx.deadline) then
+    return nil,"stale timeout"
+  end
+  if not tick(s,now) then return nil,"invalid clock" end
+  tx=s.outstanding
   if expected and (not tx or expected.name~=tx.name
       or expected.revision~=tx.revision or expected.attempt~=tx.attempt
       or expected.deadline~=tx.deadline) then
