@@ -60,6 +60,32 @@ using the same reviewed inputs; already matching resources are left alone.
 Record the successful readback and the reviewed commit. Do not share CLI
 tokens or raw authentication diagnostics.
 
+### If the first registration run stops
+
+- **Presentation lookup returns HTTP 403:** stop and retain the sanitized
+  terminal output (no tokens or raw authentication diagnostics). All six
+  definitions will already have been compared successfully if the script
+  reaches the presentation phase. A partially registered account is safe
+  to leave in that state; decide how to proceed with the maintainer and
+  reviewer before any manual create. Never interpret 403 as absence.
+- **Readback fails immediately after a successful create:** the service may
+  need a short time to make the new resource visible. Wait briefly, then
+  rerun the same reviewed registration command. Once a newly created
+  definition appears in the namespace inventory, the script reads back and
+  compares it without creating it again. A visible presentation is likewise
+  read back and compared. If visibility is still uncertain, stop and inspect
+  the account rather than repeatedly attempting creation. Do not delete or
+  overwrite a resource to recover.
+- **Contract comparison fails:** retain the printed diff for review before
+  changing any comparison rule or registered resource.
+
+The definition absence check assumes the CLI returns the complete namespace
+inventory. The observed list contained 52 entries, with none of the six
+P100 IDs. If a future list omits an existing ID, the create-only API request
+should fail on the existing ID and the script stops; it does not fall back
+to updating or deleting anything. Do not run registration concurrently
+against the same IDs.
+
 After successful comparison, package the exact reviewed candidate, assign
 it only to the intended private P100 channel and install on the maintainer's
 hub. This is part of G5 candidate assembly and completes G4a; no sensor is
