@@ -45,6 +45,12 @@ end
 function M.snapshot(s)
   return {config=cfg.snapshot(s.config),mode=copy(s.mode)}
 end
+function M.checkpoint(s)
+  return {config=cfg.checkpoint(s.config),mode=copy(s.mode)}
+end
+function M.restore(checkpoint)
+  return {config=cfg.restore(checkpoint.config),mode=copy(checkpoint.mode)}
+end
 function M.request(s,name,value)
   local revision,reason=cfg.request(s.config,name,value)
   if revision and name=="deviceMode" and s.mode.transition then
