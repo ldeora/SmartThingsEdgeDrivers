@@ -353,6 +353,7 @@ test.register_coroutine_test(
       send = pairing_device.send
     }
     template.lifecycle_handlers.added(pairing_driver, switched_device)
+    lifecycle.init(nil, switched_device)
     lifecycle.driver_switched(nil, switched_device)
     template.lifecycle_handlers.doConfigure(pairing_driver, switched_device)
     assert(#switched_device.sent == 0)
@@ -360,6 +361,7 @@ test.register_coroutine_test(
     -- The real fresh-add lifecycle sets the transient marker consumed by
     -- exactly one doConfigure.
     template.lifecycle_handlers.added(pairing_driver, pairing_device)
+    lifecycle.init(nil, pairing_device)
     template.lifecycle_handlers.doConfigure(pairing_driver, pairing_device)
     assert(#pairing_device.sent == 4)
     assert(pairing_device.sent[1] == contact_pairing_messages.bind)
