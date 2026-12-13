@@ -345,6 +345,18 @@ test.register_coroutine_test(
     template.lifecycle_handlers.doConfigure(pairing_driver, existing_device)
     assert(#existing_device.sent == 0)
 
+    -- A driver switch follows added/init but is not a fresh pairing.
+    local switched_device = {
+      fields = {}, sent = {},
+      get_field = pairing_device.get_field,
+      set_field = pairing_device.set_field,
+      send = pairing_device.send
+    }
+    template.lifecycle_handlers.added(pairing_driver, switched_device)
+    lifecycle.driver_switched(nil, switched_device)
+    template.lifecycle_handlers.doConfigure(pairing_driver, switched_device)
+    assert(#switched_device.sent == 0)
+
     -- The real fresh-add lifecycle sets the transient marker consumed by
     -- exactly one doConfigure.
     template.lifecycle_handlers.added(pairing_driver, pairing_device)
