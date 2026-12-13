@@ -58,7 +58,7 @@ local function publish_current_profile(device, runtime)
   if not profile_is_current(device) then return false end
   events.initialize(device)
   events.publish_mode(device, runtime.engine)
-  events.publish_configuration(device, runtime.engine, constants.WRITE_SENDER_ENABLED)
+  events.publish_configuration(device, runtime.engine)
   events.publish_diagnostics(device, runtime.diagnostics)
   return true
 end
@@ -158,7 +158,7 @@ local function apply_preference_changes(device, runtime, args)
     events.publish_mode(device, runtime.engine)
     log.info("Aqara P100 explicit hardware setting intent queued: " .. table.concat(queued, ", "))
   end
-  events.publish_configuration(device, runtime.engine, constants.WRITE_SENDER_ENABLED)
+  events.publish_configuration(device, runtime.engine)
 end
 
 function M.info_changed(driver, device, event, args)
