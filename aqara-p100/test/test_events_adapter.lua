@@ -146,6 +146,26 @@ assert(find(constants.CAPABILITY.CONFIGURATION, "operatingMode", "unknown"))
 assert(find(constants.CAPABILITY.CONFIGURATION, "observedMode", "unknown"))
 assert(find(constants.CAPABILITY.CONFIGURATION, "modeEvidence", "unknown"))
 assert(find(constants.CAPABILITY.CONFIGURATION, "modeConflict", false))
+for _, attribute in ipairs({ "observedMode", "modeEvidence", "modeConflict" }) do
+  local item = find(constants.CAPABILITY.CONFIGURATION, attribute)
+  assert(item and item.options.visibility.displayed == false,
+    attribute .. " must be hidden from device History")
+end
+
+local before_force = #device.events
+adapter.publish_mode(device, runtime, true)
+assert(#device.events == before_force + 1)
+local forced_mode = device.events[#device.events]
+assert(forced_mode.attribute == "operatingMode")
+assert(forced_mode.options.state_change == true)
+
+local before_republish = #device.events
+adapter.republish_operating_mode(device, runtime)
+assert(#device.events == before_republish + 1)
+local restored_mode = device.events[#device.events]
+assert(restored_mode.attribute == "operatingMode")
+assert(restored_mode.value == "unknown")
+assert(restored_mode.options == nil)
 
 adapter.publish_diagnostics(device, {
   last_record = {
@@ -163,5 +183,17 @@ assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastSensorEvent", "contact: close
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "telemetryStatus", "complete"))
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "applicationVersion", 21))
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "modelIdentifier", "lumi.vibration.agl002"))
+for _, item in ipairs(device.events) do
+  if item.capability == constants.CAPABILITY.DIAGNOSTICS then
+    assert(item.options and item.options.visibility.displayed == false,
+      item.attribute .. " diagnostic events must be hidden from device History")
+  end
+end
+
+local before_reset = #device.events
+adapter.reset_published_state(device)
+adapter.publish_mode(device, runtime)
+assert(#device.events > before_reset,
+  "initial mode state must be republished after an init/restart cache reset")
 
 print("Aqara P100 capability projection tests passed")
