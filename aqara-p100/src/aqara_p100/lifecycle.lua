@@ -134,7 +134,24 @@ local function reset_runtime(device)
   events.reset_published_state(device)
   local runtime = M.get_state(device)
   reporting_experiment.interrupt(runtime.reporting_experiment)
-  join_reporting.interrupt(runtime.join_reporting)
+  if join_reporting.interrupt(runtime.join_reporting) then
+    -- A restart after a durable reservation leaves transmission uncertain.
+    -- Keep the visible Diagnostics projection in sync with the authoritative
+    -- one-shot commissioning record; never replay the operation.
+    for _, target in ipairs({ "contact", "action" }) do
+      for _, operation in ipairs({ "bind", "configure" }) do
+        local record = join_reporting.operation(runtime.join_reporting, target, operation)
+        local visible = runtime.diagnostics.join_reporting
+          and runtime.diagnostics.join_reporting[target]
+          and runtime.diagnostics.join_reporting[target][operation]
+        if record and record.status == "send_uncertain"
+            and (not visible or visible.status == "reserved") then
+          diagnostics.observe_join_reporting(runtime.diagnostics, target,
+            operation, "send_uncertain", record.attempted_at, record.response_status)
+        end
+      end
+    end
+  end
   mode_read.interrupt(runtime.diagnostics.mode_read)
   reset_experiment.interrupt(runtime.diagnostics.reset_experiment)
   M.sync_acceleration(device, runtime, true)
