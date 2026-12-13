@@ -1,6 +1,6 @@
 # Aqara Multi-State Sensor P100 — Edge Driver Technical Specification
 
-**Version:** 0.1.13 | **Date:** 2026-12-13 | **Status:** Steps C, B correlation and D1 merged; Step D2 implements explicit preferences, retry/status, response diagnostics and the complete bounded write path for the private alpha; H34 remains Step E and default-off; H35 is the supervised first write in the tester session
+**Version:** 0.1.13 | **Date:** 2026-12-13 | **Status:** Steps C, B correlation and D1 merged; Step D2 implements explicit preferences, retry/status, response diagnostics and the complete bounded write path; Step E implements H34 as a default-off one-shot; H35 is the supervised first write in the tester session
 
 **Target:** SmartThings Zigbee Edge (Lua); `lumi.vibration.agl002`
 
