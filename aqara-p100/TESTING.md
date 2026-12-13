@@ -131,15 +131,19 @@ Coverage includes:
   wire types/values, message field/length/pretty-print checks and the official
   test-only device:send path. Later steps connect only explicitly requested
   setting/diagnostic operations and the approved fresh-pairing reporting setup.
-- Implemented lifecycle contract: existing-device `init`, hub restart,
-  driver update, `driverSwitched` and ordinary incoming reports produce no
-  pairing-setup sends. On fresh pairing only, `doConfigure` makes four
-  persisted-at-most-once operations: Bind and change-only Configure Reporting
-  for endpoint-1 On/Off and Door Lock. Repeated `doConfigure` and restart
-  cannot replay an attempted operation. The SDK test verifies persist-before-send,
-  response correlation and the 130-second H34 guard. No setting writes are
-  automatic. The real framework-delivered `driverSwitched` event preserves
-  device identity and uses the metadata/profile path without radio traffic.
+- Implemented lifecycle contract: `added` sets a transient fresh-add marker;
+  `init` preserves it for the onboarding sequence and `driverSwitched` clears
+  it. The next `doConfigure` consumes it once. A later `doConfigure` without
+  the marker, existing-device `init`, hub restart, driver update,
+  `driverSwitched` and ordinary incoming reports produce no pairing-setup
+  sends. The marked fresh-pairing call makes four persisted-at-most-once
+  operations: Bind and change-only Configure Reporting for endpoint-1 On/Off
+  and Door Lock. Repeated `doConfigure` and restart cannot replay an attempted
+  operation. The SDK test verifies the fresh-add gate, persist-before-send,
+  interrupted-reservation handling, response correlation and the 130-second
+  H34 guard. No setting writes are automatic. The real framework-delivered
+  `driverSwitched` event preserves device identity and uses the metadata/profile
+  path without radio traffic.
 - Basic application/stack/hardware version, manufacturer/model, date code
   and software build ID capture.
 
