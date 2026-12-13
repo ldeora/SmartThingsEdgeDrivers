@@ -126,6 +126,7 @@ end
 zigbee_test_utils.prepare_zigbee_env_info()
 
 local function test_init()
+  package.loaded["driver_template"] = nil
   p100_device = make_device(profile)
   test.mock_device.add_test_device(p100_device)
 end
@@ -566,15 +567,7 @@ test.register_coroutine_test(
         d.firmware.software_build_id, QUIET)
     end
 
-    -- The current-profile device's init publishes Button metadata and the
-    -- initial mode state. The same events are checked again after infoChanged.
-    test.socket.capability:__expect_send(
-      schema_device:generate_test_message("main",
-        capabilities.button.supportedButtonValues({ "pushed" }, QUIET)))
-    test.socket.capability:__expect_send(
-      schema_device:generate_test_message("main",
-        capabilities.button.numberOfButtons(1, QUIET)))
-    expect_mode_events("unknown", "unknown", "unknown", false)
+    -- init-time expectations are registered in test_init (before dispatch).
     test.wait_for_events()
 
     -- Seed a bounded, already-decoded diagnostic snapshot as if reports had
@@ -672,7 +665,7 @@ test.register_coroutine_test(
     local saved = schema_device:get_field(constants.FIELD.PERSISTED)
     assert(saved.engine.mode.mode == 5)
     assert(saved.engine.mode.source == "user-declared")
-    assert(saved.engine.config.entries.deviceMode.desired == nil)
+    assert((saved.engine.config.entries.deviceMode or {}).desired == nil)
 
     expect_custom(constants.CAPABILITY.CONFIGURATION, "operatingMode", "object",
       { state_change = true })
@@ -699,8 +692,21 @@ test.register_coroutine_test(
     assert(saved.engine.config.entries.deviceMode.desired == 3)
   end,
   { test_init = function()
+      package.loaded["driver_template"] = nil
       schema_device = make_device(comprehensive_profile)
       test.mock_device.add_test_device(schema_device)
+      local Q = { visibility = { displayed = false } }
+      local CONF = capabilities[constants.CAPABILITY.CONFIGURATION]
+      local function exp(ev)
+        test.socket.capability:__expect_send(
+          schema_device:generate_test_message("main", ev))
+      end
+      exp(capabilities.button.supportedButtonValues({ "pushed" }, Q))
+      exp(capabilities.button.numberOfButtons(1, Q))
+      exp(CONF.operatingMode("unknown"))
+      exp(CONF.observedMode("unknown", Q))
+      exp(CONF.modeEvidence("unknown", Q))
+      exp(CONF.modeConflict(false, Q))
     end }
 )
 
