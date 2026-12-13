@@ -361,10 +361,13 @@ function M.publish_diagnostics(device, state)
         and string.format("0x%02X", reporting_response.status)
         or tostring(reporting_response.status or "unknown")
     local latest = string.format(
-      "last reporting response: matched=%s; result=%s; status=%s; cluster=0x%04X",
+      "matched=%s; result=%s; ZCL status=%s; cluster=0x%04X; attribute=%s; sequence=%s",
       tostring(reporting_response.matched == true),
       tostring(reporting_response.result or "unknown"),
-      status, reporting_response.cluster or 0)
+      status,
+      reporting_response.cluster or 0,
+      reporting_response.attribute and string.format("0x%04X", reporting_response.attribute) or "unknown",
+      tostring(reporting_response.sequence or "unknown"))
     rendered = rendered and (rendered .. "; " .. latest) or latest
   end
   if bind_response then
