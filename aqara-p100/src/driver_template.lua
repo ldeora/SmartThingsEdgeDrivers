@@ -1,5 +1,5 @@
 -- Explicit global handlers and capability projections for the Aqara P100.
--- Only fresh-pairing doConfigure sends one persisted Bind/reporting attempt;
+-- Fresh-pairing doConfigure sends four persisted Bind/reporting operations;
 -- init, restart, driver update and driverSwitched remain radio-passive.
 local capabilities = require "st.capabilities"
 local cosock = require "cosock"
