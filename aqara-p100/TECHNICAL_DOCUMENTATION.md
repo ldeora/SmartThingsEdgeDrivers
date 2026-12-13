@@ -1,6 +1,6 @@
 # Aqara Multi-State Sensor P100 — Edge Driver Technical Specification
 
-**Version:** 0.1.17 | **Date:** 2026-12-13 | **Status:** Steps C, B correlation and D1 merged; Step D2 implements explicit preferences, retry/status, response diagnostics and the complete bounded write path for the private alpha; H34 remains Step E and default-off; H35 is the supervised first write in the tester session
+**Version:** 0.1.18 | **Date:** 2026-12-13 | **Status:** Steps C, B correlation and D1 merged; Step D2 implements explicit preferences, retry/status, response diagnostics and the complete bounded write path for the private alpha; H34 remains Step E and default-off; H35 is the supervised first write in the tester session
 
 **Target:** SmartThings Zigbee Edge (Lua); `lumi.vibration.agl002`
 
@@ -184,7 +184,7 @@ All known sensor functions below use endpoint 1. Require matching endpoint, attr
 - Contact and orientation are last-reported states. Accept valid read responses for these states when mode relevance is established. Do not initialize contact to closed, battery to 100%, acceleration to inactive or action to a fabricated value. Orientation/posture 0 is unknown; other unexpected values log and do not produce invented enum values.
 - `0101/0055` is sticky, not a lock state. Only unsolicited reports generate actions; no reads of it in normal refresh. Static true produces an action only from a genuine report, even though external converters may also accept read responses. Never interpret a read response as a new physical event.
 - Emit each genuine repeated momentary event with `state_change = true`; qualify Routine triggers on device. Do not deduplicate by last action value. Prefer existing hub duplicate handling; introduce bounded frame-level deduplication only if captures prove duplicate deliveries and SDK exposes enough identity. Different genuine events with reused ZCL sequence numbers must not be suppressed.
-- Static true can clear standard acceleration after movement if qualification establishes this pairing. Do not infer motion from static false alone until verified. Upstream now comments that false is reported, but the external converter and earlier reports say it is not reliable. Keep both observations; test per firmware. Do not assume all detection types produce a reliable settled report.
+- The independently default-off experimental acceleration pairing uses the pinned P100 movement action (endpoint 1, Door Lock `0055`, UInt16 value 1) to publish standard accelerationSensor active and a subsequent genuine static-true Boolean `FCC0/01F3` report to publish inactive. Both must be mode-authorized unsolicited reports in object mode. Static false, unrelated action classes, read responses and unpaired static true cannot change acceleration. Upstream now comments that false is reported, but the external converter and earlier reports say it is not reliable. Keep both observations; test per firmware. Do not assume all detection types produce a reliable settled report. Repeat native movement while active or static while inactive does not repeat the binary state, but genuine repeated exact action events are unchanged. Commit the pair only after successful native capability emission. Disablement, mode loss/conflict or transition, local recommissioning, restart and driverSwitched invalidate the pair without emitting any synthetic state; a fresh movement is needed. The last native value may remain cached by SmartThings because its standard acceleration capability is binary; the Diagnostics status identifies invalidated/stale values. Do not rely on the experimental state for production Routines until H09/H25 demonstrate reliable physical clearing. The opt-in preference creates no hardware intent or Zigbee traffic.
 - Mode transitions: suspend incompatible event emission while uncertain; retain raw diagnostics. Do not emit synthetic closed/inactive/static events at migration. Resume on fresh relevant evidence. Retain battery and common metadata. If delayed frames cannot reliably be associated with the current mode, qualify a conservative transition policy; never treat an old action as evidence of new configuration.
 - Posture is diagnostic in both profiles (object-mode availability conditional), not tamper or medical safety. Object fall is not human fall detection.
 
@@ -292,7 +292,7 @@ maintainer-side verification.
 | Battery | Yes | Yes | Standard `battery`; genuine 00F7 percentage only |
 | Battery voltage | Yes | Yes | Standard `voltageMeasurement`; convert millivolts to volts |
 | Contact | Yes | No | Standard `contactSensor`; valid live contact reports |
-| Movement state | No | Conditional | No `accelerationSensor` in D1; static-false clearing remains unqualified |
+| Movement state | No | Experimental opt-in | Standard `accelerationSensor` with movement/static-true pairing, independent default-off preference and diagnostic validity; H09/H25 unqualified |
 | Triple tap | No | Yes | Standard `button` pushed event plus exact custom action |
 | Exact action | No | Yes | `oceancircle09600.aqaraP100Action`; repeated events use `state_change = true` |
 | Orientation | No | Yes | `oceancircle09600.aqaraP100Orientation`; unknown/faceUp/faceDown/vertical/tilted |
@@ -310,8 +310,10 @@ The exact-action enum is `tripleTap`, `movement`, `vibration`,
 no fabricated initialization event. Triple tap intentionally emits both the
 exact-action event and standard Button event; a Routine should select one
 representation for a given automation. No `motionSensor`, lock, relay or
-child device is included. Native acceleration remains excluded until its
-state pairing and static clearing are qualified.
+child device is included. Standard accelerationSensor is present in the
+comprehensive alpha profile solely for the default-off experimental pairing.
+The native state remains uninitialized until a genuine movement report and
+physical clearing must be qualified before relying on it.
 
 D1 ships one comprehensive profile as the initial profile and stable fallback.
 Mode-specific production profiles remain optional and are not introduced here.
@@ -549,7 +551,7 @@ Record each case as PASS / FAIL / BLOCKED / NOT APPLICABLE with exact driver bui
 | H06 | Action codes 0–4 | Each enabled physical gesture generates exact event; no lock/switch/motion misuse |
 | H07 | Repetition and reads | Two genuine same-value actions trigger twice; sticky read response triggers none |
 | H08 | Orientation | All four orientations, unknown 0, invalid values do not crash or fabricate state |
-| H09 | Static | Record true/false transitions after each event class and interval; qualify acceleration or omit |
+| H09 | Static / experimental acceleration | Record true/false transitions after each event class and interval. With opt-in in object mode, genuine movement activates, subsequent genuine static true clears; other actions/reads/static false do not change native state. Repeat pairs, test missing clearing and restart/disable/mode changes without synthetic events; qualify or leave disabled |
 | H10 | Posture | Determine when values change and validate diagnostic semantics |
 | H11 | Battery | Real payload matches gauge and voltage; 0% fixture valid, malformed payload not emitted |
 | H12 | Sensitivity | Valid 1,10; invalid 0,11 rejected; observed behavior; restore intended setting |
@@ -680,3 +682,5 @@ Content snapshots rechecked on 2026-12-12 (full Git blob SHA, now fetched at the
 **0.1.16 — 2026-12-13:** Add an explicit, expiring diagnostic mode read (FCC0/0116 only), shared wake/transaction budget, no polling or automatic replay, durable cooldown and visible read outcome. Add separately default-off verbose metadata diagnostics without payload values or extra Zigbee traffic. Read support and hub delivery still require physical qualification. H35 and H33 remain unchanged.
 
 **0.1.17 — 2026-12-13:** Clarify that a diagnostic mode read is direct configuration evidence: a contrary valid observation latches a conflict, blocks mode-dependent settings and requires explicit confirmation, rather than silently discarding the evidence. Report the conflict at read time in Diagnostics and distinguish reservation failure from frame construction failure. Request the read when settings and H34 are idle. No change to the mode engine's existing evidence rules, radio policy or alpha gates.
+
+**0.1.18 — 2026-12-13:** Implement independently default-off native acceleration from valid object-mode movement/static-true report pairs. Preserve exact repeated actions, prohibit synthetic states, invalidate session-local pairing across preference/mode/lifecycle changes, and expose stale-state evidence in Diagnostics. The same comprehensive profile contains accelerationSensor for alpha testing; H09/H25 and O04 remain hardware gates. No extra radio traffic or new custom capability ID.

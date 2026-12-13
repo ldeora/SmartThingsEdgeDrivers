@@ -34,7 +34,7 @@ A complete implementation is a goal, not a claim that the sensor or SDK is bug-f
 | Battery and voltage | Only genuine complete valid 00F7 fields; separate percentage/voltage, no estimation |
 | Contact and action | Native contact from valid live reports and standard button for triple tap, custom exact action; no sticky read events |
 | Orientation, static and posture | Native reported values via meaningful custom states/events; posture diagnostic |
-| Acceleration | Candidate opt-in test only if movement/static pairing is sensible; no synthetic inactive timer or stuck default; omit from normal profile if unqualified |
+| Acceleration | Standard accelerationSensor in comprehensive alpha profile; independently default-off movement/static-true pairing in object mode. No synthetic inactive timer, initialization or polling. Diagnostics identifies stale cached state; H09/H25 gate reliable use |
 | Mode discovery | Comprehensive profile; explicitly declared current mode or provisional evidence from matching native reports/direct 0116 values; label provenance; contrary live report invalidates inference but preserves explicit declaration; contrary direct configuration evidence invalidates mode; tag 65 diagnostic only |
 | Nine configuration settings | Non-writing sentinels, explicit intent, mode first, bounded wake-aware single transaction, ack distinct from observed state; no default apply |
 | Reset prevention | Exact upstream FFF0 recognition and diagnostic logging; opt-in narrowly scoped response only after SDK checks and explicit maintainer approval; no unconditional writes or 00FC intervention |
@@ -232,8 +232,9 @@ The driver projects only classified events, emits repeated action events with
 Button events. Contact is first in the profile to prioritize the contact
 state on the generated device card. Detail-view enums use the SDK-supported
 state layout; the operating-mode selector combines its command and current
-state in one list. No motion/acceleration capability is included because
-static clearing behavior is not qualified.
+state in one list. D1 excluded native acceleration; the later Step E opt-in
+increment includes accelerationSensor for hardware qualification without
+adding motionSensor or inventing inactive states.
 
 The local-only `confirmOperatingMode` command records commissioning evidence;
 it never writes `FCC0/0116`. On `driverSwitched`, the driver makes one metadata request for the
@@ -354,9 +355,12 @@ integration and fixture CI are green on the merged Step C baseline. PR #331
 adds the Step D2 write path and response diagnostics; PR #332 implements the
 default-off, per-target H34 reporting contingency. The diagnostic-refresh
 increment adds one explicit read of FCC0/0116 at an eligible wake and a
-default-off verbose metadata preference. Reset intervention, remote calibration,
-acceleration qualification, O12, tester guide and candidate assembly remain
-separate work; none is silently promoted or claimed as hardware-qualified.
+default-off verbose metadata preference (PR #333). The acceleration
+increment implements a default-off movement/static-true native pairing
+with stale-state diagnostics and no hardware writes. H09/H25 still qualify
+its physical behavior. Reset intervention, remote calibration, O12, tester
+guide and candidate assembly remain separate work; none is silently promoted
+or claimed as hardware-qualified.
 Remaining implementation-relevant external sources must be assessed before
 alpha distribution. All SmartThings hardware cases are presently untested.
 The private alpha remains blocked on independent reviews, remaining Step E decisions,

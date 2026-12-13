@@ -2,7 +2,7 @@
 
 ## WP1a baseline and current test suites
 
-Current specification: v0.1.17 (PR #330 D1 baseline merged; PR #331 implements explicit preferences, retry/status, response diagnostics and the complete bounded alpha write path; Step E adds default-off H34; H35 is supervised during the tester session). Original v0.1.2
+Current specification: v0.1.18 (PR #330 D1 baseline merged; PR #331 implements explicit preferences, retry/status, response diagnostics and the complete bounded alpha write path; Step E adds default-off H34; H35 is supervised during the tester session). Original v0.1.2
 baseline merged in PR #324 (commit `e40d9664c7d13b6f298cd31373111bb563e789f1`);
 WP1a foundation merged in #325. The source tree contains the comprehensive
 driver/profile implementation. Packaging and installation remain blocked
@@ -153,8 +153,9 @@ PR #330 adds `profiles/aqara-p100-comprehensive.yml`, six custom capability
 definitions and presentations, and the account-level registration guide.
 The static validator parses the profile and fingerprint YAML, checks all
 profile capability references, validates the JSON definitions/presentations,
-enforces SDK-supported detail-view `list` layouts, and rejects unqualified
-motion/acceleration, switch or lock capabilities. It also checks that
+enforces SDK-supported detail-view `list` layouts, requires the opt-in
+native acceleration capability with a default-off preference, and rejects
+motion, threeAxis, switch or lock capabilities. It also checks that
 contactSensor is first in the profile so the generated device card prioritizes
 the contact state.
 
@@ -224,6 +225,21 @@ to poll or automatically retry. The shared wake budget and 130-second
 cooldown limit traffic. The optional verboseDiagnostics preference enables
 bounded metadata-only logcat diagnostics; leave it off unless needed and
 turn it off before H33. Do not request raw payloads or device identifiers.
+
+For H09, enable Experimental acceleration state only after the passive and
+supervised configuration phases, in object mode. Exercise movement followed
+by genuine static true. The native acceleration state should become active
+then inactive, without changing exact action events. Repeat the movement
+while active and static while inactive, exercise vibration, orientation,
+fall and triple tap separately, and record static false without treating it
+as movement. Check the Diagnostics pairing status. If static true never
+arrives, do not synthesize clearing: record the failure, disable the
+experiment and use exact actions instead. On restart, explicit mode
+confirmation, disablement or mode changes, the previous binary state may
+remain cached in the app; the diagnostic status warns when it is stale and
+a fresh pair is required. No extra radio send is expected. Test Routines
+for H25 only while fresh pairing is qualified; turn the experiment off if
+unreliable and keep H33 as the final idle soak.
 
 The six custom capabilities must not be registered before the final Step E
 schemas are accepted; the registration script never overwrites existing
