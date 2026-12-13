@@ -22,20 +22,33 @@ smartthings capabilities:namespaces
 ./aqara-p100/scripts/register_capabilities.sh --verify-only
 ```
 
-The script uses SmartThings CLI 1.x positional capability-version syntax
-(the maintainer's baseline is 1.10.2), Python 3 and the fixed namespace
-`oceancircle09600`. It reads version 1 explicitly and creates only missing
-definitions/presentations after an explicit HTTP 404. Any other lookup error,
-malformed JSON or contract difference stops the procedure. Verify-only
-performs no creates. Run registration first on a fresh account: verify-only
-stops at the first missing resource with an explicit absent (HTTP 404)
-message; this is expected, and it makes no changes. Existing resources are
-never overwritten, deleted or silently accepted when their contracts differ.
+The script uses the maintainer's SmartThings CLI 1.10.2 syntax,
+`--capability-version 1` for definition/presentation reads and presentation
+creation, Python 3 and the fixed namespace `oceancircle09600`. On 2026-12-13,
+the maintainer confirmed the syntax via CLI help, observed HTTP 403 on a
+direct GET of the unregistered P100 Action capability, and successfully
+listed 52 existing capabilities using `smartthings capabilities --namespace
+oceancircle09600 -j`; no P100 ID was listed. No P100 create was attempted.
+
+Before each definition, the script reads and validates the namespace
+inventory JSON array. Only an absent ID in a successful inventory allows a
+create; an existing ID without version 1 is an error. A failed/malformed
+inventory, duplicate entries or wrong namespace stop registration. An
+existing definition must be read back successfully; no GET failure permits
+definition creation. The presentation inventory is not exposed by this
+definition list, so presentation creation still requires an explicit HTTP
+404 from its own GET, recognizing both CLI diagnostic formats. A 403 never
+authorizes presentation creation. All creates are followed by strict
+readback; a failure stops further creates. Verify-only never creates and
+stops at the first absent resource. Run registration first on a fresh
+account. Existing resources are never overwritten, deleted or silently
+accepted when their contracts differ.
 
 Readback compares the complete attributes and commands (including argument
 schemas), name, ID, version and all authored presentation sections. Object
 key order is irrelevant; array order and nested values are preserved.
-Definition-level service metadata `status` may be present; `ephemeral`
+Definition-level service metadata `status` may be present; `namespace`
+may be present only with the exact owning namespace. `ephemeral`
 may be absent or the literal JSON Boolean `false`, matching the checked-in
 package definitions. True, numeric zero, null and other values are rejected.
 No new metadata exceptions apply to presentations. If the service normalizes
@@ -46,6 +59,32 @@ top-level keys are reported by name. A partial create can be resumed
 using the same reviewed inputs; already matching resources are left alone.
 Record the successful readback and the reviewed commit. Do not share CLI
 tokens or raw authentication diagnostics.
+
+### If the first registration run stops
+
+- **Presentation lookup returns HTTP 403:** stop and retain the sanitized
+  terminal output (no tokens or raw authentication diagnostics). All six
+  definitions will already have been compared successfully if the script
+  reaches the presentation phase. A partially registered account is safe
+  to leave in that state; decide how to proceed with the maintainer and
+  reviewer before any manual create. Never interpret 403 as absence.
+- **Readback fails immediately after a successful create:** the service may
+  need a short time to make the new resource visible. Wait briefly, then
+  rerun the same reviewed registration command. Once a newly created
+  definition appears in the namespace inventory, the script reads back and
+  compares it without creating it again. A visible presentation is likewise
+  read back and compared. If visibility is still uncertain, stop and inspect
+  the account rather than repeatedly attempting creation. Do not delete or
+  overwrite a resource to recover.
+- **Contract comparison fails:** retain the printed diff for review before
+  changing any comparison rule or registered resource.
+
+The definition absence check assumes the CLI returns the complete namespace
+inventory. The observed list contained 52 entries, with none of the six
+P100 IDs. If a future list omits an existing ID, the create-only API request
+should fail on the existing ID and the script stops; it does not fall back
+to updating or deleting anything. Do not run registration concurrently
+against the same IDs.
 
 After successful comparison, package the exact reviewed candidate, assign
 it only to the intended private P100 channel and install on the maintainer's
