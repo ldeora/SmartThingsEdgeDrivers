@@ -23,6 +23,7 @@ local lifecycle = require "aqara_p100.lifecycle"
 local diagnostics = require "aqara_p100.diagnostics"
 local event_adapter = require "aqara_p100.event_adapter"
 local zigbee = require "aqara_p100.zigbee"
+local reporting = require "aqara_p100.reporting_experiment"
 
 event_adapter.publish_configuration = function() end
 local timeout_publications = { mode = 0, diagnostics = 0 }
@@ -49,8 +50,13 @@ local function device()
   end
   function d:send(message)
     local saved = self.fields[constants.FIELD.PERSISTED]
-    local entry = saved and saved.engine and saved.engine.config.entries[message.setting.name]
-    assert(entry and entry.attempts >= 1, "reservation must be persisted before device:send")
+    if message.setting then
+      local entry = saved and saved.engine and saved.engine.config.entries[message.setting.name]
+      assert(entry and entry.attempts >= 1, "reservation must be persisted before device:send")
+    else
+      assert(saved and saved.reporting_experiment.status == "reserved",
+        "H34 reservation must be persisted before device:send")
+    end
     if self.fail_send then error("local send failed") end
     self.sent[#self.sent + 1] = message
   end
@@ -181,5 +187,65 @@ assert(engine.next(r6.engine, 0) == nil)
 local no_default, no_default_reason = zigbee.send_pending(d6, r6, 0)
 assert(no_default == nil and no_default_reason == "no wake")
 assert(#d6.sent == 0)
+
+-- One H34 operation (bind + configure) consumes the shared wake budget.
+clock = 200
+local hd = device()
+local hr = prepare(hd, "sensitivity", 5, clock)
+assert(reporting.request(hr.reporting_experiment, "contact", clock))
+local fake_driver = { environment_info = { hub_zigbee_eui = "test" } }
+local original_reporting_builder = zigbee.build_reporting_experiment
+zigbee.build_reporting_experiment = function()
+  return { bind = { body = { zdo_header = { seqno = 34 } } },
+    configure = {}, target = reporting.target("contact") }
+end
+assert(zigbee.send_reporting_experiment(fake_driver, hd, hr, clock))
+assert(#hd.sent == 2)
+assert(hr.engine.config.wake.used)
+assert(zigbee.send_pending(hd, hr, clock) == nil)
+assert(reporting.response(hr.reporting_experiment, {
+  endpoint = 1, cluster = 0x0006, command = 0x07,
+  direction = "server_to_client", manufacturer = false, global_status = 0
+}, clock + 1))
+clock = 201
+assert(engine.wake(hr.engine, clock))
+assert(zigbee.send_pending(hd, hr, clock) == nil)
+assert(#hd.sent == 2)
+zigbee.handle_bind_response(fake_driver, hd, {
+  body = { zdo_header = { seqno = 34 }, zdo_body = { status = 0x84 } }
+})
+assert(hr.reporting_experiment.bind_status == 0x84)
+assert(hr.diagnostics.last_bind_response.matched == true)
+clock = 205
+assert(engine.wake(hr.engine, clock))
+assert(zigbee.send_pending(hd, hr, clock))
+assert(#hd.sent == 3)
+
+-- Native reports are retained per target, and a queued target is canceled
+-- if its report arrives before transmission.
+local cd = device()
+local cr = lifecycle.get_state(cd)
+diagnostics.observe_observation(cr.diagnostics, { kind = "action", report = true }, 210)
+assert(diagnostics.has_application_report(cr.diagnostics, "action"))
+assert(not diagnostics.has_application_report(cr.diagnostics, "contact"))
+assert(reporting.request(cr.reporting_experiment, "contact", 210))
+diagnostics.observe_observation(cr.diagnostics, { kind = "contact", report = true }, 211)
+assert(engine.wake(cr.engine, 211))
+assert(zigbee.send_reporting_experiment(fake_driver, cd, cr, 211) == nil)
+assert(cr.reporting_experiment.status == "not_applicable")
+assert(#cd.sent == 0)
+assert(diagnostics.has_application_report(cr.diagnostics, "action"))
+
+-- Local builder failures cannot leave the whole setting sender blocked.
+local bd = device()
+local br = prepare(bd, "sensitivity", 5, 220)
+assert(reporting.request(br.reporting_experiment, "contact", 220))
+zigbee.build_reporting_experiment = function() error("builder failure") end
+assert(zigbee.send_reporting_experiment(fake_driver, bd, br, 220) == nil)
+assert(br.reporting_experiment.status == "failed")
+assert(not reporting.is_busy(br.reporting_experiment))
+assert(#bd.sent == 0)
+assert(zigbee.send_pending(bd, br, 220))
+zigbee.build_reporting_experiment = original_reporting_builder
 
 print("Aqara P100 bounded sender tests passed")

@@ -301,12 +301,14 @@ function M.publish_diagnostics(device, state)
   end
 
   local reporting_response = state.last_reporting_response
+  local bind_response = state.last_bind_response
+  local rendered
   if reporting_response then
     local status = type(reporting_response.status) == "number"
         and math.tointeger(reporting_response.status) ~= nil
         and string.format("0x%02X", reporting_response.status)
         or tostring(reporting_response.status or "unknown")
-    local rendered = string.format(
+    rendered = string.format(
       "matched=%s; result=%s; ZCL status=%s; cluster=0x%04X; attribute=%s; sequence=%s",
       tostring(reporting_response.matched == true),
       tostring(reporting_response.result or "unknown"),
@@ -314,6 +316,14 @@ function M.publish_diagnostics(device, state)
       reporting_response.cluster or 0,
       reporting_response.attribute and string.format("0x%04X", reporting_response.attribute) or "unknown",
       tostring(reporting_response.sequence or "unknown"))
+  end
+  if bind_response then
+    local bind = string.format("Bind ZDO status=0x%02X; sequence=%s; matched=%s",
+      bind_response.status, tostring(bind_response.sequence or "unknown"),
+      tostring(bind_response.matched == true))
+    rendered = rendered and (rendered .. "; " .. bind) or bind
+  end
+  if rendered then
     emit_custom(device, C.DIAGNOSTICS, "lastReportingResponse", rendered, QUIET, true)
   end
 

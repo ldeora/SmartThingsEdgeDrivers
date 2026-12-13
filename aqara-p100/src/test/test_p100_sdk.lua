@@ -565,7 +565,7 @@ test.register_coroutine_test(
     assert(#probe.metadata_updates == 2)
     assert(probe:get_field(constants.PROFILE_UPDATE_ATTEMPTS_FIELD) == 2)
 
-    -- H34 is not applicable once a passive contact/action event has arrived.
+    -- H34 eligibility is independent for contact and action.
     local h34_runtime = lifecycle.get_state(p100_device)
     h34_runtime.engine = engine.new()
     h34_runtime.diagnostics = diagnostics.new()
@@ -579,14 +579,11 @@ test.register_coroutine_test(
     }
     local config_handlers =
       template.capability_handlers[constants.CAPABILITY.CONFIGURATION]
-    config_handlers.startContactReportingExperiment(fake_driver, p100_device, {})
+    config_handlers.startActionReportingExperiment(fake_driver, p100_device, {})
     assert(h34_runtime.reporting_experiment.status == "not_started")
 
-    -- With no passive contact/action reports, the explicit command queues the
-    -- one-shot experiment but does not itself send. Only a later eligible
-    -- unsolicited report opens the wake opportunity.
-    h34_runtime.diagnostics.last_application_event = nil
-    lifecycle.persist(p100_device, h34_runtime)
+    -- Native action reports do not prohibit the silent contact target.
+    -- The explicit command queues the experiment without sending.
     config_handlers.startContactReportingExperiment(fake_driver, p100_device, {})
     assert(h34_runtime.reporting_experiment.status == "queued")
     local h34_messages = assert(zigbee.build_reporting_experiment(
@@ -630,10 +627,19 @@ test.register_coroutine_test(
     assert(h34_saved.reporting_experiment.response_status == 0)
     assert(h34_saved.diagnostics.last_reporting_response.matched == true)
 
-    config_handlers.startActionReportingExperiment(fake_driver, p100_device, {})
+    config_handlers.startContactReportingExperiment(fake_driver, p100_device, {})
     h34_saved = p100_device:get_field(constants.FIELD.PERSISTED)
     assert(h34_saved.reporting_experiment.target == "contact")
     assert(h34_saved.reporting_experiment.status == "acknowledged")
+
+    -- A separate target remains eligible if its native evidence is absent.
+    h34_runtime.diagnostics = diagnostics.new()
+    lifecycle.persist(p100_device, h34_runtime)
+    config_handlers.startActionReportingExperiment(fake_driver, p100_device, {})
+    h34_saved = p100_device:get_field(constants.FIELD.PERSISTED)
+    assert(h34_saved.reporting_experiment.target == "action")
+    assert(h34_saved.reporting_experiment.status == "queued")
+    assert(h34_saved.reporting_experiment.results.contact.status == "acknowledged")
   end
 )
 

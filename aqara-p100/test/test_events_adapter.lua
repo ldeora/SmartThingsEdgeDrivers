@@ -166,11 +166,14 @@ assert(rejected_preference.value:find("integer from 5 through 300", 1, true))
 local before_combined = #device.events
 adapter.publish_configuration(device, runtime, {
   { name = "reportInterval", reason = "invalid interval" }
-}, { target = "contact", status = "queued" })
+}, { target = "contact", status = "queued",
+  results = { action = { status = "acknowledged", response_status = 0, bind_status = 0x84 } } })
 assert(#device.events == before_combined + 1)
 local combined_status = device.events[#device.events].value
 assert(combined_status:find("Preference rejected: reportInterval", 1, true))
 assert(combined_status:find("H34 contact: queued", 1, true))
+assert(combined_status:find("H34 action: acknowledged", 1, true))
+assert(combined_status:find("Bind ZDO status 0x84", 1, true))
 
 local in_flight = engine.new()
 assert(engine.request(in_flight, "sensitivity", 5))
