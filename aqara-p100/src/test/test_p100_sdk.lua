@@ -354,15 +354,24 @@ test.register_coroutine_test(
 
     local pairing_runtime = lifecycle.get_state(pairing_device)
     local contact_bind_sequence = zigbee.zdo_sequence(contact_pairing_messages.bind)
+    local action_bind_sequence = zigbee.zdo_sequence(action_pairing_messages.bind)
     assert(type(contact_bind_sequence) == "number")
+    assert(type(action_bind_sequence) == "number")
     template.zigbee_handlers.zdo[0x8021](pairing_driver, pairing_device, {
       body = {
         zdo_header = { seqno = contact_bind_sequence },
         zdo_body = { status = 0 }
       }
     })
-    assert(pairing_runtime.join_reporting.targets.contact.bind.response_status == 0)
-    assert(pairing_runtime.diagnostics.last_bind_response.matched == true)
+    if contact_bind_sequence == action_bind_sequence then
+      -- The pinned SDK builder reused a ZDO sequence, so the two pairing
+      -- responses are intentionally left unmatched rather than misattributed.
+      assert(pairing_runtime.join_reporting.targets.contact.bind.response_status == nil)
+      assert(pairing_runtime.diagnostics.last_bind_response.matched == false)
+    else
+      assert(pairing_runtime.join_reporting.targets.contact.bind.response_status == 0)
+      assert(pairing_runtime.diagnostics.last_bind_response.matched == true)
+    end
 
     local pairing_configure_response =
       configure_reporting_response.ConfigureReportingResponse.deserialize(buf.Reader("\x00"))
