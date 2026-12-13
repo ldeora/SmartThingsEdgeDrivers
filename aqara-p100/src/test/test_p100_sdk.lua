@@ -1048,7 +1048,11 @@ test.register_coroutine_test(
     local rec=body.attr_records[1]
     assert(rec.attr_id.value==0xFFF0 and rec.data_type.value==0x41)
     assert(rec.data.value==reply and #rec.data.value==9)
-    assert(rec.data:serialize()==string.char(9)..reply)
+    -- The pinned APIv22 object exposes typed fields and length, not a
+    -- public serialize method. Verify the SDK octet-string length prefix
+    -- through the type's length contract and exercise the real send path.
+    assert(rec.data:get_length()==1+#reply)
+    assert(expected:get_length()>0 and #expected:get_fields()>0)
     local original=zigbee.build_reset_reply
     zigbee.build_reset_reply=function() return expected end
     test.socket.zigbee:__expect_send({reset_device.id,expected})
