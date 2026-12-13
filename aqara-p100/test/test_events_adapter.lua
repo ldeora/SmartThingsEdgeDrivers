@@ -153,6 +153,16 @@ local configuration_status = find(constants.CAPABILITY.CONFIGURATION, "configura
 assert(configuration_status and configuration_status.value == "No settings requested")
 assert(configuration_status.options.visibility.displayed == false)
 
+local before_rejection = #device.events
+adapter.publish_configuration(device, runtime, {
+  { name = "reportInterval", reason = "expected 0 (preserve) or an integer from 5 through 300" }
+})
+assert(#device.events == before_rejection + 1)
+local rejected_preference = device.events[#device.events]
+assert(rejected_preference.attribute == "configurationStatus")
+assert(rejected_preference.value:find("Preference rejected: reportInterval", 1, true))
+assert(rejected_preference.value:find("integer from 5 through 300", 1, true))
+
 local in_flight = engine.new()
 assert(engine.request(in_flight, "sensitivity", 5))
 assert(engine.wake(in_flight, 0))
