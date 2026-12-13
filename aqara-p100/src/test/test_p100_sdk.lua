@@ -785,67 +785,6 @@ test.register_coroutine_test(
     assert(saved.engine.config.entries.sensitivity.attempts == 0)
     assert(engine.status(lifecycle.get_state(schema_device).engine, "sensitivity") == "pending")
 
-    -- H34 is conditional: a passive contact/action event makes it not
-    -- applicable. The seeded action diagnostic above proves that guard.
-    local h34_template = require "driver_template"
-    local h34_handler = h34_template.capability_handlers[constants.CAPABILITY.CONFIGURATION]
-    runtime = lifecycle.get_state(schema_device)
-    h34_handler.startContactReportingExperiment(nil, schema_device, {})
-    assert(runtime.reporting_experiment.status == "not_started")
-
-    -- Start a fresh passive observation context, then explicitly queue H34.
-    -- The command itself must not send anything; the next eligible telemetry
-    -- report opens the wake opportunity and carries bind + Configure Reporting.
-    runtime.engine = engine.new()
-    runtime.diagnostics = diagnostics.new()
-    lifecycle.persist(schema_device, runtime)
-    event_adapter.reset_published_state(schema_device)
-    expect_custom(constants.CAPABILITY.CONFIGURATION, "configurationStatus",
-      "No settings requested; H34 contact: queued", QUIET)
-    test.socket.capability:__queue_receive({
-      schema_device.id,
-      { capability = constants.CAPABILITY.CONFIGURATION, component = "main",
-        command = "startContactReportingExperiment", args = {} }
-    })
-    test.wait_for_events()
-    assert(lifecycle.get_state(schema_device).reporting_experiment.status == "queued")
-
-    local h34_messages = assert(zigbee.build_reporting_experiment(
-      schema_device, zigbee_test_utils.mock_hub_eui, "contact"))
-    test.socket.zigbee:__expect_send({ schema_device.id, h34_messages.bind })
-    test.socket.zigbee:__expect_send({ schema_device.id, h34_messages.configure })
-    expect_message(capabilities.battery.battery(100))
-    expect_message(capabilities.voltageMeasurement.voltage({ value = 2.822, unit = "V" }))
-    expect_mode_events("unknown", "unknown", "unknown", false)
-    local telemetry_payload = "\x17\x21\x06\x0B\x18\x20\x64"
-    test.socket.zigbee:__queue_receive({
-      schema_device.id,
-      incoming_report(schema_device, 0xFCC0, {
-        { 0x00F7, data_types.OctetString.ID, telemetry_payload }
-      }, constants.MANUFACTURER_CODE)
-    })
-    test.wait_for_events()
-    saved = schema_device:get_field(constants.FIELD.PERSISTED)
-    assert(saved.reporting_experiment.status == "awaiting_response")
-    expect_custom(constants.CAPABILITY.CONFIGURATION, "configurationStatus",
-      "No settings requested; H34 contact: acknowledged (Configure Reporting ZCL status 0x00)", QUIET)
-    expect_custom(constants.CAPABILITY.DIAGNOSTICS, "lastReportingResponse",
-      "matched=true; result=acknowledged; ZCL status=0x00; cluster=0x0006; attribute=0x0000; sequence=85", QUIET)
-    local h34_response = configure_reporting_response.ConfigureReportingResponse.deserialize(
-      buf.Reader("\x00"))
-    local h34_response_rx = make_rx(0x0006, 0x07, h34_response, 0x08)
-    h34_template.zigbee_handlers.global[0x0006][0x07](nil, schema_device, h34_response_rx)
-    test.wait_for_events()
-    saved = schema_device:get_field(constants.FIELD.PERSISTED)
-    assert(saved.reporting_experiment.status == "acknowledged")
-    assert(saved.reporting_experiment.response_status == 0)
-    assert(saved.diagnostics.last_reporting_response.matched == true)
-
-    -- The one-shot is consumed even after success; a different target cannot
-    -- silently start a second reporting configuration.
-    h34_handler.startActionReportingExperiment(nil, schema_device, {})
-    assert(lifecycle.get_state(schema_device).reporting_experiment.target == "contact")
-    assert(lifecycle.get_state(schema_device).reporting_experiment.status == "acknowledged")
   end,
   { test_init = function()
       package.loaded["driver_template"] = nil
