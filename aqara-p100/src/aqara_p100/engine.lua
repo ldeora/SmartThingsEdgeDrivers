@@ -31,6 +31,17 @@ function M.new(saved)
   sync(s)
   return s
 end
+function M.outstanding(s)
+  local tx=s.config.outstanding
+  if not tx then return nil end
+  return {
+    name=tx.name,
+    attempt=tx.attempt,
+    revision=tx.revision,
+    deadline=tx.deadline
+  }
+end
+
 function M.snapshot(s)
   return {config=cfg.snapshot(s.config),mode=copy(s.mode)}
 end
