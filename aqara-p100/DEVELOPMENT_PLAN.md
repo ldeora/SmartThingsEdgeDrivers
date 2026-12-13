@@ -326,36 +326,55 @@ guide and a single checklist. Record exact hub model/firmware, sensor firmware,
 driver version, existing protocol and mode, and the known router path (up to
 the three routers involved; distinguish observed from inferred topology).
 Ask which physical actions the tester performed during the original session.
-Install the new build on the already-paired device without deleting or
-re-pairing it; a driver update runs `init`, not the pairing-time
-`doConfigure`. Start logcat using the driver ID or `--all`. Perform the initial
-G4b app inspection on the real device (detail views, preferences and absence
-of fabricated readings), confirm the actual current mode locally, then
-perform and record the physical baseline tests in that mode. Do not trigger
-controls solely to check presentation; use their supervised functional cases.
-The original early screenshot (about two minutes after joining) shows Basic
-read responses reached the handler but no Report Attributes frame was
-recorded; it does not establish which physical tests the tester performed.
-Capture a fresh Diagnostics screenshot several hours after pairing as well.
 
-Next, explicitly run the send-now FCC0/0116 liveness read and press the
-sensor button within 2–3 seconds. Record a matching response, ZCL error or
-timeout; silence is inconclusive. Then explicitly send H34 for each target
-that still lacks native reports, pressing the button within 2–3 seconds of
-each command. Repeat the physical contact/action tests and require exactly
-one event per stimulus (H07). Record both Bind and Configure Reporting
-responses and whether reports begin. If reports begin after H34, that target's
-Bind/reporting path is functionally confirmed; still require exactly one event
-per stimulus under H07. Explicit repeats are allowed after the 130-second
-guard; no automatic retries occur.
+### A. Isolate the Zigbee route with the original driver
 
-Only if neither the liveness probe nor H34 produces useful evidence, delete
-the sensor and re-pair it close to the hub with logcat running throughout
-pairing. This is the only step that exercises the automatic one-shot
-pairing-time configuration for both targets. Record each Bind and Configure
-Reporting response separately. Do not confuse a missing Diagnostics event
-with no received frame; inspect the raw SDK receive lines for Time, OTA or
-cluster-specific traffic. Do not assume the hub's Time-cluster behavior.
+Do not treat simply moving the sensor closer as a route test. A sleepy Zigbee
+end device normally remains attached to its existing parent router until it
+loses contact with that parent. To test a direct connection, start logcat,
+delete the sensor in SmartThings, and pair it again directly beside the hub
+using the original driver (without AD-05 pairing-time configuration). Confirm
+the actual mode locally and repeat the same physical contact/action checks.
+Record each action and whether an event arrives.
+
+If reports now arrive, the previous route is the leading explanation. Record
+that evidence and stop before applying the new automatic configuration to a
+device that now works. If reports still do not arrive, the route is less
+likely to be the cause and the driver change is the next test.
+
+### B. Test the new pairing-time configuration
+
+Install the PR #344 build. Updating the already-paired device does not execute
+the pairing-time `doConfigure`; to test AD-05, delete the sensor again and
+pair it directly beside the hub with logcat already running. The driver makes
+one persisted attempt for each of four operations: Bind and change-only
+Configure Reporting for endpoint-1 On/Off (`0006/0000`, Contact) and Door
+Lock (`0101/0055`, Action). It does not write mode or other sensor settings.
+Record the Bind and Configure Reporting responses separately. A response
+confirms the request reached the sensor; silence is inconclusive.
+
+After pairing, confirm the actual mode locally. Note any Contact or Action
+event that appears before physical stimulus; the sensor may report an initial
+value immediately after Configure Reporting. Repeat the physical tests and
+require exactly one event per stimulus. Two identical actions in a row must
+still produce two events (H07). Record both duplicate events and lost repeats.
+
+### C. Explicit diagnostics and remaining acceptance
+
+If native reports are still missing after AD-05, explicitly run the send-now
+FCC0/0116 liveness read and press the sensor button within 2–3 seconds.
+Record a matching response, ZCL error or timeout; silence is inconclusive.
+Then explicitly send H34 for each target that still lacks native reports,
+pressing the button within 2–3 seconds of each command. H34 sends immediately;
+wait at least 130 seconds before an explicit repeat. No automatic retries
+occur. Record whether reports begin and require exactly one event per
+physical stimulus under H07.
+
+If neither pairing-time configuration nor the explicit diagnostics produces
+useful evidence, preserve raw SDK receive/logcat evidence and the exact hub
+model/firmware. Do not confuse a missing Diagnostics entry with no received
+frame; inspect unhandled Time, OTA or cluster-specific traffic. Do not assume
+the hub's Time-cluster behavior.
 
 After reporting tests, perform the supervised first setting write (H35) of
 one low-impact setting and confirm exactly one matching response. If a
@@ -380,13 +399,14 @@ Record failures as evidence, not tester error. Preserve settings and identity
 on upgrades; publish a targeted corrected build only if necessary. Observe
 actual events before and after the ~24 h and ~48 h boundaries without
 rejoining/restarting to mask a failure. The 48-hour feasibility gate still
-blocks public distribution or stable promotion. Use the existing hardware acceptance matrix selectively for useful tester
-coverage; additional observation beyond 48 hours is welcome but does not
-require a separate fixed-duration release stage. Keep release management
-light: reviewed changes, green tests, private channel updates and documented
-hardware findings. Do not promise automatic delivery timing; verify update
-arrival and retained identity/preferences with the tester. No claims of a second hub generation
-or firmware combination until exercised.
+blocks public distribution or stable promotion. Use the existing hardware
+acceptance matrix selectively for useful tester coverage; additional
+observation beyond 48 hours is welcome but does not require a separate
+fixed-duration release stage. Keep release management light: reviewed
+changes, green tests, private channel updates and documented hardware
+findings. Do not promise automatic delivery timing; verify update arrival and
+retained identity/preferences with the tester. No claims of a second hub
+generation or firmware combination until exercised.
 
 ## Source and validation status
 
