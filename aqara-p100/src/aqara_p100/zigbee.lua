@@ -307,18 +307,23 @@ function M.send_pending(device, runtime, now)
     device.thread:call_with_delay(engine.RESPONSE_TIMEOUT, function()
       local callback_now = socket.gettime()
       local current = lifecycle.get_state(device)
-      local expired = engine.expire(current.engine, callback_now, tx)
-      if expired then
-        diagnostics.observe_timeout(current.diagnostics, expired, callback_now)
+      local expired, expire_reason = engine.expire(current.engine, callback_now, tx)
+      if expired or expire_reason == "clock rollback" then
+        diagnostics.observe_timeout(current.diagnostics, tx, callback_now,
+          expired and "timeout" or "clock rollback")
         event_adapter.publish_configuration(
           device, current.engine, constants.WRITE_SENDER_ENABLED)
         local saved, save_error = pcall(lifecycle.persist, device, current)
         if not saved then
           log.warn("Aqara P100 timeout persistence failed: " .. tostring(save_error))
         end
-        log.warn(string.format(
-          "Aqara P100 setting write timed out: name=%s attempt=%s",
-          tostring(expired.name), tostring(expired.attempt)))
+        if expired then
+          log.warn(string.format(
+            "Aqara P100 setting write timed out: name=%s attempt=%s",
+            tostring(expired.name), tostring(expired.attempt)))
+        else
+          log.warn("Aqara P100 outstanding write settled after a wall-clock rollback")
+        end
       end
     end)
   end)
