@@ -213,4 +213,16 @@ attributes:
       required:
         - "value"
     enumCommands: []
+  accelerationStatus:
+    schema:
+      type: "object"
+      properties:
+        value:
+          title: "Experimental acceleration status"
+          type: "string"
+          maxLength: 256
+      additionalProperties: false
+      required:
+        - "value"
+    enumCommands: []
 commands: {}

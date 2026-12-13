@@ -924,4 +924,86 @@ test.register_coroutine_test(
     end }
 )
 
+-- Use real SDK-decoded reports and native capability constructors, while
+-- limiting the probe profile to the two event representations under test.
+local acceleration_device
+test.register_coroutine_test(
+  "Aqara P100 experimental native acceleration report pairing",
+  function()
+    test.wait_for_events()
+    local template = require "driver_template"
+    local native = capabilities.accelerationSensor
+    local action = capabilities[constants.CAPABILITY.ACTION]
+    local function expect(event)
+      test.socket.capability:__expect_send(
+        acceleration_device:generate_test_message("main", event))
+    end
+    local function receive(cluster, attr, dtype, value, manufacturer)
+      local message = incoming_report(acceleration_device, cluster,
+        {{attr,dtype,value}}, manufacturer)
+      template.zigbee_handlers.global[cluster][0x0A](nil, acceleration_device, message)
+      test.wait_for_events()
+    end
+    local function movement(expected)
+      expect(action.lastAction("movement", {state_change=true}))
+      if expected then expect(native.acceleration[expected]()) end
+      receive(0x0101,0x0055,data_types.Uint16.ID,1)
+    end
+    local function static(expected)
+      expect(action.lastAction("static", {state_change=true}))
+      if expected then expect(native.acceleration[expected]()) end
+      receive(0xFCC0,0x01F3,data_types.Boolean.ID,true,0x115F)
+    end
+    movement() -- opt-in absent
+    acceleration_device.preferences = {experimentalAcceleration=true}
+    static() -- cannot clear an unpaired report
+    movement("active")
+    local initial = acceleration_device:get_field(constants.FIELD.PERSISTED)
+    local since = initial.diagnostics.acceleration.active_since
+    assert(type(since) == "string" and since:match("^%d%d%d%d%-%d%d%-%d%dT%d%d:%d%d:%d%dZ$"))
+    movement() -- retain every exact action but don't repeat native state
+    assert(acceleration_device:get_field(constants.FIELD.PERSISTED).diagnostics.acceleration.active_since == since)
+    receive(0xFCC0,0x01F3,data_types.Boolean.ID,false,0x115F)
+    assert(acceleration_device:get_field(constants.FIELD.PERSISTED).diagnostics.acceleration.active_since == since)
+    static("inactive")
+    assert(acceleration_device:get_field(constants.FIELD.PERSISTED).diagnostics.acceleration.active_since == nil)
+    static()
+    movement("active")
+    local saved = acceleration_device:get_field(constants.FIELD.PERSISTED)
+    assert(saved.diagnostics.acceleration.phase == "active")
+    acceleration_device.preferences = {experimentalAcceleration=false}
+    static()
+    saved = acceleration_device:get_field(constants.FIELD.PERSISTED)
+    assert(saved.diagnostics.acceleration.phase == nil)
+    assert(saved.diagnostics.acceleration.active_since == nil)
+    assert(saved.diagnostics.acceleration.last_value == "active")
+    acceleration_device.preferences = {experimentalAcceleration=true}
+    static()
+    movement("active")
+    -- Runtime reset discards the pairing and live-inferred mode without
+    -- emitting any state. A fresh genuine movement can begin a new pair.
+    lifecycle.init(nil,acceleration_device)
+    test.wait_for_events()
+    local runtime = lifecycle.get_state(acceleration_device)
+    assert(runtime.diagnostics.acceleration.phase == nil)
+    assert(runtime.diagnostics.acceleration.active_since == nil)
+    assert(runtime.engine.mode.mode == nil)
+    movement("active")
+    static("inactive")
+  end,
+  { test_init = function()
+      package.loaded["driver_template"] = nil
+      local probe_profile = {
+        id = "acceleration-probe-profile",
+        name = "acceleration-probe-profile",
+        components = {main = {id="main",categories={},capabilities={
+          [capabilities.accelerationSensor.ID] = {id=capabilities.accelerationSensor.ID},
+          [constants.CAPABILITY.ACTION] = {id=constants.CAPABILITY.ACTION}
+        }}}
+      }
+      acceleration_device = make_device(probe_profile)
+      test.mock_device.add_test_device(acceleration_device)
+    end }
+)
+
 test.run_registered_tests()

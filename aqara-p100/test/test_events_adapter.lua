@@ -25,6 +25,13 @@ local capabilities = {
       closed = callable("contactSensor", "contact.closed")
     }
   },
+  accelerationSensor = {
+    ID = "accelerationSensor",
+    acceleration = {
+      active = callable("accelerationSensor", "acceleration.active"),
+      inactive = callable("accelerationSensor", "acceleration.inactive")
+    }
+  },
   button = {
     ID = "button",
     button = {
@@ -66,6 +73,7 @@ custom[constants.CAPABILITY.CONFIGURATION] = custom_capability(
 custom[constants.CAPABILITY.DIAGNOSTICS] = custom_capability(
   constants.CAPABILITY.DIAGNOSTICS, {
     "lastWriteStatus", "lastWriteResponse", "lastReportingResponse", "lastModeReadStatus",
+    "accelerationStatus",
     "lastReport", "lastReportAt", "lastApplicationReportAt",
     "lastSensorEvent", "lastSensorEventAt", "lastTelemetryReportAt",
     "telemetryStatus", "applicationVersion", "stackVersion", "hardwareVersion",
@@ -83,6 +91,7 @@ local supported = {
   battery = true,
   voltageMeasurement = true,
   contactSensor = true,
+  accelerationSensor = true,
   button = true
 }
 for _, id in ipairs(constants.CUSTOM_CAPABILITIES) do supported[id] = true end
@@ -267,5 +276,23 @@ adapter.reset_published_state(device)
 adapter.publish_mode(device, runtime)
 assert(#device.events > before_reset,
   "initial mode state must be republished after an init/restart cache reset")
+
+-- Native state projection rejects invalid values and unsupported profiles.
+local n = #device.events
+assert(adapter.emit_observations(device, {{kind="acceleration",value="active"}}) == 1)
+assert(adapter.emit_observations(device, {{kind="acceleration",value="inactive"}}) == 1)
+assert(find("accelerationSensor","acceleration.active"))
+assert(find("accelerationSensor","acceleration.inactive"))
+assert(adapter.emit_observations(device, {{kind="acceleration",value="unknown"}}) == 0)
+supported.accelerationSensor = false
+assert(adapter.emit_observations(device, {{kind="acceleration",value="active"}}) == 0)
+assert(#device.events == n + 2)
+adapter.publish_diagnostics(device, {acceleration={enabled=true,eligible=true,
+  phase="active",active_since="2026-12-13T12:00:00Z"}})
+assert(find(constants.CAPABILITY.DIAGNOSTICS,"accelerationStatus",
+  "Experimental: active since 2026-12-13T12:00:00Z; awaiting genuine static-true report"))
+adapter.publish_diagnostics(device, {acceleration={enabled=false,last_value="active"}})
+assert(find(constants.CAPABILITY.DIAGNOSTICS,"accelerationStatus",
+  "Disabled; last native value active may be stale"))
 
 print("Aqara P100 capability projection tests passed")
