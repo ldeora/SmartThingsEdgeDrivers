@@ -643,6 +643,13 @@ local function schedule_read_expiry(device, state, delay)
 end
 
 function M.request_mode_read(device, runtime, now)
+  if reset_experiment.awaiting(runtime.diagnostics.reset_experiment) then
+    return nil, "reset reply outstanding"
+  end
+  if engine.outstanding(runtime.engine)
+      or reporting_experiment.is_busy(runtime.reporting_experiment) then
+    return nil, "another transaction active"
+  end
   local previous = runtime.diagnostics.mode_read
   local state, reason = mode_read.request(previous, now)
   if not state then
@@ -651,55 +658,67 @@ function M.request_mode_read(device, runtime, now)
     return nil, reason
   end
   runtime.diagnostics.mode_read = state
-  if not schedule_read_expiry(device, state, mode_read.REQUEST_TTL) then
-    state.status, state.deadline = "timer_unavailable", nil
-  end
-  local saved = pcall(lifecycle.persist, device, runtime)
-  if not saved then
-    runtime.diagnostics.mode_read = previous
-    return nil, "request persistence failed"
-  end
+  local sent, send_reason = M.send_mode_read(device, runtime, now)
   event_adapter.publish_diagnostics(device, runtime.diagnostics)
-  return mode_read.queued(state), state.status
+  return sent, send_reason or state.status
 end
 
 function M.send_mode_read(device, runtime, now)
-  if reset_experiment.awaiting(runtime.diagnostics.reset_experiment) then return nil, "reset reply outstanding" end
+  if reset_experiment.awaiting(runtime.diagnostics.reset_experiment) then
+    return nil, "reset reply outstanding"
+  end
   local state = runtime.diagnostics.mode_read
   mode_read.expire(state, now)
   if not mode_read.queued(state) then return nil, "no queued diagnostic read" end
-  if engine.outstanding(runtime.engine) or reporting_experiment.is_busy(runtime.reporting_experiment) then
+  if engine.outstanding(runtime.engine)
+      or reporting_experiment.is_busy(runtime.reporting_experiment) then
     return nil, "another transaction active"
   end
-  local checkpoint = engine.checkpoint(runtime.engine)
-  local consumed, reason = engine.consume_wake(runtime.engine, now)
-  if not consumed then return nil, reason end
-  local built, message = pcall(M.build_read, device, 0xFCC0, 0x0116, constants.MANUFACTURER_CODE, 1)
+  if not (device.thread and type(device.thread.call_with_delay) == "function") then
+    state.status, state.deadline = "timer_unavailable", nil
+    pcall(lifecycle.persist, device, runtime)
+    return nil, state.status
+  end
+
+  local built, message = pcall(M.build_read, device, 0xFCC0, 0x0116,
+    constants.MANUFACTURER_CODE, 1)
   if not built or not message then
-    runtime.engine = engine.restore(checkpoint)
     state.status, state.deadline = "build_failed", nil
+    pcall(lifecycle.persist, device, runtime)
+    log.warn("Aqara P100 diagnostic mode read builder failed: " .. tostring(message))
     return nil, state.status
   end
+
   if not mode_read.reserve(state, now) then
-    runtime.engine = engine.restore(checkpoint)
-    if mode_read.queued(state) then
-      state.status, state.deadline = "reservation_failed", nil
-    end
+    state.status, state.deadline = "reservation_failed", nil
+    pcall(lifecycle.persist, device, runtime)
     return nil, state.status
   end
-  if not schedule_read_expiry(device, state, mode_read.RESPONSE_TIMEOUT)
-      or not pcall(lifecycle.persist, device, runtime) then
-    runtime.engine = engine.restore(checkpoint)
-    state.status, state.deadline = "reservation_failed", nil
+  if not schedule_read_expiry(device, state, mode_read.RESPONSE_TIMEOUT) then
+    state.status, state.deadline = "timer_unavailable", nil
     state.guard_started_at, state.guard_until = nil, nil
     pcall(lifecycle.persist, device, runtime)
     return nil, state.status
   end
-  if not pcall(device.send, device, message) then
+
+  local persisted, persist_error = pcall(lifecycle.persist, device, runtime)
+  if not persisted then
+    state.status, state.deadline = "reservation_failed", nil
+    state.guard_started_at, state.guard_until = nil, nil
+    pcall(lifecycle.persist, device, runtime)
+    log.warn("Aqara P100 diagnostic mode read not sent; reservation persistence failed: "
+      .. tostring(persist_error))
+    return nil, state.status
+  end
+
+  local sent, send_error = pcall(device.send, device, message)
+  if not sent then
     state.send_uncertain = true
     pcall(lifecycle.persist, device, runtime)
+    log.warn("Aqara P100 diagnostic mode read send uncertain: " .. tostring(send_error))
     return nil, "local send uncertain"
   end
+  log.info("Aqara P100 diagnostic mode read sent: endpoint=1 cluster=0xFCC0 attribute=0x0116")
   return true, state.status
 end
 
