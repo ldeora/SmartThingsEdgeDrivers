@@ -4,12 +4,16 @@ local capabilities = require "st.capabilities"
 local mock_capability_channel = require "integration_test.mock_capability_channel"
 local st_json = require "st.json"
 local data_types = require "st.zigbee.data_types"
+local cluster_base = require "st.zigbee.cluster_base"
+local device_management = require "st.zigbee.device_management"
 local buf = require "st.buf"
 local zcl = require "st.zigbee.zcl"
 local report_attr = require "st.zigbee.zcl.global_commands.report_attribute"
 local read_attr_response = require "st.zigbee.zcl.global_commands.read_attribute_response"
 local write_attr_response = require "st.zigbee.zcl.global_commands.write_attribute_response"
 local default_response = require "st.zigbee.zcl.global_commands.default_response"
+local configure_reporting_response =
+  require "st.zigbee.zcl.global_commands.configure_reporting_response"
 
 local constants = require "aqara_p100.constants"
 local settings = require "aqara_p100.settings"
@@ -200,6 +204,53 @@ local function check_sdk_parsers_and_handler_registration()
   local normalized_default = assert(zigbee.normalize_response(default_rx))
   assert(normalized_default.original_command == 0x02)
   assert(normalized_default.status == 0)
+
+  local reporting_success =
+    configure_reporting_response.ConfigureReportingResponse.deserialize(buf.Reader("\x00"))
+  local reporting_success_rx = make_rx(0x0006, 0x07, reporting_success, 0x08)
+  local normalized_reporting_success =
+    assert(zigbee.normalize_reporting_response(reporting_success_rx))
+  assert(normalized_reporting_success.global_status == 0)
+  assert(normalized_reporting_success.cluster == 0x0006)
+  assert(normalized_reporting_success.endpoint == 1)
+
+  local reporting_error =
+    configure_reporting_response.ConfigureReportingResponse.deserialize(
+      buf.Reader("\x86\x00\x00\x00"))
+  local reporting_error_rx = make_rx(0x0101, 0x07, reporting_error, 0x08)
+  local normalized_reporting_error =
+    assert(zigbee.normalize_reporting_response(reporting_error_rx))
+  assert(normalized_reporting_error.records[1].status == 0x86)
+  assert(normalized_reporting_error.records[1].direction == 0)
+  assert(normalized_reporting_error.records[1].attribute == 0x0000)
+
+  local contact_experiment = assert(zigbee.build_reporting_experiment(
+    p100_device, zigbee_test_utils.mock_hub_eui, "contact"))
+  assert(contact_experiment.bind:get_length() > 0)
+  local contact_config = contact_experiment.configure
+  assert(contact_config.address_header.cluster.value == 0x0006)
+  assert(contact_config.address_header.dest_endpoint.value == 1)
+  local contact_config_body = contact_config.body.zcl_body or contact_config.body
+  local contact_record = contact_config_body.attr_config_records[1]
+  assert(contact_record.attr_id.value == 0x0000)
+  assert(contact_record.data_type.value == 0x10)
+  assert(contact_record.minimum_reporting_interval.value == 0)
+  assert(contact_record.maximum_reporting_interval.value == 0)
+  assert(contact_record.reportable_change == nil)
+
+  local action_experiment = assert(zigbee.build_reporting_experiment(
+    p100_device, zigbee_test_utils.mock_hub_eui, "action"))
+  assert(action_experiment.bind:get_length() > 0)
+  local action_config = action_experiment.configure
+  assert(action_config.address_header.cluster.value == 0x0101)
+  assert(action_config.address_header.dest_endpoint.value == 1)
+  local action_config_body = action_config.body.zcl_body or action_config.body
+  local action_record = action_config_body.attr_config_records[1]
+  assert(action_record.attr_id.value == 0x0055)
+  assert(action_record.data_type.value == 0x21)
+  assert(action_record.minimum_reporting_interval.value == 0)
+  assert(action_record.maximum_reporting_interval.value == 0)
+  assert(action_record.reportable_change.value == 0)
 
   local missing_code = make_rx(0xFCC0, 0x04, write_success, 0x0C)
   local missing_meta = zigbee.message_meta(missing_code)
