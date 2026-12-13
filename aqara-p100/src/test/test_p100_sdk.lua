@@ -615,7 +615,11 @@ test.register_coroutine_test(
     expect_message(advanced_capability.peakTiltAngle(3.5))
     expect_message(advanced_capability.vibrationDuration(2))
     expect_message(advanced_capability.movementDuration(3))
-    assert(event_adapter.emit_observations(p100_device, {
+    for _, capability_id in ipairs(constants.REQUIRED_PROFILE_CAPABILITIES) do
+      assert(event_adapter.supports(p100_device, capability_id),
+        "SDK profile does not support " .. capability_id)
+    end
+    local schema_observations = {
       { kind = "battery", value = 0 },
       { kind = "batteryVoltage", value = 2822 },
       { kind = "contact", value = "closed" },
@@ -629,7 +633,11 @@ test.register_coroutine_test(
       { kind = "peakTiltAngle", value = 3.5, provisional = true },
       { kind = "vibrationDuration", value = 2, provisional = true },
       { kind = "movementDuration", value = 3, provisional = true }
-    }) == 13)
+    }
+    for _, observation in ipairs(schema_observations) do
+      local emitted = event_adapter.emit_observations(p100_device, { observation })
+      assert(emitted == 1, "SDK capability event failed for " .. observation.kind)
+    end
     test.wait_for_events()
 
     -- Exercise confirmOperatingMode through the actual SDK capability
