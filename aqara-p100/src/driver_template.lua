@@ -41,7 +41,7 @@ local function confirm_operating_mode(driver, device, command)
   -- state_change option ensures the app's command selector settles and
   -- downstream observers can distinguish a new confirmation.
   events.publish_mode(device, runtime.engine, true)
-  events.publish_configuration(device, runtime.engine)
+  events.publish_configuration(device, runtime.engine, runtime.preference_issues)
   -- This is local commissioning evidence only. It never writes attribute 0116.
 end
 
@@ -60,7 +60,7 @@ local function retry_pending(driver, device, command)
   else
     log.info("Aqara P100 retryPending: " .. tostring(result))
   end
-  events.publish_configuration(device, runtime.engine)
+  events.publish_configuration(device, runtime.engine, runtime.preference_issues)
 end
 
 local supported_capabilities = {
