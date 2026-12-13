@@ -16,7 +16,8 @@ function M.get_state(device)
   local saved = device:get_field(constants.FIELD.PERSISTED)
   runtime = {
     engine = engine.new(saved and saved.engine),
-    diagnostics = diagnostics.new(saved and saved.diagnostics)
+    diagnostics = diagnostics.new(saved and saved.diagnostics),
+    preference_issues = saved and saved.preference_issues or {}
   }
   device:set_field(constants.FIELD.RUNTIME, runtime)
   return runtime
@@ -26,7 +27,8 @@ function M.persist(device, runtime)
   local saved = {
     version = 1,
     engine = engine.snapshot(runtime.engine),
-    diagnostics = diagnostics.snapshot(runtime.diagnostics)
+    diagnostics = diagnostics.snapshot(runtime.diagnostics),
+    preference_issues = runtime.preference_issues or {}
   }
   device:set_field(constants.FIELD.PERSISTED, saved, { persist = true })
   device:set_field(constants.FIELD.RUNTIME, runtime)
@@ -58,7 +60,7 @@ local function publish_current_profile(device, runtime)
   if not profile_is_current(device) then return false end
   events.initialize(device)
   events.publish_mode(device, runtime.engine)
-  events.publish_configuration(device, runtime.engine)
+  events.publish_configuration(device, runtime.engine, runtime.preference_issues)
   events.publish_diagnostics(device, runtime.diagnostics)
   return true
 end
@@ -139,6 +141,8 @@ end
 
 local function apply_preference_changes(device, runtime, args)
   local changes, issues = preferences.collect(device, args)
+  local had_issues = #(runtime.preference_issues or {}) > 0
+  runtime.preference_issues = issues
   for _, issue in ipairs(issues) do
     log.warn("Aqara P100 preference rejected for " .. issue.name .. ": " .. issue.reason)
   end
@@ -157,8 +161,11 @@ local function apply_preference_changes(device, runtime, args)
     M.persist(device, runtime)
     events.publish_mode(device, runtime.engine)
     log.info("Aqara P100 explicit hardware setting intent queued: " .. table.concat(queued, ", "))
+  elseif #issues > 0 or had_issues then
+    -- Rejections are visible and durable until the tester corrects the value.
+    M.persist(device, runtime)
   end
-  events.publish_configuration(device, runtime.engine)
+  events.publish_configuration(device, runtime.engine, runtime.preference_issues)
 end
 
 function M.info_changed(driver, device, event, args)
