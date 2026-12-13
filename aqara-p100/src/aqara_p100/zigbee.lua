@@ -226,7 +226,10 @@ function M.handle_bind_response(driver, device, zb_rx)
 end
 
 function M.send_reporting_experiment(driver, device, runtime, now)
-  if reset_experiment.awaiting(runtime.diagnostics.reset_experiment) then return nil, "reset reply outstanding" end
+  if reset_experiment.awaiting(runtime.diagnostics.reset_experiment)
+      or reset_experiment.armed(runtime.diagnostics.reset_experiment) then
+    return nil, "reset experiment active"
+  end
   if mode_read.awaiting(runtime.diagnostics.mode_read) then return nil, "diagnostic read outstanding" end
   local state = runtime.reporting_experiment
   if reporting_experiment.status(state) ~= "queued" then
@@ -701,8 +704,9 @@ local function schedule_read_expiry(device, state, delay)
 end
 
 function M.request_mode_read(device, runtime, now)
-  if reset_experiment.awaiting(runtime.diagnostics.reset_experiment) then
-    return nil, "reset reply outstanding"
+  if reset_experiment.awaiting(runtime.diagnostics.reset_experiment)
+      or reset_experiment.armed(runtime.diagnostics.reset_experiment) then
+    return nil, "reset experiment active"
   end
   if engine.outstanding(runtime.engine)
       or reporting_experiment.is_busy(runtime.reporting_experiment) then
@@ -722,8 +726,9 @@ function M.request_mode_read(device, runtime, now)
 end
 
 function M.send_mode_read(device, runtime, now)
-  if reset_experiment.awaiting(runtime.diagnostics.reset_experiment) then
-    return nil, "reset reply outstanding"
+  if reset_experiment.awaiting(runtime.diagnostics.reset_experiment)
+      or reset_experiment.armed(runtime.diagnostics.reset_experiment) then
+    return nil, "reset experiment active"
   end
   local state = runtime.diagnostics.mode_read
   mode_read.expire(state, now)
