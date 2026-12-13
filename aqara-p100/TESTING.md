@@ -2,7 +2,7 @@
 
 ## WP1a baseline and current test suites
 
-Current specification: v0.1.20 (PR #330 D1 baseline merged; PR #331 implements explicit preferences, retry/status, response diagnostics and the complete bounded alpha write path; Step E adds default-off H34; H35 is supervised during the tester session). Original v0.1.2
+Current specification: v0.1.21 (PR #330 D1 baseline merged; PR #331 implements explicit preferences, retry/status, response diagnostics and the complete bounded alpha write path; Step E adds default-off H34; H35 is supervised during the tester session). Original v0.1.2
 baseline merged in PR #324 (commit `e40d9664c7d13b6f298cd31373111bb563e789f1`);
 WP1a foundation merged in #325. The source tree contains the comprehensive
 driver/profile implementation. Packaging and installation remain blocked
@@ -254,17 +254,27 @@ as H33 FAIL; no stimulus or setting changes during the soak.
 
 For H32, keep reset prevention disarmed throughout the passive baseline
 and H35. If Diagnostics reports a matching Basic FFF0 request, record its
-count, timestamp, firmware and sanitized metadata. Do not induce a reset
+count, last two distinct arrival timestamps (UTC), observed interval,
+firmware and sanitized metadata. Observe the request cadence passively; a
+single interval is not evidence of a fixed schedule. Do not induce a reset
 or leave to create a request. Only if the maintainer approves an actual
 intervention, while no other transactions/settings/H34 are pending, press
-**H32: arm one reset-prevention reply (supervised)**. No radio send occurs
-at the button press. The next fresh matching request within 120 seconds
-may receive exactly one fixed reply, using the shared wake slot. Cancel the
-unsent arm if needed; a possible transmission cannot be cancelled. Record
-acknowledgment/error/timeout, unmatched responses and observed behavior.
-ACK alone does not demonstrate reset prevention. Do not re-arm automatically,
-do not test network leave while armed, and leave the experiment disarmed for
-H33. If no exact passive request occurs, mark the intervention NOT APPLICABLE.
+**H32: arm one reset-prevention reply (supervised)** shortly before the next
+expected request if repeated passive observations establish a cadence. No
+radio send occurs at the button press. The next fresh matching request
+within 120 seconds may receive exactly one fixed reply, using the shared
+wake slot. If the arm expires without transmission, it can be explicitly
+re-armed immediately; no late-response guard applies to an unsent expiry.
+If the cadence is unpredictable, record that limitation rather than provoke
+a request or repeatedly arm indefinitely. Cancel the unsent arm if needed;
+a possible transmission cannot be cancelled. Record acknowledgment/error/
+timeout, successful Default Response (generic evidence only, not a write
+acknowledgment), unmatched responses and observed behavior. If only a
+successful Default Response arrives, the original 10-second deadline
+still applies and timeout is recorded with that evidence. ACK alone does
+not demonstrate reset prevention. Do not re-arm automatically, do not test
+network leave while armed, and leave the experiment disarmed for H33. If
+no exact passive request occurs, mark the intervention NOT APPLICABLE.
 There is no FCC0/00FC intervention.
 
 The six custom capabilities must not be registered before the final Step E

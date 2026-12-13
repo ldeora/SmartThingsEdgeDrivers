@@ -157,8 +157,14 @@ wake budget. A 10-second response window and durable 130-second guard
 prevent immediate replay; restart interrupts active experiments. No
 automatic reply, retry, polling or prevent-leave write.
 
-Diagnostics shows the matching-request count and last time, arm/response
-outcome and late/unmatched response count. A ZCL acknowledgment does not
-prove prevention. Cancel an unsent arm when no longer needed; leave disarmed
+Diagnostics shows the matching-request count, the last two distinct
+arrival times (UTC), their observed interval if available, arm/response
+outcome and late/unmatched response count. The interval is evidence, not
+a predicted schedule. Observe the passive cadence before arming shortly
+before an expected request; an unsent expired arm can be explicitly
+re-armed immediately. A successful Default Response is displayed separately
+and does not settle the write or extend its deadline. Only a matching
+Write Attributes Response success is labeled acknowledged; even that does
+not prove prevention. Cancel an unsent arm when no longer needed; leave disarmed
 for intentional network leave/recommissioning and the H33 idle soak.
 Physical behavior is unqualified until H32.
