@@ -665,6 +665,8 @@ test.register_coroutine_test(
     })
     test.wait_for_events()
     saved = p100_device:get_field(constants.FIELD.PERSISTED)
+    print("CONFIRM_OPERATING_MODE_STATE", tostring(saved.engine.mode.mode),
+      tostring(saved.engine.mode.source), tostring(saved.engine.mode.conflict))
     assert(saved.engine.mode.mode == 5)
     assert(saved.engine.mode.source == "user-declared")
     assert(saved.engine.config.entries.deviceMode.desired == nil)
