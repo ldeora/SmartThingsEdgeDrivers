@@ -130,7 +130,11 @@ local function test_init()
   test.mock_device.add_test_device(p100_device)
   schema_device = make_device(comprehensive_profile)
   schema_device.id = "p100-schema-device"
-  test.mock_device.add_test_device(schema_device)
+  local registered_schema_device = test.mock_device.add_test_device(schema_device)
+  if type(registered_schema_device) == "table"
+      or type(registered_schema_device) == "userdata" then
+    schema_device = registered_schema_device
+  end
 end
 
 test.set_test_init_function(test_init)
@@ -235,6 +239,8 @@ test.register_coroutine_test(
   function()
     local template = require "driver_template"
     local QUIET = { visibility = { displayed = false } }
+    assert(type(schema_device.emit_event) == "function",
+      "comprehensive SDK test device must be registered before capability events")
     local function expect_schema_message(event)
       test.socket.capability:__expect_send(
         schema_device:generate_test_message("main", event))
