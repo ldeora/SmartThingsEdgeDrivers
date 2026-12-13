@@ -54,6 +54,9 @@ local function device()
     if message.setting then
       local entry = saved and saved.engine and saved.engine.config.entries[message.setting.name]
       assert(entry and entry.attempts >= 1, "reservation must be persisted before device:send")
+    elseif message.reset_reply then
+      assert(saved and saved.diagnostics.reset_experiment.status == "awaiting_response",
+        "reset reservation must be persisted before device:send")
     elseif message.mode_read then
       assert(saved and saved.diagnostics.mode_read.status == "awaiting_response",
         "read reservation must be persisted before device:send")
@@ -333,5 +336,91 @@ assert(ar.diagnostics.acceleration.phase == nil)
 assert(ar.diagnostics.acceleration.active_since == nil)
 assert(ar.diagnostics.acceleration.last_value == "active")
 assert(#accel_device.sent == 1)
+
+-- Reset replies originate exclusively in a matching fresh report handler.
+event_adapter.emit_observations=function() return 0 end
+local reset=require "aqara_p100.reset_experiment"
+local reset_builder=zigbee.build_reset_reply
+zigbee.build_reset_reply=function() return {reset_reply=true,zcl_header={seqno=42}} end
+local function reset_frame(value,command,cluster,endpoint,dtype,manufacturer)
+  local fc={is_mfg_specific_set=function() return manufacturer~=nil end,
+    get_direction=function() return 8 end}
+  return {address_header={src_endpoint=endpoint or 1,cluster=cluster or 0},
+    body={zcl_header={cmd=command or 0x0A,seqno=42,frame_ctrl=fc,mfg_code=manufacturer},
+      zcl_body={attr_records={{attr_id=0xFFF0,data_type=dtype or 0x41,data=value,status=0}}}}}
+end
+local prefix=string.char(0xAA,0x10,0x05,0x41,0x87)
+local exact=reset_frame(prefix)
+local function report(d,frame,cmd)
+  zigbee.handle_global(nil,d,frame or exact,cmd or 0x0A)
+end
+local function setup()
+  local d=device()
+  local r=lifecycle.get_state(d)
+  clock=1000
+  assert(not zigbee.arm_reset_experiment(d,r,clock))
+  report(d)
+  assert(#d.sent==0 and r.diagnostics.reset_request_count==1)
+  clock=1005
+  assert(zigbee.arm_reset_experiment(d,r,clock))
+  assert(#d.sent==0)
+  return d,r
+end
+local sd,sr=setup()
+report(sd,reset_frame(prefix:sub(1,4)))
+report(sd,reset_frame(prefix,0x01),0x01)
+report(sd,reset_frame(prefix,0x0A,0,2))
+report(sd,reset_frame(prefix,0x0A,0,1,0x42))
+report(sd,reset_frame(prefix,0x0A,0,1,0x41,0x1234))
+assert(#sd.sent==0 and sr.diagnostics.reset_experiment.status=="armed")
+report(sd)
+assert(#sd.sent==1 and sr.diagnostics.reset_experiment.status=="awaiting_response")
+assert(engine.request(sr.engine,"sensitivity",5))
+assert(not zigbee.send_pending(sd,sr,clock))
+assert(zigbee.request_mode_read(sd,sr,clock))
+assert(not zigbee.send_mode_read(sd,sr,clock))
+assert(reporting.request(sr.reporting_experiment,"contact",clock))
+assert(not zigbee.send_reporting_experiment(nil,sd,sr,clock))
+clock=1010
+report(sd)
+assert(#sd.sent==1)
+clock=1015
+sd.timers[2].callback()
+assert(sr.diagnostics.reset_experiment.status=="response_timeout")
+assert(not zigbee.arm_reset_experiment(sd,sr,clock))
+local cd2,cr2=setup()
+assert(zigbee.cancel_reset_experiment(cd2,cr2,clock))
+report(cd2)
+assert(#cd2.sent==0 and cr2.diagnostics.reset_experiment.status=="cancelled")
+local td,tr=setup()
+td.fail_timer=true
+report(td)
+assert(#td.sent==0 and tr.diagnostics.reset_experiment.status=="reservation_failed")
+assert(not tr.engine.config.wake.used)
+local pd,pr=setup()
+pd.fail_persist=true
+-- Handler's final diagnostic persist can fail too; no radio send may occur.
+pcall(report,pd)
+assert(#pd.sent==0 and pr.diagnostics.reset_experiment.status=="reservation_failed")
+local ud,ur=setup()
+ud.fail_send=true
+report(ud)
+assert(#ud.sent==0 and ur.diagnostics.reset_experiment.send_uncertain)
+assert(ur.diagnostics.reset_experiment.status=="awaiting_response")
+assert(not zigbee.cancel_reset_experiment(ud,ur,clock))
+local ed,er=setup()
+clock=1005+reset.ARM_TTL
+ed.timers[1].callback()
+report(ed)
+assert(#ed.sent==0 and er.diagnostics.reset_experiment.status=="arm_expired")
+local fd,fr=setup()
+assert(engine.request(fr.engine,"sensitivity",5))
+assert(engine.wake(fr.engine,clock))
+assert(zigbee.send_pending(fd,fr,clock))
+clock=clock+5
+report(fd)
+assert(#fd.sent==1 and fr.diagnostics.reset_experiment.status=="armed")
+assert(fr.diagnostics.reset_experiment.last_skipped=="another transaction active")
+zigbee.build_reset_reply=reset_builder
 
 print("Aqara P100 bounded sender tests passed")

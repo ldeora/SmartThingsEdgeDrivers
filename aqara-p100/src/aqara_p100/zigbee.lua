@@ -397,15 +397,16 @@ local function handle_attribute_message(driver, device, runtime, zb_rx, meta, bo
     else
       -- H34 is an explicit one-shot experiment and takes priority over
       -- ordinary settings. Neither path sends on startup or preference change.
-      if mode_read.awaiting(runtime.diagnostics.mode_read)
-          or reset_experiment.awaiting(runtime.diagnostics.reset_experiment) then
-        -- An explicit diagnostic or reset transaction occupies the live slot.
+      if reset_experiment.awaiting(runtime.diagnostics.reset_experiment) then
+        -- A reset transaction occupies the live slot.
       elseif reset_match and reset_experiment.armed(runtime.diagnostics.reset_experiment) then
         -- Exact request only: do not queue a response for a later wake.
         local sent, reason = send_reset_reply(device, runtime, now)
         if not sent and reset_experiment.armed(runtime.diagnostics.reset_experiment) then
           runtime.diagnostics.reset_experiment.last_skipped = reason
         end
+      elseif mode_read.awaiting(runtime.diagnostics.mode_read) then
+        -- A diagnostic read occupies the live slot.
       elseif reporting_experiment.is_busy(runtime.reporting_experiment) then
         if reporting_experiment.status(runtime.reporting_experiment) == "queued" then
           M.send_reporting_experiment(driver, device, runtime, now)
@@ -463,12 +464,12 @@ function M.handle_global(driver, device, zb_rx, expected_command)
         local tx, status = engine.response(runtime.engine, response, now)
         diagnostics.observe_response(runtime.diagnostics, response, status, tx)
         if tx then
-        local elapsed = tx.sent_at and (now - tx.sent_at) or nil
-        log.info(string.format(
-          "Aqara P100 setting response: name=%s attempt=%s result=%s elapsed=%s response_sequence=%s",
-          tostring(tx.name), tostring(tx.attempt), tostring(status),
-          elapsed and string.format("%.3f", elapsed) or "unknown",
-          tostring(response.sequence)))
+          local elapsed = tx.sent_at and (now - tx.sent_at) or nil
+          log.info(string.format(
+            "Aqara P100 setting response: name=%s attempt=%s result=%s elapsed=%s response_sequence=%s",
+            tostring(tx.name), tostring(tx.attempt), tostring(status),
+            elapsed and string.format("%.3f", elapsed) or "unknown",
+            tostring(response.sequence)))
         end
       end
     else
