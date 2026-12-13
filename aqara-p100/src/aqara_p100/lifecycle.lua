@@ -168,8 +168,18 @@ function M.init(driver, device)
 end
 
 function M.added(driver, device)
+  -- added precedes init and then either doConfigure or driverSwitched.
+  -- This volatile marker distinguishes a genuine fresh add from a later
+  -- provisioning callback on an already-paired device.
+  device:set_field(constants.FIELD.FRESH_PAIRING_PENDING, true)
   local runtime = M.get_state(device)
   publish_current_profile(device, runtime)
+end
+
+function M.consume_fresh_pairing(device)
+  local pending = device:get_field(constants.FIELD.FRESH_PAIRING_PENDING) == true
+  device:set_field(constants.FIELD.FRESH_PAIRING_PENDING, nil)
+  return pending
 end
 
 function M.do_configure(driver, device)
@@ -225,6 +235,8 @@ function M.info_changed(driver, device, event, args)
 end
 
 function M.driver_switched(driver, device, event, args)
+  -- A driver switch is not a fresh pairing; suppress any pending added marker.
+  device:set_field(constants.FIELD.FRESH_PAIRING_PENDING, nil)
   local runtime = reset_runtime(device)
   -- A new driver switch starts a new bounded migration cycle. init never
   -- issues a competing request, and the pending guard still suppresses
@@ -237,6 +249,7 @@ end
 
 function M.removed(driver, device)
   device:set_field(constants.FIELD.RUNTIME, nil)
+  device:set_field(constants.FIELD.FRESH_PAIRING_PENDING, nil)
   -- A real removal/unpair starts a new pairing lifecycle if the device is
   -- subsequently added again; discard the old one-shot commissioning marker.
   local ok, err = pcall(device.set_field, device,
