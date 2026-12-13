@@ -191,38 +191,67 @@ last response outcome, including the number of matching responses and later
 unmatched responses with the same response signature. This lets the tester
 verify exactly one matching response during H35.
 
-Step E adds the default-off H34 reporting contingency. The separate contact
-and action commands are eligible only if that target's native reports are
-missing. An acknowledged or ZCL-failed result is final for that target, not
-the other target. An interrupted or timed-out operation (including uncertain
-local send after timeout) can be requested explicitly again, subject to the
-130-second guard and another eligible wake; there is no automatic replay.
-Each operation binds only the affected endpoint-1 cluster and configures
-change-only reporting (minimum 0, maximum 0x0000). H34 consumes the same wake
-budget as setting writes. Configuration shows both target outcomes; Diagnostics
-retains Configure Reporting and Bind Response status, with unmatched Bind
-Responses identified as such. It never runs automatically at pairing, restart
-or driverSwitched.
-Account-level registration and readback (G4a) must precede packaging;
-real-device app presentation (G4b) is verified by the tester after pairing.
+### Fresh-pairing reporting setup (AD-05)
+
+On a fresh pairing, the driver's `doConfigure` performs one persisted,
+one-shot commissioning attempt for both endpoint-1 targets:
+
+- Contact: Bind On/Off `0x0006` to the hub and Configure Reporting for
+  attribute `0x0000`, minimum interval 0, maximum interval 0.
+- Action: Bind Door Lock `0x0101` to the hub and Configure Reporting for
+  attribute `0x0055`, UInt16 reportable change 0, minimum interval 0,
+  maximum interval 0.
+
+The requests configure change-only reporting; they do not write operating
+mode, sensitivity or any other sensor setting. Each individual operation is
+persisted before transmission. Repeated `doConfigure`, startup, restart,
+driver update and `driverSwitched` never replay an attempted operation.
+A local send exception is recorded as uncertain and is not automatically
+retried. Removing and pairing the device again starts a new commissioning
+cycle. Diagnostics retains the per-target Bind and Configure Reporting send
+and response outcomes. Bind responses are matched by ZDO sequence; Configure
+Reporting responses are matched by endpoint/cluster within the bounded
+pairing-response window. Ambiguous or late responses remain unmatched.
+
+The H34 late-response guard starts with pairing-time reporting setup and is
+refreshed by its last send. This prevents a pairing response from being
+mistaken for a later explicit H34 response during the 130-second guard.
+A working sensor is not reconfigured by a driver update; this behavior occurs
+only at fresh pairing.
+
+### Explicit H34 reporting experiment
+
+H34 remains default-off. The separate contact and action commands are
+eligible only if that target's native reports are missing. Each command sends
+Bind and Configure Reporting immediately; tap the command and press the
+sensor button within 2–3 seconds so the sleeping device has an opportunity
+to receive the indirect frame. H34 does not consume an unsolicited wake
+budget. It shares the single outstanding transaction slot with setting writes,
+mode reads and reset replies. A 10-second response timeout and durable
+130-second guard prevent immediate replay; no automatic retry or restart
+replay occurs. Because Bind and Configure Reporting are idempotent, an
+explicit repeat is permitted after the guard, including after an acknowledged
+or ZCL-failed result. Configuration shows both target outcomes; Diagnostics
+retains Configure Reporting and Bind Response status, including whether the
+response was matched to pairing setup or H34.
 
 ### Explicit diagnostic mode read and verbose diagnostics
 
-Configuration's **Read device mode setting (diagnostic)** queues exactly one
-manufacturer-specific read of endpoint 1 `FCC0/0116`. The request expires
-after 60 seconds if no eligible wake is available. It shares the single
-transaction and wake budget with ordinary writes and H34. A sent request
-has a 10-second response window and a durable 130-second cooldown; no
-automatic retry, polling or restart replay. A valid 3/5 read is a direct
-observation of the device's configured mode, not proof of active physical
-mode or verification of a write. As with spontaneous 0116 reports, a value
-contrary to the declared or inferred mode latches a mode conflict and blocks
+Configuration's **Read device mode setting (diagnostic)** sends exactly one
+manufacturer-specific read of endpoint 1 `FCC0/0116` immediately. Tap the
+command and press the sensor button within 2–3 seconds. It shares the single
+outstanding transaction slot with ordinary writes, H34 and reset replies,
+but does not consume an unsolicited wake budget. A sent request has a
+10-second response window and a durable 130-second cooldown; no automatic
+retry, polling or restart replay. A valid 3/5 read is a direct observation
+of the device's configured mode, not proof of active physical mode or
+verification of a write. As with spontaneous 0116 reports, a value contrary
+to the declared or inferred mode latches a mode conflict and blocks
 mode-dependent writes until the user confirms the actual mode again; matching
 readback does not establish a new declaration. The Diagnostics view reports
 the read outcome, including any conflict at the time of the read, unsupported
 read status, timeout and interruption. Configuration shows the current mode
-and conflict state. Request a read when no setting or H34 operation is pending,
-since those operations take precedence.
+and conflict state.
 
 The separate Boolean preference **Verbose protocol diagnostics** defaults
 off. It only adds bounded protocol metadata to logcat, including attribute
