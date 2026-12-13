@@ -696,6 +696,9 @@ test.register_coroutine_test(
     -- Exercise the real SDK dispatcher for retryPending. Only a failed,
     -- explicitly managed setting is reset; no Zigbee write is sent.
     runtime = lifecycle.get_state(schema_device)
+    -- Isolate this command-dispatch scenario from the earlier pending mode
+    -- preference exercised by the profile-migration test above.
+    runtime.engine = engine.new()
     assert(engine.request(runtime.engine, "sensitivity", 5))
     local retry_now = os.time()
     assert(engine.wake(runtime.engine, retry_now))
