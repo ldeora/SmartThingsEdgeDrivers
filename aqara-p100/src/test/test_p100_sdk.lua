@@ -89,9 +89,9 @@ for _, capability_id in ipairs(constants.REQUIRED_PROFILE_CAPABILITIES) do
   }
 end
 
-local function make_device()
+local function make_device(device_profile)
   return test.mock_device.build_test_zigbee_device({
-    profile = profile,
+    profile = device_profile or profile,
     zigbee_endpoints = {
       [1] = {
         id = 1,
@@ -512,6 +512,10 @@ test.register_coroutine_test(
       local capability = assert(capabilities[capability_id], capability_id)
       expect_message(capability[attribute](value, options))
     end
+    local function expect_schema_custom(capability_id, attribute, value, options)
+      local capability = assert(capabilities[capability_id], capability_id)
+      expect_schema_message(capability[attribute](value, options))
+    end
     local function utc(value)
       return os.date("!%Y-%m-%dT%H:%M:%SZ", math.floor(value))
     end
@@ -596,27 +600,47 @@ test.register_coroutine_test(
     template.lifecycle_handlers.doConfigure(nil, p100_device)
     test.wait_for_events()
 
+    -- The SDK MockDevice caches supported capabilities at construction.
+    -- Build a second device from the comprehensive profile so every standard
+    -- and custom capability is genuinely supported by its test profile.
+    local schema_device = make_device(comprehensive_profile)
+    schema_device.id = "p100-schema-device"
+    local function expect_schema_message(event)
+      test.socket.capability:__expect_send(
+        schema_device:generate_test_message("main", event))
+    end
+    local schema_quiet = { visibility = { displayed = false } }
+    expect_schema_message(capabilities.button.supportedButtonValues({ "pushed" }, schema_quiet))
+    expect_schema_message(capabilities.button.numberOfButtons(1, schema_quiet))
+    local schema_configuration = capabilities[constants.CAPABILITY.CONFIGURATION]
+    expect_schema_message(schema_configuration.operatingMode("unknown"))
+    expect_schema_message(schema_configuration.observedMode("unknown", schema_quiet))
+    expect_schema_message(schema_configuration.modeEvidence("unknown", schema_quiet))
+    expect_schema_message(schema_configuration.modeConflict(false, schema_quiet))
+    template.lifecycle_handlers.init(nil, schema_device)
+    test.wait_for_events()
+
     -- All standard and custom D1 event values pass the real SDK capability
     -- channel schema validation, including every provisional advanced field.
     local orientation_capability = capabilities[constants.CAPABILITY.ORIENTATION]
     local posture_capability = capabilities[constants.CAPABILITY.POSTURE]
     local advanced_capability = capabilities[constants.CAPABILITY.ADVANCED]
-    expect_message(capabilities.battery.battery(0))
-    expect_message(capabilities.voltageMeasurement.voltage({ value = 2.822, unit = "V" }))
-    expect_message(capabilities.contactSensor.contact.closed())
-    expect_custom(constants.CAPABILITY.ACTION, "lastAction", "tripleTap",
+    expect_schema_message(capabilities.battery.battery(0))
+    expect_schema_message(capabilities.voltageMeasurement.voltage({ value = 2.822, unit = "V" }))
+    expect_schema_message(capabilities.contactSensor.contact.closed())
+    expect_schema_custom(constants.CAPABILITY.ACTION, "lastAction", "tripleTap",
       { state_change = true })
-    expect_message(capabilities.button.button.pushed({ state_change = true }))
-    expect_message(orientation_capability.orientation("faceUp"))
-    expect_message(posture_capability.posture("normal"))
-    expect_message(advanced_capability.initialTiltAngle(12.5))
-    expect_message(advanced_capability.stationaryTiltAngle(1.5))
-    expect_message(advanced_capability.tiltAngleDeviation(2.5))
-    expect_message(advanced_capability.peakTiltAngle(3.5))
-    expect_message(advanced_capability.vibrationDuration(2))
-    expect_message(advanced_capability.movementDuration(3))
+    expect_schema_message(capabilities.button.button.pushed({ state_change = true }))
+    expect_schema_message(orientation_capability.orientation("faceUp"))
+    expect_schema_message(posture_capability.posture("normal"))
+    expect_schema_message(advanced_capability.initialTiltAngle(12.5))
+    expect_schema_message(advanced_capability.stationaryTiltAngle(1.5))
+    expect_schema_message(advanced_capability.tiltAngleDeviation(2.5))
+    expect_schema_message(advanced_capability.peakTiltAngle(3.5))
+    expect_schema_message(advanced_capability.vibrationDuration(2))
+    expect_schema_message(advanced_capability.movementDuration(3))
     for _, capability_id in ipairs(constants.REQUIRED_PROFILE_CAPABILITIES) do
-      assert(event_adapter.supports(p100_device, capability_id),
+      assert(event_adapter.supports(schema_device, capability_id),
         "SDK profile does not support " .. capability_id)
     end
     local schema_observations = {
@@ -635,7 +659,7 @@ test.register_coroutine_test(
       { kind = "movementDuration", value = 3, provisional = true }
     }
     for _, observation in ipairs(schema_observations) do
-      local emitted = event_adapter.emit_observations(p100_device, { observation })
+      local emitted = event_adapter.emit_observations(schema_device, { observation })
       assert(emitted == 1, "SDK capability event failed for " .. observation.kind)
     end
     test.wait_for_events()
