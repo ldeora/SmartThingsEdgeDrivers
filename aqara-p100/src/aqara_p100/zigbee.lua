@@ -15,6 +15,7 @@ local reporting_experiment = require "aqara_p100.reporting_experiment"
 local event_adapter = require "aqara_p100.event_adapter"
 local mode_read = require "aqara_p100.mode_read"
 local acceleration = require "aqara_p100.acceleration"
+local reset_experiment = require "aqara_p100.reset_experiment"
 
 local M = {}
 local socket = cosock.socket
@@ -212,6 +213,7 @@ function M.handle_bind_response(driver, device, zb_rx)
 end
 
 function M.send_reporting_experiment(driver, device, runtime, now)
+  if reset_experiment.awaiting(runtime.diagnostics.reset_experiment) then return nil, "reset reply outstanding" end
   if mode_read.awaiting(runtime.diagnostics.mode_read) then return nil, "diagnostic read outstanding" end
   local state = runtime.reporting_experiment
   if reporting_experiment.status(state) ~= "queued" then
@@ -331,7 +333,8 @@ end
 local function handle_attribute_message(driver, device, runtime, zb_rx, meta, body, now)
   local records = type(body.attr_records) == "table" and body.attr_records or {}
   diagnostics.observe_message(runtime.diagnostics, meta, now, #records)
-  local wake_eligible = false
+  local wake_eligible, reset_match = false, false
+  reset_experiment.expire(runtime.diagnostics.reset_experiment, now)
   lifecycle.sync_acceleration(device, runtime)
   local verbose = device.preferences and device.preferences.verboseDiagnostics == true
   mode_read.expire(runtime.diagnostics.mode_read, now)
@@ -363,6 +366,7 @@ local function handle_attribute_message(driver, device, runtime, zb_rx, meta, bo
       diagnostics.observe_record(runtime.diagnostics, meta, record.attribute,
         record.dtype, record.status, observation)
       diagnostics.observe_observation(runtime.diagnostics, observation, now)
+      if observation.kind == "resetRequest" and observation.matched then reset_match = true end
       if mode_read.response(runtime.diagnostics.mode_read, record, now) then
         mode_read.observe_mode_effect(runtime.diagnostics.mode_read,
           previous_mode, previous_source, runtime.engine.mode)
@@ -391,8 +395,12 @@ local function handle_attribute_message(driver, device, runtime, zb_rx, meta, bo
     else
       -- H34 is an explicit one-shot experiment and takes priority over
       -- ordinary settings. Neither path sends on startup or preference change.
-      if mode_read.awaiting(runtime.diagnostics.mode_read) then
-        -- A diagnostic read occupies the single live transaction slot.
+      if mode_read.awaiting(runtime.diagnostics.mode_read)
+          or reset_experiment.awaiting(runtime.diagnostics.reset_experiment) then
+        -- An explicit diagnostic or reset transaction occupies the live slot.
+      elseif reset_match and reset_experiment.armed(runtime.diagnostics.reset_experiment) then
+        -- Exact request only: do not queue a response for a later wake.
+        M.send_reset_reply(device, runtime, now)
       elseif reporting_experiment.is_busy(runtime.reporting_experiment) then
         if reporting_experiment.status(runtime.reporting_experiment) == "queued" then
           M.send_reporting_experiment(driver, device, runtime, now)
@@ -442,15 +450,19 @@ function M.handle_global(driver, device, zb_rx, expected_command)
     diagnostics.observe_message(runtime.diagnostics, meta, now, 0)
     local response, reason = M.normalize_response(zb_rx)
     if response then
-      local tx, status = engine.response(runtime.engine, response, now)
-      diagnostics.observe_response(runtime.diagnostics, response, status, tx)
-      if tx then
+      if response.cluster == 0 then
+        reset_experiment.response(runtime.diagnostics.reset_experiment, response, now)
+      else
+        local tx, status = engine.response(runtime.engine, response, now)
+        diagnostics.observe_response(runtime.diagnostics, response, status, tx)
+        if tx then
         local elapsed = tx.sent_at and (now - tx.sent_at) or nil
         log.info(string.format(
           "Aqara P100 setting response: name=%s attempt=%s result=%s elapsed=%s response_sequence=%s",
           tostring(tx.name), tostring(tx.attempt), tostring(status),
           elapsed and string.format("%.3f", elapsed) or "unknown",
           tostring(response.sequence)))
+        end
       end
     else
       runtime.diagnostics.last_response_issue = reason
@@ -489,6 +501,92 @@ function M.build_write(device, setting)
   end
   return message
 end
+
+-- Fixed upstream protocol reply; no caller-supplied payload or address.
+function M.build_reset_reply(device)
+  local message = cluster_base.write_manufacturer_specific_attribute(
+    device, 0x0000, 0xFFF0, 0x115F, data_types.OctetString,
+    string.char(0xAA,0x10,0x05,0x41,0x47,0x01,0x01,0x10,0x01))
+  if not message or type(message.to_endpoint) ~= "function" then return nil end
+  message:to_endpoint(1)
+  return message
+end
+
+local function schedule_reset_expiry(device,state,delay)
+  if not (device.thread and type(device.thread.call_with_delay)=="function") then return false end
+  local phase=state.status
+  local ok,timer=pcall(device.thread.call_with_delay,device.thread,delay,function()
+    local current=lifecycle.get_state(device)
+    if current.diagnostics.reset_experiment==state and state.status==phase
+        and reset_experiment.expire(state,socket.gettime()) then
+      lifecycle.persist(device,current)
+      event_adapter.publish_diagnostics(device,current.diagnostics)
+    end
+  end)
+  return ok and timer~=false
+end
+
+function M.arm_reset_experiment(device,runtime,now)
+  local previous=runtime.diagnostics.reset_experiment
+  local state,reason=reset_experiment.arm(previous,now,
+    (runtime.diagnostics.reset_request_count or 0)>0)
+  if not state then
+    lifecycle.persist(device,runtime)
+    event_adapter.publish_diagnostics(device,runtime.diagnostics)
+    return nil,reason
+  end
+  runtime.diagnostics.reset_experiment=state
+  if not schedule_reset_expiry(device,state,reset_experiment.ARM_TTL) then
+    state.status,state.deadline="timer_unavailable",nil
+  end
+  if not pcall(lifecycle.persist,device,runtime) then
+    runtime.diagnostics.reset_experiment=previous
+    return nil,"arm persistence failed"
+  end
+  event_adapter.publish_diagnostics(device,runtime.diagnostics)
+  return reset_experiment.armed(state),state.status
+end
+
+local function send_reset_reply(device,runtime,now)
+  local state=runtime.diagnostics.reset_experiment
+  reset_experiment.expire(state,now)
+  if not reset_experiment.armed(state) then return nil,"not armed" end
+  if engine.outstanding(runtime.engine) or mode_read.awaiting(runtime.diagnostics.mode_read)
+      or reporting_experiment.is_busy(runtime.reporting_experiment) then
+    return nil,"another transaction active"
+  end
+  local checkpoint=engine.checkpoint(runtime.engine)
+  local used,reason=engine.consume_wake(runtime.engine,now)
+  if not used then return nil,reason end
+  local built,message=pcall(M.build_reset_reply,device)
+  if not built or not message then
+    runtime.engine=engine.restore(checkpoint)
+    state.status,state.deadline="build_failed",nil
+    return nil,state.status
+  end
+  if not reset_experiment.reserve(state,now,M.sequence(message)) then
+    runtime.engine=engine.restore(checkpoint)
+    return nil,"reservation rejected"
+  end
+  if not schedule_reset_expiry(device,state,reset_experiment.RESPONSE_TIMEOUT)
+      or not pcall(lifecycle.persist,device,runtime) then
+    runtime.engine=engine.restore(checkpoint)
+    state.status,state.deadline="reservation_failed",nil
+    state.guard_at,state.guard_until=nil,nil
+    pcall(lifecycle.persist,device,runtime)
+    return nil,state.status
+  end
+  local ok,result=pcall(device.send,device,message)
+  if not ok or result==false then
+    state.send_uncertain=true
+    pcall(lifecycle.persist,device,runtime)
+    return nil,"local send uncertain"
+  end
+  return true,state.status
+end
+
+-- The only call site is the current exact matched-report handler.
+M.send_reset_reply=send_reset_reply
 
 function M.build_read(device, cluster, attribute, manufacturer, endpoint)
   local message = cluster_base.read_manufacturer_specific_attribute(
@@ -536,6 +634,7 @@ function M.request_mode_read(device, runtime, now)
 end
 
 function M.send_mode_read(device, runtime, now)
+  if reset_experiment.awaiting(runtime.diagnostics.reset_experiment) then return nil, "reset reply outstanding" end
   local state = runtime.diagnostics.mode_read
   mode_read.expire(state, now)
   if not mode_read.queued(state) then return nil, "no queued diagnostic read" end
@@ -585,6 +684,7 @@ end
 -- never enter this sender. A reservation and response guard are persisted
 -- before device:send().
 function M.send_pending(device, runtime, now)
+  if reset_experiment.awaiting(runtime.diagnostics.reset_experiment) then return nil, "reset reply outstanding" end
   if mode_read.awaiting(runtime.diagnostics.mode_read) then return nil, "diagnostic read outstanding" end
   if reporting_experiment.is_busy(runtime.reporting_experiment) then
     return nil, "H34 experiment active"

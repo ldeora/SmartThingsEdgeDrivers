@@ -57,7 +57,7 @@ function M.classify(r)
     end
   end
   if r.cluster == 0 and r.attribute == 0xFFF0 then
-    -- Detection only. A response is a separately gated step C/E operation.
+    -- Classify only; Step E may answer an explicitly armed, exact live request.
     return {kind="resetRequest", matched=report and r.dtype == 0x41
       and type(r.value) == "string" and r.value:sub(1,5) == string.char(0xAA,0x10,0x05,0x41,0x87),
       report=report}

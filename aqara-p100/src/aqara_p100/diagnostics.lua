@@ -290,6 +290,7 @@ function M.summary(state)
     last_reporting_response = copy(state.last_reporting_response),
     last_bind_response = copy(state.last_bind_response),
     mode_read = copy(state.mode_read),
+    reset_experiment = copy(state.reset_experiment),
     acceleration = copy(state.acceleration),
     last_telemetry = copy(state.last_telemetry),
     last_telemetry_report_at = state.last_telemetry_report_at,
