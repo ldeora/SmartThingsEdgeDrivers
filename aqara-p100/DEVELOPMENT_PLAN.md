@@ -284,17 +284,23 @@ supervised tester session, not treated as preconditions for the private alpha.
 Parallel review is possible; merge each self-contained increment before
 candidate assembly. The independent reviewer accepted the implementation-relevant
 source, SDK and license provenance audit in [SOURCE_PROVENANCE.md](SOURCE_PROVENANCE.md);
-O12/G3 closed with the merge of #337. No tester package before all
-applicable offline gates and maintainer sign-off; do not block preparation
-on unavailable hardware. Features without a defensible safe implementation
-stay disabled or diagnostic-only, even if desirable.
+O12/G3 closed with the merge of #337. The `20c0ab2` package is the first private platform-validation candidate;
+do not distribute an intermediate rebuild. The next tester-facing candidate
+must include all reviewed offline corrections and maintainer sign-off. Do not
+block preparation on unavailable hardware. Features without a defensible
+safe implementation stay disabled or diagnostic-only, even if desirable.
 
 ## Alpha distribution gates
 
-The tester build is released only when G1, G2, G3, G4a, G5, G6 and G7 hold.
-G4b is deliberately a real-device acceptance task during the external alpha,
-not a pre-distribution gate. The maintainer has no P100; no virtual device,
-simulated screenshots or separate layout fixture is required.
+The first private candidate `20c0ab2` was packaged, assigned and installed
+on a hub on 2026-12-13 for platform validation; this does not constitute
+completed tester handover or P100 qualification. G1–G5 are complete for that
+candidate. The reviewed pre-handover corrections must be merged and packaged
+before mode-change qualification. Complete G6 (guide/checklist) and G7
+(maintainer sign-off) before the tester's full qualification session.
+G4b is deliberately real-device acceptance during the external alpha, not
+a pre-distribution hardware gate. The maintainer has no P100; no virtual
+device, simulated screenshots or separate layout fixture is required.
 
 | Gate | Requirement |
 |---|---|
@@ -304,7 +310,7 @@ simulated screenshots or separate layout fixture is required.
 | G4a | **Complete 2026-12-13.** All six version-1 capability definitions and presentations were read back and matched the reviewed JSON; the consolidated verifier passed on `f9a6a80`. The candidate package was uploaded, assigned to `ARoedl SmartThings Edge Drivers` and installed on hub `bccf8932-54cb-41f3-b047-813733182069` (driver ID `8441c143-f9be-4fd8-aaff-a78d9ab801b6`). No P100 required. |
 | G4b | Tester, at the beginning of the real-device session after pairing: inspect detail view, preferences, contact card (once a real state is reported), confirm actual existing mode locally and check selector settling, Action/Configuration Routine conditions and applicable command controls. Record screenshots of actual available data as useful; verify report-dependent attributes and supervised command behavior as their functional cases run. Continue unaffected tests on a presentation failure; do not bypass safety or invent sensor values. No virtual device. This is not a pre-distribution gate. |
 | G5 | **Complete for candidate `20c0ab2`, 2026-12-13.** Package uploaded, assigned to the existing enrolled tester channel and installed on a hub. This pre-handover review adds runtime/UI corrections; merge and package a new candidate before proceeding with mode-change tests. H34 remains default-off; no P100 behavior is claimed. |
-| G6 | German quick guide in [TESTER_GUIDE_DE.md](TESTER_GUIDE_DE.md), with the detailed acceptance procedure and single H01–H35 checklist in [TESTING.md](TESTING.md). Include mode confirmation, recalibration/recovery, expected blank states and firmware caveat; send the corrected guide with the rebuilt candidate. |
+| G6 | German quick guide in [TESTER_GUIDE_DE.md](TESTER_GUIDE_DE.md); the single H01–H35 acceptance matrix (including H33 and H35) is in §13 of [TECHNICAL_DOCUMENTATION.md](TECHNICAL_DOCUMENTATION.md), with execution guidance in [TESTING.md](TESTING.md). Include mode confirmation, recalibration/recovery, expected blank states and firmware caveat; send the corrected guide with the rebuilt candidate. |
 | G7 | Maintainer sign-off after G1, G2, G3, G4a, G5 and G6 (G4b pending tester); record the outstanding own-code license decision before any public distribution (not a private-alpha blocker) |
 
 Startup stays non-writing in every build, and every experiment stays

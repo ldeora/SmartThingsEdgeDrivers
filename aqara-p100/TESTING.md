@@ -349,12 +349,14 @@ operation whose safety depends on a missing or ambiguous control. Diagnose
 presentation caching/version behavior separately if needed. No virtual device
 or simulated screenshot; G4b cannot block initial private distribution.
 
-**G6 — Tester handover:** the concise German commissioning guide is
-[TESTER_GUIDE_DE.md](TESTER_GUIDE_DE.md). The detailed H01–H35 acceptance
-procedure remains in this document; H33 is the final idle soak and H35 is
-the supervised first physical setting write. Send the corrected guide with
-the rebuilt candidate. Do not ask the tester to change hardware preferences
-or run H32/H34/experimental controls solely to check presentation.
+## G6 — Tester handover
+
+The concise German commissioning guide is [TESTER_GUIDE_DE.md](TESTER_GUIDE_DE.md).
+The single H01–H35 acceptance matrix (including H33 and the supervised H35
+first write) is in §13 of [TECHNICAL_DOCUMENTATION.md](TECHNICAL_DOCUMENTATION.md);
+this document contains the detailed execution guidance. Send the corrected
+guide with the rebuilt candidate. Do not ask the tester to change hardware
+preferences or run H32/H34/experimental controls solely to check presentation.
 
 All six custom capability definitions and presentations are already
 registered and verified. The historical registration script is now
