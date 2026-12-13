@@ -214,6 +214,11 @@ function M.handle_bind_response(driver, device, zb_rx)
     diagnostics.observe_bind_response(runtime.diagnostics, sequence, status, now, true)
     log.info(string.format("Aqara P100 pairing Bind response: target=%s status=0x%02X sequence=%s",
       target, status, tostring(sequence)))
+  elseif pairing_result == "ambiguous Bind sequence"
+      or pairing_result == "duplicate pairing Bind response" then
+    -- Do not let an ambiguous or duplicate pairing response settle H34.
+    diagnostics.observe_bind_response(runtime.diagnostics, sequence, status, now, false)
+    log.warn("Aqara P100 pairing Bind response left unmatched: " .. pairing_result)
   else
     local matched = reporting_experiment.bind_response(
       runtime.reporting_experiment, sequence, status, now)
@@ -456,6 +461,12 @@ function M.handle_global(driver, device, zb_rx, expected_command)
         log.info(string.format(
           "Aqara P100 pairing Configure Reporting response: target=%s status=0x%02X",
           target, pairing_status))
+      elseif pairing_result then
+        -- Duplicate/malformed pairing responses are not eligible to settle H34.
+        status = pairing_result
+        matched = false
+        log.warn("Aqara P100 pairing Configure Reporting response left unmatched: "
+          .. tostring(pairing_result))
       else
         local _, h34_status = reporting_experiment.response(
           runtime.reporting_experiment, response, now)
