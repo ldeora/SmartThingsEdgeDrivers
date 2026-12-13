@@ -399,7 +399,7 @@ test.register_coroutine_test(
       send = pairing_device.send
     }
     local interrupted_runtime = lifecycle.get_state(interrupted_device)
-    local interrupted_at = cosock.socket.gettime()
+    local interrupted_at = 1
     assert(join_reporting.begin(interrupted_runtime.join_reporting, interrupted_at))
     assert(join_reporting.reserve(interrupted_runtime.join_reporting,
       "contact", "bind", interrupted_at, 0x55))
