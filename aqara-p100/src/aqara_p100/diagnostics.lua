@@ -1,5 +1,6 @@
 -- Read-only, bounded diagnostics. Never retain or format raw Zigbee frames.
 -- Opaque TLV address/key records are redacted by ZCL data type, not tag.
+local configuration = require "aqara_p100.configuration"
 local M = {}
 
 local function copy(value)
@@ -153,7 +154,8 @@ function M.observe_response(state, response, status, tx)
       and response.cluster == last.cluster
       and (response.manufacturer == last.manufacturer or response.manufacturer == false)
       and type(response_at) == "number" and type(last.at) == "number"
-      and response_at >= last.at and response_at <= last.at + 130 then
+      and response_at >= last.at and response_at <= last.at + configuration.RESPONSE_TIMEOUT
+        + configuration.LATE_GUARD then
     -- It cannot be attributed to an earlier transaction with certainty, but
     -- it is an unmatched response on the last write's signature and should
     -- remain visible during the duplicate/late-response observation window.
