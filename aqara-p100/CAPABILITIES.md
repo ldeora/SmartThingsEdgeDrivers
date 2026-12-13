@@ -193,8 +193,12 @@ verify exactly one matching response during H35.
 
 ### Fresh-pairing reporting setup (AD-05)
 
-On a fresh pairing, the driver's `doConfigure` performs one persisted,
-one-shot commissioning attempt for both endpoint-1 targets:
+Only the fresh-add lifecycle authorizes this setup: `added` sets a
+transient marker, `init` preserves it, and `driverSwitched` clears it. The
+next `doConfigure` consumes the marker once; a later provisioning callback
+without it is passive. On that marked fresh pairing, the driver's
+`doConfigure` performs one persisted, one-shot commissioning attempt for
+both endpoint-1 targets:
 
 - Contact: Bind On/Off `0x0006` to the hub and Configure Reporting for
   attribute `0x0000`, minimum interval 0, maximum interval 0.
