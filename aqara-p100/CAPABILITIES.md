@@ -118,6 +118,17 @@ or app behavior. Do not assign to a public channel.
 smartthings edge:drivers:package aqara-p100
 ```
 
+The consolidated read-only verification passed on hydra at main
+`f9a6a80` on 2026-12-13 (all twelve account contracts). The first package
+upload was rejected by the service with HTTP 422 SizeError at
+`definition.options.value` (maximum 36 characters). The eight enumeration
+Preserve labels were 38 characters; shorten them to `Preserve (no write)`
+(19 characters) and validate every enumeration label offline. The internal
+option keys, defaults, capability contracts and runtime remain unchanged.
+Retry packaging the corrected reviewed candidate after green CI; do not
+recreate or update account capabilities. Successful package upload and
+private installation have not yet been established.
+
 Use the returned driver ID/version for the private channel assignment and
 hub install, recording the result. The tester guide and maintainer sign-off
 remain prerequisites to distributing the invitation.

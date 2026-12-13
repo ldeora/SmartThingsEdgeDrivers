@@ -110,6 +110,14 @@ for name in expected_preferences - {"reportInterval"}:
     assert preference["preferenceType"] == "enumeration", name
     assert preference["definition"]["default"] == "preserve", name
     assert "preserve" in preference["definition"]["options"], name
+# SmartThings packaging rejected a 38-character enumeration label with
+# HTTP 422 SizeError (definition.options.value, maximum 36).
+# Check every enumeration, not only the current hardware preferences.
+for name, preference in preferences.items():
+    if preference["preferenceType"] == "enumeration":
+        for key, label in preference["definition"]["options"].items():
+            assert isinstance(label, str), (name, key, "option label must be a string")
+            assert len(label) <= 36, (name, key, len(label), "option label exceeds 36 characters")
 report_interval = preferences["reportInterval"]
 assert report_interval["preferenceType"] == "integer"
 assert report_interval["definition"]["minimum"] == 0
