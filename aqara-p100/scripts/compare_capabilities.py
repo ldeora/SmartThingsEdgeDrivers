@@ -107,8 +107,23 @@ def compare(kind, identity, expected, actual):
     if unexpected:
         raise ValueError(f"{identity}: unexpected top-level keys: {sorted(unexpected)}")
     for key, value in expected.items():
+        # SmartThings adds sensitive:false to each command of the registered
+        # Configuration definition (live readback, 2026-12-13). Ignore only
+        # this observed default on an existing, reviewed command when the
+        # local command does not specify sensitivity. Never alter either input.
+        candidate = actual.get(key)
+        if (kind == "definition" and key == "commands"
+                and isinstance(value, dict) and isinstance(candidate, dict)):
+            candidate = dict(candidate)
+            for name, command in value.items():
+                received = candidate.get(name)
+                if (isinstance(command, dict) and isinstance(received, dict)
+                        and "sensitive" not in command
+                        and received.get("sensitive") is False):
+                    candidate[name] = {k: v for k, v in received.items()
+                                       if k != "sensitive"}
         # Canonical JSON also distinguishes booleans from numeric 0/1.
-        if key not in actual or json.dumps(actual[key], sort_keys=True) != json.dumps(value, sort_keys=True):
+        if key not in actual or json.dumps(candidate, sort_keys=True) != json.dumps(value, sort_keys=True):
             mismatch(identity, kind, key, expected, actual)
     return True
 

@@ -54,6 +54,51 @@ class ReadbackTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unexpected top-level keys"):
             module.compare("presentation", self.identity, self.presentation, presentation)
 
+    def test_command_sensitive_false_service_default(self):
+        for command in self.actual["commands"].values():
+            command["sensitive"] = False
+        before = copy.deepcopy(self.actual)
+        self.assertEqual(len(self.actual["commands"]), 7)
+        self.assertTrue(module.compare("definition", self.identity, self.definition, self.actual))
+        self.assertEqual(self.actual, before)
+        self.assertTrue(all("sensitive" not in command for command in self.definition["commands"].values()))
+
+    def test_command_sensitive_other_values_rejected(self):
+        for value in (True, 0, 0.0, None, "false", [], {}):
+            with self.subTest(value=value):
+                actual = copy.deepcopy(self.actual)
+                actual["commands"]["confirmOperatingMode"]["sensitive"] = value
+                with self.assertRaisesRegex(ValueError, "differs at commands"):
+                    module.compare("definition", self.identity, self.definition, actual)
+
+    def test_command_normalization_does_not_hide_drift(self):
+        for change in ("extra", "missing", "argument", "unknown-field", "nested"):
+            with self.subTest(change=change):
+                actual = copy.deepcopy(self.actual)
+                for command in actual["commands"].values():
+                    command["sensitive"] = False
+                commands = actual["commands"]
+                if change == "extra":
+                    commands["unexpected"] = {"name": "unexpected", "arguments": [], "sensitive": False}
+                elif change == "missing":
+                    del commands["retryPending"]
+                elif change == "argument":
+                    commands["confirmOperatingMode"]["arguments"][0]["schema"]["enum"].reverse()
+                elif change == "unknown-field":
+                    commands["retryPending"]["unknown"] = False
+                else:
+                    commands["confirmOperatingMode"]["arguments"][0]["sensitive"] = False
+                with self.assertRaisesRegex(ValueError, "differs at commands"):
+                    module.compare("definition", self.identity, self.definition, actual)
+
+    def test_explicit_reviewed_sensitive_is_not_normalized(self):
+        expected = copy.deepcopy(self.definition)
+        expected["commands"]["retryPending"]["sensitive"] = True
+        actual = copy.deepcopy(self.actual)
+        actual["commands"]["retryPending"]["sensitive"] = False
+        with self.assertRaisesRegex(ValueError, "differs at commands"):
+            module.compare("definition", self.identity, expected, actual)
+
     def test_nested_contract_drift(self):
         self.actual["commands"]["confirmOperatingMode"]["arguments"][0]["schema"]["enum"].reverse()
         with self.assertRaises(ValueError) as caught:
@@ -174,7 +219,10 @@ elif args[0] == "capabilities":
     id = args[1]
     if id not in state["definitions"] or scenario == "definition-403":
         fail(403)
-    print(json.dumps(dict(definition(id), id=id, version=1, namespace=ns,
+    contract = definition(id)
+    for command in contract["commands"].values():
+        command["sensitive"] = False
+    print(json.dumps(dict(contract, id=id, version=1, namespace=ns,
                           status="proposed", ephemeral=False)))
 elif args[0] == "capabilities:presentation":
     require(len(args) == 5 and args[2:] == ["--capability-version", "1", "-j"])

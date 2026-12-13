@@ -28,7 +28,12 @@ creation, Python 3 and the fixed namespace `oceancircle09600`. On 2026-12-13,
 the maintainer confirmed the syntax via CLI help, observed HTTP 403 on a
 direct GET of the unregistered P100 Action capability, and successfully
 listed 52 existing capabilities using `smartthings capabilities --namespace
-oceancircle09600 -j`; no P100 ID was listed. No P100 create was attempted.
+oceancircle09600 -j`; no P100 ID was listed at that initial preflight.
+After #339 merged (1c9573a), registration created and strictly verified
+Action and AdvancedMeasurements, then created Configuration and stopped
+on a command readback difference: SmartThings added `sensitive: false`
+to each of its seven commands. No further creates were attempted. The
+existing three definitions must be reused on the next run.
 
 Before each definition, the script reads and validates the namespace
 inventory JSON array. Only an absent ID in a successful inventory allows a
@@ -51,7 +56,12 @@ Definition-level service metadata `status` may be present; `namespace`
 may be present only with the exact owning namespace. `ephemeral`
 may be absent or the literal JSON Boolean `false`, matching the checked-in
 package definitions. True, numeric zero, null and other values are rejected.
-No new metadata exceptions apply to presentations. If the service normalizes
+The observed command-level `sensitive: false` service default is accepted
+only for a reviewed definition command that does not specify sensitivity.
+An explicit reviewed sensitivity must match exactly; true, numeric zero,
+null, strings and other values are not normalized. Unknown commands,
+other command fields, arguments and all presentation fields remain
+strictly compared. No metadata exceptions apply to presentations. If the service normalizes
 a contract in an unanticipated way, stop and inspect the bounded unified
 diff (reviewed versus readback JSON, up to 80 diff lines per differing field)
 rather than weakening the check or updating the resource blindly. Unknown
