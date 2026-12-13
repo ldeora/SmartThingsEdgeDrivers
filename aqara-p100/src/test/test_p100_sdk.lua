@@ -578,7 +578,7 @@ test.register_coroutine_test(
 
     p100_device.profile = comprehensive_profile
     expect_initial_profile_events()
-    test.socket.device_lifecycle:__queue_receive({ p100_device.id, "infoChanged" })
+    test.socket.device_lifecycle:__queue_receive(p100_device:generate_info_changed({}))
     test.wait_for_events()
     assert(p100_device:get_field(constants.PROFILE_UPDATE_FIELD) == nil)
     assert(p100_device:get_field(constants.PROFILE_UPDATE_ATTEMPTS_FIELD) == nil)
