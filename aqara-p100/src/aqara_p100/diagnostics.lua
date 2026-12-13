@@ -47,9 +47,12 @@ function M.observe_unhandled_message(state, meta, now)
 end
 
 function M.observe_join_reporting(state, target, operation, status, now, response_status)
-  state.join_reporting = state.join_reporting or {}
-  state.join_reporting[target] = state.join_reporting[target] or {}
-  local record = state.join_reporting[target][operation] or {}
+  if type(state.join_reporting) ~= "table" then state.join_reporting = {} end
+  if type(state.join_reporting[target]) ~= "table" then
+    state.join_reporting[target] = {}
+  end
+  local record = type(state.join_reporting[target][operation]) == "table"
+    and state.join_reporting[target][operation] or {}
   record.status = status
   record.at = now
   if response_status ~= nil then record.response_status = response_status end
