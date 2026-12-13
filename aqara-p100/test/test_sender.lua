@@ -14,6 +14,7 @@ end
 local constants = require "aqara_p100.constants"
 local engine = require "aqara_p100.engine"
 local lifecycle = require "aqara_p100.lifecycle"
+local diagnostics = require "aqara_p100.diagnostics"
 local event_adapter = require "aqara_p100.event_adapter"
 local zigbee = require "aqara_p100.zigbee"
 
@@ -72,6 +73,17 @@ assert(tx.name == "sensitivity" and tx.attempt == 1)
 assert(#d.sent == 1)
 assert(#d.timers == 1 and d.timers[1].delay == engine.RESPONSE_TIMEOUT)
 assert(d.fields[constants.FIELD.PERSISTED].engine.config.entries.sensitivity.attempts == 1)
+
+-- The diagnostics record one matching response, then keeps a later
+-- same-signature unmatched response visible without counting it as a match.
+local response_diagnostics = diagnostics.new()
+diagnostics.observe_write(response_diagnostics, tx, 0, "sent")
+diagnostics.observe_response(response_diagnostics, success_response(tx), "acknowledged", tx)
+diagnostics.observe_response(response_diagnostics, success_response(tx), "unmatched", nil)
+assert(response_diagnostics.last_write.matching_response_count == 1)
+assert(response_diagnostics.last_write.unmatched_same_signature_count == 1)
+assert(response_diagnostics.last_response.matched == false)
+assert(response_diagnostics.last_response.result == "unmatched")
 
 -- Timeout releases the slot but does not schedule an autonomous retransmission.
 clock = engine.RESPONSE_TIMEOUT
