@@ -640,6 +640,34 @@ test.register_coroutine_test(
     assert(h34_saved.reporting_experiment.target == "action")
     assert(h34_saved.reporting_experiment.status == "queued")
     assert(h34_saved.reporting_experiment.results.contact.status == "acknowledged")
+
+    -- Real SDK mode-read frame, sent only at the subsequent native wake.
+    h34_runtime.engine = engine.new()
+    h34_runtime.reporting_experiment = reporting_experiment.new()
+    h34_runtime.diagnostics = diagnostics.new()
+    lifecycle.persist(p100_device, h34_runtime)
+    config_handlers.requestModeRead(fake_driver, p100_device, {})
+    assert(h34_runtime.diagnostics.mode_read.status == "queued")
+    local expected_read = assert(zigbee.build_read(p100_device, 0xFCC0, 0x0116, 0x115F, 1))
+    local real_read_builder = zigbee.build_read
+    zigbee.build_read = function(device, cluster, attr, manufacturer, ep)
+      assert(cluster == 0xFCC0 and attr == 0x0116 and manufacturer == 0x115F and ep == 1)
+      return expected_read
+    end
+    test.socket.zigbee:__expect_send({p100_device.id, expected_read})
+    template.zigbee_handlers.global[0xFCC0][0x0A](fake_driver, p100_device, telemetry_wake)
+    test.wait_for_events()
+    zigbee.build_read = real_read_builder
+    assert(h34_runtime.diagnostics.mode_read.status == "awaiting_response")
+    local mode_read_response = read_attr_response.ReadAttributeResponse.deserialize(
+      buf.Reader("\x16\x01\x00\x20\x05"))
+    template.zigbee_handlers.global[0xFCC0][0x01](fake_driver, p100_device,
+      make_rx(0xFCC0, 0x01, mode_read_response, 0x0C, 0x115F))
+    test.wait_for_events()
+    assert(h34_runtime.diagnostics.mode_read.status == "observed")
+    assert(h34_runtime.diagnostics.mode_read.observed == 5)
+    assert(h34_runtime.engine.mode.observed == 5)
+    assert(h34_runtime.engine.mode.mode == nil)
   end
 )
 

@@ -24,6 +24,7 @@ local diagnostics = require "aqara_p100.diagnostics"
 local event_adapter = require "aqara_p100.event_adapter"
 local zigbee = require "aqara_p100.zigbee"
 local reporting = require "aqara_p100.reporting_experiment"
+local mode_read = require "aqara_p100.mode_read"
 
 event_adapter.publish_configuration = function() end
 local timeout_publications = { mode = 0, diagnostics = 0 }
@@ -53,6 +54,9 @@ local function device()
     if message.setting then
       local entry = saved and saved.engine and saved.engine.config.entries[message.setting.name]
       assert(entry and entry.attempts >= 1, "reservation must be persisted before device:send")
+    elseif message.mode_read then
+      assert(saved and saved.diagnostics.mode_read.status == "awaiting_response",
+        "read reservation must be persisted before device:send")
     else
       assert(saved and saved.reporting_experiment.status == "reserved",
         "H34 reservation must be persisted before device:send")
@@ -247,5 +251,53 @@ assert(not reporting.is_busy(br.reporting_experiment))
 assert(#bd.sent == 0)
 assert(zigbee.send_pending(bd, br, 220))
 zigbee.build_reporting_experiment = original_reporting_builder
+
+-- The explicit mode read never sends from the command, and shares the
+-- same wake/transaction budget as normal writes and H34.
+clock = 300
+local rd = device()
+local rr = lifecycle.get_state(rd)
+local original_read_builder = zigbee.build_read
+zigbee.build_read = function(_, cluster, attribute, manufacturer, endpoint)
+  assert(cluster == 0xFCC0 and attribute == 0x0116 and manufacturer == 0x115F and endpoint == 1)
+  return {mode_read=true}
+end
+assert(zigbee.request_mode_read(rd, rr, clock))
+assert(#rd.sent == 0)
+assert(zigbee.send_mode_read(rd, rr, clock) == nil)
+assert(engine.wake(rr.engine, clock))
+assert(zigbee.send_mode_read(rd, rr, clock))
+assert(#rd.sent == 1)
+assert(rr.engine.config.wake.used)
+assert(engine.request(rr.engine, "sensitivity", 5))
+assert(zigbee.send_pending(rd, rr, clock) == nil)
+assert(reporting.request(rr.reporting_experiment, "contact", clock))
+assert(zigbee.send_reporting_experiment(fake_driver, rd, rr, clock) == nil)
+clock = 301
+assert(mode_read.response(rr.diagnostics.mode_read, {
+  endpoint=1, cluster=0xFCC0, attribute=0x0116, command=0x01,
+  direction="server_to_client", manufacturer=false, status=0, dtype=0x20, value=5
+}, clock))
+assert(not zigbee.request_mode_read(rd, rr, clock))
+rd.timers[1].callback() -- stale queue timer
+assert(rr.diagnostics.mode_read.status == "observed")
+assert(zigbee.send_pending(rd, rr, clock) == nil)
+assert(#rd.sent == 1)
+local xd = device()
+local xr = lifecycle.get_state(xd)
+clock = 500
+assert(zigbee.request_mode_read(xd, xr, clock))
+clock = 560
+xd.timers[1].callback()
+assert(xr.diagnostics.mode_read.status == "request_expired")
+assert(#xd.sent == 0)
+local yd = device()
+local yr = lifecycle.get_state(yd)
+assert(zigbee.request_mode_read(yd, yr, clock))
+assert(engine.wake(yr.engine, clock))
+yd.fail_persist = true
+assert(not zigbee.send_mode_read(yd, yr, clock))
+assert(#yd.sent == 0 and not yr.engine.config.wake.used)
+zigbee.build_read = original_read_builder
 
 print("Aqara P100 bounded sender tests passed")

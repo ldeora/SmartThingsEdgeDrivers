@@ -19,3 +19,17 @@ assert(not rendered:find("DEADBEEF01020304", 1, true), "IEEE address hex leaked"
 assert(not rendered:find("1032547698BADCFE0123456789ABCDEF", 1, true), "security key hex leaked")
 
 print("P100 diagnostics redaction tests passed")
+
+-- Verbose metadata must never render raw/decoded payload values, including
+-- unknown numeric fields and opaque security/address records.
+local verbose = diagnostics.verbose_record({
+  attribute=0x00F7, dtype=0x41, status=0, value="DO_NOT_LOG_PAYLOAD"
+}, {kind="telemetry", telemetry={records={
+  {tag=0x01, dtype=0xF0, raw="DO_NOT_LOG_ADDRESS"},
+  {tag=0x02, dtype=0xF1, value="DO_NOT_LOG_KEY"},
+  {tag=0x03, dtype=0x23, value=123456789}
+}}})
+assert(verbose:find("0x01/0xF0",1,true))
+assert(verbose:find("0x02/0xF1",1,true))
+assert(not verbose:find("DO_NOT_LOG",1,true))
+assert(not verbose:find("123456789",1,true))
