@@ -2,7 +2,7 @@
 
 ## WP1a baseline and current test suites
 
-Current specification: v0.1.23 (PR #330 D1 baseline merged; PR #331 implements explicit preferences, retry/status, response diagnostics and the complete bounded alpha write path; Step E adds default-off H34; H35 is supervised during the tester session). Original v0.1.2
+Current specification: v0.1.24 (Steps A–E merged; #337 closes O12/G3 on merge; final Step E schemas await registration/app verification; H34 remains default-off, H23 live calibration blocked, and H35 is supervised during the tester session). Original v0.1.2
 baseline merged in PR #324 (commit `e40d9664c7d13b6f298cd31373111bb563e789f1`);
 WP1a foundation merged in #325. The source tree contains the comprehensive
 driver/profile implementation. Packaging and installation remain blocked
@@ -89,11 +89,12 @@ SDK integration tests. A successful CI run is required before claiming SDK
 qualification; the pure Lua suites remain distinct from SDK or hub qualification.
 
 WP1a is intentionally small. Real handler/fixture tests follow in WP1,
-production protocol tests in WP2. Implementation-relevant O12 provenance is mandatory before external alpha
-distribution; the 48-hour feasibility gate is mandatory before public release,
-not before offline implementation (see DEVELOPMENT_PLAN.md). The SDK/diagnostic
-test-path portion of O13 is now exercised by green CI; this does not close the
-separate source-provenance or hardware-qualification gates.
+production protocol tests in WP2. Implementation-relevant O12 provenance is
+mandatory before external alpha distribution and closes on merge of #337;
+see [SOURCE_PROVENANCE.md](SOURCE_PROVENANCE.md). The 48-hour feasibility gate
+is mandatory before public release, not before offline implementation (see
+[DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md)). The SDK/diagnostic test-path portion
+of O13 is exercised by green CI; neither this nor O12 closure qualifies hardware.
 
 
 ## Step C — real SDK adapter and passive driver skeleton

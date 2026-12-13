@@ -1,6 +1,6 @@
 # Aqara Multi-State Sensor P100 — Edge Driver Technical Specification
 
-**Version:** 0.1.23 | **Date:** 2026-12-13 | **Status:** Steps C, B correlation and D1 merged; Step D2 implements explicit preferences, retry/status, response diagnostics and the complete bounded write path for the private alpha; H34 remains Step E and default-off; H35 is the supervised first write in the tester session
+**Version:** 0.1.24 | **Date:** 2026-12-13 | **Status:** Steps A–E merged; O12/G3 closed by PR #337 on merge; capability registration/app verification, private alpha assembly, tester guide and sign-off remain. H34 is default-off; H35 is the supervised first write in the tester session.
 
 **Target:** SmartThings Zigbee Edge (Lua); `lumi.vibration.agl002`
 
@@ -30,7 +30,7 @@ This revision additionally proposes non-destructive initialization, strict separ
 | P | Proposed design or acceptance policy, not an observed device fact. |
 | ST | Verified on SmartThings hardware by a named/traceable maintainer or external tester, with recorded build, sensor firmware, hub and evidence. No such results yet in this revision. |
 
-A source can qualify several markers. No feature is considered SmartThings-qualified merely because it works in another Zigbee stack. Source links are in §14. S3/S11 and S4 now have checked commit pins. Before implementing a protocol fact, record its applicable immutable source or preserved observation; before alpha distribution, complete the implementation-relevant O12 source, SDK and provenance audit. Remaining research leads cannot be treated as established facts. No moving branch is a normative immutable reference.
+A source can qualify several markers. No feature is considered SmartThings-qualified merely because it works in another Zigbee stack. Source links are in §14. S3/S11 and S4 now have checked commit pins. Before implementing a protocol fact, record its applicable immutable source or preserved observation. The implementation-relevant O12 source, SDK and provenance audit is recorded in [SOURCE_PROVENANCE.md](SOURCE_PROVENANCE.md) and accepted for closure by PR #337 on merge. Remaining research leads cannot be treated as established facts. No moving branch is a normative immutable reference.
 
 ## 2. Device and commissioning
 
@@ -528,7 +528,7 @@ account operation; no physical hub/P100 qualification is claimed.
 
 | WP | Deliverables | Exit criteria |
 |---|---|---|
-| WP0 Research | This revised spec, archive pins, reuse audit, decision log | Original baseline merged (#324); review external-alpha amendment; resolve discrepancies or label them open; O12 gates applicable implementation and alpha distribution |
+| WP0 Research | This revised spec, archive pins, reuse audit, decision log | Original baseline merged (#324); review external-alpha amendment; resolve discrepancies or label them open; O12 gates applicable implementation and alpha distribution; closed on merge of #337 |
 | WP1a Test foundation | New Lua/SDK tooling, fixture format and minimal local/CI checks | Reproducible syntax/fixture checks; document SDK limits and inspect Hydro precedent |
 | WP1 Diagnostics | Integrated passive/controlled diagnostics, captures, firmware inventory | Offline integration reviewed before alpha; pairing, native reports, 48 h gate and first configuration evidence during external alpha; root cause limits documented |
 | WP2 Protocol | Typed helpers, strict TLV, contact/action/orientation/static/posture decoding | Entry: applicable source provenance; offline tests and SDK verification before alpha; real captures and no phantom events qualified during alpha |
@@ -537,7 +537,7 @@ account operation; no physical hub/P100 qualification is claimed.
 | WP5 Advanced | Remote calibration and tilt/duration experiments; tilted window investigation | Reviewed provisional alpha behavior where safe; promote each feature independently only if hardware-verified; unsupported features omitted/documented |
 | WP6 Qualification/release | Private/beta package, release notes, installation instructions and results | 48 h feasibility and representative functional tests before public release; additional private observation, beta and hub coverage as practical; resolve mandatory gaps or explicitly narrow support |
 
-WP1a baseline is merged (#325). WP1–WP5 offline implementation may proceed in independently reviewed increments before external hardware access, subject to the feature-specific evidence and safety gates in DEVELOPMENT_PLAN.md. Implementation-relevant O12 must close before the private alpha is distributed. The 48 h feasibility gate is performed on that alpha before public distribution or stable promotion. Additional 72 h private observation and seven-day beta are optional practical targets, not separate mandatory release-management stages. Review actual findings and decide readiness without unnecessary ceremony. Keep advanced experiments in the initial scope but don't hold a reliable core release indefinitely for unsupported optional attributes. Maintainer go/no-go and independent reviews are proposed. No release version or schedule promised.
+WP1a baseline is merged (#325). WP1–WP5 offline implementation may proceed in independently reviewed increments before external hardware access, subject to the feature-specific evidence and safety gates in DEVELOPMENT_PLAN.md. Implementation-relevant O12 is closed by #337 on merge; the remaining private-alpha distribution gates still apply. The 48 h feasibility gate is performed on that alpha before public distribution or stable promotion. Additional 72 h private observation and seven-day beta are optional practical targets, not separate mandatory release-management stages. Review actual findings and decide readiness without unnecessary ceremony. Keep advanced experiments in the initial scope but don't hold a reliable core release indefinitely for unsupported optional attributes. Maintainer go/no-go and independent reviews are proposed. No release version or schedule promised.
 
 ## 13. Acceptance matrix
 
@@ -593,7 +593,7 @@ Record each case as PASS / FAIL / BLOCKED / NOT APPLICABLE with exact driver bui
 
 ## 14. Source register and open issues
 
-All web sources below were used in the research baseline; S1–S5 and S11 were reopened for v0.1.0; S2, S3 and S11 were rechecked for v0.1.1–0.1.2. S3/S11 and S4 were resolved to exact commits and fetched at those commits on 2026-12-12. Remaining sources require claim verification if used for implementation. O12 is only partially resolved; record exact SDK/test provenance and relevant license/protocol sources before alpha distribution. No web source is a substitute for SmartThings hardware evidence.
+All web sources below were used in the research baseline; S1–S5 and S11 were reopened for v0.1.0; S2, S3 and S11 were rechecked for v0.1.1–0.1.2. S3/S11 and S4 were resolved to exact commits and fetched at those commits on 2026-12-12. Remaining sources require claim verification if used for implementation. The implementation-relevant O12 audit is documented in [SOURCE_PROVENANCE.md](SOURCE_PROVENANCE.md), independently reviewed and accepted for closure on merge of [PR #337](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/337). No web source is a substitute for SmartThings hardware evidence.
 
 | ID | Source |
 |---|---|
@@ -612,7 +612,7 @@ All web sources below were used in the research baseline; S1–S5 and S11 were r
 | S12 | [Sprut issue #4809](https://github.com/sprut/Hub/issues/4809) — additional diagnostic lead |
 | S13 | [Aqara W100 SmartThings Edge driver](https://github.com/ertlabs/smartthings-aqara-w100/tree/94e7a245b6434f256ba644c5d5e8ef8d91f55a87) (Apache-2.0, commit `94e7a245b6434f256ba644c5d5e8ef8d91f55a87`) — different device (`lumi.sensor_ht.agl001`). Author-reported SmartThings observations used only as P100 test hypotheses: buttons send nothing until reporting is configured; maximum reporting interval `0xFFFF` gives no reports, `3600` repeats the last value hourly (ghost presses), `0` is change-only (cited from Z2M issue #32584, not independently verified); standard Power Configuration reads back 0; the generated device card shows only the first capability; driver switch sends `driverSwitched`, not `doConfigure`. No code is reused |
 
-Content snapshots rechecked on 2026-12-12 (full Git blob SHA, now fetched at the S3/S11 commit pinned above): S3 `src/devices/lumi.ts` = `e20b33562cff706928d8ab6a9d4bcd82ad7e902d`; S11 `src/lib/lumi.ts` = `9c448ce57692c05c06550d800289b4daf4f818c8`. These identify exact checked content and corroborate the second review. S4 commit `3219cffe028d0e99d25b217d18c6e0b77ed16902`: `p100.mjs` blob `1f6554b30273bb47df66a38aa9f9e7a838457f5c`; `README.md` blob `52706c2596de64475d1e018f361d897c893ac68e` (external converter targets firmware 0.0.0_0024). S4 has no LICENSE file at the pinned revision (repository reviewer inspection and independent LICENSE lookup returned 404); no redistribution permission is assumed. Reimplement protocol facts, not source code. O12 still requires verification of remaining implementation-relevant sources, license and SDK provenance before external alpha distribution. S10 global-handler and WriteAttribute API documentation was checked for this revision; target SDK and physical device behavior remain unqualified.
+Content snapshots rechecked on 2026-12-12 (full Git blob SHA, now fetched at the S3/S11 commit pinned above): S3 `src/devices/lumi.ts` = `e20b33562cff706928d8ab6a9d4bcd82ad7e902d`; S11 `src/lib/lumi.ts` = `9c448ce57692c05c06550d800289b4daf4f818c8`. These identify exact checked content and corroborate the second review. S4 commit `3219cffe028d0e99d25b217d18c6e0b77ed16902`: `p100.mjs` blob `1f6554b30273bb47df66a38aa9f9e7a838457f5c`; `README.md` blob `52706c2596de64475d1e018f361d897c893ac68e` (external converter targets firmware 0.0.0_0024). S4 has no LICENSE file at the pinned revision (repository reviewer inspection and independent LICENSE lookup returned 404); no redistribution permission is assumed. Reimplement protocol facts, not source code. The implementation-relevant source, license and SDK provenance review is complete for O12 on merge of #337; see [SOURCE_PROVENANCE.md](SOURCE_PROVENANCE.md). The pinned SDK integration is exercised by CI as documented in [SDK_PROVENANCE.md](SDK_PROVENANCE.md); actual hub runtime and physical device behavior remain unqualified.
 
 ### Open decisions / evidence ledger
 
@@ -629,7 +629,7 @@ Content snapshots rechecked on 2026-12-12 (full Git blob SHA, now fetched at the
 | O09 | Tilted-window state and posture semantics | Medium | WP1/WP5 |
 | O10 | Standard/custom schemas and namespace, sentinel rendering, explicit retry command, declaration and functional-health diagnostics | High | WP4/H30/H31 |
 | O11 | Raw XYZ or unidentified diagnostic records | Low | WP1/WP5 if evidence arises |
-| O12 | S3/S11/S4 pinned; verify remaining implementation-relevant sources, SDK test version, code provenance/license | High | Per-feature implementation provenance; mandatory before external alpha distribution |
+| O12 | Implementation-relevant source, SDK and code/license provenance: [audit record](SOURCE_PROVENANCE.md) | Closed on merge | [PR #337](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/337), independent review accepted; G3 complete on merge; reassess if new sources/features enter scope |
 | O13 | New Lua/SDK test foundation and scoped CI; Hydro precedent | High | WP1a/WP2 and Step C SDK/diagnostic paths exercised by green CI run 49034224387 on commit f9405f0; hardware remains untested |
 | O14 | Whether the P100 re-reports sticky action/static values without stimulus, and whether the passive baseline delivers contact/action reports at all (S13 hypotheses from a different Aqara device) | High | H33 as the last step of every tester session, plus any unstimulated event noted earlier; H34 only if passive reports are missing |
 
@@ -697,3 +697,5 @@ Content snapshots rechecked on 2026-12-12 (full Git blob SHA, now fetched at the
 **0.1.22 — 2026-12-13:** Resolve Step E calibration scope using the pre-existing §7 delivery gate. Recheck S3/S4 and official physical guidance S8a; test the candidate 0270 frame only in the pinned SDK without transmission; expose read-only physical calibration instructions and assert no live remote calibration command/intent exists. H23 live transmission remains BLOCKED, H05/H18 physical qualification remains required. No claim of firmware support or bounded downstream delivery.
 
 **0.1.23 — 2026-12-13:** Clarify both reference postures in the in-app physical calibration guidance. H23 additionally requires control of the physical reference at execution: movement-triggered wake opportunities and unscheduled telemetry alone cannot establish that posture. Pin the inspected SDK send signature/forwarding as a fail-closed review gate; no change to the physical-only decision or hardware qualification requirements.
+
+**0.1.24 — 2026-12-13:** Record independent acceptance of the O12/G3 implementation provenance audit in [SOURCE_PROVENANCE.md](SOURCE_PROVENANCE.md) and close O12 on merge of #337. Track final Step E schema reconciliation as the first G4 task, and the maintainer's own-code license decision before public distribution. No hardware status, runtime behavior, schema, delivery gate or release authorization changes.

@@ -282,8 +282,9 @@ rendering and the need for a further physical press are checked during the
 supervised tester session, not treated as preconditions for the private alpha.
 
 Parallel review is possible; merge each self-contained increment before
-candidate assembly. Keep O12 open until implementation-relevant source,
-SDK and license provenance are verified. No tester package before all
+candidate assembly. The independent reviewer accepted the implementation-relevant
+source, SDK and license provenance audit in [SOURCE_PROVENANCE.md](SOURCE_PROVENANCE.md);
+O12/G3 close on merge of #337. No tester package before all
 applicable offline gates and maintainer sign-off; do not block preparation
 on unavailable hardware. Features without a defensible safe implementation
 stay disabled or diagnostic-only, even if desirable.
@@ -296,11 +297,11 @@ The tester build is released only when all of these hold:
 |---|---|
 | G1 | Steps A–E merged as independently reviewed increments; no intermediate builds distributed |
 | G2 | CI green (fixtures, SDK integration, documentation links) on the candidate commit |
-| G3 | O12 closed: implementation-relevant source, SDK and license provenance verified; protocol facts reimplemented, no third-party code copied |
-| G4 | Custom capabilities registered and verified: all six capabilities and presentations exist in the account under `oceancircle09600`; definitions match the checked-in JSON; the packaged profile installs; on a test device the detail view renders every attribute, the operating-mode selector sends `confirmOperatingMode` and settles, the Action and Configuration conditions appear in Routines, and the device card shows contact state. Record screenshots |
+| G3 | **Complete on merge of #337.** O12 independently accepted: [implementation-relevant source, SDK and license provenance audit](SOURCE_PROVENANCE.md); protocol facts reimplemented, no third-party implementation identified in scoped review |
+| G4 | First reconcile [CAPABILITIES.md](CAPABILITIES.md) and the registration procedure with the final Step E schemas; then custom capabilities registered and verified: all six capabilities and presentations exist in the account under `oceancircle09600`; definitions match the checked-in JSON; the packaged profile installs; on a test device the detail view renders every attribute, the operating-mode selector sends `confirmOperatingMode` and settles, the Action and Configuration conditions appear in Routines, and the device card shows contact state. Record screenshots |
 | G5 | Installable private build: package/profile consistent, driverSwitched migration handled, no fabricated defaults, app limitations documented; complete write path included; H34 experiment included and switched off |
 | G6 | Tester guide, single checklist (including H33 and the H35 supervised first write) and known limitations |
-| G7 | Maintainer sign-off after G1–G6 |
+| G7 | Maintainer sign-off after G1–G6; record the outstanding own-code license decision before any public distribution (not a private-alpha blocker) |
 
 Startup stays non-writing in every build, and every experiment stays
 individually disabled by default (reset reply, acceleration, verbose
@@ -366,10 +367,14 @@ increment implements a default-off movement/static-true native pairing
 with stale-state diagnostics and no hardware writes. H09/H25 still qualify
 its physical behavior. Step E implements the default-disarmed H32 reset intervention; only a supervised one-shot after passive matching evidence and approval is permitted. The calibration scope is closed for the first alpha under the
 existing delivery gate: physical guidance is included, remote frame tested
-offline only and H23 live transmission remains blocked. O12, capability
-registration/app verification, tester guide and candidate assembly remain
-separate work; none is silently promoted or claimed as hardware-qualified.
-Remaining implementation-relevant external sources must be assessed before
-alpha distribution. All SmartThings hardware cases are presently untested.
-The private alpha remains blocked on independent reviews, reviewed Step E completion,
-O12, capability registration/app verification and maintainer sign-off.
+offline only and H23 live transmission remains blocked. Steps A–E are merged.
+The independent reviewer accepted [SOURCE_PROVENANCE.md](SOURCE_PROVENANCE.md)
+as the O12/G3 record in #337; G3 is complete on merge. Unused research leads
+remain hypotheses and need reassessment only if they enter implementation scope.
+All SmartThings hardware cases are presently untested. The next task is G4:
+reconcile the registration guide with final Step E schemas, then register and
+verify the six account-level capabilities and presentations, including app evidence.
+The tester guide/checklist (G6), candidate assembly (G5), green candidate CI (G2)
+and maintainer sign-off (G7) remain required before private alpha distribution.
+The maintainer's own-code license decision remains outstanding before public
+distribution; it does not block the private alpha.
