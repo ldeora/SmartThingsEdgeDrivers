@@ -22,20 +22,33 @@ smartthings capabilities:namespaces
 ./aqara-p100/scripts/register_capabilities.sh --verify-only
 ```
 
-The script uses SmartThings CLI 1.x positional capability-version syntax
-(the maintainer's baseline is 1.10.2), Python 3 and the fixed namespace
-`oceancircle09600`. It reads version 1 explicitly and creates only missing
-definitions/presentations after an explicit HTTP 404. Any other lookup error,
-malformed JSON or contract difference stops the procedure. Verify-only
-performs no creates. Run registration first on a fresh account: verify-only
-stops at the first missing resource with an explicit absent (HTTP 404)
-message; this is expected, and it makes no changes. Existing resources are
-never overwritten, deleted or silently accepted when their contracts differ.
+The script uses the maintainer's SmartThings CLI 1.10.2 syntax,
+`--capability-version 1` for definition/presentation reads and presentation
+creation, Python 3 and the fixed namespace `oceancircle09600`. On 2026-12-13,
+the maintainer confirmed the syntax via CLI help, observed HTTP 403 on a
+direct GET of the unregistered P100 Action capability, and successfully
+listed 52 existing capabilities using `smartthings capabilities --namespace
+oceancircle09600 -j`; no P100 ID was listed. No P100 create was attempted.
+
+Before each definition, the script reads and validates the namespace
+inventory JSON array. Only an absent ID in a successful inventory allows a
+create; an existing ID without version 1 is an error. A failed/malformed
+inventory, duplicate entries or wrong namespace stop registration. An
+existing definition must be read back successfully; no GET failure permits
+definition creation. The presentation inventory is not exposed by this
+definition list, so presentation creation still requires an explicit HTTP
+404 from its own GET, recognizing both CLI diagnostic formats. A 403 never
+authorizes presentation creation. All creates are followed by strict
+readback; a failure stops further creates. Verify-only never creates and
+stops at the first absent resource. Run registration first on a fresh
+account. Existing resources are never overwritten, deleted or silently
+accepted when their contracts differ.
 
 Readback compares the complete attributes and commands (including argument
 schemas), name, ID, version and all authored presentation sections. Object
 key order is irrelevant; array order and nested values are preserved.
-Definition-level service metadata `status` may be present; `ephemeral`
+Definition-level service metadata `status` may be present; `namespace`
+may be present only with the exact owning namespace. `ephemeral`
 may be absent or the literal JSON Boolean `false`, matching the checked-in
 package definitions. True, numeric zero, null and other values are rejected.
 No new metadata exceptions apply to presentations. If the service normalizes

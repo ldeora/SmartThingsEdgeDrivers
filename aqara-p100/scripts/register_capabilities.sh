@@ -27,42 +27,69 @@ if ! smartthings capabilities:namespaces >"$tmp/namespaces" ||
   exit 2
 fi
 
-# A failure is not proof of absence. Only the CLI's explicit HTTP 404
-# diagnostic permits creation; all other errors stop (including verify-only).
-lookup_or_create() {
-  local kind="$1" id="$2" file="$3"
-  local -a get create
-  if [[ "$kind" == definition ]]; then
-    get=(capabilities "$id" 1 -j)
-    create=(capabilities:create --namespace "$NS" -i "$file")
-  else
-    get=(capabilities:presentation "$id" 1 -j)
-    create=(capabilities:presentation:create "$id" 1 -i "$file")
+# Definition absence comes only from a successful namespace-scoped inventory.
+# A direct GET for an unregistered capability can return HTTP 403 in CLI 1.10.2.
+# Never interpret a failed GET (including 403/404) as definition absence.
+lookup_definition() {
+  local id="$1" file="$2" state
+  local -a get=(capabilities "$id" --capability-version 1 -j)
+  echo "Checking definition $id version 1"
+  if ! smartthings capabilities --namespace "$NS" -j >"$tmp/inventory.json" 2>"$tmp/error"; then
+    echo "ERROR: namespace inventory failed; no create attempted. Inspect CLI locally." >&2
+    return 1
   fi
-  echo "Checking $kind $id version 1"
+  state="$(python3 "$ROOT/scripts/compare_capabilities.py" --inventory "$id" "$tmp/inventory.json")"
+  case "$state" in
+    absent)
+      if "$VERIFY_ONLY"; then
+        echo "ERROR: $id (definition) absent from namespace inventory; verify-only makes no changes." >&2
+        return 1
+      fi
+      echo "  absent from namespace inventory; creating once"
+      smartthings capabilities:create --namespace "$NS" -i "$file" -j
+      ;;
+    present) ;;
+    *) echo "ERROR: unexpected inventory result; no create attempted." >&2; return 1 ;;
+  esac
   if ! smartthings "${get[@]}" >"$tmp/readback.json" 2>"$tmp/error"; then
-    if ! grep -Eq 'Request failed with status code 404([:[:space:]]|$)' "$tmp/error"; then
-      echo "ERROR: lookup failed for $id ($kind); no create attempted. Inspect CLI lookup locally." >&2
+    echo "ERROR: definition readback failed for $id; stopping without further creates. Inspect CLI lookup locally." >&2
+    return 1
+  fi
+  python3 "$ROOT/scripts/compare_capabilities.py" definition "$id" "$file" "$tmp/readback.json"
+}
+
+# A presentation is not listed by the definition inventory. Require explicit
+# HTTP 404 from its own GET; do not treat 403 as missing.
+lookup_presentation() {
+  local id="$1" file="$2"
+  local -a get=(capabilities:presentation "$id" --capability-version 1 -j)
+  echo "Checking presentation $id version 1"
+  if ! smartthings "${get[@]}" >"$tmp/readback.json" 2>"$tmp/error"; then
+    if ! grep -Eq '^[[:space:]]*(Request to API failed with status 404|Request failed with status code 404)([[:space:]:]|$)' "$tmp/error"; then
+      echo "ERROR: presentation lookup failed for $id; no create attempted. Inspect CLI lookup locally." >&2
       return 1
     fi
     if "$VERIFY_ONLY"; then
-      echo "ERROR: $id ($kind) absent (HTTP 404); verify-only makes no changes. Register missing resources first." >&2
+      echo "ERROR: $id (presentation) absent (HTTP 404); verify-only makes no changes." >&2
       return 1
     fi
     echo "  absent (HTTP 404); creating once"
-    smartthings "${create[@]}"
-    smartthings "${get[@]}" >"$tmp/readback.json"
+    smartthings capabilities:presentation:create "$id" --capability-version 1 -i "$file" -j
+    if ! smartthings "${get[@]}" >"$tmp/readback.json" 2>"$tmp/error"; then
+      echo "ERROR: presentation readback failed for $id; stopping without further creates. Inspect CLI lookup locally." >&2
+      return 1
+    fi
   fi
-  python3 "$ROOT/scripts/compare_capabilities.py" "$kind" "$id" "$file" "$tmp/readback.json"
+  python3 "$ROOT/scripts/compare_capabilities.py" presentation "$id" "$file" "$tmp/readback.json"
 }
 
 for file in "$CAP_DIR"/*.json; do
   base="$(basename "$file" .json)"
-  lookup_or_create definition "$NS.$base" "$file"
+  lookup_definition "$NS.$base" "$file"
 done
 for file in "$PRES_DIR"/*.json; do
   base="$(basename "$file" .json)"
-  lookup_or_create presentation "$NS.$base" "$file"
+  lookup_presentation "$NS.$base" "$file"
 done
 
 echo "All six capability definitions and presentations match the reviewed contracts."
