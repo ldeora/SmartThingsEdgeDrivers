@@ -1,7 +1,7 @@
 -- Read-only, bounded diagnostics. Never retain or format raw Zigbee frames.
 -- Opaque TLV address/key records are redacted by ZCL data type, not tag.
 local configuration = require "aqara_p100.configuration"
-local M = {}
+local M = { VERBOSE_RECORD_LIMIT = 16 }
 
 local function copy(value)
   if type(value) ~= "table" then return value end
@@ -249,6 +249,37 @@ function M.format_tlv_records(records)
   return table.concat(lines, "\n")
 end
 
+-- Opt-in logcat diagnostics contain protocol metadata only. Never include a
+-- raw message, decoded scalar/string value, identifier or opaque TLV payload.
+local function hex(value, width)
+  if type(value) ~= "number" or math.tointeger(value) == nil or value < 0
+      or value > 0xFFFF then return "unknown" end
+  return string.format("0x%0" .. width .. "X", value)
+end
+
+function M.verbose_message(meta, count)
+  local manufacturer = meta.manufacturer == false and "absent" or hex(meta.manufacturer, 4)
+  return string.format("P100 diagnostic frame: ep=%s cluster=%s command=%s sequence=%s manufacturer=%s records=%d",
+    hex(meta.endpoint, 2), hex(meta.cluster, 4), hex(meta.command, 2),
+    hex(meta.sequence, 2), manufacturer, count)
+end
+
+function M.verbose_record(record, observation)
+  local line = string.format("P100 diagnostic record: attribute=%s type=%s status=%s class=%s",
+    hex(record.attribute, 4), hex(record.dtype, 2), hex(record.status, 2), observation.kind)
+  if observation.kind == "telemetry" then
+    local tlvs = observation.telemetry.records or {}
+    local tags = {}
+    for i = 1, math.min(#tlvs, M.VERBOSE_RECORD_LIMIT) do
+      local item = tlvs[i]
+      tags[#tags + 1] = hex(item.tag, 2) .. "/" .. hex(item.dtype, 2)
+    end
+    line = line .. "; TLV tag/type=" .. table.concat(tags, ",")
+      .. "; total=" .. tostring(#tlvs)
+  end
+  return line
+end
+
 function M.summary(state)
   return {
     message_count = state.message_count,
@@ -258,6 +289,7 @@ function M.summary(state)
     last_write = copy(state.last_write),
     last_reporting_response = copy(state.last_reporting_response),
     last_bind_response = copy(state.last_bind_response),
+    mode_read = copy(state.mode_read),
     last_telemetry = copy(state.last_telemetry),
     last_telemetry_report_at = state.last_telemetry_report_at,
     last_application_event = copy(state.last_application_event),

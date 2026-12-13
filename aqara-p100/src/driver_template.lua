@@ -92,6 +92,11 @@ local function start_action_reporting_experiment(driver, device, command)
   start_reporting_experiment(driver, device, "action")
 end
 
+local function request_mode_read(driver, device, command)
+  local ok, reason = zigbee.request_mode_read(device, lifecycle.get_state(device), cosock.socket.gettime())
+  log.info("Aqara P100 explicit diagnostic mode read: " .. tostring(reason))
+end
+
 local supported_capabilities = {
   capabilities.battery,
   capabilities.voltageMeasurement,
@@ -124,6 +129,7 @@ return {
     [constants.CAPABILITY.CONFIGURATION] = {
       confirmOperatingMode = confirm_operating_mode,
       retryPending = retry_pending,
+      requestModeRead = request_mode_read,
       startContactReportingExperiment = start_contact_reporting_experiment,
       startActionReportingExperiment = start_action_reporting_experiment
     }
