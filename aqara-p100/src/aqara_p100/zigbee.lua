@@ -285,6 +285,24 @@ function M.send_pending(device, runtime, now)
   if not tx then return nil, reserve_error end
   diagnostics.observe_write(runtime.diagnostics, tx, now, "reserved")
 
+  local persisted, persist_error = pcall(lifecycle.persist, device, runtime)
+  if not persisted then
+    -- No radio send has occurred. Restore the in-memory and, where possible,
+    -- persisted pre-reservation snapshot.
+    runtime.engine = engine.new(before_engine)
+    runtime.diagnostics = diagnostics.new(before_diagnostics)
+    local restored = pcall(lifecycle.persist, device, runtime)
+    if not restored then
+      pcall(function()
+        device:set_field(constants.FIELD.PERSISTED, previous_persisted, { persist = true })
+        device:set_field(constants.FIELD.RUNTIME, runtime)
+      end)
+    end
+    log.warn("Aqara P100 setting write not sent; reservation persistence failed: "
+      .. tostring(persist_error))
+    return nil, "reservation persistence failed"
+  end
+
   local scheduled, schedule_error = pcall(function()
     device.thread:call_with_delay(engine.RESPONSE_TIMEOUT, function()
       local callback_now = socket.gettime()
@@ -307,24 +325,14 @@ function M.send_pending(device, runtime, now)
   if not scheduled then
     runtime.engine = engine.new(before_engine)
     runtime.diagnostics = diagnostics.new(before_diagnostics)
+    local restored, restore_error = pcall(lifecycle.persist, device, runtime)
+    if not restored then
+      log.warn("Aqara P100 timer-failure rollback persistence failed: "
+        .. tostring(restore_error))
+    end
     log.warn("Aqara P100 setting write not sent; timeout scheduling failed: "
       .. tostring(schedule_error))
     return nil, "timeout timer unavailable"
-  end
-
-  local persisted, persist_error = pcall(lifecycle.persist, device, runtime)
-  if not persisted then
-    -- No radio send has occurred. Restore the in-memory and, where possible,
-    -- persisted pre-reservation snapshot; the scheduled callback becomes stale.
-    runtime.engine = engine.new(before_engine)
-    runtime.diagnostics = diagnostics.new(before_diagnostics)
-    pcall(function()
-      device:set_field(constants.FIELD.PERSISTED, previous_persisted, { persist = true })
-      device:set_field(constants.FIELD.RUNTIME, runtime)
-    end)
-    log.warn("Aqara P100 setting write not sent; reservation persistence failed: "
-      .. tostring(persist_error))
-    return nil, "reservation persistence failed"
   end
 
   local sent, send_error = pcall(function() device:send(message) end)
