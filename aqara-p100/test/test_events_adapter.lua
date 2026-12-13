@@ -151,6 +151,22 @@ adapter.publish_configuration(device, runtime, false)
 local configuration_status = find(constants.CAPABILITY.CONFIGURATION, "configurationStatus")
 assert(configuration_status and configuration_status.value:find("Hardware writes disabled"))
 assert(configuration_status.options.visibility.displayed == false)
+
+local in_flight = engine.new()
+assert(engine.request(in_flight, "sensitivity", 5))
+assert(engine.wake(in_flight, 0))
+local sent = assert(engine.reserve(in_flight, assert(engine.next(in_flight, 0)), 1, 0))
+assert(sent.name == "sensitivity")
+assert(engine.request(in_flight, "sensitivity", "preserve"))
+assert(engine.status(in_flight, "sensitivity") == "unmanaged")
+local before_in_flight = #device.events
+adapter.publish_configuration(device, in_flight, false)
+assert(#device.events == before_in_flight + 1)
+local in_flight_status = device.events[#device.events]
+assert(in_flight_status.attribute == "configurationStatus")
+assert(in_flight_status.value:find("In%-flight write: sensitivity %(attempt 1%)"),
+  "Preserve must not hide an already-reserved write")
+
 for _, attribute in ipairs({ "observedMode", "modeEvidence", "modeConflict", "configurationStatus" }) do
   local item = find(constants.CAPABILITY.CONFIGURATION, attribute)
   assert(item and item.options.visibility.displayed == false,
