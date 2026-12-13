@@ -717,6 +717,11 @@ test.register_coroutine_test(
     event_adapter.reset_published_state(schema_device)
     expect_custom(constants.CAPABILITY.CONFIGURATION, "configurationStatus",
       "sensitivity: failed (ZCL error 0x86); Hardware writes disabled pending physical qualification", QUIET)
+    event_adapter.publish_configuration(
+      schema_device, runtime.engine, constants.WRITE_SENDER_ENABLED)
+    test.wait_for_events()
+
+    event_adapter.reset_published_state(schema_device)
     expect_custom(constants.CAPABILITY.CONFIGURATION, "configurationStatus",
       "sensitivity: pending (waiting for wake opportunity); Hardware writes disabled pending physical qualification", QUIET)
     test.socket.capability:__queue_receive({
