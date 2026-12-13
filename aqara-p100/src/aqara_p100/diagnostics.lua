@@ -99,7 +99,13 @@ function M.observe_write(state, tx, now, status)
     value = tx.value,
     revision = tx.revision,
     attempt = tx.attempt,
+    endpoint = tx.endpoint,
+    cluster = tx.cluster,
+    manufacturer = tx.manufacturer,
+    attribute = tx.attr,
     sequence_hint = tx.seq,
+    matching_response_count = 0,
+    unmatched_same_signature_count = 0,
     status = status or "reserved"
   }
 end
@@ -140,7 +146,19 @@ function M.observe_response(state, response, status, tx)
       last.response_delay_seconds = response_at - tx.sent_at
     end
     last.result = status
+    last.status = status
     last.response_sequence = response.sequence
+    last.matching_response_count = (last.matching_response_count or 0) + 1
+  elseif not tx and last and response.endpoint == last.endpoint
+      and response.cluster == last.cluster
+      and (response.manufacturer == last.manufacturer or response.manufacturer == false)
+      and type(response_at) == "number" and type(last.at) == "number"
+      and response_at >= last.at and response_at <= last.at + 130 then
+    -- It cannot be attributed to an earlier transaction with certainty, but
+    -- it is an unmatched response on the last write's signature and should
+    -- remain visible during the duplicate/late-response observation window.
+    last.unmatched_same_signature_count =
+      (last.unmatched_same_signature_count or 0) + 1
   end
 end
 
