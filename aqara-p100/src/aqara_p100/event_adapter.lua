@@ -5,6 +5,7 @@ local log = require "log"
 local constants = require "aqara_p100.constants"
 local engine = require "aqara_p100.engine"
 local settings = require "aqara_p100.settings"
+local mode_read = require "aqara_p100.mode_read"
 
 local M = {}
 local C = constants.CAPABILITY
@@ -44,7 +45,7 @@ local PUBLISHED_ATTRIBUTES = {
     "configurationStatus"
   },
   [C.DIAGNOSTICS] = {
-    "lastWriteStatus", "lastWriteResponse", "lastReportingResponse",
+    "lastWriteStatus", "lastWriteResponse", "lastReportingResponse", "lastModeReadStatus",
     "lastReport", "lastReportAt", "lastApplicationReportAt",
     "lastSensorEvent", "lastSensorEventAt", "telemetryStatus",
     "lastTelemetryReportAt", "applicationVersion", "stackVersion",
@@ -276,6 +277,8 @@ local command_names = {
 }
 
 function M.publish_diagnostics(device, state)
+  local read_status = mode_read.describe(state.mode_read)
+  if read_status then emit_custom(device, C.DIAGNOSTICS, "lastModeReadStatus", read_status, QUIET, true) end
   local write = state.last_write
   if write then
     local status = string.format("%s attempt %s: %s; matching responses=%s; unmatched same-signature responses=%s",

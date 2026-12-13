@@ -6,6 +6,7 @@ local constants = require "aqara_p100.constants"
 local events = require "aqara_p100.event_adapter"
 local preferences = require "aqara_p100.preferences"
 local reporting_experiment = require "aqara_p100.reporting_experiment"
+local mode_read = require "aqara_p100.mode_read"
 local log = require "log"
 
 local M = {}
@@ -120,6 +121,7 @@ local function reset_runtime(device)
   events.reset_published_state(device)
   local runtime = M.get_state(device)
   reporting_experiment.interrupt(runtime.reporting_experiment)
+  mode_read.interrupt(runtime.diagnostics.mode_read)
   M.persist(device, runtime)
   return runtime
 end

@@ -130,6 +130,10 @@
     "startActionReportingExperiment": {
       "name": "startActionReportingExperiment",
       "arguments": []
+    },
+    "requestModeRead": {
+      "name": "requestModeRead",
+      "arguments": []
     }
   }
 }

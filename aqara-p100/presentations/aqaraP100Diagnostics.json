@@ -12,6 +12,13 @@
   },
   "detailView": [
     {
+      "label": "Last diagnostic mode read",
+      "displayType": "state",
+      "state": {
+        "label": "{{lastModeReadStatus.value}}"
+      }
+    },
+    {
       "label": "Last reporting experiment response",
       "displayType": "state",
       "state": {

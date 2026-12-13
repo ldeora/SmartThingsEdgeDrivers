@@ -13,6 +13,7 @@ local diagnostics = require "aqara_p100.diagnostics"
 local settings = require "aqara_p100.settings"
 local reporting_experiment = require "aqara_p100.reporting_experiment"
 local event_adapter = require "aqara_p100.event_adapter"
+local mode_read = require "aqara_p100.mode_read"
 
 local M = {}
 local socket = cosock.socket
@@ -210,6 +211,7 @@ function M.handle_bind_response(driver, device, zb_rx)
 end
 
 function M.send_reporting_experiment(driver, device, runtime, now)
+  if mode_read.awaiting(runtime.diagnostics.mode_read) then return nil, "diagnostic read outstanding" end
   local state = runtime.reporting_experiment
   if reporting_experiment.status(state) ~= "queued" then
     return nil, "H34 not queued"
@@ -329,15 +331,28 @@ local function handle_attribute_message(driver, device, runtime, zb_rx, meta, bo
   local records = type(body.attr_records) == "table" and body.attr_records or {}
   diagnostics.observe_message(runtime.diagnostics, meta, now, #records)
   local wake_eligible = false
+  local verbose = device.preferences and device.preferences.verboseDiagnostics == true
+  mode_read.expire(runtime.diagnostics.mode_read, now)
+  if verbose then
+    log.info(diagnostics.verbose_message(meta, #records))
+  end
 
-  for _, sdk_record in ipairs(records) do
+  for index, sdk_record in ipairs(records) do
     local record = normalize_attribute(meta, meta.command, sdk_record)
     if record and record.attribute ~= nil then
+      local previous_mode, previous_source = runtime.engine.mode.mode, runtime.engine.mode.source
       local emissions, observation, eligible = engine.ingest(runtime.engine, record, false)
       event_adapter.emit_observations(device, emissions)
       diagnostics.observe_record(runtime.diagnostics, meta, record.attribute,
         record.dtype, record.status, observation)
       diagnostics.observe_observation(runtime.diagnostics, observation, now)
+      if mode_read.response(runtime.diagnostics.mode_read, record, now) then
+        mode_read.observe_mode_effect(runtime.diagnostics.mode_read,
+          previous_mode, previous_source, runtime.engine.mode)
+      end
+      if verbose and index <= diagnostics.VERBOSE_RECORD_LIMIT then
+        log.info(diagnostics.verbose_record(record, observation))
+      end
       if observation.kind == "telemetry" then
         diagnostics.observe_telemetry(runtime.diagnostics, observation.telemetry, now, observation.report)
       end
@@ -359,12 +374,16 @@ local function handle_attribute_message(driver, device, runtime, zb_rx, meta, bo
     else
       -- H34 is an explicit one-shot experiment and takes priority over
       -- ordinary settings. Neither path sends on startup or preference change.
-      if reporting_experiment.is_busy(runtime.reporting_experiment) then
+      if mode_read.awaiting(runtime.diagnostics.mode_read) then
+        -- A diagnostic read occupies the single live transaction slot.
+      elseif reporting_experiment.is_busy(runtime.reporting_experiment) then
         if reporting_experiment.status(runtime.reporting_experiment) == "queued" then
           M.send_reporting_experiment(driver, device, runtime, now)
         end
       else
         M.send_pending(device, runtime, now)
+        -- Settings take priority. consume_wake rejects any already-used wake.
+        M.send_mode_read(device, runtime, now)
       end
     end
   end
@@ -461,6 +480,81 @@ function M.build_read(device, cluster, attribute, manufacturer, endpoint)
   return message
 end
 
+-- Expiry callbacks never send radio traffic and cannot expire a newer phase.
+local function schedule_read_expiry(device, state, delay)
+  if not (device.thread and type(device.thread.call_with_delay) == "function") then return false end
+  local id, phase = state.id, state.status
+  local ok, timer = pcall(device.thread.call_with_delay, device.thread, delay, function()
+    local current = lifecycle.get_state(device)
+    if current.diagnostics.mode_read == state
+        and mode_read.expire(state, socket.gettime(), id, phase) then
+      lifecycle.persist(device, current)
+      event_adapter.publish_diagnostics(device, current.diagnostics)
+    end
+  end)
+  return ok and timer ~= false
+end
+
+function M.request_mode_read(device, runtime, now)
+  local previous = runtime.diagnostics.mode_read
+  local state, reason = mode_read.request(previous, now)
+  if not state then
+    lifecycle.persist(device, runtime)
+    event_adapter.publish_diagnostics(device, runtime.diagnostics)
+    return nil, reason
+  end
+  runtime.diagnostics.mode_read = state
+  if not schedule_read_expiry(device, state, mode_read.REQUEST_TTL) then
+    state.status, state.deadline = "timer_unavailable", nil
+  end
+  local saved = pcall(lifecycle.persist, device, runtime)
+  if not saved then
+    runtime.diagnostics.mode_read = previous
+    return nil, "request persistence failed"
+  end
+  event_adapter.publish_diagnostics(device, runtime.diagnostics)
+  return mode_read.queued(state), state.status
+end
+
+function M.send_mode_read(device, runtime, now)
+  local state = runtime.diagnostics.mode_read
+  mode_read.expire(state, now)
+  if not mode_read.queued(state) then return nil, "no queued diagnostic read" end
+  if engine.outstanding(runtime.engine) or reporting_experiment.is_busy(runtime.reporting_experiment) then
+    return nil, "another transaction active"
+  end
+  local checkpoint = engine.checkpoint(runtime.engine)
+  local consumed, reason = engine.consume_wake(runtime.engine, now)
+  if not consumed then return nil, reason end
+  local built, message = pcall(M.build_read, device, 0xFCC0, 0x0116, constants.MANUFACTURER_CODE, 1)
+  if not built or not message then
+    runtime.engine = engine.restore(checkpoint)
+    state.status, state.deadline = "build_failed", nil
+    return nil, state.status
+  end
+  if not mode_read.reserve(state, now) then
+    runtime.engine = engine.restore(checkpoint)
+    if mode_read.queued(state) then
+      state.status, state.deadline = "reservation_failed", nil
+    end
+    return nil, state.status
+  end
+  if not schedule_read_expiry(device, state, mode_read.RESPONSE_TIMEOUT)
+      or not pcall(lifecycle.persist, device, runtime) then
+    runtime.engine = engine.restore(checkpoint)
+    state.status, state.deadline = "reservation_failed", nil
+    state.guard_started_at, state.guard_until = nil, nil
+    pcall(lifecycle.persist, device, runtime)
+    return nil, state.status
+  end
+  if not pcall(device.send, device, message) then
+    state.send_uncertain = true
+    pcall(lifecycle.persist, device, runtime)
+    return nil, "local send uncertain"
+  end
+  return true, state.status
+end
+
 function M.sequence(message)
   local header = message and (message.zcl_header
       or (message.body and message.body.zcl_header))
@@ -472,6 +566,7 @@ end
 -- never enter this sender. A reservation and response guard are persisted
 -- before device:send().
 function M.send_pending(device, runtime, now)
+  if mode_read.awaiting(runtime.diagnostics.mode_read) then return nil, "diagnostic read outstanding" end
   if reporting_experiment.is_busy(runtime.reporting_experiment) then
     return nil, "H34 experiment active"
   end
