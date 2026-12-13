@@ -200,17 +200,6 @@ All known sensor functions below use endpoint 1. Require matching endpoint, attr
 ```text
 05 21 09 00 0A 21 F8 F9 0C 20 0A 0D 23 15 00 00 00 13 20 00
 17 21 06 0B 18 20 64 1A 21 30 0B 1C 10 00 65 20 05
-      test_p100_sdk.lua             # official SmartThings integration_test
-  test/                             # pure Lua fixtures and regressions
-    fixtures/
-    test_fixtures.lua
-    test_protocol.lua
-    test_engine.lua
-    test_diagnostics.lua
-  SDK_PROVENANCE.md
-  TECHNICAL_DOCUMENTATION.md
-  TESTING.md
-  DEVELOPMENT_PLAN.md
 ```
 
 `17 21 06 0B` = 2822 mV; `18 20 64` = 100%. The expected types in the capture are UInt16 voltage and UInt8 percentage. Preserve exact zero percentage; never coerce missing/invalid input to zero or 100. Treat voltage as an independent measurement. No voltage-to-percentage fallback in first production implementation. Do not infer battery percentage from top-level `0x0017` or Power Configuration.

@@ -277,7 +277,6 @@ adapter.publish_mode(device, runtime)
 assert(#device.events > before_reset,
   "initial mode state must be republished after an init/restart cache reset")
 
-
 -- Mode changes and conflicts must explain why mode-dependent events are quiet.
 local function last_value(attribute)
   for i = #device.events, 1, -1 do
@@ -300,10 +299,12 @@ local function reserve_mode_change(state, now)
   return tx
 end
 local function mode_response(state, tx, now, status)
+  local record = { status = status }
+  if status ~= 0 then record.attribute = 0x0116 end
   return engine.response(state, {
     endpoint = 1, cluster = 0xFCC0, manufacturer = 0x115F,
     direction = "server_to_client", command = 0x04,
-    records = { { status = status, attribute = status == 0 and nil or 0x0116 } }
+    records = { record }
   }, now)
 end
 

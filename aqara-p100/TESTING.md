@@ -321,20 +321,17 @@ no exact passive request occurs, mark the intervention NOT APPLICABLE.
 There is no FCC0/00FC intervention.
 
 
-## G6 — Tester handover
-
-The concise German commissioning message is maintained in [TESTER_GUIDE_DE.md](TESTER_GUIDE_DE.md). It covers channel installation, Zigbee pairing, mandatory local mode confirmation, expected mode-specific/telemetry behavior, restart inference, firmware limitations and the recovery path after an unresolved mode write. The detailed H01–H35 acceptance procedure remains in this document; H33 is the final idle soak and H35 is the supervised first physical setting write. Do not ask the tester to change hardware preferences or run H32/H34/experimental controls solely to check presentation.
-
 ## G4 — account contracts and real-device app acceptance
 
-**G4a (maintainer, pre-distribution):** use the reviewed final Step E files
-and [CAPABILITIES.md](CAPABILITIES.md). All twelve account resources passed
-live registration/readback on 2026-12-13. Rerun the read-only verifier against
-all six definitions and presentations before packaging. No automatic creation
-is permitted. Record the candidate commit, CLI version, successful comparison and
-private package/assignment/install result on the maintainer hub. No real
-P100, app screenshot or virtual device is required. Packaging is an additional
-platform check, not a substitute for explicit schema comparison.
+**G4a (maintainer): COMPLETE for candidate `20c0ab2` on 2026-12-13.**
+The six version-1 definitions and six presentations were read back and
+matched the checked-in contracts; the consolidated read-only verifier passed
+at `f9a6a80`. Driver `8441c143-f9be-4fd8-aaff-a78d9ab801b6` was uploaded,
+assigned to `ARoedl SmartThings Edge Drivers` and installed on hub
+`bccf8932-54cb-41f3-b047-813733182069`. This PR changes driver source, so
+the corrected candidate must be packaged and installed before mode-change
+qualification. No capability registration needs to be repeated. No P100,
+app screenshot or virtual device was required for G4a.
 
 **G4b (tester, first session after pairing):** inspect the real device's
 custom detail views and eleven preferences; check preserve/default-off
@@ -351,6 +348,13 @@ not PASS. Continue unaffected checks if a presentation fails; stop any
 operation whose safety depends on a missing or ambiguous control. Diagnose
 presentation caching/version behavior separately if needed. No virtual device
 or simulated screenshot; G4b cannot block initial private distribution.
+
+**G6 — Tester handover:** the concise German commissioning guide is
+[TESTER_GUIDE_DE.md](TESTER_GUIDE_DE.md). The detailed H01–H35 acceptance
+procedure remains in this document; H33 is the final idle soak and H35 is
+the supervised first physical setting write. Send the corrected guide with
+the rebuilt candidate. Do not ask the tester to change hardware preferences
+or run H32/H34/experimental controls solely to check presentation.
 
 All six custom capability definitions and presentations are already
 registered and verified. The historical registration script is now
