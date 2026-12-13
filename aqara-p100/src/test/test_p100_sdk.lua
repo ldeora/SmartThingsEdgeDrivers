@@ -217,7 +217,7 @@ local function check_sdk_parsers_and_handler_registration()
 
   local reporting_error =
     configure_reporting_response.ConfigureReportingResponse.deserialize(
-      buf.Reader("\x86\x00\x00\x00"))
+      buf.Reader("\x86\x00\x00\x00\x00\x00\x01\x00"))
   local reporting_error_rx = make_rx(0x0101, 0x07, reporting_error, 0x08)
   local normalized_reporting_error =
     assert(zigbee.normalize_reporting_response(reporting_error_rx))
