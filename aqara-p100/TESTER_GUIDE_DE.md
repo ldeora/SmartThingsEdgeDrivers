@@ -45,6 +45,8 @@ Bitte in **Diagnostics** die Bind- und Configure-Reporting-Ergebnisse für Conta
 
 Wichtig sind sowohl mögliche doppelte Ereignisse als auch verlorene Wiederholungen. Bitte keine künstlichen Wiederholungen oder zusätzlichen Einstellungen vornehmen, um ein Ergebnis zu erzwingen.
 
+Der Treiber bietet keine automatische Rücknahme der Bindings oder Reporting-Konfiguration. Das Löschen des SmartThings-Geräts oder ein Treiber-Downgrade garantiert nicht, dass die sensorinterne Zigbee-Konfiguration zurückgesetzt wird. Falls Duplikate oder verlorene Ereignisse auftreten, bitte den Test stoppen und Rücksprache halten; keine eigenständige Rücksetzung oder erneute Neukopplung versuchen.
+
 ## 4. Explizite Diagnosebefehle — nur wenn weiterhin Reports fehlen
 
 **H34 (Contact oder Action):** Nur für das Ziel verwenden, für das weiterhin keine nativen Reports eintreffen. Befehl antippen und innerhalb von **2–3 Sekunden** die Taste am Sensor drücken. Der Befehl sendet Bind und Configure Reporting sofort. Vor einer ausdrücklichen Wiederholung mindestens **130 Sekunden** warten. Es gibt keine automatischen Wiederholungen.
