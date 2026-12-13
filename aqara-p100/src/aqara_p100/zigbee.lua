@@ -400,8 +400,9 @@ local function handle_attribute_message(driver, device, runtime, zb_rx, meta, bo
       runtime.diagnostics.clock_deferred_frames =
         (runtime.diagnostics.clock_deferred_frames or 0) + 1
     else
-      -- H34 is an explicit one-shot experiment and takes priority over
-      -- ordinary settings. Neither path sends on startup or preference change.
+      -- Only explicit H32 replies and explicit setting preferences can use
+      -- an application wake. H34 and the 0116 diagnostic read are send-now
+      -- commands and are never queued or replayed from this report path.
       if reset_experiment.awaiting(runtime.diagnostics.reset_experiment) then
         -- A reset transaction occupies the live slot.
       elseif reset_match and reset_experiment.armed(runtime.diagnostics.reset_experiment) then
@@ -411,15 +412,11 @@ local function handle_attribute_message(driver, device, runtime, zb_rx, meta, bo
           runtime.diagnostics.reset_experiment.last_skipped = reason
         end
       elseif mode_read.awaiting(runtime.diagnostics.mode_read) then
-        -- A diagnostic read occupies the live slot.
+        -- An explicit diagnostic read occupies the live slot.
       elseif reporting_experiment.is_busy(runtime.reporting_experiment) then
-        if reporting_experiment.status(runtime.reporting_experiment) == "queued" then
-          M.send_reporting_experiment(driver, device, runtime, now)
-        end
+        -- An explicit H34 transaction occupies the live slot.
       else
         M.send_pending(device, runtime, now)
-        -- Settings take priority. consume_wake rejects any already-used wake.
-        M.send_mode_read(device, runtime, now)
       end
     end
   end
