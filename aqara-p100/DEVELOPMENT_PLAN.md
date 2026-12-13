@@ -13,8 +13,10 @@ read-only event projection and driverSwitched profile migration. PR #331
 implements explicit hardware preferences, retry/status controls, visible
 matching/unmatched response diagnostics and the complete bounded wake-aware
 sender for the private alpha. There is no master write switch; only explicit
-preference changes create intent. Step E adds the default-off H34 reporting
-contingency. H35 is the supervised first physical write in the tester session;
+preference changes create intent. PR #332 adds the default-off H34 reporting
+contingency. The next Step E increment adds a bounded diagnostic mode read
+and separately default-off, metadata-only verbose diagnostics. H35 is the
+supervised first physical write in the tester session;
 no hub or P100 hardware qualification is claimed yet.
 
 Build one private alpha (working version 0.1.0-alpha.1) through small
@@ -39,7 +41,7 @@ A complete implementation is a goal, not a claim that the sensor or SDK is bug-f
 | Advanced tilt and duration | Implement candidate typed mappings from pinned external converter; show as provisional, only emit actual valid reports, no fake defaults; test units/reference frame |
 | Remote calibration | Implement only if explicit one-shot command and bounded delivery can be demonstrated; otherwise physical calibration remains available, experimental write disabled pending evidence |
 | Functional health and firmware | Log general traffic, 00F7 and genuine application events separately; no inactivity alarm; Basic firmware metadata when observed |
-| Refresh/Identify | Bounded explicit reads only of reviewed state attributes; optional short Identify if SDK supports it; no reads of sticky action |
+| Refresh/Identify | Explicit, expiring diagnostic read of FCC0/0116 only, using the shared wake/transaction budget; read support unqualified. No polling, sticky action reads or Identify in the current increment |
 | Profile migration | Use the comprehensive profile for both modes; D1 migrates an existing device to it on driverSwitched. Defer mode-specific profile switching unless platform migration and Routine continuity are qualified |
 | XYZ, tilted-window state, OTA, 00FC write | Diagnostic research only; no unsupported feature claims or custom OTA server |
 
@@ -350,9 +352,12 @@ example is preserved from the original Z2M issue body in WP1a.
 The official Edge SDK provenance is pinned in SDK_PROVENANCE.md; its SDK
 integration and fixture CI are green on the merged Step C baseline. PR #331
 adds the Step D2 write path and response diagnostics; PR #332 implements the
-default-off, per-target H34 reporting contingency. The tester guide and candidate
-assembly remain separate work.
+default-off, per-target H34 reporting contingency. The diagnostic-refresh
+increment adds one explicit read of FCC0/0116 at an eligible wake and a
+default-off verbose metadata preference. Reset intervention, remote calibration,
+acceleration qualification, O12, tester guide and candidate assembly remain
+separate work; none is silently promoted or claimed as hardware-qualified.
 Remaining implementation-relevant external sources must be assessed before
 alpha distribution. All SmartThings hardware cases are presently untested.
-The private alpha remains blocked on independent reviews, H34 completion,
+The private alpha remains blocked on independent reviews, remaining Step E decisions,
 O12, capability registration/app verification and maintainer sign-off.

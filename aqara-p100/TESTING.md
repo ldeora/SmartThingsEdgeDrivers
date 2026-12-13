@@ -2,7 +2,7 @@
 
 ## WP1a baseline and current test suites
 
-Current specification: v0.1.15 (PR #330 D1 baseline merged; PR #331 implements explicit preferences, retry/status, response diagnostics and the complete bounded alpha write path; Step E adds default-off H34; H35 is supervised during the tester session). Original v0.1.2
+Current specification: v0.1.16 (PR #330 D1 baseline merged; PR #331 implements explicit preferences, retry/status, response diagnostics and the complete bounded alpha write path; Step E adds default-off H34; H35 is supervised during the tester session). Original v0.1.2
 baseline merged in PR #324 (commit `e40d9664c7d13b6f298cd31373111bb563e789f1`);
 WP1a foundation merged in #325. The source tree contains the comprehensive
 driver/profile implementation. Packaging and installation remain blocked
@@ -144,8 +144,8 @@ read-only event projection. Step D2 adds nine explicit preference controls,
 the Configuration status/retry command and the complete bounded sender for
 the private alpha. Writes are controlled by non-writing preference sentinels
 and explicit changes, not a master switch. H35 is the supervised first
-physical write in the tester session, not a pre-build gate. Refresh reads
-remain out of scope.
+physical write in the tester session, not a pre-build gate. The diagnostic
+refresh increment adds only the explicitly requested FCC0/0116 read.
 
 ## Step D1 — comprehensive profile and read-only capability projection
 
@@ -207,6 +207,17 @@ timed-out attempts (including an uncertain send after timeout), explicitly
 request again if needed; the 130-second guard still applies. Never automatically
 retry, re-pair, or restart to force an experiment. If a target begins native
 reporting before the queued send, the experiment becomes not applicable.
+After the passive baseline, the tester can explicitly choose Read device
+mode setting (diagnostic) in Configuration and produce a genuine report
+from the sensor within 60 seconds. Record the last diagnostic mode read in
+Diagnostics. A valid 3/5 read is not proof of active mode; continue to use
+the local Confirm existing operating mode command. Unsupported read,
+request expiry, response timeout or interruption is evidence, not a reason
+to poll or automatically retry. The shared wake budget and 130-second
+cooldown limit traffic. The optional verboseDiagnostics preference enables
+bounded metadata-only logcat diagnostics; leave it off unless needed and
+turn it off before H33. Do not request raw payloads or device identifiers.
+
 The six custom capabilities must not be registered before the final Step E
 schemas are accepted; the registration script never overwrites existing
 definitions or presentations.
