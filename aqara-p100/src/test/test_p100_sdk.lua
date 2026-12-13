@@ -512,10 +512,6 @@ test.register_coroutine_test(
       local capability = assert(capabilities[capability_id], capability_id)
       expect_message(capability[attribute](value, options))
     end
-    local function expect_schema_custom(capability_id, attribute, value, options)
-      local capability = assert(capabilities[capability_id], capability_id)
-      expect_schema_message(capability[attribute](value, options))
-    end
     local function utc(value)
       return os.date("!%Y-%m-%dT%H:%M:%SZ", math.floor(value))
     end
@@ -608,6 +604,10 @@ test.register_coroutine_test(
     local function expect_schema_message(event)
       test.socket.capability:__expect_send(
         schema_device:generate_test_message("main", event))
+    end
+    local function expect_schema_custom(capability_id, attribute, value, options)
+      local capability = assert(capabilities[capability_id], capability_id)
+      expect_schema_message(capability[attribute](value, options))
     end
     local schema_quiet = { visibility = { displayed = false } }
     expect_schema_message(capabilities.button.supportedButtonValues({ "pushed" }, schema_quiet))
