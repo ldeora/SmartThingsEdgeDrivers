@@ -63,8 +63,6 @@ local function success_response(tx)
   }
 end
 
-constants.WRITE_SENDER_ENABLED = true
-
 clock = 0
 local d = device()
 local runtime = prepare(d, "sensitivity", 5, 0)
@@ -136,15 +134,15 @@ assert(r5.engine.config.outstanding == nil)
 assert(r5.engine.config.durable.entries.sensitivity.attempts == 0)
 assert(#d5.sent == 0)
 
--- The production gate is closed by default and cannot reserve or send.
-constants.WRITE_SENDER_ENABLED = false
+-- There is no global write switch: an explicitly changed preference
+-- is eligible for sending, while preserve/default preferences create no intent.
+assert(constants.WRITE_SENDER_ENABLED == nil)
 clock = 0
 local d6 = device()
-local r6 = prepare(d6, "sensitivity", 5, 0)
-local disabled, disabled_reason = zigbee.send_pending(d6, r6, 0)
-assert(disabled == nil and disabled_reason == "writes disabled")
-assert(r6.engine.config.outstanding == nil)
-assert(r6.engine.config.durable.entries.sensitivity.attempts == 0)
+local r6 = lifecycle.get_state(d6)
+assert(engine.next(r6.engine, 0) == nil)
+local no_default, no_default_reason = zigbee.send_pending(d6, r6, 0)
+assert(no_default == nil and no_default_reason == "no wake")
 assert(#d6.sent == 0)
 
 print("Aqara P100 bounded sender tests passed")
