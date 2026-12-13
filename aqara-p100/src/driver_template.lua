@@ -12,6 +12,7 @@ local events = require "aqara_p100.event_adapter"
 local reporting_experiment = require "aqara_p100.reporting_experiment"
 local join_reporting = require "aqara_p100.join_reporting"
 local diagnostics = require "aqara_p100.diagnostics"
+local reset_experiment = require "aqara_p100.reset_experiment"
 
 local global_handlers = {}
 for _, cluster_id in ipairs(constants.CAPTURE_CLUSTERS) do
@@ -80,6 +81,7 @@ local function start_reporting_experiment(driver, device, target)
   if engine.outstanding(runtime.engine)
       or (runtime.diagnostics.mode_read
         and runtime.diagnostics.mode_read.status == "awaiting_response")
+      or reset_experiment.armed(runtime.diagnostics.reset_experiment)
       or (runtime.diagnostics.reset_experiment
         and runtime.diagnostics.reset_experiment.status == "awaiting_response") then
     log.warn("Aqara P100 H34 request rejected: another transaction is outstanding")
