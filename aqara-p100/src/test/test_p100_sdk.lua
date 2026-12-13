@@ -694,13 +694,9 @@ test.register_coroutine_test(
     assert(h34_runtime.reporting_experiment.status == "not_started")
 
     -- Native action reports do not prohibit the silent contact target.
-    -- The explicit command queues the experiment without sending.
-    config_handlers.startContactReportingExperiment(fake_driver, p100_device, {})
-    assert(h34_runtime.reporting_experiment.status == "queued")
+    -- The explicit H34 command sends both real SDK frames immediately.
     local h34_messages = assert(zigbee.build_reporting_experiment(
       p100_device, zigbee_test_utils.mock_hub_eui, "contact"))
-    -- Keep the SDK integration deterministic: the sender must be able to
-    -- reserve a timeout before the two real SDK messages are sent.
     local h34_timer_callbacks = {}
     local h34_thread = p100_device.thread or {}
     h34_thread.call_with_delay = function(_, delay, callback)
@@ -716,19 +712,14 @@ test.register_coroutine_test(
     end
     test.socket.zigbee:__expect_send({ p100_device.id, h34_messages.bind })
     test.socket.zigbee:__expect_send({ p100_device.id, h34_messages.configure })
-    local telemetry_payload = "\x17\x21\x06\x0B\x18\x20\x64"
-    local telemetry_wake = incoming_report(p100_device, 0xFCC0, {
-      { 0x00F7, data_types.OctetString.ID, telemetry_payload }
-    }, constants.MANUFACTURER_CODE)
-    template.zigbee_handlers.global[0xFCC0][0x0A](
-      fake_driver, p100_device, telemetry_wake)
+    config_handlers.startContactReportingExperiment(fake_driver, p100_device, {})
     test.wait_for_events()
     zigbee.build_reporting_experiment = original_h34_builder
     local h34_saved = p100_device:get_field(constants.FIELD.PERSISTED)
     assert(h34_saved.reporting_experiment.status == "awaiting_response")
 
     local h34_response = configure_reporting_response.ConfigureReportingResponse.deserialize(
-      buf.Reader("\x00"))
+      buf.Reader("\\x00"))
     local h34_response_rx = make_rx(0x0006, 0x07, h34_response, 0x08)
     template.zigbee_handlers.global[0x0006][0x07](
       fake_driver, p100_device, h34_response_rx)
@@ -738,28 +729,40 @@ test.register_coroutine_test(
     assert(h34_saved.reporting_experiment.response_status == 0)
     assert(h34_saved.diagnostics.last_reporting_response.matched == true)
 
+    -- An acknowledged target can be explicitly repeated, but not inside the
+    -- 130-second late-response guard.
     config_handlers.startContactReportingExperiment(fake_driver, p100_device, {})
     h34_saved = p100_device:get_field(constants.FIELD.PERSISTED)
     assert(h34_saved.reporting_experiment.target == "contact")
     assert(h34_saved.reporting_experiment.status == "acknowledged")
 
-    -- A separate target remains eligible if its native evidence is absent.
+    -- Once the guard has elapsed, the independent action target is eligible.
+    h34_runtime.reporting_experiment.guard_started_at = 0
+    h34_runtime.reporting_experiment.guard_until = 0
     h34_runtime.diagnostics = diagnostics.new()
     lifecycle.persist(p100_device, h34_runtime)
+    local action_h34_messages = assert(zigbee.build_reporting_experiment(
+      p100_device, zigbee_test_utils.mock_hub_eui, "action"))
+    zigbee.build_reporting_experiment = function()
+      return action_h34_messages
+    end
+    test.socket.zigbee:__expect_send({ p100_device.id, action_h34_messages.bind })
+    test.socket.zigbee:__expect_send({ p100_device.id, action_h34_messages.configure })
     config_handlers.startActionReportingExperiment(fake_driver, p100_device, {})
+    test.wait_for_events()
+    zigbee.build_reporting_experiment = original_h34_builder
     h34_saved = p100_device:get_field(constants.FIELD.PERSISTED)
     assert(h34_saved.reporting_experiment.target == "action")
-    assert(h34_saved.reporting_experiment.status == "queued")
+    assert(h34_saved.reporting_experiment.status == "awaiting_response")
     assert(h34_saved.reporting_experiment.results.contact.status == "acknowledged")
 
-    -- Real SDK mode-read frame, sent only at the subsequent native wake.
+    -- The diagnostic mode read is also an explicit send-now command, not a
+    -- request queued for the next unsolicited report.
     h34_runtime.engine = engine.new()
     assert(engine.declare(h34_runtime.engine, 3))
     h34_runtime.reporting_experiment = reporting_experiment.new()
     h34_runtime.diagnostics = diagnostics.new()
     lifecycle.persist(p100_device, h34_runtime)
-    config_handlers.requestModeRead(fake_driver, p100_device, {})
-    assert(h34_runtime.diagnostics.mode_read.status == "queued")
     local expected_read = assert(zigbee.build_read(p100_device, 0xFCC0, 0x0116, 0x115F, 1))
     local real_read_builder = zigbee.build_read
     zigbee.build_read = function(device, cluster, attr, manufacturer, ep)
@@ -767,7 +770,7 @@ test.register_coroutine_test(
       return expected_read
     end
     test.socket.zigbee:__expect_send({p100_device.id, expected_read})
-    template.zigbee_handlers.global[0xFCC0][0x0A](fake_driver, p100_device, telemetry_wake)
+    config_handlers.requestModeRead(fake_driver, p100_device, {})
     test.wait_for_events()
     zigbee.build_read = real_read_builder
     assert(h34_runtime.diagnostics.mode_read.status == "awaiting_response")
