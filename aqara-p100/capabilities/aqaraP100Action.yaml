@@ -1,0 +1,25 @@
+id: "oceancircle09600.aqaraP100Action"
+version: 1
+status: "proposed"
+name: "Aqara P100 Action"
+ephemeral: false
+attributes:
+  lastAction:
+    schema:
+      type: "object"
+      properties:
+        value:
+          title: "Last action"
+          type: "string"
+          enum:
+            - "tripleTap"
+            - "movement"
+            - "vibration"
+            - "orientation"
+            - "fall"
+            - "static"
+      additionalProperties: false
+      required:
+        - "value"
+    enumCommands: []
+commands: {}

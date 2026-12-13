@@ -1,0 +1,24 @@
+id: "oceancircle09600.aqaraP100Orientation"
+version: 1
+status: "proposed"
+name: "Aqara P100 Orientation"
+ephemeral: false
+attributes:
+  orientation:
+    schema:
+      type: "object"
+      properties:
+        value:
+          title: "Orientation"
+          type: "string"
+          enum:
+            - "unknown"
+            - "faceUp"
+            - "faceDown"
+            - "vertical"
+            - "tilted"
+      additionalProperties: false
+      required:
+        - "value"
+    enumCommands: []
+commands: {}

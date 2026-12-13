@@ -1,0 +1,78 @@
+id: "oceancircle09600.aqaraP100Configuration"
+version: 1
+status: "proposed"
+name: "Aqara P100 Configuration"
+ephemeral: false
+attributes:
+  operatingMode:
+    schema:
+      type: "object"
+      properties:
+        value:
+          title: "Operating mode"
+          type: "string"
+          enum:
+            - "unknown"
+            - "doorWindow"
+            - "object"
+      additionalProperties: false
+      required:
+        - "value"
+    enumCommands: []
+    setter: "confirmOperatingMode"
+  observedMode:
+    schema:
+      type: "object"
+      properties:
+        value:
+          title: "Observed device setting"
+          type: "string"
+          enum:
+            - "unknown"
+            - "doorWindow"
+            - "object"
+      additionalProperties: false
+      required:
+        - "value"
+    enumCommands: []
+  modeEvidence:
+    schema:
+      type: "object"
+      properties:
+        value:
+          title: "Mode evidence"
+          type: "string"
+          enum:
+            - "unknown"
+            - "userDeclared"
+            - "inferredLiveReport"
+            - "directObservation"
+            - "conflict"
+            - "transition"
+      additionalProperties: false
+      required:
+        - "value"
+    enumCommands: []
+  modeConflict:
+    schema:
+      type: "object"
+      properties:
+        value:
+          title: "Mode conflict"
+          type: "boolean"
+      additionalProperties: false
+      required:
+        - "value"
+    enumCommands: []
+commands:
+  confirmOperatingMode:
+    name: "confirmOperatingMode"
+    arguments:
+      -
+        name: "mode"
+        optional: false
+        schema:
+          type: "string"
+          enum:
+            - "doorWindow"
+            - "object"
