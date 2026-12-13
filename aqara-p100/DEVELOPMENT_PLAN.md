@@ -27,7 +27,7 @@ A complete implementation is a goal, not a claim that the sensor or SDK is bug-f
 
 | Feature | Initial alpha policy |
 |---|---|
-| Pairing and lifecycle | Exact Aqara/lumi.vibration.agl002 fingerprint plus alpha-only LUMI alias for the same model; fresh-pairing `doConfigure` makes one persisted attempt to Bind and configure change-only reporting for On/Off and Door Lock; no setting writes; no replay on repeated `doConfigure`, restart, driver update or `driverSwitched` (which remains radio-passive) |
+| Pairing and lifecycle | Exact Aqara/lumi.vibration.agl002 fingerprint plus alpha-only LUMI alias for the same model; fresh-pairing `doConfigure` makes four independently persisted-at-most-once operations: Bind and change-only Configure Reporting for On/Off and Door Lock; no setting writes; no replay on repeated `doConfigure`, restart, driver update or `driverSwitched` (which remains radio-passive) |
 | Battery and voltage | Only genuine complete valid 00F7 fields; separate percentage/voltage, no estimation |
 | Contact and action | Native contact from valid live reports and standard button for triple tap, custom exact action; no sticky read events |
 | Orientation, static and posture | Native reported values via meaningful custom states/events; posture diagnostic |
