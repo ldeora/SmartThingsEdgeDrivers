@@ -1,12 +1,15 @@
 -- Explicit global handlers and capability projections for the Aqara P100.
 -- No generic Zigbee defaults, startup reads, binding or reporting configuration.
 local capabilities = require "st.capabilities"
+local cosock = require "cosock"
 local log = require "log"
 local constants = require "aqara_p100.constants"
 local lifecycle = require "aqara_p100.lifecycle"
 local zigbee = require "aqara_p100.zigbee"
 local engine = require "aqara_p100.engine"
 local events = require "aqara_p100.event_adapter"
+local reporting_experiment = require "aqara_p100.reporting_experiment"
+local diagnostics = require "aqara_p100.diagnostics"
 
 local global_handlers = {}
 for _, cluster_id in ipairs(constants.CAPTURE_CLUSTERS) do
@@ -41,7 +44,7 @@ local function confirm_operating_mode(driver, device, command)
   -- state_change option ensures the app's command selector settles and
   -- downstream observers can distinguish a new confirmation.
   events.publish_mode(device, runtime.engine, true)
-  events.publish_configuration(device, runtime.engine, runtime.preference_issues)
+  events.publish_configuration(device, runtime.engine, runtime.preference_issues, runtime.reporting_experiment)
   -- This is local commissioning evidence only. It never writes attribute 0116.
 end
 
@@ -60,7 +63,33 @@ local function retry_pending(driver, device, command)
   else
     log.info("Aqara P100 retryPending: " .. tostring(result))
   end
-  events.publish_configuration(device, runtime.engine, runtime.preference_issues)
+  events.publish_configuration(device, runtime.engine, runtime.preference_issues, runtime.reporting_experiment)
+end
+
+local function start_reporting_experiment(driver, device, target)
+  local runtime = lifecycle.get_state(device)
+  if diagnostics.has_application_report(runtime.diagnostics, target) then
+    log.warn("Aqara P100 H34 is not applicable: native " .. target .. " report already observed")
+    events.publish_configuration(device, runtime.engine, runtime.preference_issues, runtime.reporting_experiment)
+    return
+  end
+  local queued, reason = reporting_experiment.request(
+    runtime.reporting_experiment, target, cosock.socket.gettime())
+  if queued then
+    lifecycle.persist(device, runtime)
+    log.info("Aqara P100 H34 queued once for target: " .. target)
+  else
+    log.warn("Aqara P100 H34 request rejected: " .. tostring(reason))
+  end
+  events.publish_configuration(device, runtime.engine, runtime.preference_issues, runtime.reporting_experiment)
+end
+
+local function start_contact_reporting_experiment(driver, device, command)
+  start_reporting_experiment(driver, device, "contact")
+end
+
+local function start_action_reporting_experiment(driver, device, command)
+  start_reporting_experiment(driver, device, "action")
 end
 
 local supported_capabilities = {
@@ -80,7 +109,8 @@ return {
   NAME = "Aqara Multi-State Sensor P100",
   supported_capabilities = supported_capabilities,
   zigbee_handlers = {
-    global = global_handlers
+    global = global_handlers,
+    zdo = { [0x8021] = zigbee.handle_bind_response }
   },
   lifecycle_handlers = {
     init = lifecycle.init,
@@ -93,7 +123,9 @@ return {
   capability_handlers = {
     [constants.CAPABILITY.CONFIGURATION] = {
       confirmOperatingMode = confirm_operating_mode,
-      retryPending = retry_pending
+      retryPending = retry_pending,
+      startContactReportingExperiment = start_contact_reporting_experiment,
+      startActionReportingExperiment = start_action_reporting_experiment
     }
   },
   -- Generic Zigbee defaults can bind clusters and configure reporting. The

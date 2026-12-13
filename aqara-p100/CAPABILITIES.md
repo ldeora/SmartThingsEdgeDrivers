@@ -70,10 +70,18 @@ last response outcome, including the number of matching responses and later
 unmatched responses with the same response signature. This lets the tester
 verify exactly one matching response during H35.
 
-Step E adds the H34 reporting-configuration experiment as a default-off,
-explicitly triggered, one-shot operation. It binds only the affected cluster
-on endpoint 1 and configures change-only reporting (minimum 0, maximum 0x0000).
-It must never run automatically at pairing, restart or driverSwitched.
+Step E adds the default-off H34 reporting contingency. The separate contact
+and action commands are eligible only if that target's native reports are
+missing. An acknowledged or ZCL-failed result is final for that target, not
+the other target. An interrupted or timed-out operation (including uncertain
+local send after timeout) can be requested explicitly again, subject to the
+130-second guard and another eligible wake; there is no automatic replay.
+Each operation binds only the affected endpoint-1 cluster and configures
+change-only reporting (minimum 0, maximum 0x0000). H34 consumes the same wake
+budget as setting writes. Configuration shows both target outcomes; Diagnostics
+retains Configure Reporting and Bind Response status, with unmatched Bind
+Responses identified as such. It never runs automatically at pairing, restart
+or driverSwitched.
 Account-level registration and SmartThings app presentation must be verified
 before packaging; do not run the create-only registration script until the
 final Step E capability schema is accepted.

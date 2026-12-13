@@ -128,6 +128,20 @@
       "pushButton": {
         "command": "retryPending"
       }
+    },
+    {
+      "label": "H34: configure contact reporting (one-shot)",
+      "displayType": "pushButton",
+      "pushButton": {
+        "command": "startContactReportingExperiment"
+      }
+    },
+    {
+      "label": "H34: configure action reporting (one-shot)",
+      "displayType": "pushButton",
+      "pushButton": {
+        "command": "startActionReportingExperiment"
+      }
     }
   ],
   "automation": {

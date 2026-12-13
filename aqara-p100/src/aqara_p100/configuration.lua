@@ -134,6 +134,16 @@ function M.wake(s,now)
   s.last_rx=now
   return true
 end
+-- H34 uses the same wake budget, without reserving a setting transaction.
+function M.consume_wake(s,now)
+  if not tick(s,now) then return nil,"invalid clock" end
+  M.expire(s,now)
+  if s.outstanding then return nil,"outstanding" end
+  if not s.wake or s.wake.used or now-s.wake.start>M.WAKE_WINDOW then return nil,"no wake" end
+  s.wake.used=true
+  s.durable.last_attempt_at=now
+  return true
+end
 function M.candidate(s,name,authorized_mode)
   local e=s.durable.entries[name]
   if not pending(e) then return nil end

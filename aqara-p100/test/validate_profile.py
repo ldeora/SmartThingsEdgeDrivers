@@ -115,7 +115,7 @@ assert report_interval["definition"]["default"] == 0
 configuration_presentation = json.loads(
     (ROOT / "presentations" / "aqaraP100Configuration.json").read_text()
 )
-assert len(configuration_presentation["detailView"]) == 5
+assert len(configuration_presentation["detailView"]) == 7
 mode_layout = configuration_presentation["detailView"][0]["list"]
 assert set(mode_layout) == {"command", "state"}
 assert mode_layout["command"]["name"] == "confirmOperatingMode"
@@ -127,6 +127,13 @@ assert status_view
 retry_view = next(item for item in configuration_presentation["detailView"]
                   if item.get("displayType") == "pushButton")
 assert retry_view["pushButton"]["command"] == "retryPending"
+h34_commands = {
+    item.get("pushButton", {}).get("command")
+    for item in configuration_presentation["detailView"]
+    if item.get("displayType") == "pushButton"
+}
+assert "startContactReportingExperiment" in h34_commands
+assert "startActionReportingExperiment" in h34_commands
 
 registration_script = (ROOT / "scripts" / "register_capabilities.sh").read_text()
 assert "--namespace \"$NS\"" in registration_script

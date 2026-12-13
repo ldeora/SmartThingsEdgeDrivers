@@ -81,6 +81,8 @@ end
 function M.observe_observation(state, observation, now)
   if observation and observation.report == true
       and (observation.kind == "contact" or observation.kind == "action") then
+    state.application_report_at = state.application_report_at or {}
+    state.application_report_at[observation.kind] = now
     state.last_application_event = {
       at = now,
       kind = observation.kind,
@@ -91,6 +93,12 @@ function M.observe_observation(state, observation, now)
     state.reset_request_count = (state.reset_request_count or 0) + 1
     state.last_reset_request_at = now
   end
+end
+
+function M.has_application_report(state, target)
+  return (state.application_report_at and state.application_report_at[target] ~= nil)
+    or (state.last_application_event and state.last_application_event.kind == target)
+    or false
 end
 
 function M.observe_write(state, tx, now, status)
@@ -164,6 +172,31 @@ function M.observe_response(state, response, status, tx)
   end
 end
 
+function M.observe_bind_response(state, sequence, status, now, matched)
+  state.last_bind_response = {
+    at = now, sequence = sequence, status = status, matched = matched == true
+  }
+end
+
+function M.observe_reporting_response(state, response, result, matched)
+  local status = response.global_status
+  local attribute
+  if type(response.records) == "table" and response.records[1] then
+    status = response.records[1].status
+    attribute = response.records[1].attribute
+  end
+  state.last_reporting_response = {
+    at = state.last_message and state.last_message.at,
+    endpoint = response.endpoint,
+    cluster = response.cluster,
+    attribute = attribute,
+    status = status,
+    result = result,
+    matched = matched == true,
+    sequence = response.sequence
+  }
+end
+
 function M.observe_firmware(state, attribute, dtype, value, status)
   if status ~= 0 then return false end
   local numeric = {
@@ -223,9 +256,12 @@ function M.summary(state)
     last_record = copy(state.last_record),
     last_response = copy(state.last_response),
     last_write = copy(state.last_write),
+    last_reporting_response = copy(state.last_reporting_response),
+    last_bind_response = copy(state.last_bind_response),
     last_telemetry = copy(state.last_telemetry),
     last_telemetry_report_at = state.last_telemetry_report_at,
     last_application_event = copy(state.last_application_event),
+    application_report_at = copy(state.application_report_at),
     last_application_report_at = state.last_application_report_at,
     firmware = copy(state.firmware),
     reset_request_count = state.reset_request_count or 0,
