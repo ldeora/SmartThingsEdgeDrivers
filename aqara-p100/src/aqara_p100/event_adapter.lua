@@ -7,6 +7,7 @@ local engine = require "aqara_p100.engine"
 local settings = require "aqara_p100.settings"
 local mode_read = require "aqara_p100.mode_read"
 local acceleration = require "aqara_p100.acceleration"
+local reset_experiment = require "aqara_p100.reset_experiment"
 
 local M = {}
 local C = constants.CAPABILITY
@@ -47,7 +48,7 @@ local PUBLISHED_ATTRIBUTES = {
   },
   [C.DIAGNOSTICS] = {
     "lastWriteStatus", "lastWriteResponse", "lastReportingResponse", "lastModeReadStatus",
-    "accelerationStatus",
+    "accelerationStatus", "resetExperimentStatus",
     "lastReport", "lastReportAt", "lastApplicationReportAt",
     "lastSensorEvent", "lastSensorEventAt", "telemetryStatus",
     "lastTelemetryReportAt", "applicationVersion", "stackVersion",
@@ -284,6 +285,11 @@ local command_names = {
 }
 
 function M.publish_diagnostics(device, state)
+  local reset_status = reset_experiment.describe(state.reset_experiment,
+    state.reset_request_count, state.last_reset_request_at, state.previous_reset_request_at)
+  if reset_status then
+    emit_custom(device, C.DIAGNOSTICS, "resetExperimentStatus", reset_status, QUIET, true)
+  end
   local acceleration_status = acceleration.describe(state.acceleration)
   if acceleration_status then
     emit_custom(device, C.DIAGNOSTICS, "accelerationStatus", acceleration_status, QUIET, true)

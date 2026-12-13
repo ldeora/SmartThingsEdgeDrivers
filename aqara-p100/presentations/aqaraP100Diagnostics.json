@@ -12,6 +12,13 @@
   },
   "detailView": [
     {
+      "label": "Reset-prevention experiment status",
+      "displayType": "state",
+      "state": {
+        "label": "{{resetExperimentStatus.value}}"
+      }
+    },
+    {
       "label": "Experimental acceleration status",
       "displayType": "state",
       "state": {

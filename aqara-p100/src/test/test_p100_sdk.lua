@@ -1006,4 +1006,97 @@ test.register_coroutine_test(
     end }
 )
 
+local reset_device
+test.register_coroutine_test(
+  "Aqara P100 supervised reset-prevention reply: real SDK report and write",
+  function()
+    test.wait_for_events()
+    local template=require "driver_template"
+    local handlers=template.capability_handlers[constants.CAPABILITY.CONFIGURATION]
+    local request="\xAA\x10\x05\x41\x87\x01\x01\x10\x00"
+    local reply="\xAA\x10\x05\x41\x47\x01\x01\x10\x01"
+    local function receive(value,manufacturer,endpoint,dtype)
+      local frame=incoming_report(reset_device,0x0000,
+        {{0xFFF0,dtype or data_types.OctetString.ID,value}},manufacturer,endpoint)
+      template.zigbee_handlers.global[0x0000][0x0A](nil,reset_device,frame)
+      test.wait_for_events()
+    end
+    local function state()
+      return reset_device:get_field(constants.FIELD.PERSISTED).diagnostics
+    end
+    handlers.armResetExperiment(nil,reset_device,{})
+    assert(state().reset_experiment==nil)
+    receive(request)
+    assert(state().reset_request_count==1 and state().reset_experiment==nil)
+    assert(state().previous_reset_request_at==nil)
+    local first_at=state().last_reset_request_at
+    handlers.armResetExperiment(nil,reset_device,{})
+    assert(state().reset_experiment.status=="armed")
+    receive(request:sub(1,4))
+    receive(request,nil,2)
+    receive(request,0x1234)
+    receive(request,nil,1,data_types.CharString.ID)
+    assert(state().reset_experiment.status=="armed")
+    -- Reserve on a fresh wake; reset only the test's ephemeral wake state.
+    local runtime=lifecycle.get_state(reset_device)
+    runtime.engine=engine.new(engine.snapshot(runtime.engine))
+    local expected=assert(zigbee.build_reset_reply(reset_device))
+    local header=expected.body.zcl_header
+    local body=expected.body.zcl_body or expected.body
+    assert(expected.address_header.cluster.value==0)
+    assert(expected.address_header.dest_endpoint.value==1)
+    assert(header.frame_ctrl:is_mfg_specific_set() and header.mfg_code.value==0x115F)
+    assert(header.cmd.value==0x02 and #body.attr_records==1)
+    local rec=body.attr_records[1]
+    assert(rec.attr_id.value==0xFFF0 and rec.data_type.value==0x41)
+    assert(rec.data.value==reply and #rec.data.value==9)
+    -- The pinned APIv22 object exposes typed fields and length, not a
+    -- public serialize method. Verify the SDK octet-string length prefix
+    -- through the type's length contract and exercise the real send path.
+    assert(rec.data:get_length()==1+#reply)
+    assert(expected:get_length()>0 and #expected:get_fields()>0)
+    local original=zigbee.build_reset_reply
+    zigbee.build_reset_reply=function() return expected end
+    test.socket.zigbee:__expect_send({reset_device.id,expected})
+    receive(request,0x115F)
+    zigbee.build_reset_reply=original
+    assert(state().reset_experiment.status=="awaiting_response")
+    assert(state().reset_request_count==2)
+    if state().last_reset_request_at>first_at then
+      assert(state().previous_reset_request_at==first_at)
+    end
+    receive(request)
+    handlers.cancelResetExperiment(nil,reset_device,{})
+    assert(state().reset_experiment.status=="awaiting_response")
+    local deadline=state().reset_experiment.deadline
+    local default_ok=default_response.DefaultResponse.deserialize(buf.Reader("\x02\x00"))
+    template.zigbee_handlers.global[0][0x0B](nil,reset_device,
+      make_rx(0,0x0B,default_ok,0x08))
+    test.wait_for_events()
+    assert(state().reset_experiment.status=="awaiting_response")
+    assert(state().reset_experiment.default_success_count==1)
+    assert(state().reset_experiment.deadline==deadline)
+    assert(state().reset_experiment.response_status==nil)
+    local success=write_attr_response.WriteAttributeResponse.deserialize(buf.Reader("\x00"))
+    template.zigbee_handlers.global[0][0x04](nil,reset_device,
+      make_rx(0,0x04,success,0x08))
+    test.wait_for_events()
+    assert(state().reset_experiment.status=="acknowledged")
+    assert(state().reset_experiment.response_status==0)
+    assert(state().reset_experiment.default_success_count==1)
+    receive(request)
+    handlers.armResetExperiment(nil,reset_device,{})
+    assert(state().reset_experiment.status=="acknowledged")
+    lifecycle.init(nil,reset_device)
+    test.wait_for_events()
+    assert(state().reset_experiment.status=="acknowledged")
+    assert(state().reset_experiment.guard_until~=nil)
+  end,
+  {test_init=function()
+    package.loaded["driver_template"]=nil
+    reset_device=make_device(profile)
+    test.mock_device.add_test_device(reset_device)
+  end}
+)
+
 test.run_registered_tests()

@@ -73,7 +73,7 @@ custom[constants.CAPABILITY.CONFIGURATION] = custom_capability(
 custom[constants.CAPABILITY.DIAGNOSTICS] = custom_capability(
   constants.CAPABILITY.DIAGNOSTICS, {
     "lastWriteStatus", "lastWriteResponse", "lastReportingResponse", "lastModeReadStatus",
-    "accelerationStatus",
+    "accelerationStatus", "resetExperimentStatus",
     "lastReport", "lastReportAt", "lastApplicationReportAt",
     "lastSensorEvent", "lastSensorEventAt", "lastTelemetryReportAt",
     "telemetryStatus", "applicationVersion", "stackVersion", "hardwareVersion",
@@ -294,5 +294,18 @@ assert(find(constants.CAPABILITY.DIAGNOSTICS,"accelerationStatus",
 adapter.publish_diagnostics(device, {acceleration={enabled=false,last_value="active"}})
 assert(find(constants.CAPABILITY.DIAGNOSTICS,"accelerationStatus",
   "Disabled; last native value active may be stale"))
+
+adapter.publish_diagnostics(device, {reset_request_count=1,last_reset_request_at=0})
+assert(find(constants.CAPABILITY.DIAGNOSTICS,"resetExperimentStatus",
+  "Matching requests: 1; last 1970-01-01T00:00:00Z; passive observation only"))
+adapter.publish_diagnostics(device, {reset_request_count=2,reset_experiment={
+  status="acknowledged",response_status=0}})
+assert(find(constants.CAPABILITY.DIAGNOSTICS,"resetExperimentStatus",
+  "Matching requests: 2; acknowledged (ZCL 0x00)"))
+
+adapter.publish_diagnostics(device, {reset_request_count=2,last_reset_request_at=60,
+  previous_reset_request_at=0,reset_experiment={status="awaiting_response",default_success_count=1}})
+assert(find(constants.CAPABILITY.DIAGNOSTICS,"resetExperimentStatus",
+  "Matching requests: 2; last 1970-01-01T00:01:00Z; previous 1970-01-01T00:00:00Z; observed interval 60.0 s; awaiting_response; Default Response success (not acknowledgment): 1"))
 
 print("Aqara P100 capability projection tests passed")

@@ -119,7 +119,9 @@ assert report_interval["definition"]["default"] == 0
 configuration_presentation = json.loads(
     (ROOT / "presentations" / "aqaraP100Configuration.json").read_text()
 )
-assert len(configuration_presentation["detailView"]) == 8
+assert len(configuration_presentation["detailView"]) == 10
+for name in ("armResetExperiment", "cancelResetExperiment"):
+    assert configuration["commands"][name] == {"name": name, "arguments": []}
 assert configuration["commands"]["requestModeRead"] == {"name": "requestModeRead", "arguments": []}
 mode_layout = configuration_presentation["detailView"][0]["list"]
 assert set(mode_layout) == {"command", "state"}
@@ -140,6 +142,8 @@ h34_commands = {
 assert "startContactReportingExperiment" in h34_commands
 assert "startActionReportingExperiment" in h34_commands
 assert "requestModeRead" in h34_commands
+assert {"armResetExperiment", "cancelResetExperiment"} <= h34_commands
+assert configuration_presentation["automation"]["actions"] == []
 
 registration_script = (ROOT / "scripts" / "register_capabilities.sh").read_text()
 assert "--namespace \"$NS\"" in registration_script

@@ -149,6 +149,20 @@
       "pushButton": {
         "command": "requestModeRead"
       }
+    },
+    {
+      "label": "H32: arm one reset-prevention reply (supervised)",
+      "displayType": "pushButton",
+      "pushButton": {
+        "command": "armResetExperiment"
+      }
+    },
+    {
+      "label": "Cancel unsent reset-prevention reply",
+      "displayType": "pushButton",
+      "pushButton": {
+        "command": "cancelResetExperiment"
+      }
     }
   ],
   "automation": {
