@@ -2,7 +2,7 @@
 
 ## WP1a baseline and current test suites
 
-Current specification: v0.1.10 (PR #330 incorporates the independent review fixes; custom capability registration and hardware qualification remain). Original v0.1.2
+Current specification: v0.1.11 (PR #330 D1 baseline merged; Step D2 adds preferences, retry/status and a production-gated bounded sender; capability registration and hardware qualification remain). Original v0.1.2
 baseline merged in PR #324 (commit `e40d9664c7d13b6f298cd31373111bb563e789f1`);
 WP1a foundation merged in #325. The offline protocol modules added for the
 external alpha are not yet a packageable driver or a WP1 hardware result.
@@ -20,8 +20,9 @@ On Gentoo or other Linux distributions, use the installed Lua 5.3 executable
 name, e.g. `LUA_BIN=lua bash aqara-p100/test/check.sh` if it is Lua 5.3.
 The script rejects another Lua language version, prints the runtime version,
 syntax-checks all Lua sources without executing them, validates the profile and
-custom-capability contracts, and runs the fixture,
-protocol, engine, diagnostics-redaction and capability-projection suites.
+custom-capability contracts, and runs the fixture, protocol, engine,
+explicit-preference, bounded-sender, diagnostics-redaction and
+capability-projection suites.
 No external Lua modules or hub are required. The GitHub workflow is scoped
 to this project and its own workflow file, plus manual dispatch.
 
@@ -135,11 +136,9 @@ The driver template registers global handlers for Basic, On/Off, Analog Input,
 Door Lock and Lumi. Its lifecycle restores only durable snapshots and drops
 ephemeral outstanding/wake state on restart. The exact fingerprint is
 Aqara / lumi.vibration.agl002. PR #330 adds the comprehensive profile and
-read-only event projection, including standard contact, battery, voltage and
-button events plus the proposed custom action/orientation/posture/advanced/
-configuration/diagnostics capabilities. The local-only mode-confirm command
-does not send a Zigbee write. Hardware-setting preferences, refresh reads,
-retry controls and the bounded write sender remain subsequent Step D work.
+read-only event projection. Step D2 adds nine explicit preference controls,
+the Configuration status/retry command and a bounded sender behind the
+default-false production write gate. Refresh reads remain out of scope.
 
 ## Step D1 — comprehensive profile and read-only capability projection
 
@@ -173,10 +172,16 @@ same-value confirmation state changes, rejection recovery, bounded migration
 retry and the absence of Zigbee sends. Account-level registration and actual
 SmartThings app presentation still require maintainer-side verification.
 
-D1 does not add preferences, refresh reads, retry commands or a production
-write sender. It is not a package or hardware acceptance result. Register the
-six custom capabilities in the organization owning `oceancircle09600` before
-attempting to package/install the profile.
+D1 itself was read-only. Step D2 adds dependency-free tests for preference
+normalization, missing-old-value safety, preserve cancellation, retryPending,
+stale timeout callbacks, persist-before-send ordering, timer/send/persistence
+failures, timeout non-retry and the closed production write gate. The official
+APIv22 SDK integration test also exercises the real retryPending dispatcher.
+These tests do not establish app preference rendering, account-level
+capability registration, or physical hardware behavior. Register the six
+custom capabilities in the organization owning `oceancircle09600` only after
+the D2 schema is final; the registration script never overwrites existing
+definitions or presentations.
 
 The pinned APIv22 runtime's cluster_base builder returns a sendable ZCL
 message object exposing get_fields, get_length and pretty_print. Although the
