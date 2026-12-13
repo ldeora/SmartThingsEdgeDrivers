@@ -80,4 +80,25 @@ eq(#changes, 0, "invalid report interval not queued")
 eq(#issues, 1, "invalid report interval diagnostic")
 eq(issues[1].name, "reportInterval")
 
+-- A correctly typed but out-of-range previous interval is recoverable: the
+-- tester can correct 3 directly to 10 without an unnecessary third change.
+changes, issues = preferences.collect(
+  { preferences = { reportInterval = 10 } },
+  { old_st_store = { preferences = { reportInterval = 3 } } })
+eq(#changes, 1, "corrected report interval queues immediately")
+eq(changes[1].name, "reportInterval")
+eq(changes[1].value, 10)
+eq(#issues, 0, "corrected interval clears rejection")
+changes, issues = preferences.collect(
+  { preferences = { reportInterval = 10 } },
+  { old_st_store = { preferences = { reportInterval = "3" } } })
+eq(#changes, 1, "string-typed invalid interval is recoverable")
+eq(changes[1].value, 10)
+eq(#issues, 0)
+changes, issues = preferences.collect(
+  { preferences = { reportInterval = 10 } },
+  { old_st_store = { preferences = { reportInterval = "three" } } })
+eq(#changes, 0, "untyped previous interval remains conservative")
+eq(#issues, 1, "untyped previous interval is diagnosed")
+
 print("Aqara P100 explicit preference tests passed")
