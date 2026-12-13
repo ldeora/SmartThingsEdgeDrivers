@@ -110,7 +110,7 @@ or promise of perfect compatibility.
 | B | Pure report classification, mode evidence, configuration transaction engine | Invalid inputs, repeated events, stale responses, restart, retry exhaustion, per-device isolation |
 | C | Real Edge SDK adapter, global capture, lifecycle and exact fingerprint | Pin an official SmartThings Lua library release; real integration framework dispatch, message construction and test-only send-path checks, strict supplemental mocks, passive no-send invariant |
 | D | Comprehensive profile, native/custom capability definitions, preferences and provisional advanced readings | Actual schema verification, package/profile consistency, driverSwitched migration from an existing profile, no fake defaults, UI limitations recorded; Step D/E may connect a bounded sender using the implemented Step B correlation and persist-before-send policy; hardware qualification of duplicate/very-late response behavior remains before tester writes are enabled |
-| E | Controlled refresh/reset/calibration experiments as safely supportable, diagnostics, tester guide, candidate assembly | Review, green CI, installable private build, short checklist and known limitations |
+| E | Controlled refresh/reset/calibration experiments as safely supportable, including the default-off reporting-configuration contingency (H34), diagnostics, tester guide, candidate assembly | Review, green CI, installable private build, short checklist and known limitations |
 
 ### Step C implementation status (PR #328 squash-merged; CI green; independent review complete)
 
@@ -247,7 +247,12 @@ driver version, existing protocol and mode, pairing topology if known.
 Start passive: pair, capture native traffic, exercise the current mode,
 record contact/actions, orientation/static and battery. Then explicitly
 declare/change mode and test other settings and both modes, physical
-calibration, optional advanced observations and Routines. Request sanitized
+calibration, optional advanced observations and Routines. Include the idle
+soak (H33): leave the sensor untouched for several hours in each mode and
+check that no action or Button event appears without stimulus. If the passive
+baseline delivers no contact or action reports, use the default-off reporting
+configuration experiment (H34) already included in the build instead of
+waiting for another build round. Request sanitized
 logs or screenshots only when useful; do not ask for secrets or device IDs.
 
 Record failures as evidence, not tester error. Preserve settings and identity
