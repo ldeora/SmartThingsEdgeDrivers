@@ -145,6 +145,11 @@ end
 
 function M.driver_switched(driver, device, event, args)
   local runtime = reset_runtime(device)
+  -- A new driver switch starts a new bounded migration cycle. init never
+  -- issues a competing request, and the pending guard still suppresses
+  -- duplicate doConfigure requests within this cycle.
+  device:set_field(constants.PROFILE_UPDATE_FIELD, nil, { persist = true })
+  device:set_field(constants.PROFILE_UPDATE_ATTEMPTS_FIELD, nil, { persist = true })
   M.ensure_profile(device, true)
   publish_current_profile(device, runtime)
 end

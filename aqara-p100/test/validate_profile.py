@@ -75,6 +75,7 @@ for name in EXPECTED:
                 )
         elif item.get("displayType") == "state":
             assert isinstance(item.get("state"), dict), (name, index, "missing state layout")
+            assert "list" not in item, (name, index, "state layout must not retain list")
     for attribute, spec in definition["attributes"].items():
         schema = spec["schema"]
         assert schema["type"] == "object", (name, attribute)

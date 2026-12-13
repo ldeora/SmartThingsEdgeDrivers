@@ -577,7 +577,6 @@ test.register_coroutine_test(
 
     -- All standard and custom D1 event values pass the real SDK capability
     -- channel schema validation, including every provisional advanced field.
-    local action_capability = capabilities[constants.CAPABILITY.ACTION]
     local orientation_capability = capabilities[constants.CAPABILITY.ORIENTATION]
     local posture_capability = capabilities[constants.CAPABILITY.POSTURE]
     local advanced_capability = capabilities[constants.CAPABILITY.ADVANCED]
