@@ -328,12 +328,15 @@ the three routers involved; distinguish observed from inferred topology).
 Ask which physical actions the tester performed during the original session.
 Install the new build on the already-paired device without deleting or
 re-pairing it; a driver update runs `init`, not the pairing-time
-`doConfigure`. Start logcat using the driver ID or `--all`, then perform
-and record the physical baseline tests in the current mode. The original
-early screenshot (about two minutes after joining) shows Basic read responses
-reached the handler but no Report Attributes frame was recorded; it does not
-establish which physical tests the tester performed. Capture a fresh
-Diagnostics screenshot several hours after pairing as well.
+`doConfigure`. Start logcat using the driver ID or `--all`. Perform the initial
+G4b app inspection on the real device (detail views, preferences and absence
+of fabricated readings), confirm the actual current mode locally, then
+perform and record the physical baseline tests in that mode. Do not trigger
+controls solely to check presentation; use their supervised functional cases.
+The original early screenshot (about two minutes after joining) shows Basic
+read responses reached the handler but no Report Attributes frame was
+recorded; it does not establish which physical tests the tester performed.
+Capture a fresh Diagnostics screenshot several hours after pairing as well.
 
 Next, explicitly run the send-now FCC0/0116 liveness read and press the
 sensor button within 2–3 seconds. Record a matching response, ZCL error or
@@ -341,8 +344,10 @@ timeout; silence is inconclusive. Then explicitly send H34 for each target
 that still lacks native reports, pressing the button within 2–3 seconds of
 each command. Repeat the physical contact/action tests and require exactly
 one event per stimulus (H07). Record both Bind and Configure Reporting
-responses and whether reports begin. Explicit repeats are allowed after the
-130-second guard; no automatic retries occur.
+responses and whether reports begin. If reports begin after H34, that target's
+Bind/reporting path is functionally confirmed; still require exactly one event
+per stimulus under H07. Explicit repeats are allowed after the 130-second
+guard; no automatic retries occur.
 
 Only if neither the liveness probe nor H34 produces useful evidence, delete
 the sensor and re-pair it close to the hub with logcat running throughout
