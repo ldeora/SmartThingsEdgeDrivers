@@ -89,9 +89,9 @@ for _, capability_id in ipairs(constants.REQUIRED_PROFILE_CAPABILITIES) do
   }
 end
 
-local function make_device()
+local function make_device(device_profile)
   return test.mock_device.build_test_zigbee_device({
-    profile = profile,
+    profile = device_profile or profile,
     zigbee_endpoints = {
       [1] = {
         id = 1,
@@ -596,37 +596,37 @@ test.register_coroutine_test(
     template.lifecycle_handlers.doConfigure(nil, p100_device)
     test.wait_for_events()
 
-    -- The SDK MockDevice caches supported capabilities at construction.
-    -- The SDK MockDevice caches supported capability IDs at construction.
-    -- The platform has already applied the comprehensive profile above; update
-    -- this test device's support predicate to mirror that profile for the
-    -- remaining standard-capability schema checks.
-    p100_device.supports_capability_by_id = function(self, capability_id, component)
-      if component ~= nil and component ~= "main" then return false end
-      return comprehensive_profile.components.main.capabilities[capability_id] ~= nil
+    -- The SDK MockDevice captures supported capability IDs at construction.
+    -- Use a second device created with the comprehensive profile for full
+    -- standard/custom schema validation and real command dispatch.
+    local schema_device = make_device(comprehensive_profile)
+    schema_device.id = "p100-schema-device"
+    local function expect_schema_message(event)
+      test.socket.capability:__expect_send(
+        schema_device:generate_test_message("main", event))
     end
+    local function expect_schema_custom(capability_id, attribute, value, options)
+      local capability = assert(capabilities[capability_id], capability_id)
+      expect_schema_message(capability[attribute](value, options))
+    end
+
+    expect_schema_message(capabilities.button.supportedButtonValues({ "pushed" }, QUIET))
+    expect_schema_message(capabilities.button.numberOfButtons(1, QUIET))
+    local schema_configuration = capabilities[constants.CAPABILITY.CONFIGURATION]
+    expect_schema_message(schema_configuration.operatingMode("unknown"))
+    expect_schema_message(schema_configuration.observedMode("unknown", QUIET))
+    expect_schema_message(schema_configuration.modeEvidence("unknown", QUIET))
+    expect_schema_message(schema_configuration.modeConflict(false, QUIET))
+    test.mock_device.add_test_device(schema_device)
+    test.wait_for_events()
 
     -- All standard and custom D1 event values pass the real SDK capability
     -- channel schema validation, including every provisional advanced field.
     local orientation_capability = capabilities[constants.CAPABILITY.ORIENTATION]
     local posture_capability = capabilities[constants.CAPABILITY.POSTURE]
     local advanced_capability = capabilities[constants.CAPABILITY.ADVANCED]
-    expect_message(capabilities.battery.battery(0))
-    expect_message(capabilities.voltageMeasurement.voltage({ value = 2.822, unit = "V" }))
-    expect_message(capabilities.contactSensor.contact.closed())
-    expect_custom(constants.CAPABILITY.ACTION, "lastAction", "tripleTap",
-      { state_change = true })
-    expect_message(capabilities.button.button.pushed({ state_change = true }))
-    expect_message(orientation_capability.orientation("faceUp"))
-    expect_message(posture_capability.posture("normal"))
-    expect_message(advanced_capability.initialTiltAngle(12.5))
-    expect_message(advanced_capability.stationaryTiltAngle(1.5))
-    expect_message(advanced_capability.tiltAngleDeviation(2.5))
-    expect_message(advanced_capability.peakTiltAngle(3.5))
-    expect_message(advanced_capability.vibrationDuration(2))
-    expect_message(advanced_capability.movementDuration(3))
     for _, capability_id in ipairs(constants.REQUIRED_PROFILE_CAPABILITIES) do
-      assert(event_adapter.supports(p100_device, capability_id),
+      assert(event_adapter.supports(schema_device, capability_id),
         "SDK profile does not support " .. capability_id)
     end
     local schema_observations = {
@@ -644,8 +644,22 @@ test.register_coroutine_test(
       { kind = "vibrationDuration", value = 2, provisional = true },
       { kind = "movementDuration", value = 3, provisional = true }
     }
+    expect_schema_message(capabilities.battery.battery(0))
+    expect_schema_message(capabilities.voltageMeasurement.voltage({ value = 2.822, unit = "V" }))
+    expect_schema_message(capabilities.contactSensor.contact.closed())
+    expect_schema_custom(constants.CAPABILITY.ACTION, "lastAction", "tripleTap",
+      { state_change = true })
+    expect_schema_message(capabilities.button.button.pushed({ state_change = true }))
+    expect_schema_message(orientation_capability.orientation("faceUp"))
+    expect_schema_message(posture_capability.posture("normal"))
+    expect_schema_message(advanced_capability.initialTiltAngle(12.5))
+    expect_schema_message(advanced_capability.stationaryTiltAngle(1.5))
+    expect_schema_message(advanced_capability.tiltAngleDeviation(2.5))
+    expect_schema_message(advanced_capability.peakTiltAngle(3.5))
+    expect_schema_message(advanced_capability.vibrationDuration(2))
+    expect_schema_message(advanced_capability.movementDuration(3))
     for _, observation in ipairs(schema_observations) do
-      local emitted = event_adapter.emit_observations(p100_device, { observation })
+      local emitted = event_adapter.emit_observations(schema_device, { observation })
       assert(emitted == 1, "SDK capability event failed for " .. observation.kind)
     end
     test.wait_for_events()
@@ -653,45 +667,41 @@ test.register_coroutine_test(
     -- Exercise confirmOperatingMode through the actual SDK capability
     -- dispatcher. Same-value selections are state changes; rejected commands
     -- re-emit the current value without claiming a new confirmation.
-    expect_custom(constants.CAPABILITY.CONFIGURATION, "operatingMode", "object",
+    expect_schema_custom(constants.CAPABILITY.CONFIGURATION, "operatingMode", "object",
       { state_change = true })
-    expect_custom(constants.CAPABILITY.CONFIGURATION, "observedMode", "unknown", QUIET)
-    expect_custom(constants.CAPABILITY.CONFIGURATION, "modeEvidence", "userDeclared", QUIET)
-    expect_custom(constants.CAPABILITY.CONFIGURATION, "modeConflict", false, QUIET)
+    expect_schema_custom(constants.CAPABILITY.CONFIGURATION, "modeEvidence", "userDeclared", QUIET)
     test.socket.capability:__queue_receive({
-      p100_device.id,
+      schema_device.id,
       { capability = constants.CAPABILITY.CONFIGURATION, component = "main",
         command = "confirmOperatingMode", args = { "object" } }
     })
     test.wait_for_events()
-    saved = p100_device:get_field(constants.FIELD.PERSISTED)
-    print("CONFIRM_OPERATING_MODE_STATE", tostring(saved.engine.mode.mode),
-      tostring(saved.engine.mode.source), tostring(saved.engine.mode.conflict))
+    saved = schema_device:get_field(constants.FIELD.PERSISTED)
     assert(saved.engine.mode.mode == 5)
     assert(saved.engine.mode.source == "user-declared")
     assert(saved.engine.config.entries.deviceMode.desired == nil)
 
-    expect_custom(constants.CAPABILITY.CONFIGURATION, "operatingMode", "object",
+    expect_schema_custom(constants.CAPABILITY.CONFIGURATION, "operatingMode", "object",
       { state_change = true })
     test.socket.capability:__queue_receive({
-      p100_device.id,
+      schema_device.id,
       { capability = constants.CAPABILITY.CONFIGURATION, component = "main",
         command = "confirmOperatingMode", args = { "object" } }
     })
     test.wait_for_events()
 
-    local runtime = lifecycle.get_state(p100_device)
-    local revision = assert(engine.request(runtime.engine, "deviceMode", 3))
+    local schema_runtime = lifecycle.get_state(schema_device)
+    local revision = assert(engine.request(schema_runtime.engine, "deviceMode", 3))
     assert(revision ~= nil)
-    lifecycle.persist(p100_device, runtime)
-    expect_custom(constants.CAPABILITY.CONFIGURATION, "operatingMode", "object")
+    lifecycle.persist(schema_device, schema_runtime)
+    expect_schema_custom(constants.CAPABILITY.CONFIGURATION, "operatingMode", "object")
     test.socket.capability:__queue_receive({
-      p100_device.id,
+      schema_device.id,
       { capability = constants.CAPABILITY.CONFIGURATION, component = "main",
         command = "confirmOperatingMode", args = { "doorWindow" } }
     })
     test.wait_for_events()
-    saved = p100_device:get_field(constants.FIELD.PERSISTED)
+    saved = schema_device:get_field(constants.FIELD.PERSISTED)
     assert(saved.engine.mode.mode == 5)
     assert(saved.engine.config.entries.deviceMode.desired == 3)
 
