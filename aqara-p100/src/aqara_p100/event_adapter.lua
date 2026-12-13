@@ -292,6 +292,23 @@ function M.publish_diagnostics(device, state)
     emit_custom(device, C.DIAGNOSTICS, "lastWriteResponse", status, QUIET, true)
   end
 
+  local reporting_response = state.last_reporting_response
+  if reporting_response then
+    local status = type(reporting_response.status) == "number"
+        and math.tointeger(reporting_response.status) ~= nil
+        and string.format("0x%02X", reporting_response.status)
+        or tostring(reporting_response.status or "unknown")
+    local rendered = string.format(
+      "matched=%s; result=%s; ZCL status=%s; cluster=0x%04X; attribute=%s; sequence=%s",
+      tostring(reporting_response.matched == true),
+      tostring(reporting_response.result or "unknown"),
+      status,
+      reporting_response.cluster or 0,
+      reporting_response.attribute and string.format("0x%04X", reporting_response.attribute) or "unknown",
+      tostring(reporting_response.sequence or "unknown"))
+    emit_custom(device, C.DIAGNOSTICS, "lastReportingResponse", rendered, QUIET, true)
+  end
+
   local record = state.last_record
   if record and record.command == constants.COMMAND.REPORT_ATTRIBUTES then
     local cluster = cluster_names[record.cluster] or "Unknown cluster"
