@@ -60,7 +60,8 @@ local M = {
   },
   FIELD = {
     RUNTIME = "aqara_p100_runtime_v1",
-    PERSISTED = "aqara_p100_persisted_v1"
+    PERSISTED = "aqara_p100_persisted_v1",
+    FRESH_PAIRING_PENDING = "aqara_p100_fresh_pairing_pending_v1"
   },
   BASIC_ATTRIBUTE = {
     APPLICATION_VERSION = 0x0001,
