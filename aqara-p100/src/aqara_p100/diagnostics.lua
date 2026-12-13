@@ -104,11 +104,11 @@ function M.observe_write(state, tx, now, status)
   }
 end
 
-function M.observe_timeout(state, tx, now)
+function M.observe_timeout(state, tx, now, status)
   local last = state.last_write
   if last and last.name == tx.name and last.revision == tx.revision
       and last.attempt == tx.attempt then
-    last.status = "timeout"
+    last.status = status or "timeout"
     last.timeout_at = now
   end
 end
