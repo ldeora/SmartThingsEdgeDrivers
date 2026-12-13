@@ -311,16 +311,12 @@ assert(not (yr.engine.config.wake and yr.engine.config.wake.used))
 zigbee.build_read = original_read_builder
 local zd = device()
 local zr = lifecycle.get_state(zd)
+zigbee.build_read = function() return { mode_read = true } end
 assert(zigbee.request_mode_read(zd, zr, clock))
-assert(engine.wake(zr.engine, clock))
-local original_reserve = mode_read.reserve
-mode_read.reserve = function() return false end
-local sent, reserve_reason = zigbee.send_mode_read(zd, zr, clock)
-mode_read.reserve = original_reserve
-assert(not sent and reserve_reason == "reservation_failed")
-assert(zr.diagnostics.mode_read.status == "reservation_failed")
-assert(zr.diagnostics.mode_read.guard_until == nil)
-assert(#zd.sent == 0 and not zr.engine.config.wake.used)
+assert(#zd.sent == 1)
+local duplicate_read, duplicate_reason = zigbee.request_mode_read(zd, zr, clock)
+assert(not duplicate_read and duplicate_reason == "mode read awaiting response")
+assert(#zd.sent == 1)
 zigbee.build_read = original_read_builder
 
 -- A mode change transmitted on the same wake invalidates the pairing
