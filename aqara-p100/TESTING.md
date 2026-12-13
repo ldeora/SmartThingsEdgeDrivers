@@ -252,9 +252,9 @@ it is not needed for raw logcat. The SDK independently logs received Zigbee
 frames with full pretty-printed payload and LQI/RSSI. Use
 `smartthings edge:drivers:logcat <driver-id>` or `--all`. Raw captures
 can contain payloads and short network addresses; share them privately and
-sanitize before publication. The Diagnostics fallback counts unhandled
-cluster/command pairs but emits no event, wake or response. No Diagnostics
-entry does not prove no frame arrived.
+sanitize before publication. In that build, the Diagnostics fallback
+counts unhandled cluster/command pairs but emits no event, wake or response.
+No Diagnostics entry does not prove no frame arrived.
 
 For H09, enable Experimental acceleration state only after the passive and
 supervised configuration phases, in object mode (declared or inferred from
