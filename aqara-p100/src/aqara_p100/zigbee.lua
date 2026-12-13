@@ -12,6 +12,7 @@ local lifecycle = require "aqara_p100.lifecycle"
 local diagnostics = require "aqara_p100.diagnostics"
 local settings = require "aqara_p100.settings"
 local reporting_experiment = require "aqara_p100.reporting_experiment"
+local join_reporting = require "aqara_p100.join_reporting"
 local event_adapter = require "aqara_p100.event_adapter"
 local mode_read = require "aqara_p100.mode_read"
 local acceleration = require "aqara_p100.acceleration"
@@ -196,6 +197,8 @@ local function zdo_sequence(message)
   return header and scalar(header.seqno) or nil
 end
 
+M.zdo_sequence = zdo_sequence
+
 function M.handle_bind_response(driver, device, zb_rx)
   local envelope = type(zb_rx) == "table" and zb_rx.body or nil
   local body = type(envelope) == "table" and envelope.zdo_body or nil
@@ -203,9 +206,19 @@ function M.handle_bind_response(driver, device, zb_rx)
   if type(status) ~= "number" then return end
   local runtime = lifecycle.get_state(device)
   local now, sequence = socket.gettime(), zdo_sequence(zb_rx)
-  local matched = reporting_experiment.bind_response(
-    runtime.reporting_experiment, sequence, status, now)
-  diagnostics.observe_bind_response(runtime.diagnostics, sequence, status, now, matched)
+  local pairing_match, target, pairing_result = join_reporting.match_bind(
+    runtime.join_reporting, sequence, status, now)
+  if pairing_match then
+    diagnostics.observe_join_reporting(runtime.diagnostics, target, "bind",
+      pairing_result, now, status)
+    diagnostics.observe_bind_response(runtime.diagnostics, sequence, status, now, true)
+    log.info(string.format("Aqara P100 pairing Bind response: target=%s status=0x%02X sequence=%s",
+      target, status, tostring(sequence)))
+  else
+    local matched = reporting_experiment.bind_response(
+      runtime.reporting_experiment, sequence, status, now)
+    diagnostics.observe_bind_response(runtime.diagnostics, sequence, status, now, matched)
+  end
   event_adapter.publish_configuration(device, runtime.engine,
     runtime.preference_issues, runtime.reporting_experiment)
   event_adapter.publish_diagnostics(device, runtime.diagnostics)
