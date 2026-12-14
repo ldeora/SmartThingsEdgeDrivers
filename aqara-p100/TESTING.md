@@ -2,7 +2,7 @@
 
 ## WP1a baseline and current test suites
 
-Current specification: v0.1.29 (Steps A–E merged; #337 closed O12/G3; G4a/G5 passed for candidate `20c0ab2`; pre-handover fixes are in stacked PRs #343/#344. PR #344 implements one-shot fresh-pairing Bind + change-only reporting, send-now H34/mode read and metadata-only unhandled-frame diagnostics, with pure-Lua and SDK regression coverage. P100 hardware behavior remains unqualified; H34 remains default-off, H23 live calibration blocked, and H35 supervised). Original v0.1.2
+Current specification: v0.1.30 (Steps A–E merged; #337 closed O12/G3; G4a/G5 passed for candidate `20c0ab2`; pre-handover fixes are in stacked PRs #343/#344. PR #344 implements persisted `doConfigure` commissioning cycles, distinct Bind sequences, send-now H34/mode read and first-occurrence unhandled-frame Diagnostics publication. CI must be green on the final PR head; P100 hardware behavior remains unqualified. H34 remains default-off, H23 live calibration blocked, and H35 supervised). Original v0.1.2
 baseline merged in PR #324 (commit `e40d9664c7d13b6f298cd31373111bb563e789f1`);
 WP1a foundation merged in #325. The source tree contains the comprehensive
 driver/profile implementation. All six account-level custom capabilities and
@@ -130,20 +130,20 @@ Coverage includes:
   cluster_base helpers, endpoint 1, manufacturer code 0x115F, ZCL command IDs,
   wire types/values, message field/length/pretty-print checks and the official
   test-only device:send path. Later steps connect only explicitly requested
-  setting/diagnostic operations and the approved fresh-pairing reporting setup.
-- Implemented lifecycle contract: `added` sets a transient fresh-add marker;
-  `init` preserves it for the onboarding sequence and `driverSwitched` clears
-  it. The next `doConfigure` consumes it once. A later `doConfigure` without
-  the marker, existing-device `init`, hub restart, driver update,
-  `driverSwitched` and ordinary incoming reports produce no pairing-setup
-  sends. The marked fresh-pairing call makes four persisted-at-most-once
-  operations: Bind and change-only Configure Reporting for endpoint-1 On/Off
-  and Door Lock. Repeated `doConfigure` and restart cannot replay an attempted
-  operation. The SDK test verifies the fresh-add gate, persist-before-send,
-  interrupted-reservation handling, response correlation and the 130-second
-  H34 guard. No setting writes are automatic. The real framework-delivered
-  `driverSwitched` event preserves device identity and uses the metadata/profile
-  path without radio traffic.
+  setting/diagnostic operations and the approved provisioning-cycle reporting setup.
+- Implemented lifecycle contract: every delivered `doConfigure` checks the
+  persisted commissioning record and attempts only the four operations not
+  yet reserved. No fresh-add marker is used; rejoin can continue setup without
+  another `added` event. Each operation is persisted before send and attempted
+  at most once per cycle. Restart marks an in-flight reservation uncertain;
+  only unattempted operations may continue on a later `doConfigure`. Once all
+  four operations have been attempted and the 130-second response window has
+  settled, a later `doConfigure` may begin a new cycle. The SDK test verifies
+  rejoin without `added`, passive `driverSwitched`, persist-before-send,
+  distinct Bind sequences and matched responses, interrupted-reservation
+  handling, and the H34 guard. No setting writes are automatic. The real
+  framework-delivered `driverSwitched` event preserves device identity and
+  uses the metadata/profile path without radio traffic.
 - Basic application/stack/hardware version, manufacturer/model, date code
   and software build ID capture.
 
@@ -154,8 +154,11 @@ Aqara and LUMI manufacturer aliases for lumi.vibration.agl002; the LUMI alias
 is not evidence that such a unit exists. PR #344 adds the
 SDK unhandled-message fallback for otherwise-unhandled cluster/command pairs;
 it persists metadata-only counts and emits no capability event, wake or response.
-The count appears in the next ordinary Diagnostics publication; raw SDK logcat
-is the evidence for the received frame itself. PR #330 adds the comprehensive profile and
+On the first occurrence of each distinct cluster/command pair, the driver
+publishes Diagnostics immediately so the pair and count appear in **Last
+report**. Repeated frames update the persisted counter without repeated UI
+publication for that pair. Raw SDK logcat remains the evidence for the received
+frame itself. PR #330 adds the comprehensive profile and
 read-only event projection. Step D2 adds nine explicit preference controls,
 the Configuration status/retry command and the complete bounded sender for
 the private alpha. Writes are controlled by non-writing preference sentinels
@@ -233,17 +236,24 @@ report, so they may initially be blank. After a hub restart, a mode known
 only by live inference resets to `unknown` until the next qualifying report;
 this is expected and may appear in History.
 
-### Fresh-pairing reporting setup (AD-05)
+### Provisioning-cycle reporting setup (AD-05)
 
-A fresh pairing with the PR #344 build sends one Bind and one change-only
-Configure Reporting request for each endpoint-1 target: On/Off `0006/0000`
-(Contact) and Door Lock `0101/0055` (Action), minimum 0 / maximum 0.
-These are reporting configuration requests, not sensor-setting writes.
-Each operation is persisted before send and attempted at most once per
-pairing. Startup, restart, driver update and `driverSwitched` do not repeat
-them. Record both Bind and Configure Reporting responses separately; silence
-is inconclusive. The H34 guard starts at the last pairing-time send and
-prevents an early response from being mistaken for an explicit H34 response.
+Every delivered `doConfigure` checks the persisted commissioning record and
+attempts only operations not yet reserved. A fresh pairing therefore sends
+four operations: Bind and change-only Configure Reporting for endpoint-1
+On/Off `0006/0000` (Contact) and Door Lock `0101/0055` (Action), minimum 0 /
+maximum 0. The two Bind requests use distinct explicit ZDO sequences. These
+are reporting configuration requests, not sensor-setting writes.
+
+Repeated `doConfigure` during the active cycle does not replay a reserved
+operation. Startup, restart, driver update and `driverSwitched` alone do not
+send. After all four operations have been attempted and the 130-second
+response window has settled, a later `doConfigure` may start a new cycle,
+which supports a factory-reset sensor retaining its SmartThings device card.
+Record Bind and Configure Reporting responses separately; Bind is shown as
+matched only when the returned ZDO sequence matches. Silence or an unmatched
+response is inconclusive. The H34 guard starts at commissioning and prevents
+a delayed response from being mistaken for an explicit H34 response.
 
 Before attributing a missing report to the driver, isolate the Zigbee route.
 Simply moving a sleeping end device closer usually does not change its parent
