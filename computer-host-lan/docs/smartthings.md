@@ -1,7 +1,7 @@
 # SmartThings setup and device reference
 
 Computer Host LAN uses a SmartThings Edge driver and one agent per computer.
-Choose the stable or beta driver channel below, then install the matching
+Choose the stable driver channel below, then install the matching
 [Windows](install-windows.md) or [Linux](install-linux.md) agent.
 The hub and host communicate directly on a trusted LAN; SmartThings still
 uses its own platform services. See [security and privacy](../SECURITY.md).
@@ -9,7 +9,7 @@ uses its own platform services. See [security and privacy](../SECURITY.md).
 ## Add a computer
 
 1. Choose the [stable invitation](https://bestow-regional.api.smartthings.com/invite/1J2Qy7ZkxL20)
-   for stable v1.0.0, or the [beta tester invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23) for v1.1.0-rc.1 when the matching release and driver are available (see below),
+   for v1.1.0 when the matching release and driver are available (see below),
    then sign in with your Samsung account, enroll the hub and install **Computer
    Host LAN** under Available Drivers. This is separate from agent installation.
    Do not use the older protocol-v1 Linux Host LAN driver.
@@ -27,20 +27,17 @@ metrics. Upgrade agents individually and retain existing devices.
 
 ### Driver channels and qualification builds
 
-The [stable invitation](https://bestow-regional.api.smartthings.com/invite/1J2Qy7ZkxL20) installs the public stable driver 0.4.9 for v1.0.0. The separate [Computer Host LAN - Beta Testers invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23) is the channel for the RC driver 0.5.0-rc.1. Check that the matching RC release and driver are both available before proceeding.
+The [stable invitation](https://bestow-regional.api.smartthings.com/invite/1J2Qy7ZkxL20) is the public channel for stable v1.1.0. GitHub publication and channel assignment are separate; verify driver 0.5.0 and the matching published release before proceeding.
 
-For RC1 testing, install the matching driver from Beta Testers first,
-verify its version and existing-device operation, and only then upgrade the
-agent. Keep existing devices and their settings. The RC1 installers supply
-the matching beta invitation. For older packages, always follow the invitation
-in the version-matched release guide.
-If you accidentally return the hub to stable 0.4.9, reinstall Computer Host LAN
-from the beta channel and verify monitoring. Do not delete devices or downgrade
-the agent. Do not use the private development channel.
+Install the matching driver first, verify its version and existing-device
+operation, and only then upgrade the agent. Keep existing devices and their
+settings. The v1.1.0 installers supply the stable invitation. For older
+packages, follow the version-matched release guide. If the hub still has an
+older driver, install the matching driver and verify monitoring. Do not delete
+devices or downgrade the agent. Do not use the private development channel.
 
-Raspberry Pi OS Lite remains a maintainer-coordinated pilot. Existing Pi
-participants should retain their installation until the final v1.1.0
-release is provided directly; see the [pilot guide](raspberry-pi-pilot.md).
+Raspberry Pi OS Lite remains a maintainer-coordinated pilot. Contact the
+maintainer for the matching ARM64 installer and upgrade instructions.
 
 ## What is measured?
 
@@ -93,7 +90,7 @@ A new Linux device can receive the appropriate profile during discovery.
 An existing Linux device can move to the no-wake profile without re-pairing
 when its verified hardware information establishes the restriction. This
 restriction persists across missing or older metadata and is not automatically
-reversed. These v1.1 behaviors are not active in the public stable 0.4.9 driver.
+reversed. These v1.1 behaviors require the v1.1 driver; older 0.4.9 does not implement them.
 Existing Raspberry Pi pilot participants must not attempt a self-service
 upgrade.
 

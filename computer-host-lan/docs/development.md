@@ -8,19 +8,9 @@ put open design work in issues, not historical narratives in user guides.
 
 ## Current v1.1 qualification status
 
-The last verified public prerelease is v1.1.0-beta.5 (2026-12-09);
-the separately verified advertising package was assigned to Beta Testers.
-Stable v1.0.0 and Edge 0.4.9 remain the ordinary-use baseline. See the
-[beta.5 acceptance and distribution record](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/297fa943860c156ccec8f271c104fcb8659473de/computer-host-lan/docs/design/v1.1-beta5-advertising-acceptance.md).
+The last verified public prerelease is v1.1.0-rc.1 (2026-12-11), source `519bf65ed930e2d093ab012692afeb765be1a8b2`. The [approval record](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/322) covers the exact 13 assets; [#323](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/323) records advertising qualification and distribution. The maintainer closed the soak on 2026-12-14. Stable v1.0.0 and Edge 0.4.9 remain the ordinary-use baseline until stable publication and assignment.
 
-The source now prepares the unpublished v1.1.0-rc.1 candidate with
-protocol v2, an exact driver migration pin, beta installer routing and
-the canonical empty RC update inventory. No RC publication or assignment
-is implied. RC advertising requires complete separately approved publication
-evidence and private package qualification before Beta Testers assignment.
-The public stable channel remains unchanged. See the
-[RC1 completion plan](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/v1.1/development/computer-host-lan/docs/design/v1.1-rc1-completion-plan.md)
-for exact-source freeze, field dispositions and release sequencing.
+This tree prepares the unpublished stable v1.1.0 promotion from the exact RC1 tag, with protocol v2, migration pin 0.5.0, stable installer routing and the canonical empty stable inventory. The isolated release branch avoids unrelated Aqara P100 changes in main. Require independent technical review, the unchanged #279 fail-closed gate, eight exact-source workflow successes, complete retained artifact verification, separate approval/evidence and private acceptance. The stable tag must identify that exact qualified commit. No stable publication or channel assignment is implied.
 
 Hydra beta.5 private acceptance and the existing no-wake stand-in passed;
 the physical Pi beta.4 upgrade, no-wake migration and later Restart/Shutdown
@@ -32,9 +22,11 @@ telemetry and optional power. Same-device upgrade continuity is not
 applicable to the first-time tester; Windows Modern Standby enforcement
 remains deferred. The live unauthorized mDNS-name attempt on hydra did
 not reach HTTP 421; automated rejection tests are separate.
-PR #319's 36/36 release jobs passed on beta.5 source, including six published
-beta.4/beta.5 native upgrade/replacement lanes; all must pass again on
-the exact RC source. The immutable beta.1 pilot remains unchanged.
+RC1 release run 48804080471 passed all 36 jobs, including the six published
+beta.4/beta.5 native upgrade lanes. The stable candidate must pass the same
+qualification. A dedicated RC1-to-stable lane is absent; obtain reviewer
+disposition and perform the hydra RC1-to-stable upgrade. The immutable beta.1
+pilot remains unchanged.
 
 ## Build and test
 
@@ -311,15 +303,19 @@ separate. No public assignment or account mutation without explicit approval.
    during preparation of a new candidate. Main's stage describes the
    release version, not the identity of every later CI build. Do not set
    it to published until the exact release is independently verified.
-7. For stable releases, only after publication and channel approval, assign
-   the previously qualified exact Edge package to the public stable channel.
-   For RC1, stage the separately verified complete advertising inventory
-   after publication, qualify the inventory-only package privately, notify
-   the Pi tester in advance and obtain separate approval for Beta Testers.
-   Verify all channel assignments; leave stable unchanged. Do not repackage
-   the tested driver after acceptance. Announce both distributions only
-   when confirmed. Record the actual platform package version separately
-   in the qualification issue; never infer public assignment from GitHub.
+7. After verified stable publication, stage the complete advertising inventory
+   using the approved public assets. Build and retain both an empty reference
+   ZIP and an advertising ZIP, compare actual file members (only the inventory
+   may differ), retain hashes and receipt, then upload only the exact retained
+   advertising ZIP. Qualify it on Development, including the older v1.0.0
+   monitoring-only agent compatibility check (or accepted equivalent field
+   evidence). Notify the Pi tester and obtain separate approval before assigning
+   the same package to Stable and Beta Testers. Verify all three assignments
+   and installed version. Do not repackage after acceptance. Announce only when
+   the GitHub release and public distribution agree. Record platform package
+   version separately; never infer public assignment from GitHub. Preserve the
+   exact tagged source through a post-publication merge commit into main, with
+   the reviewed pinned published-baseline handling and release records.
 
 Ordinary candidate assets include documentation/source ZIP, Windows x64
 ZIP and Setup.exe, and a Linux installer with checksum/build-info/notices
@@ -332,7 +328,7 @@ The isolated Raspberry Pi qualification branch combined the rc.5 safety
 baseline and reviewed ARM64 prototype. Its immutable beta.1 pilot was
 published on 2026-12-03, without a beta Edge assignment. The historical
 rc.5-labelled qualification builds remain internal evidence and must not
-be distributed. Ordinary PC users use stable v1.0.0. Beta.3 enabled the distinct Linux migration gate with beta.2 host
+be distributed. At the time of this historical qualification, ordinary PC users used stable v1.0.0. Beta.3 enabled the distinct Linux migration gate with beta.2 host
 versions. The v1.1.0-beta.4 private qualification candidate advances
 all component versions, includes #193/#41 and retains the exact-version
 Linux migration gate and prior journal history. Keep both architecture targets, published upgrade

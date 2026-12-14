@@ -2,39 +2,34 @@
 
 Use the instructions matching the version of the package you downloaded.
 
-For opt-in Windows v1.1.0-rc.1 testing, use the matching prerelease only when published on the
-[GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases) and verify that the matching RC driver 0.5.0-rc.1 is available before installation. Keep local recovery access.
-For ordinary Windows installations, use
-[stable v1.0.0 and its matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md).
+These instructions are for stable v1.1.0. Use the matching published installer from the [GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases) and verify driver 0.5.0 is available before installing or upgrading. Keep local recovery access.
 
 ## 1. Prepare and download
 
 Use Windows 11 x64 and a SmartThings hub on the same trusted private LAN.
-For RC1 testing, download the exact
-`computer-host-lan-v1.1.0-rc.1-windows-x64-unsigned-setup.exe` and
-`SHA256SUMS.txt` from the matching prerelease on the
+Download the exact
+`computer-host-lan-v1.1.0-windows-x64-unsigned-setup.exe` and
+`SHA256SUMS.txt` from the matching stable release on the
 [GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases).
 Do not substitute ordinary CI artifacts or an older installer. In PowerShell
 in the download directory:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath '.\computer-host-lan-v1.1.0-rc.1-windows-x64-unsigned-setup.exe'
+Get-FileHash -Algorithm SHA256 -LiteralPath '.\computer-host-lan-v1.1.0-windows-x64-unsigned-setup.exe'
 ```
 
 Compare the full hash with the corresponding manifest entry. Stop on mismatch. Windows packages are unsigned; unknown publisher, SmartScreen and Smart App Control may warn or block. A matching checksum is not publisher authentication or a code signature. Do not disable protections to run an untrusted file.
 
 ## 2. Run Setup
 
-For RC1 testing, install the driver from the separate
-[beta tester invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23) first,
-verify the exact driver version and existing device operation (if upgrading),
-and only then upgrade the agent. For a fresh installation, install the RC
-driver before the agent. Setup, installed connection HTML and fallback
-instructions provide the matching beta invitation. For older packages, use
-the invitation in the matching release guide.
-If you accidentally return the hub to stable 0.4.9, reinstall Computer Host LAN
-from the beta channel, verify the installed RC driver 0.5.0-rc.1 and check existing
-device monitoring. Do not delete devices or downgrade the agent.
+Install Computer Host LAN from the [stable invitation](https://bestow-regional.api.smartthings.com/invite/1J2Qy7ZkxL20) first,
+verify installed driver 0.5.0 and existing device operation (if upgrading),
+and only then upgrade the agent. For a fresh installation, install the
+matching driver before the agent. Setup, installed connection HTML and fallback
+instructions provide the stable invitation. For older packages, use their
+version-matched guides. If the hub still has an older driver, install the
+matching driver and verify existing monitoring before upgrading. Do not delete
+devices or downgrade the agent.
 Run the verified Setup as administrator.
 
 The screenshots below show the actual Windows Setup from v1.1.0-beta.5,
@@ -132,9 +127,8 @@ See [Windows uptime and Fast Startup](troubleshooting.md#uptime-looks-too-long-w
 ## PowerShell fallback
 
 Prefer graphical Setup on Windows x64. If Setup cannot be used, obtain the
-exact matching Windows ZIP from the RC1 prerelease. Complete RC driver
-installation in Beta Testers first and use the matching invitation in the RC1 fallback
-ZIP instructions. For older packages use the matching release guide.
+exact matching Windows ZIP from the stable v1.1.0 release. Complete matching driver
+installation first and use the stable invitation in the fallback ZIP instructions. For older packages use the matching release guide.
 Verify the ZIP checksum,
 extract it and open Windows PowerShell as Administrator in its directory:
 

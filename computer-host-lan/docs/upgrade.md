@@ -33,7 +33,7 @@ See [adding a computer](smartthings.md#add-a-computer). Keep each host's private
 
 Linux: run the verified, version-matched standalone installer as your normal
 user and choose **1 — Upgrade** (highlight, then Enter in the full-screen
-menu). Current v1.0.0 installations upgrade in place; do not uninstall or
+menu). Existing v1.0.0, v1.1 betas and RC1 installations upgrade in place to v1.1.0; do not uninstall or
 delete retained state first. Keep power and WOL unless intentionally
 changing them. Python 3.10+ is selected automatically; no elevated
 interpreter override. The special retained-state migration for an rc.2
@@ -170,22 +170,22 @@ Follow the [Linux configuration instructions](install-linux.md#enable-power-or-w
 
 <a id="v110-beta5-and-the-raspberry-pi-pilot"></a>
 
-## v1.1.0-rc.1 and the Raspberry Pi pilot
+<a id="v110-rc1-and-the-raspberry-pi-pilot"></a>
 
-Stable v1.0.0 and public Edge driver 0.4.9 remain the ordinary-use baseline.
-For RC1, use the matching prerelease only when published on the [GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases)
-and the [beta driver-first instructions](smartthings.md#driver-channels-and-qualification-builds).
-Verify driver 0.5.0-rc.1 and existing-device operation before upgrading the agent.
+## v1.1.0 and the Raspberry Pi pilot
 
-Raspberry Pi OS Lite ARM64 remains a maintainer-coordinated pilot. The
-existing pilot tester should keep beta.4 until the final v1.1.0 release is
-provided directly with matching installation instructions. Do not use the
-private development channel, independently downgrade, re-pair or attempt to
-reverse a profile migration.
+For v1.1.0, use the matching published stable release from the [GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases) and the [driver-first instructions](smartthings.md#driver-channels-and-qualification-builds).
+Verify driver 0.5.0 and existing-device operation before upgrading the agent.
+
+Raspberry Pi OS Lite ARM64 remains a maintainer-coordinated pilot. Existing
+pilot participants receive the final v1.1.0 ARM64 installer and version-matched
+instructions directly. Do not use the private development channel,
+independently downgrade, re-pair or attempt to reverse a profile migration.
 
 ## If an upgrade needs attention
 
-If a prerelease tester encounters an unexpected result, stop and contact the
+If an upgrade produces an unexpected result, stop and contact the maintainer
+via the Community discussion or GitHub issues; known testers can contact the
 maintainer directly. Do not independently downgrade the host agent, uninstall
 or re-pair the SmartThings device, reset migration state or attempt to reverse
 a profile migration. Preserve the existing installation; any necessary
