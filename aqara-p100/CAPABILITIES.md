@@ -261,10 +261,12 @@ off. It only adds bounded protocol metadata to logcat, including attribute
 IDs, types/statuses and TLV tag/type pairs; it neither changes a hardware
 setting nor exposes payload values. It cannot authorize any send. The SDK
 fallback also counts otherwise-unhandled cluster/command pairs (for example
-Time, OTA or cluster-specific traffic) in persisted metadata without emitting
-a capability event, opening a wake opportunity or sending a response. The
-count is included in the next ordinary Diagnostics publication; raw SDK
-logcat remains the evidence for the received frame itself.
+Time, OTA or cluster-specific traffic) in persisted metadata. On the first
+occurrence of each distinct pair, it publishes Diagnostics so the pair and
+count appear in **Last report**; repeated frames update the persisted counter
+without repeated UI publication. It emits no sensor capability event, opens
+no wake opportunity and sends no response. Raw SDK logcat remains the evidence
+for the received frame itself.
 
 Account-level registration and readback (G4a) precede packaging; real-device
 app presentation (G4b) and AD-05 hardware behavior are verified by the tester
