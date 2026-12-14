@@ -1,6 +1,6 @@
 -- Explicit global handlers and capability projections for the Aqara P100.
--- Fresh-pairing doConfigure sends four persisted Bind/reporting operations;
--- init, restart, driver update and driverSwitched remain radio-passive.
+-- Each doConfigure attempts only unattempted persisted Bind/reporting
+-- operations; init, restart, driver update and driverSwitched alone are passive.
 local capabilities = require "st.capabilities"
 local cosock = require "cosock"
 local log = require "log"
@@ -195,7 +195,7 @@ local function configure_pairing_reporting(driver, device)
     if not persisted then
       persist_join_state(device, runtime, before_join, before_h34,
         before_diagnostics, previous_persisted)
-      log.warn("Aqara P100 pairing reporting setup not started; marker persistence failed: "
+      log.warn("Aqara P100 commissioning cycle not started; persistence failed: "
         .. tostring(persist_error))
       return
     end
@@ -210,8 +210,10 @@ local function configure_pairing_reporting(driver, device)
     local need_bind = not join_reporting.attempted(runtime.join_reporting, target, "bind")
     local need_configure = not join_reporting.attempted(runtime.join_reporting, target, "configure")
     if need_bind or need_configure then
+      local bind_sequence = need_bind
+        and join_reporting.bind_sequence(runtime.join_reporting, target) or nil
       local built, messages, build_error = pcall(
-        zigbee.build_reporting_experiment, device, hub_eui, target)
+        zigbee.build_reporting_experiment, device, hub_eui, target, bind_sequence)
       if not built or not messages then
         log.warn("Aqara P100 pairing reporting frames not built for " .. target
           .. ": " .. tostring(built and build_error or messages))
@@ -284,8 +286,9 @@ return {
       startActionReportingExperiment = start_action_reporting_experiment
     }
   },
-  -- No generic Zigbee defaults. The single fresh-pairing setup above binds
-  -- endpoint-1 On/Off and Door Lock and requests change-only reporting once;
-  -- startup, restart, update and driverSwitched never repeat it.
+  -- No generic Zigbee defaults. Each doConfigure attempts only operations
+  -- not yet reserved in the persisted commissioning cycle. A new cycle is
+  -- allowed only after all four attempts and the 130-second response window
+  -- have settled; startup/restart/update/driverSwitched alone never send.
   health_check = false
 }
