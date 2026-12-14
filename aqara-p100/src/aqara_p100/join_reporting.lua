@@ -1,5 +1,6 @@
--- One-shot fresh-pairing Bind + Configure Reporting state.
--- Attempts are persisted before each send and are never replayed after restart.
+-- Persisted commissioning-cycle Bind + Configure Reporting state.
+-- Each operation is attempted once per cycle; a new cycle requires a later
+-- doConfigure after all four response windows have settled.
 -- Responses are correlated separately from the explicit H34 experiment.
 local configuration = require "aqara_p100.configuration"
 
@@ -46,9 +47,49 @@ function M.target(name)
   return TARGETS[name] and copy(TARGETS[name]) or nil
 end
 
+local function cycle_settled(state, now)
+  if not valid_time(now) or not valid_time(state.started_at) then return false end
+  local latest_attempt = state.started_at
+  for _, target in ipairs(ORDER) do
+    local target_state = type(state.targets) == "table" and state.targets[target] or nil
+    for _, operation in ipairs(OPERATIONS) do
+      local record = type(target_state) == "table" and target_state[operation] or nil
+      if type(record) ~= "table" or record.status == "reserved"
+          or not valid_time(record.attempted_at) then
+        return false
+      end
+      if record.attempted_at > latest_attempt then
+        latest_attempt = record.attempted_at
+      end
+    end
+  end
+  return now >= latest_attempt + M.RESPONSE_WINDOW
+end
+
+function M.settled(state, now)
+  return cycle_settled(state, now)
+end
+
+-- Keep the two Bind requests distinguishable even though the SDK builder
+-- defaults every ZDO sequence to zero. The cycle number survives restart.
+function M.bind_sequence(state, target)
+  local offset = target == "contact" and 0 or target == "action" and 1 or nil
+  if offset == nil or not valid_time(state.started_at) then return nil end
+  local cycle = math.tointeger(state.cycle) or 1
+  if cycle < 1 then cycle = 1 end
+  local seed = (math.floor(state.started_at * 1000) + cycle * 2) % 254 + 1
+  return seed + offset
+end
+
 function M.begin(state, now)
   if not valid_time(now) then return nil, "invalid pairing time" end
-  if state.started_at ~= nil then return false, "already started" end
+  local previous_cycle = math.tointeger(state.cycle) or 0
+  if previous_cycle < 0 then previous_cycle = 0 end
+  if state.started_at ~= nil then
+    if not cycle_settled(state, now) then return false, "already started" end
+    state.targets = {}
+  end
+  state.cycle = previous_cycle + 1
   state.started_at = now
   state.status = "attempting"
   return true
