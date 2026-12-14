@@ -26,7 +26,9 @@ Den neuen Treiber im Kanal **ARoedl SmartThings Edge Drivers** installieren. Die
 1. Logcat starten, bevor der Sensor gelöscht und neu gekoppelt wird.
 2. Den Sensor in SmartThings löschen.
 3. Direkt neben dem Hub neu koppeln.
-4. Der Treiber versucht beim frischen Pairing einmalig:
+4. Im aktiven Provisionierungszyklus versucht der Treiber jede der vier
+   Operationen höchstens einmal (ein neuer Zyklus ist erst nach Abschluss
+   aller vier Versuche und Ablauf des 130-Sekunden-Antwortfensters möglich):
    - **Contact:** Bind des On/Off-Clusters `0006` an den Hub und Configure Reporting für `0006/0000`.
    - **Action:** Bind des Door-Lock-Clusters `0101` an den Hub und Configure Reporting für `0101/0055`.
    - Beide Reporting-Konfigurationen verwenden Minimum 0 und Maximum 0 (Änderungsmeldungen, keine periodischen Meldungen).
