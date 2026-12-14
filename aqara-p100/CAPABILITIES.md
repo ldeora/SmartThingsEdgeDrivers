@@ -216,7 +216,7 @@ Repeated `doConfigure`, startup, restart, driver update and
 Once all four operations have been attempted and the 130-second response
 window has expired, a later `doConfigure` may start a new cycle. This supports
 a factory-reset sensor that rejoins while retaining its SmartThings device
-card. A driver update or lifecycle callback alone does not start a new cycle.
+card. A driver update, `init`, restart or `driverSwitched` alone does not start a new cycle; only a later `doConfigure` after settlement does.
 
 The H34 late-response guard starts with commissioning and is refreshed by its
 last send. This prevents a delayed commissioning response from being mistaken
