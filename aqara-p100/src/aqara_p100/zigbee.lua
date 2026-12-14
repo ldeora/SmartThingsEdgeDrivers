@@ -2,6 +2,7 @@
 -- Incoming global messages are normalized from the actual SDK ZCL objects.
 local cluster_base = require "st.zigbee.cluster_base"
 local device_management = require "st.zigbee.device_management"
+local zdo_messages = require "st.zigbee.zdo"
 local data_types = require "st.zigbee.data_types"
 local cosock = require "cosock"
 local log = require "log"
@@ -174,7 +175,7 @@ function M.normalize_reporting_response(zb_rx)
   }
 end
 
-function M.build_reporting_experiment(device, hub_eui, target_name)
+function M.build_reporting_experiment(device, hub_eui, target_name, bind_sequence)
   local target = reporting_experiment.target(target_name)
   if not target then return nil, "unsupported H34 target" end
   if type(hub_eui) ~= "string" or #hub_eui == 0 then
@@ -182,6 +183,13 @@ function M.build_reporting_experiment(device, hub_eui, target_name)
   end
   local bind = device_management.build_bind_request(
     device, target.cluster, hub_eui, constants.ENDPOINT)
+  if bind_sequence ~= nil then
+    if type(bind_sequence) ~= "number" or math.tointeger(bind_sequence) == nil
+        or bind_sequence < 0 or bind_sequence > 0xFF then
+      return nil, "invalid ZDO Bind sequence"
+    end
+    bind.body.zdo_header = zdo_messages.ZdoHeader(bind_sequence)
+  end
   local configure = cluster_base.configure_reporting(
     device, data_types.ClusterId(target.cluster), target.attribute, target.data_type,
     0, 0, target.reportable_change)
@@ -465,7 +473,7 @@ function M.handle_global(driver, device, zb_rx, expected_command)
         -- Duplicate/malformed pairing responses are not eligible to settle H34.
         status = pairing_result
         matched = false
-        log.warn("Aqara P100 pairing Configure Reporting response left unmatched: "
+        log.warn("Aqara P100 Configure Reporting response left unmatched: "
           .. tostring(pairing_result))
       else
         local _, h34_status = reporting_experiment.response(
@@ -565,9 +573,18 @@ function M.handle_unhandled(driver, device, zb_rx)
       "Aqara P100 unhandled Zigbee traffic: cluster=0x%04X command=0x%02X direction=%s count=%d",
       meta.cluster, meta.command, tostring(meta.direction), count))
   end
-  -- Persist metadata only. The fallback deliberately emits no capability
-  -- event; the next ordinary Diagnostics publication will include the count.
+  -- Persist metadata only. Publish Diagnostics on the first occurrence of
+  -- each distinct pair so Last report becomes visible; repeated frames do not
+  -- cause repeated UI updates. No sensor event, wake opportunity or response.
   lifecycle.persist(device, runtime)
+  if count == 1 then
+    local published, publish_error = pcall(
+      event_adapter.publish_diagnostics, device, runtime.diagnostics)
+    if not published then
+      log.warn("Aqara P100 unhandled Diagnostics publication failed: "
+        .. tostring(publish_error))
+    end
+  end
 end
 
 local sdk_types = {
