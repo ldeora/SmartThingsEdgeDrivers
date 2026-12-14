@@ -82,4 +82,34 @@ local restored = join.new(join.snapshot(state))
 assert(restored.targets.contact.bind.response_status == 0)
 assert(restored.targets.action.configure.response_status == 0x86)
 
-print("Aqara P100 one-shot pairing reporting tests passed")
+-- A completed cycle can be renewed only after all four attempts and their
+-- bounded response windows have settled. The two target Bind sequences differ.
+local cycle_state = join.new()
+assert(join.begin(cycle_state, 100))
+local cycle_sequences = {
+  contact = join.bind_sequence(cycle_state, "contact"),
+  action = join.bind_sequence(cycle_state, "action")
+}
+assert(cycle_sequences.contact ~= cycle_sequences.action)
+for _, target in ipairs({ "contact", "action" }) do
+  local base = target == "contact" and 100 or 102
+  for _, operation in ipairs({ "bind", "configure" }) do
+    local attempted_at = base + (operation == "configure" and 1 or 0)
+    assert(join.reserve(cycle_state, target, operation, attempted_at,
+      operation == "bind" and cycle_sequences[target] or nil))
+    assert(join.mark(cycle_state, target, operation, "sent", attempted_at))
+  end
+end
+local settled_at = 103 + join.RESPONSE_WINDOW
+assert(not join.settled(cycle_state, settled_at - 1))
+assert(not join.begin(cycle_state, settled_at - 1))
+local previous_cycle = cycle_state.cycle
+assert(join.settled(cycle_state, settled_at))
+assert(join.begin(cycle_state, settled_at))
+assert(cycle_state.cycle == previous_cycle + 1)
+assert(next(cycle_state.targets) == nil)
+assert(join.bind_sequence(cycle_state, "contact")
+  ~= join.bind_sequence(cycle_state, "action"))
+assert(not join.settled(cycle_state, settled_at))
+
+print("Aqara P100 commissioning-cycle reporting tests passed")
