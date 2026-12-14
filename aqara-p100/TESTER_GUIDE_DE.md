@@ -21,7 +21,7 @@ Wenn weiterhin keine Ereignisse eintreffen, ist der bisherige Funkweg als Hauptu
 
 ## 2. Neuer Treiber — Pairing-Konfiguration prüfen
 
-Den neuen Treiber im Kanal **ARoedl SmartThings Edge Drivers** installieren. Ein Treiberupdate auf einem bereits gekoppelten Gerät setzt keinen Fresh-Pairing-Marker; auch ein späterer `doConfigure`-Aufruf löst deshalb keine erneute Pairing-Konfiguration aus. Um die neue Funktion zu testen, muss der Sensor nach Installation des neuen Treibers nochmals gelöscht und neu gekoppelt werden.
+Den neuen Treiber im Kanal **ARoedl SmartThings Edge Drivers** installieren. Die Konfiguration wird durch `doConfigure` ausgelöst, nicht durch einen Fresh-Pairing-Marker. SmartThings liefert diesen Aufruf während der Provisionierung bzw. bei einem Rejoin, solange das Gerät noch nicht als provisioniert markiert ist. Ein normales Treiberupdate, `init`, ein Hub-Neustart oder `driverSwitched` allein sendet nichts; nur ein zusätzlich zugestellter `doConfigure`-Aufruf kann eine Konfiguration fortsetzen. Für einen reproduzierbaren Test den Sensor nach Installation des neuen Treibers nochmals löschen und direkt neben dem Hub neu koppeln. Bei einem Rejoin mit erhaltener SmartThings-Gerätekarte kann ein späterer `doConfigure`-Aufruf eine unvollständige Konfiguration fortsetzen; nach Abschluss aller vier Versuche und Ablauf des 130-Sekunden-Antwortfensters kann ein weiterer Aufruf einen neuen Zyklus starten.
 
 1. Logcat starten, bevor der Sensor gelöscht und neu gekoppelt wird.
 2. Den Sensor in SmartThings löschen.
@@ -32,9 +32,9 @@ Den neuen Treiber im Kanal **ARoedl SmartThings Edge Drivers** installieren. Ein
    - Beide Reporting-Konfigurationen verwenden Minimum 0 und Maximum 0 (Änderungsmeldungen, keine periodischen Meldungen).
 5. Anschließend unter **Configuration → Confirm existing operating mode (local only)** den tatsächlich eingestellten Modus bestätigen.
 
-Dabei werden keine Sensor-Einstellungen wie Modus, Empfindlichkeit oder Erkennungsdauer verändert. Die vier Pairing-Operationen werden einzeln vor dem Senden gespeichert und bei Neustart oder erneutem `doConfigure` nicht automatisch wiederholt.
+Dabei werden keine Sensor-Einstellungen wie Modus, Empfindlichkeit oder Erkennungsdauer verändert. Die vier Operationen werden einzeln vor dem Senden gespeichert und innerhalb des aktiven Zyklus bei Neustart oder erneutem `doConfigure` nicht wiederholt. Nach Abschluss aller vier Versuche und Ablauf des 130-Sekunden-Antwortfensters kann ein späterer `doConfigure`-Aufruf einen neuen Zyklus starten.
 
-Bitte in **Diagnostics** die Bind- und Configure-Reporting-Ergebnisse für Contact und Action prüfen. Eine Antwort belegt, dass die jeweilige Anfrage den Sensor erreicht hat. Keine Antwort ist dagegen kein Beweis, dass kein Frame angekommen ist.
+Bitte in **Diagnostics** die Bind- und Configure-Reporting-Ergebnisse für Contact und Action prüfen. Bind-Antworten werden anhand der unterschiedlichen ZDO-Sequenznummern zugeordnet; wenn eine Antwort nicht passend zurückkommt, bleibt sie sicherheitshalber unmatched. Eine Antwort belegt, dass die jeweilige Anfrage den Sensor erreicht hat. Keine Antwort oder eine unmatched-Antwort ist dagegen kein Beweis, dass kein Frame angekommen ist. Ein bislang unbekanntes Cluster/Command-Paar erscheint außerdem im Feld **Last report**; wiederholte Frames erhöhen den gespeicherten Zähler, ohne die Anzeige ständig neu zu veröffentlichen.
 
 ## 3. Ereignisse prüfen — insbesondere Duplikate und Wiederholungen
 
