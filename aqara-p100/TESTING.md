@@ -153,7 +153,7 @@ ephemeral outstanding/wake state on restart. The alpha fingerprints are exact
 Aqara and LUMI manufacturer aliases for lumi.vibration.agl002; the LUMI alias
 is not evidence that such a unit exists. PR #344 adds the
 SDK unhandled-message fallback for otherwise-unhandled cluster/command pairs;
-it persists metadata-only counts and emits no capability event, wake or response.
+it persists metadata-only counts and emits no sensor capability event, wake or response; Diagnostics is republished only for the first occurrence of each distinct pair.
 On the first occurrence of each distinct cluster/command pair, the driver
 publishes Diagnostics immediately so the pair and count appear in **Last
 report**. Repeated frames update the persisted counter without repeated UI
