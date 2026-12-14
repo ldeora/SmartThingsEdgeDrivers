@@ -277,6 +277,94 @@ adapter.publish_mode(device, runtime)
 assert(#device.events > before_reset,
   "initial mode state must be republished after an init/restart cache reset")
 
+-- Mode changes and conflicts must explain why mode-dependent events are quiet.
+local function last_value(attribute)
+  for i = #device.events, 1, -1 do
+    local item = device.events[i]
+    if item.capability == constants.CAPABILITY.CONFIGURATION
+        and item.attribute == attribute then return item.value end
+  end
+end
+local SETTLED = "Mode change settled: recalibrate, then use Confirm operating mode"
+local function reserve_mode_change(state, now)
+  assert(engine.request(state, "deviceMode", 5))
+  assert(engine.wake(state, now))
+  local tx = assert(engine.reserve(state, assert(engine.next(state, now)), nil, now))
+  assert(tx.name == "deviceMode")
+  adapter.publish_mode(device, state)
+  adapter.publish_configuration(device, state)
+  assert(last_value("modeEvidence") == "transition")
+  assert(not last_value("configurationStatus"):find(SETTLED, 1, true),
+    "an outstanding mode write is not yet settled")
+  return tx
+end
+local function mode_response(state, tx, now, status)
+  local record = { status = status }
+  if status ~= 0 then record.attribute = 0x0116 end
+  return engine.response(state, {
+    endpoint = 1, cluster = 0xFCC0, manufacturer = 0x115F,
+    direction = "server_to_client", command = 0x04,
+    records = { record }
+  }, now)
+end
+
+-- Acknowledgment does not prove active mode and must leave the app guidance visible.
+local changed = engine.new()
+local mode_tx = reserve_mode_change(changed, 100)
+local _, acknowledged = mode_response(changed, mode_tx, 101, 0)
+assert(acknowledged == "acknowledged")
+adapter.publish_mode(device, changed)
+adapter.publish_configuration(device, changed)
+assert(last_value("operatingMode") == "unknown")
+assert(last_value("modeEvidence") == "transition")
+assert(last_value("configurationStatus"):find(SETTLED, 1, true))
+assert(engine.declare(changed, 5))
+adapter.publish_mode(device, changed)
+adapter.publish_configuration(device, changed)
+assert(last_value("modeEvidence") == "userDeclared")
+assert(not last_value("configurationStatus"):find("Confirm operating mode", 1, true))
+
+-- A terminal ZCL failure has the same recommissioning requirement.
+local failed = engine.new()
+local failed_tx = reserve_mode_change(failed, 200)
+local _, failure = mode_response(failed, failed_tx, 201, 0x84)
+assert(failure == "error")
+adapter.publish_mode(device, failed)
+adapter.publish_configuration(device, failed)
+assert(last_value("modeEvidence") == "transition")
+assert(last_value("configurationStatus"):find(SETTLED, 1, true))
+
+-- Preserve cancels later intent, but only after the possible send settles.
+local cancelled = engine.new()
+local cancelled_tx = reserve_mode_change(cancelled, 300)
+assert(engine.request(cancelled, "deviceMode", "preserve"))
+assert(engine.declare(cancelled, 3) == false)
+local _, cancel_settled = mode_response(cancelled, cancelled_tx, 301, 0)
+assert(cancel_settled == "acknowledged")
+adapter.publish_mode(device, cancelled)
+adapter.publish_configuration(device, cancelled)
+assert(last_value("modeEvidence") == "transition")
+assert(last_value("configurationStatus"):find(SETTLED, 1, true))
+assert(engine.declare(cancelled, 3))
+adapter.publish_mode(device, cancelled)
+adapter.publish_configuration(device, cancelled)
+assert(last_value("modeEvidence") == "userDeclared")
+assert(not last_value("configurationStatus"):find("Confirm operating mode", 1, true))
+
+-- An inferred-mode conflict also explains the required local confirmation.
+local contrary = engine.new()
+local function report(cluster, attribute, dtype, value)
+  return { endpoint = 1, cluster = cluster, command = 0x0A, attribute = attribute,
+    dtype = dtype, value = value, direction = "server_to_client", manufacturer = false }
+end
+engine.ingest(contrary, report(0x0006, 0x0000, 0x10, true), false)
+engine.ingest(contrary, report(0x0101, 0x0055, 0x21, 2), false)
+adapter.publish_mode(device, contrary)
+adapter.publish_configuration(device, contrary)
+assert(last_value("modeEvidence") == "conflict")
+assert(last_value("configurationStatus"):find(
+  "Mode conflict: use Confirm operating mode", 1, true))
+
 -- Native state projection rejects invalid values and unsupported profiles.
 local n = #device.events
 assert(adapter.emit_observations(device, {{kind="acceleration",value="active"}}) == 1)
