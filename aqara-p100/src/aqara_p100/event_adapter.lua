@@ -335,12 +335,32 @@ function M.publish_diagnostics(device, state)
   local reporting_response = state.last_reporting_response
   local bind_response = state.last_bind_response
   local rendered
+  local join = state.join_reporting
+  if join then
+    local parts = {}
+    for _, target in ipairs({ "contact", "action" }) do
+      local target_state = join[target]
+      if target_state then
+        for _, operation in ipairs({ "bind", "configure" }) do
+          local item = target_state[operation]
+          if item then
+            local value = tostring(item.status or "unknown")
+            if type(item.response_status) == "number" then
+              value = value .. string.format("/0x%02X", item.response_status)
+            end
+            parts[#parts + 1] = target .. " " .. operation .. "=" .. value
+          end
+        end
+      end
+    end
+    if #parts > 0 then rendered = "Pairing setup: " .. table.concat(parts, "; ") end
+  end
   if reporting_response then
     local status = type(reporting_response.status) == "number"
         and math.tointeger(reporting_response.status) ~= nil
         and string.format("0x%02X", reporting_response.status)
         or tostring(reporting_response.status or "unknown")
-    rendered = string.format(
+    local latest = string.format(
       "matched=%s; result=%s; ZCL status=%s; cluster=0x%04X; attribute=%s; sequence=%s",
       tostring(reporting_response.matched == true),
       tostring(reporting_response.result or "unknown"),
@@ -348,9 +368,10 @@ function M.publish_diagnostics(device, state)
       reporting_response.cluster or 0,
       reporting_response.attribute and string.format("0x%04X", reporting_response.attribute) or "unknown",
       tostring(reporting_response.sequence or "unknown"))
+    rendered = rendered and (rendered .. "; " .. latest) or latest
   end
   if bind_response then
-    local bind = string.format("Bind ZDO status=0x%02X; sequence=%s; matched=%s",
+    local bind = string.format("last Bind response: status=0x%02X; sequence=%s; matched=%s",
       bind_response.status, tostring(bind_response.sequence or "unknown"),
       tostring(bind_response.matched == true))
     rendered = rendered and (rendered .. "; " .. bind) or bind
@@ -360,7 +381,10 @@ function M.publish_diagnostics(device, state)
   end
 
   local record = state.last_record
-  if record and record.command == constants.COMMAND.REPORT_ATTRIBUTES then
+  local unhandled = state.last_unhandled_message
+  if record and record.command == constants.COMMAND.REPORT_ATTRIBUTES
+      and (not unhandled or type(record.at) ~= "number"
+        or type(unhandled.at) ~= "number" or record.at >= unhandled.at) then
     local cluster = cluster_names[record.cluster] or "Unknown cluster"
     local command = command_names[record.command] or "ZCL message"
     local classification = record.classification or "unclassified"
@@ -368,6 +392,12 @@ function M.publish_diagnostics(device, state)
       cluster .. " / " .. command .. " / " .. classification, QUIET, true)
     emit_custom(device, C.DIAGNOSTICS, "lastReportAt",
       timestamp(record.at) or "time unavailable", QUIET, true)
+  elseif unhandled then
+    emit_custom(device, C.DIAGNOSTICS, "lastReport",
+      string.format("Unhandled Zigbee message: cluster 0x%04X / command 0x%02X (count %d)",
+        unhandled.cluster or 0, unhandled.command or 0, unhandled.count or 0), QUIET, true)
+    emit_custom(device, C.DIAGNOSTICS, "lastReportAt",
+      timestamp(unhandled.at) or "time unavailable", QUIET, true)
   end
 
   if state.last_application_report_at then

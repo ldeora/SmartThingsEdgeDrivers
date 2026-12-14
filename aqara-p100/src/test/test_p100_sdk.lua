@@ -23,6 +23,7 @@ local lifecycle = require "aqara_p100.lifecycle"
 local engine = require "aqara_p100.engine"
 local event_adapter = require "aqara_p100.event_adapter"
 local reporting_experiment = require "aqara_p100.reporting_experiment"
+local join_reporting = require "aqara_p100.join_reporting"
 
 -- Load the exact package capability definitions and seed the SDK mock channel
 -- with their real schemas. This validates events through the APIv22 runtime,
@@ -163,6 +164,8 @@ local function make_rx(cluster, command, zcl_body, frame_control, manufacturer_c
 end
 
 local function check_sdk_parsers_and_handler_registration()
+  local registered_template = require "driver_template"
+  assert(type(registered_template.zigbee_handlers.fallback) == "function")
   local report = report_attr.ReportAttribute.deserialize(
     buf.Reader("\xF2\x01\x39\x00\x00\x48\x41"))
   local report_rx = make_rx(0xFCC0, 0x0A, report, 0x0C, 0x115F)
@@ -284,6 +287,203 @@ test.register_coroutine_test(
   "Aqara P100 Step D1 SDK lifecycle, profile migration, capability schemas and message builders",
   function()
     local template = require "driver_template"
+
+    -- Exercise the production doConfigure wrapper with real SDK-built Bind
+    -- and Configure Reporting frames. The fake device asserts that each
+    -- per-operation reservation is durable before device:send is reached.
+    local pairing_driver = {
+      environment_info = { hub_zigbee_eui = zigbee_test_utils.mock_hub_eui }
+    }
+    local pairing_messages = {}
+    local pairing_device = { fields = {}, sent = {} }
+    function pairing_device:get_field(key) return self.fields[key] end
+    function pairing_device:set_field(key, value, options) self.fields[key] = value end
+    function pairing_device:send(message)
+      local target, operation
+      for _, target_name in ipairs({ "contact", "action" }) do
+        local messages = pairing_messages[target_name]
+        if messages then
+          if message == messages.bind then target, operation = target_name, "bind"; break end
+          if message == messages.configure then target, operation = target_name, "configure"; break end
+        end
+      end
+      assert(target and operation, "unexpected pairing frame")
+      local saved = assert(self:get_field(constants.FIELD.PERSISTED))
+      local reservation = assert(saved.join_reporting.targets[target][operation])
+      assert(reservation.status == "reserved",
+        "pairing operation must be persisted before device:send")
+      assert(saved.reporting_experiment.guard_until ~= nil,
+        "H34 late-response guard must start before pairing sends")
+      self.sent[#self.sent + 1] = message
+    end
+
+    local original_do_configure = lifecycle.do_configure
+    local original_pairing_builder = zigbee.build_reporting_experiment
+    local original_publish_diagnostics = event_adapter.publish_diagnostics
+    local original_publish_configuration = event_adapter.publish_configuration
+    local pairing_ok, pairing_error = pcall(function()
+      lifecycle.do_configure = function() end
+      event_adapter.publish_diagnostics = function() end
+      event_adapter.publish_configuration = function() end
+      zigbee.build_reporting_experiment = function(device, hub_eui, target, bind_sequence)
+        assert(device ~= nil)
+        assert(hub_eui == zigbee_test_utils.mock_hub_eui)
+        local messages, reason = original_pairing_builder(
+          p100_device, hub_eui, target, bind_sequence)
+        assert(messages, reason)
+        pairing_messages[target] = messages
+        return messages
+      end
+
+      -- Rejoining without deleting the SmartThings device card can invoke
+      -- doConfigure without added/init; AD-05 must still run in that case.
+      local rejoin_device = {
+        fields = {}, sent = {},
+        get_field = pairing_device.get_field,
+        set_field = pairing_device.set_field,
+        send = pairing_device.send
+      }
+      template.lifecycle_handlers.doConfigure(pairing_driver, rejoin_device)
+      assert(#rejoin_device.sent == 4)
+
+      -- Driver switching itself remains radio-passive.
+      local switched_device = {
+        fields = {}, sent = {},
+        get_field = pairing_device.get_field,
+        set_field = pairing_device.set_field,
+        send = pairing_device.send
+      }
+      template.lifecycle_handlers.added(pairing_driver, switched_device)
+      lifecycle.init(nil, switched_device)
+      lifecycle.driver_switched(nil, switched_device)
+      assert(#switched_device.sent == 0)
+
+      -- A normal first pairing also reaches doConfigure after added/init.
+      template.lifecycle_handlers.added(pairing_driver, pairing_device)
+      lifecycle.init(nil, pairing_device)
+      template.lifecycle_handlers.doConfigure(pairing_driver, pairing_device)
+      assert(#pairing_device.sent == 4)
+      assert(pairing_device.sent[1] == pairing_messages.contact.bind)
+      assert(pairing_device.sent[2] == pairing_messages.contact.configure)
+      assert(pairing_device.sent[3] == pairing_messages.action.bind)
+      assert(pairing_device.sent[4] == pairing_messages.action.configure)
+      local pairing_saved = pairing_device:get_field(constants.FIELD.PERSISTED)
+      for _, target in ipairs({ "contact", "action" }) do
+        assert(pairing_saved.join_reporting.targets[target].bind.status == "sent")
+        assert(pairing_saved.join_reporting.targets[target].configure.status == "sent")
+      end
+
+      -- Repeated doConfigure and a driver/runtime restart must never replay
+      -- an attempted operation during the active commissioning cycle.
+      template.lifecycle_handlers.doConfigure(pairing_driver, pairing_device)
+      assert(#pairing_device.sent == 4)
+      lifecycle.init(nil, pairing_device)
+      lifecycle.driver_switched(nil, pairing_device)
+      template.lifecycle_handlers.doConfigure(pairing_driver, pairing_device)
+      assert(#pairing_device.sent == 4)
+
+      local pairing_runtime = lifecycle.get_state(pairing_device)
+      local contact_bind_sequence = zigbee.zdo_sequence(pairing_messages.contact.bind)
+      local action_bind_sequence = zigbee.zdo_sequence(pairing_messages.action.bind)
+      assert(type(contact_bind_sequence) == "number")
+      assert(type(action_bind_sequence) == "number")
+      assert(contact_bind_sequence ~= action_bind_sequence,
+        "pairing Bind requests must have distinct ZDO sequence numbers")
+      local contact_header = pairing_messages.contact.bind.body.zdo_header
+      local action_header = pairing_messages.action.bind.body.zdo_header
+      assert(contact_header.seqno.value == contact_bind_sequence)
+      assert(action_header.seqno.value == action_bind_sequence)
+      assert(contact_bind_sequence >= 1 and contact_bind_sequence <= 0xFF)
+      assert(action_bind_sequence >= 1 and action_bind_sequence <= 0xFF)
+
+      template.zigbee_handlers.zdo[0x8021](pairing_driver, pairing_device, {
+        body = {
+          zdo_header = { seqno = contact_bind_sequence },
+          zdo_body = { status = 0 }
+        }
+      })
+      assert(pairing_runtime.join_reporting.targets.contact.bind.response_status == 0)
+      assert(pairing_runtime.diagnostics.last_bind_response.matched == true)
+      template.zigbee_handlers.zdo[0x8021](pairing_driver, pairing_device, {
+        body = {
+          zdo_header = { seqno = action_bind_sequence },
+          zdo_body = { status = 0 }
+        }
+      })
+      assert(pairing_runtime.join_reporting.targets.action.bind.response_status == 0)
+      assert(pairing_runtime.diagnostics.last_bind_response.matched == true)
+
+      local pairing_configure_response =
+        configure_reporting_response.ConfigureReportingResponse.deserialize(buf.Reader("\x00"))
+      template.zigbee_handlers.global[0x0006][0x07](pairing_driver, pairing_device,
+        make_rx(0x0006, 0x07, pairing_configure_response, 0x08))
+      assert(pairing_runtime.join_reporting.targets.contact.configure.response_status == 0)
+      assert(pairing_runtime.diagnostics.last_reporting_response.result == "pairing_acknowledged")
+      assert(pairing_runtime.engine.config.wake == nil,
+        "pairing responses must not create an application wake")
+      local h34_during_pairing_guard, h34_guard_reason = reporting_experiment.request(
+        pairing_runtime.reporting_experiment, "contact",
+        pairing_runtime.reporting_experiment.guard_started_at + 1)
+      assert(h34_during_pairing_guard == nil)
+      assert(h34_guard_reason == "H34 waiting for late response guard")
+
+      -- A restart after a durable reservation marks that operation
+      -- uncertain and does not replay it; unattempted operations may continue.
+      local interrupted_device = {
+        fields = {}, sent = {},
+        get_field = pairing_device.get_field,
+        set_field = pairing_device.set_field,
+        send = pairing_device.send
+      }
+      local interrupted_runtime = lifecycle.get_state(interrupted_device)
+      local interrupted_at = 1
+      assert(join_reporting.begin(interrupted_runtime.join_reporting, interrupted_at))
+      assert(join_reporting.reserve(interrupted_runtime.join_reporting,
+        "contact", "bind", interrupted_at, 0x55))
+      reporting_experiment.start_guard(interrupted_runtime.reporting_experiment, interrupted_at)
+      diagnostics.observe_join_reporting(interrupted_runtime.diagnostics,
+        "contact", "bind", "reserved", interrupted_at)
+      lifecycle.persist(interrupted_device, interrupted_runtime)
+      lifecycle.init(nil, interrupted_device)
+      local recovered_runtime = lifecycle.get_state(interrupted_device)
+      assert(join_reporting.operation(recovered_runtime.join_reporting,
+        "contact", "bind").status == "send_uncertain")
+      assert(recovered_runtime.diagnostics.join_reporting.contact.bind.status == "send_uncertain")
+      template.lifecycle_handlers.doConfigure(pairing_driver, interrupted_device)
+      assert(#interrupted_device.sent == 3)
+      assert(interrupted_device.sent[1] == pairing_messages.contact.configure)
+      assert(interrupted_device.sent[2] == pairing_messages.action.bind)
+      assert(interrupted_device.sent[3] == pairing_messages.action.configure)
+
+      -- The SDK fallback publishes Diagnostics once for each previously
+      -- unseen cluster/command pair, but does not emit sensor events or send.
+      local fallback_publications = 0
+      event_adapter.publish_diagnostics = function(device, state)
+        fallback_publications = fallback_publications + 1
+        assert(diagnostics.summary(state).last_unhandled_message ~= nil)
+      end
+      template.zigbee_handlers.fallback(pairing_driver, pairing_device,
+        make_rx(0x000A, 0x00, {}, 0x00))
+      template.zigbee_handlers.fallback(pairing_driver, pairing_device,
+        make_rx(0x000A, 0x00, {}, 0x01))
+      template.zigbee_handlers.fallback(pairing_driver, pairing_device,
+        make_rx(0x0019, 0x01, {}, 0x01))
+      template.zigbee_handlers.fallback(pairing_driver, pairing_device,
+        make_rx(0xFCC0, 0x44, {}, 0x01))
+      local pairing_diagnostics = diagnostics.summary(pairing_runtime.diagnostics)
+      assert(pairing_diagnostics.unhandled_message_count == 4)
+      assert(pairing_diagnostics.unhandled_cluster_command_counts["000A/00"] == 2)
+      assert(pairing_diagnostics.unhandled_cluster_command_counts["0019/01"] == 1)
+      assert(pairing_diagnostics.unhandled_cluster_command_counts["FCC0/44"] == 1)
+      assert(fallback_publications == 3)
+      assert(#pairing_device.sent == 4)
+      assert(pairing_runtime.engine.config.wake == nil)
+    end)
+    lifecycle.do_configure = original_do_configure
+    zigbee.build_reporting_experiment = original_pairing_builder
+    event_adapter.publish_diagnostics = original_publish_diagnostics
+    event_adapter.publish_configuration = original_publish_configuration
+    if not pairing_ok then error(pairing_error, 0) end
 
     -- Exercise the real framework dispatch path with a capability-bearing
     -- profile retained from a prior driver. This must use our override, not
@@ -583,13 +783,9 @@ test.register_coroutine_test(
     assert(h34_runtime.reporting_experiment.status == "not_started")
 
     -- Native action reports do not prohibit the silent contact target.
-    -- The explicit command queues the experiment without sending.
-    config_handlers.startContactReportingExperiment(fake_driver, p100_device, {})
-    assert(h34_runtime.reporting_experiment.status == "queued")
+    -- The explicit H34 command sends both real SDK frames immediately.
     local h34_messages = assert(zigbee.build_reporting_experiment(
       p100_device, zigbee_test_utils.mock_hub_eui, "contact"))
-    -- Keep the SDK integration deterministic: the sender must be able to
-    -- reserve a timeout before the two real SDK messages are sent.
     local h34_timer_callbacks = {}
     local h34_thread = p100_device.thread or {}
     h34_thread.call_with_delay = function(_, delay, callback)
@@ -605,12 +801,7 @@ test.register_coroutine_test(
     end
     test.socket.zigbee:__expect_send({ p100_device.id, h34_messages.bind })
     test.socket.zigbee:__expect_send({ p100_device.id, h34_messages.configure })
-    local telemetry_payload = "\x17\x21\x06\x0B\x18\x20\x64"
-    local telemetry_wake = incoming_report(p100_device, 0xFCC0, {
-      { 0x00F7, data_types.OctetString.ID, telemetry_payload }
-    }, constants.MANUFACTURER_CODE)
-    template.zigbee_handlers.global[0xFCC0][0x0A](
-      fake_driver, p100_device, telemetry_wake)
+    config_handlers.startContactReportingExperiment(fake_driver, p100_device, {})
     test.wait_for_events()
     zigbee.build_reporting_experiment = original_h34_builder
     local h34_saved = p100_device:get_field(constants.FIELD.PERSISTED)
@@ -627,28 +818,40 @@ test.register_coroutine_test(
     assert(h34_saved.reporting_experiment.response_status == 0)
     assert(h34_saved.diagnostics.last_reporting_response.matched == true)
 
+    -- An acknowledged target can be explicitly repeated, but not inside the
+    -- 130-second late-response guard.
     config_handlers.startContactReportingExperiment(fake_driver, p100_device, {})
     h34_saved = p100_device:get_field(constants.FIELD.PERSISTED)
     assert(h34_saved.reporting_experiment.target == "contact")
     assert(h34_saved.reporting_experiment.status == "acknowledged")
 
-    -- A separate target remains eligible if its native evidence is absent.
+    -- Once the guard has elapsed, the independent action target is eligible.
+    h34_runtime.reporting_experiment.guard_started_at = 0
+    h34_runtime.reporting_experiment.guard_until = 0
     h34_runtime.diagnostics = diagnostics.new()
     lifecycle.persist(p100_device, h34_runtime)
+    local action_h34_messages = assert(zigbee.build_reporting_experiment(
+      p100_device, zigbee_test_utils.mock_hub_eui, "action"))
+    zigbee.build_reporting_experiment = function()
+      return action_h34_messages
+    end
+    test.socket.zigbee:__expect_send({ p100_device.id, action_h34_messages.bind })
+    test.socket.zigbee:__expect_send({ p100_device.id, action_h34_messages.configure })
     config_handlers.startActionReportingExperiment(fake_driver, p100_device, {})
+    test.wait_for_events()
+    zigbee.build_reporting_experiment = original_h34_builder
     h34_saved = p100_device:get_field(constants.FIELD.PERSISTED)
     assert(h34_saved.reporting_experiment.target == "action")
-    assert(h34_saved.reporting_experiment.status == "queued")
+    assert(h34_saved.reporting_experiment.status == "awaiting_response")
     assert(h34_saved.reporting_experiment.results.contact.status == "acknowledged")
 
-    -- Real SDK mode-read frame, sent only at the subsequent native wake.
+    -- The diagnostic mode read is also an explicit send-now command, not a
+    -- request queued for the next unsolicited report.
     h34_runtime.engine = engine.new()
     assert(engine.declare(h34_runtime.engine, 3))
     h34_runtime.reporting_experiment = reporting_experiment.new()
     h34_runtime.diagnostics = diagnostics.new()
     lifecycle.persist(p100_device, h34_runtime)
-    config_handlers.requestModeRead(fake_driver, p100_device, {})
-    assert(h34_runtime.diagnostics.mode_read.status == "queued")
     local expected_read = assert(zigbee.build_read(p100_device, 0xFCC0, 0x0116, 0x115F, 1))
     local real_read_builder = zigbee.build_read
     zigbee.build_read = function(device, cluster, attr, manufacturer, ep)
@@ -656,7 +859,7 @@ test.register_coroutine_test(
       return expected_read
     end
     test.socket.zigbee:__expect_send({p100_device.id, expected_read})
-    template.zigbee_handlers.global[0xFCC0][0x0A](fake_driver, p100_device, telemetry_wake)
+    config_handlers.requestModeRead(fake_driver, p100_device, {})
     test.wait_for_events()
     zigbee.build_read = real_read_builder
     assert(h34_runtime.diagnostics.mode_read.status == "awaiting_response")

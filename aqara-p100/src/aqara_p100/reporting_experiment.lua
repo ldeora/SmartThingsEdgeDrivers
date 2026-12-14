@@ -65,18 +65,47 @@ function M.result(state, name)
   return state.results and state.results[name]
 end
 
+local function guard_ready(state, now)
+  if state.guard_started_at and now < state.guard_started_at then
+    -- A wall-clock rollback must not shorten protection for a possible send.
+    state.guard_started_at = now
+    state.guard_until = now + M.RESPONSE_TIMEOUT + M.LATE_GUARD
+  end
+  if state.guard_until and now < state.guard_until then
+    return nil, "H34 waiting for late response guard"
+  end
+  return true
+end
+
+-- Pairing-time configuration is a separate, one-shot operation. Its responses
+-- must settle before H34 is allowed to use the same response signatures.
+function M.start_guard(state, now)
+  if not valid_time(now) then return nil, "invalid guard time" end
+  if state.guard_started_at and now < state.guard_started_at then
+    state.guard_started_at = now
+    state.guard_until = now + M.RESPONSE_TIMEOUT + M.LATE_GUARD
+  elseif not state.guard_started_at or now > state.guard_started_at then
+    state.guard_started_at = now
+    state.guard_until = now + M.RESPONSE_TIMEOUT + M.LATE_GUARD
+  end
+  return true
+end
+
 local function terminal(result)
-  return result and (result.status == "acknowledged"
-      or (result.status == "failed" and result.response_status ~= nil)
-      or result.status == "not_applicable")
+  -- Acknowledged and ZCL-failed operations may be repeated explicitly after
+  -- the guard: Bind and Configure Reporting are idempotent. Native reporting
+  -- observed before transmission remains not-applicable.
+  return result and result.status == "not_applicable"
 end
 
 function M.request(state, name, now)
   if not TARGETS[name] then return nil, "unsupported H34 target" end
   if not valid_time(now) then return nil, "invalid request time" end
   if M.is_busy(state) then return nil, "H34 experiment already active" end
+  local ready, guard_reason = guard_ready(state, now)
+  if not ready then return nil, guard_reason end
   if terminal(M.result(state, name)) then
-    return nil, "H34 target already has a final result"
+    return nil, "H34 target already has native reporting"
   end
   local results = state.results or {}
   if state.target then
@@ -110,15 +139,7 @@ end
 function M.ready(state, now)
   if state.status ~= "queued" then return nil, "H34 not queued" end
   if not valid_time(now) then return nil, "invalid reservation time" end
-  if state.guard_started_at and now < state.guard_started_at then
-    -- A wall-clock rollback must not shorten protection for a possible send.
-    state.guard_started_at = now
-    state.guard_until = now + M.RESPONSE_TIMEOUT + M.LATE_GUARD
-  end
-  if state.guard_until and now < state.guard_until then
-    return nil, "H34 waiting for late response guard"
-  end
-  return true
+  return guard_ready(state, now)
 end
 
 function M.status(state)

@@ -15,6 +15,7 @@ done < <(find . -type f -name '*.lua' -print0)
 "$LUA_BIN" test/test_preferences.lua
 "$LUA_BIN" test/test_sender.lua
 "$LUA_BIN" test/test_reporting_experiment.lua
+"$LUA_BIN" test/test_join_reporting.lua
 "$LUA_BIN" test/test_mode_read.lua
 "$LUA_BIN" test/test_acceleration.lua
 "$LUA_BIN" test/test_reset_experiment.lua

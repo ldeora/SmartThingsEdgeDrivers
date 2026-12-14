@@ -396,6 +396,29 @@ adapter.publish_diagnostics(device, {reset_request_count=2,last_reset_request_at
 assert(find(constants.CAPABILITY.DIAGNOSTICS,"resetExperimentStatus",
   "Matching requests: 2; last 1970-01-01T00:01:00Z; previous 1970-01-01T00:00:00Z; observed interval 60.0 s; awaiting_response; Default Response success (not acknowledgment): 1"))
 
+-- Pairing commissioning results and unhandled traffic reuse existing
+-- Diagnostics attributes; no account-level capability schema changes.
+adapter.publish_diagnostics(device, {
+  join_reporting = {
+    contact = {
+      bind = { status = "acknowledged", response_status = 0 },
+      configure = { status = "sent" }
+    },
+    action = {
+      bind = { status = "send_uncertain" },
+      configure = { status = "failed", response_status = 0x86 }
+    }
+  },
+  last_unhandled_message = {
+    at = 200, cluster = 0x0019, command = 0x01, count = 2
+  }
+})
+assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastReportingResponse",
+  "Pairing setup: contact bind=acknowledged/0x00; contact configure=sent; action bind=send_uncertain; action configure=failed/0x86"))
+assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastReport",
+  "Unhandled Zigbee message: cluster 0x0019 / command 0x01 (count 2)"))
+assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastReportAt"))
+
 local guidance = assert(find(constants.CAPABILITY.CONFIGURATION, "calibrationGuidance"))
 assert(guidance.value:find("Physical button only",1,true))
 assert(guidance.value:find("door/window fully closed in door/window mode",1,true))

@@ -6,6 +6,7 @@ local constants = require "aqara_p100.constants"
 local events = require "aqara_p100.event_adapter"
 local preferences = require "aqara_p100.preferences"
 local reporting_experiment = require "aqara_p100.reporting_experiment"
+local join_reporting = require "aqara_p100.join_reporting"
 local mode_read = require "aqara_p100.mode_read"
 local reset_experiment = require "aqara_p100.reset_experiment"
 local acceleration = require "aqara_p100.acceleration"
@@ -22,7 +23,8 @@ function M.get_state(device)
     engine = engine.new(saved and saved.engine),
     diagnostics = diagnostics.new(saved and saved.diagnostics),
     preference_issues = saved and saved.preference_issues or {},
-    reporting_experiment = reporting_experiment.new(saved and saved.reporting_experiment)
+    reporting_experiment = reporting_experiment.new(saved and saved.reporting_experiment),
+    join_reporting = join_reporting.new(saved and saved.join_reporting)
   }
   device:set_field(constants.FIELD.RUNTIME, runtime)
   return runtime
@@ -40,7 +42,8 @@ function M.persist(device, runtime)
     engine = engine.snapshot(runtime.engine),
     diagnostics = diagnostics.snapshot(runtime.diagnostics),
     preference_issues = runtime.preference_issues or {},
-    reporting_experiment = reporting_experiment.snapshot(runtime.reporting_experiment)
+    reporting_experiment = reporting_experiment.snapshot(runtime.reporting_experiment),
+    join_reporting = join_reporting.snapshot(runtime.join_reporting)
   }
   device:set_field(constants.FIELD.PERSISTED, saved, { persist = true })
   device:set_field(constants.FIELD.RUNTIME, runtime)
@@ -131,6 +134,24 @@ local function reset_runtime(device)
   events.reset_published_state(device)
   local runtime = M.get_state(device)
   reporting_experiment.interrupt(runtime.reporting_experiment)
+  if join_reporting.interrupt(runtime.join_reporting) then
+    -- A restart after a durable reservation leaves transmission uncertain.
+    -- Keep the visible Diagnostics projection in sync with the authoritative
+    -- one-shot commissioning record; never replay the operation.
+    for _, target in ipairs({ "contact", "action" }) do
+      for _, operation in ipairs({ "bind", "configure" }) do
+        local record = join_reporting.operation(runtime.join_reporting, target, operation)
+        local visible = runtime.diagnostics.join_reporting
+          and runtime.diagnostics.join_reporting[target]
+          and runtime.diagnostics.join_reporting[target][operation]
+        if record and record.status == "send_uncertain"
+            and (not visible or visible.status == "reserved") then
+          diagnostics.observe_join_reporting(runtime.diagnostics, target,
+            operation, "send_uncertain", record.attempted_at, record.response_status)
+        end
+      end
+    end
+  end
   mode_read.interrupt(runtime.diagnostics.mode_read)
   reset_experiment.interrupt(runtime.diagnostics.reset_experiment)
   M.sync_acceleration(device, runtime, true)
@@ -216,6 +237,13 @@ end
 
 function M.removed(driver, device)
   device:set_field(constants.FIELD.RUNTIME, nil)
+  -- A real removal/unpair starts a new pairing lifecycle if the device is
+  -- subsequently added again; discard the old one-shot commissioning marker.
+  local ok, err = pcall(device.set_field, device,
+    constants.FIELD.PERSISTED, nil, { persist = true })
+  if not ok then
+    log.warn("Aqara P100 persisted state could not be cleared on removal: " .. tostring(err))
+  end
 end
 
 return M

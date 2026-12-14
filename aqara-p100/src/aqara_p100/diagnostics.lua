@@ -15,11 +15,48 @@ function M.new(saved)
   state.message_count = state.message_count or 0
   state.record_counts = state.record_counts or {}
   state.cluster_command_counts = state.cluster_command_counts or {}
+  state.unhandled_message_count = state.unhandled_message_count or 0
+  state.unhandled_cluster_command_counts = state.unhandled_cluster_command_counts or {}
   return state
 end
 
 function M.snapshot(state)
   return copy(state)
+end
+
+function M.observe_unhandled_message(state, meta, now)
+  state.unhandled_message_count = (state.unhandled_message_count or 0) + 1
+  local key = string.format("%04X/%02X", meta.cluster, meta.command)
+  state.unhandled_cluster_command_counts =
+    state.unhandled_cluster_command_counts or {}
+  state.unhandled_cluster_command_counts[key] =
+    (state.unhandled_cluster_command_counts[key] or 0) + 1
+  state.last_unhandled_message = {
+    at = now,
+    endpoint = meta.endpoint,
+    cluster = meta.cluster,
+    command = meta.command,
+    direction = meta.direction,
+    sequence = meta.sequence,
+    manufacturer_flag_known = meta.manufacturer_flag ~= nil,
+    manufacturer_flag = meta.manufacturer_flag,
+    manufacturer_code = type(meta.manufacturer) == "number" and meta.manufacturer or nil,
+    count = state.unhandled_cluster_command_counts[key]
+  }
+  return state.unhandled_cluster_command_counts[key]
+end
+
+function M.observe_join_reporting(state, target, operation, status, now, response_status)
+  if type(state.join_reporting) ~= "table" then state.join_reporting = {} end
+  if type(state.join_reporting[target]) ~= "table" then
+    state.join_reporting[target] = {}
+  end
+  local record = type(state.join_reporting[target][operation]) == "table"
+    and state.join_reporting[target][operation] or {}
+  record.status = status
+  record.at = now
+  if response_status ~= nil then record.response_status = response_status end
+  state.join_reporting[target][operation] = record
 end
 
 function M.observe_message(state, meta, now, record_count)
@@ -312,7 +349,11 @@ function M.summary(state)
     reset_request_count = state.reset_request_count or 0,
     last_reset_request_at = state.last_reset_request_at,
     previous_reset_request_at = state.previous_reset_request_at,
-    clock_deferred_frames = state.clock_deferred_frames or 0
+    clock_deferred_frames = state.clock_deferred_frames or 0,
+    join_reporting = copy(state.join_reporting),
+    unhandled_message_count = state.unhandled_message_count or 0,
+    unhandled_cluster_command_counts = copy(state.unhandled_cluster_command_counts),
+    last_unhandled_message = copy(state.last_unhandled_message)
   }
 end
 

@@ -2,7 +2,7 @@
 
 ## WP1a baseline and current test suites
 
-Current specification: v0.1.27 (Steps A–E merged; #337 closed O12/G3; G4a/G5 passed for candidate `20c0ab2`: all twelve account resources verified, package assigned to `ARoedl SmartThings Edge Drivers` and installed on hub `bccf8932-54cb-41f3-b047-813733182069`; G6 guide updated in this PR; G4b real-device app verification remains with the tester; H34 remains default-off, H23 live calibration blocked, and H35 is supervised during the tester session). Original v0.1.2
+Current specification: v0.1.30 (Steps A–E merged; #337 closed O12/G3; G4a/G5 passed for candidate `20c0ab2`; pre-handover fixes are in stacked PRs #343/#344. PR #344 implements persisted `doConfigure` commissioning cycles, distinct Bind sequences, send-now H34/mode read and first-occurrence unhandled-frame Diagnostics publication. CI must be green on the final PR head; P100 hardware behavior remains unqualified. H34 remains default-off, H23 live calibration blocked, and H35 supervised). Original v0.1.2
 baseline merged in PR #324 (commit `e40d9664c7d13b6f298cd31373111bb563e789f1`);
 WP1a foundation merged in #325. The source tree contains the comprehensive
 driver/profile implementation. All six account-level custom capabilities and
@@ -29,7 +29,7 @@ The script rejects another Lua language version, prints the runtime version,
 syntax-checks all Lua sources without executing them, validates the profile and
 custom-capability contracts, and runs the fixture, protocol, engine,
 explicit-preference, bounded-sender, diagnostics-redaction and
-capability-projection suites.
+capability-projection and one-shot pairing-reporting suites.
 No external Lua modules or hub are required. The GitHub workflow is scoped
 to this project and its own workflow file, plus manual dispatch.
 
@@ -100,7 +100,7 @@ is mandatory before public release, not before offline implementation (see
 of O13 is exercised by green CI; neither this nor O12 closure qualifies hardware.
 
 
-## Step C — real SDK adapter and passive driver skeleton
+## Step C — real SDK adapter and passive lifecycle
 
 The SDK test file is aqara-p100/src/test/test_p100_sdk.lua. It uses the official
 integration_test framework and MockDevice, not a local replacement for
@@ -114,7 +114,8 @@ Coverage includes:
   Basic (including FFF0), and Lumi (including 00FC and 00F7).
 - Handler registration for Report Attributes (0x0A), Read Attributes Response
   (0x01), Write Attributes Response (0x04) and Default Response (0x0B) on all
-  five capture clusters.
+  five capture clusters, plus the SDK fallback for otherwise-unhandled ZCL
+  cluster/command pairs.
 - SDK parsing of ReportAttribute, ReadAttributeResponse,
   WriteAttributeResponse success-only global status and per-attribute error
   records, plus DefaultResponse.
@@ -128,28 +129,43 @@ Coverage includes:
 - Manufacturer-specific read/write construction through the official
   cluster_base helpers, endpoint 1, manufacturer code 0x115F, ZCL command IDs,
   wire types/values, message field/length/pretty-print checks and the official
-  test-only device:send path. The production helper constructs only; Step C
-  production code sends nothing.
-- Passive lifecycle behavior: added/doConfigure and incoming reports produce
-  no Zigbee sends. A real framework-delivered driverSwitched event with a
-  capability-bearing prior profile uses the driver's override, marks the
-  device PROVISIONED and preserves the prior device identity; no Zigbee
-  traffic is emitted. Step D1 now requests the comprehensive profile through
-  the same metadata path before marking provisioning complete.
-  doConfigure only marks local provisioning complete.
+  test-only device:send path. Later steps connect only explicitly requested
+  setting/diagnostic operations and the approved provisioning-cycle reporting setup.
+- Implemented lifecycle contract: every delivered `doConfigure` checks the
+  persisted commissioning record and attempts only the four operations not
+  yet reserved. No fresh-add marker is used; rejoin can continue setup without
+  another `added` event. Each operation is persisted before send and attempted
+  at most once per cycle. Restart marks an in-flight reservation uncertain;
+  only unattempted operations may continue on a later `doConfigure`. Once all
+  four operations have been attempted and the 130-second response window has
+  settled, a later `doConfigure` may begin a new cycle. The SDK test verifies
+  rejoin without `added`, passive `driverSwitched`, persist-before-send,
+  distinct Bind sequences and matched responses, interrupted-reservation
+  handling, and the H34 guard. No setting writes are automatic. The real
+  framework-delivered `driverSwitched` event preserves device identity and
+  uses the metadata/profile path without radio traffic.
 - Basic application/stack/hardware version, manufacturer/model, date code
   and software build ID capture.
 
 The driver template registers global handlers for Basic, On/Off, Analog Input,
 Door Lock and Lumi. Its lifecycle restores only durable snapshots and drops
-ephemeral outstanding/wake state on restart. The exact fingerprint is
-Aqara / lumi.vibration.agl002. PR #330 adds the comprehensive profile and
+ephemeral outstanding/wake state on restart. The alpha fingerprints are exact
+Aqara and LUMI manufacturer aliases for lumi.vibration.agl002; the LUMI alias
+is not evidence that such a unit exists. PR #344 adds the
+SDK unhandled-message fallback for otherwise-unhandled cluster/command pairs;
+it persists metadata-only counts and emits no sensor capability event, wake or response; Diagnostics is republished only for the first occurrence of each distinct pair.
+On the first occurrence of each distinct cluster/command pair, the driver
+publishes Diagnostics immediately so the pair and count appear in **Last
+report**. Repeated frames update the persisted counter without repeated UI
+publication for that pair. Raw SDK logcat remains the evidence for the received
+frame itself. PR #330 adds the comprehensive profile and
 read-only event projection. Step D2 adds nine explicit preference controls,
 the Configuration status/retry command and the complete bounded sender for
 the private alpha. Writes are controlled by non-writing preference sentinels
 and explicit changes, not a master switch. H35 is the supervised first
-physical write in the tester session, not a pre-build gate. The diagnostic
-refresh increment adds only the explicitly requested FCC0/0116 read.
+physical write in the tester session, not a pre-build gate. The diagnostic FCC0/0116 read is an explicit send-now liveness probe with
+a 10-second response window and 130-second guard; it does not wait for an
+unsolicited application frame or consume a wake opportunity.
 
 ## Step D1 — comprehensive profile and read-only capability projection
 
@@ -220,33 +236,74 @@ report, so they may initially be blank. After a hub restart, a mode known
 only by live inference resets to `unknown` until the next qualifying report;
 this is expected and may appear in History.
 
-H34 is default-off. In Configuration, select the contact or action reporting
-experiment only when that target has no native reports; the other target's
-reports do not prevent it. The command queues but does not send; an eligible
-wake consumes the shared budget for one Bind and one Configure Reporting
-request. Record both response statuses and whether the target starts reporting.
-Acknowledged or ZCL-failed is final for that target. For interrupted or
-timed-out attempts (including an uncertain send after timeout), explicitly
-request again if needed; the 130-second guard still applies. Never automatically
-retry, re-pair, or restart to force an experiment. If a target begins native
-reporting before the queued send, the experiment becomes not applicable.
-After the passive baseline, with no pending settings or H34 operation,
-the tester can explicitly choose Read device mode setting (diagnostic)
-in Configuration and produce a genuine report from the sensor within 60
-seconds. Settings and H34 take precedence and may cause the read to expire.
-Record the last diagnostic mode read in Diagnostics. A valid 3/5 read is
-direct evidence of the configured mode, not proof of active physical mode.
-If it contradicts the declared or inferred mode, Configuration shows a mode
-conflict, mode-dependent settings remain blocked, and Diagnostics records
-the conflict at read time. Check the actual physical operating mode and use
-Confirm existing operating mode to resolve the conflict; do not blindly
-confirm the returned value. A matching read does not replace confirmation.
-Unsupported read,
-request expiry, response timeout or interruption is evidence, not a reason
-to poll or automatically retry. The shared wake budget and 130-second
-cooldown limit traffic. The optional verboseDiagnostics preference enables
-bounded metadata-only logcat diagnostics; leave it off unless needed and
-turn it off before H33. Do not request raw payloads or device identifiers.
+### Provisioning-cycle reporting setup (AD-05)
+
+Every delivered `doConfigure` checks the persisted commissioning record and
+attempts only operations not yet reserved. A fresh pairing therefore sends
+four operations: Bind and change-only Configure Reporting for endpoint-1
+On/Off `0006/0000` (Contact) and Door Lock `0101/0055` (Action), minimum 0 /
+maximum 0. The two Bind requests use distinct explicit ZDO sequences. These
+are reporting configuration requests, not sensor-setting writes.
+
+Repeated `doConfigure` during the active cycle does not replay a reserved
+operation. Startup, restart, driver update and `driverSwitched` alone do not
+send. After all four operations have been attempted and the 130-second
+response window has settled, a later `doConfigure` may start a new cycle,
+which supports a factory-reset sensor retaining its SmartThings device card.
+Record Bind and Configure Reporting responses separately; Bind is shown as
+matched only when the returned ZDO sequence matches. Silence or an unmatched
+response is inconclusive. The H34 guard starts at commissioning and prevents
+a delayed response from being mistaken for an explicit H34 response.
+
+Before attributing a missing report to the driver, isolate the Zigbee route.
+Simply moving a sleeping end device closer usually does not change its parent
+router. First, with the original driver, delete the sensor from SmartThings
+and pair it again directly beside the hub. Run the same physical checks. If
+reports now arrive, the previous route is the leading explanation; record
+that result and do not proceed to the automatic configuration test without
+maintainer agreement. If reports still do not arrive, install the PR #344
+build, delete the sensor again, and pair it beside the hub with logcat already
+running. A driver update on an already-paired device does not execute
+`doConfigure`, so it does not exercise AD-05.
+
+After fresh pairing with the new build, confirm the actual mode locally.
+Record any event that appears before physical stimulus (an initial report can
+arrive immediately after Configure Reporting). H07 requires exactly one
+event for one physical stimulus and two events for two identical consecutive
+actions; check both duplicates and lost repeats.
+
+### Explicit H34 reporting experiment
+
+H34 remains default-off. Use Configuration to send the contact or action
+reporting experiment only when that target still lacks native reports. Tap
+the command and press the sensor button within 2–3 seconds so the sleeping
+device has an opportunity to receive the indirect frame. H34 sends Bind and
+Configure Reporting immediately and does not consume an unsolicited wake
+budget. Record the Bind Response (ZDO-sequence correlation), Configure
+Reporting Response (endpoint/cluster correlation) and subsequent physical
+reports. A response proves delivery; silence is inconclusive. Because the
+operations are idempotent, an explicit repeat is allowed after the
+130-second guard, including after a previous acknowledged or ZCL-failed
+result. No automatic retry or replay occurs.
+
+The diagnostic FCC0/0116 mode read is also send-now. Tap the command and
+press the button within 2–3 seconds. A matching response, including a ZCL
+error, proves the request reached the sensor; silence is inconclusive because
+read support is unqualified. A valid 3/5 read is direct evidence of the
+configured mode, not proof of active physical mode. If it contradicts the
+declared or inferred mode, Configuration shows a conflict and mode-dependent
+settings remain blocked until the actual physical mode is confirmed locally.
+Do not blindly confirm the returned value. The read is diagnostic only and
+does not emit an application event.
+
+The optional verboseDiagnostics preference adds our own bounded classification;
+it is not needed for raw logcat. The SDK independently logs received Zigbee
+frames with full pretty-printed payload and LQI/RSSI. Use
+`smartthings edge:drivers:logcat <driver-id>` or `--all`. Raw captures
+can contain payloads and short network addresses; share them privately and
+sanitize before publication. In that build, the Diagnostics fallback
+counts unhandled cluster/command pairs but emits no event, wake or response.
+No Diagnostics entry does not prove no frame arrived.
 
 For H09, enable Experimental acceleration state only after the passive and
 supervised configuration phases, in object mode (declared or inferred from
