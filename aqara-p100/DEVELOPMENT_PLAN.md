@@ -14,7 +14,20 @@ implements explicit hardware preferences, retry/status controls, visible
 matching/unmatched response diagnostics and the complete bounded wake-aware
 sender for the private alpha. There is no master write switch; only explicit
 preference changes create intent. PR #332 adds the default-off H34 reporting
-contingency. PR #344 implements persisted `doConfigure` commissioning cycles, distinct Bind sequences, send-now H34 and FCC0/0116 diagnostics, and first-occurrence unhandled-frame Diagnostics publication. CI must be green on the final PR head; H34 remains default-off; H35 remains the supervised first setting write. The earlier candidate at main 20c0ab2 was packaged, assigned to the existing tester channel and installed on a hub; no P100-specific hardware qualification is claimed yet.
+contingency. PR #343 (merge commit `6314a1f`) and PR #344 (merge commit
+`91d630f`) are now squash-merged into `main`. Main-branch CI passed for both
+merge commits: Lua fixtures, pinned APIv22 SDK integration and documentation
+links (Aqara P100 runs #297 and #298). PR #343 adds the alpha-only exact-model
+LUMI fingerprint alias and clearer settled-mode/conflict diagnostics. PR #344
+implements persisted `doConfigure` commissioning cycles, distinct Bind
+sequences, send-now H34 and FCC0/0116 diagnostics, and first-occurrence
+unhandled-frame Diagnostics publication. H34 remains default-off; H35 remains
+the supervised first setting write. The earlier `20c0ab2` package is a
+superseded platform-validation candidate; it must not be handed to the tester
+as the final build. The replacement candidate must be packaged from the
+integrated `main` head `91d630f` after fresh read-only capability verification
+and maintainer-hub installation. No P100-specific hardware qualification is
+claimed yet.
 
 Build one private alpha (working version 0.1.0-alpha.1) through small
 reviewed PRs. Do not distribute intermediate development builds to the tester.
@@ -286,34 +299,45 @@ supervised tester session, not treated as preconditions for the private alpha.
 Parallel review is possible; merge each self-contained increment before
 candidate assembly. The independent reviewer accepted the implementation-relevant
 source, SDK and license provenance audit in [SOURCE_PROVENANCE.md](SOURCE_PROVENANCE.md);
-O12/G3 closed with the merge of #337. The `20c0ab2` package is the first private platform-validation candidate;
-do not distribute an intermediate rebuild. The next tester-facing candidate
-must include all reviewed offline corrections and maintainer sign-off. Do not
-block preparation on unavailable hardware. Features without a defensible
-safe implementation stay disabled or diagnostic-only, even if desirable.
+O12/G3 closed with the merge of #337. PRs #343 and #344 are now merged into
+`main` at `91d630f`; both merge commits passed the scoped Lua fixture, pinned
+SDK integration and documentation-link workflows. The earlier `20c0ab2`
+package is retained as historical platform-validation evidence, not the
+tester-facing build. Build the replacement candidate from the integrated
+`main` only after a fresh read-only capability verification; then install it
+on the maintainer's hub and record the returned driver ID/version. Do not
+distribute an intermediate rebuild or start H35 without the supervised
+tester session. Do not block offline preparation on unavailable hardware.
+Features without a defensible safe implementation stay disabled or
+diagnostic-only, even if desirable.
 
 ## Alpha distribution gates
 
-The first private candidate `20c0ab2` was packaged, assigned and installed
+The earlier private candidate `20c0ab2` was packaged, assigned and installed
 on a hub on 2026-12-13 for platform validation; this does not constitute
-completed tester handover or P100 qualification. G1–G5 are complete for that
-candidate. The reviewed pre-handover corrections must be merged and packaged
-before mode-change qualification. Complete G6 (guide/checklist) and G7
-(maintainer sign-off) before the tester's full qualification session.
-G4b is deliberately real-device acceptance during the external alpha, not
-a pre-distribution hardware gate. The maintainer has no P100; no virtual
-device, simulated screenshots or separate layout fixture is required.
+completed tester handover or P100 qualification. PRs #343 and #344 are now
+merged into `main` at `91d630f`, and both main-branch CI runs passed. The
+earlier package is superseded; the replacement candidate has not yet been
+packaged or installed. G1–G3 are complete. G4a account registration/readback
+is complete, but the fresh read-only verification and installation of the
+replacement candidate remain pending. G5 is complete only for `20c0ab2`;
+repeat candidate assembly for the integrated main build. G6 guide/checklist
+content is prepared; handover with the replacement candidate remains pending.
+G7 maintainer sign-off remains pending until current-candidate assembly and
+G6 are complete. G4b is real-device acceptance during the external alpha,
+not a pre-distribution gate. The maintainer has no P100; no virtual device,
+simulated screenshots or separate layout fixture is required.
 
 | Gate | Requirement |
 |---|---|
-| G1 | Steps A–E merged as independently reviewed increments; no intermediate builds distributed |
-| G2 | CI green (fixtures, SDK integration, documentation links) on the candidate commit |
+| G1 | **COMPLETE 2026-12-14.** Steps A–E and pre-handover corrections are merged as reviewed increments, including #343 and #344; no intermediate build is to be distributed. |
+| G2 | **COMPLETE for main `91d630f`.** The main push workflows passed for merge commits `6314a1f` and `91d630f`: Lua fixtures, pinned APIv22 SDK integration and documentation links. Re-run the scoped CI on any later candidate source change. |
 | G3 | **Complete on merge of #337.** O12 independently accepted: [implementation-relevant source, SDK and license provenance audit](SOURCE_PROVENANCE.md); protocol facts reimplemented, no third-party implementation identified in scoped review |
-| G4a | **Complete 2026-12-13.** All six version-1 capability definitions and presentations were read back and matched the reviewed JSON; the consolidated verifier passed on `f9a6a80`. The candidate package was uploaded, assigned to `ARoedl SmartThings Edge Drivers` and installed on hub `bccf8932-54cb-41f3-b047-813733182069` (driver ID `8441c143-f9be-4fd8-aaff-a78d9ab801b6`). No P100 required. |
+| G4a | **Account registration/readback COMPLETE 2026-12-13.** All six version-1 definitions and presentations were read back and matched; the consolidated verifier passed on `f9a6a80`. #343/#344 change no capability schema or presentation. Before packaging the replacement candidate, rerun `./aqara-p100/scripts/register_capabilities.sh --verify-only` on current `main`; no resource creation/update is needed. Install the replacement package on the maintainer's hub as part of G5. |
 | G4b | Tester, at the beginning of the real-device session after pairing: inspect detail view, preferences, contact card (once a real state is reported), confirm actual existing mode locally and check selector settling, Action/Configuration Routine conditions and applicable command controls. Record screenshots of actual available data as useful; verify report-dependent attributes and supervised command behavior as their functional cases run. Continue unaffected tests on a presentation failure; do not bypass safety or invent sensor values. No virtual device. This is not a pre-distribution gate. |
-| G5 | **Complete for candidate `20c0ab2`, 2026-12-13.** Package uploaded, assigned to the existing enrolled tester channel and installed on a hub. This pre-handover review adds runtime/UI corrections; merge and package a new candidate before proceeding with mode-change tests. H34 remains default-off; no P100 behavior is claimed. |
-| G6 | German quick guide in [TESTER_GUIDE_DE.md](TESTER_GUIDE_DE.md); the single H01–H35 acceptance matrix (including H33 and H35) is in §13 of [TECHNICAL_DOCUMENTATION.md](TECHNICAL_DOCUMENTATION.md), with execution guidance in [TESTING.md](TESTING.md). Include mode confirmation, recalibration/recovery, expected blank states and firmware caveat; send the corrected guide with the rebuilt candidate. |
-| G7 | Maintainer sign-off after G1, G2, G3, G4a, G5 and G6 (G4b pending tester); record the outstanding own-code license decision before any public distribution (not a private-alpha blocker) |
+| G5 | **COMPLETE for historical candidate `20c0ab2` only.** That package was uploaded, assigned to `ARoedl SmartThings Edge Drivers` and installed on hub `bccf8932-54cb-41f3-b047-813733182069` (driver ID `8441c143-f9be-4fd8-aaff-a78d9ab801b6`). It predates #343/#344 and is superseded. The replacement built from `main` `91d630f` still needs packaging, private assignment and maintainer-hub installation; record its returned driver ID/version before marking G5 complete. H34 remains default-off; no P100 behavior is claimed. |
+| G6 | **CONTENT PREPARED; handover pending.** German quick guide in [TESTER_GUIDE_DE.md](TESTER_GUIDE_DE.md); the single H01–H35 acceptance matrix (including H33 and H35) is in §13 of [TECHNICAL_DOCUMENTATION.md](TECHNICAL_DOCUMENTATION.md), with execution guidance in [TESTING.md](TESTING.md). The guide is reconciled with the merged commissioning-cycle behavior. Send it together with the replacement candidate's exact driver version/channel and installation instructions; do not ask for H35 before a supervised session is arranged. |
+| G7 | **PENDING.** Maintainer sign-off after G1, G2, G3, current-candidate G4a/G5 and G6 (G4b pending tester). Record the outstanding own-code license decision before any public distribution; it is not a private-alpha blocker. |
 
 Startup stays non-writing in every build, and every experiment stays
 individually disabled by default (reset reply, acceleration, verbose
@@ -345,7 +369,8 @@ likely to be the cause and the driver change is the next test.
 
 ### B. Test the provisioning-cycle configuration
 
-Install the PR #344 build. A normal update to an already-provisioned device
+Install the integrated private alpha candidate built from main `91d630f`.
+A normal update to an already-provisioned device
 does not itself deliver `doConfigure`; the pinned SDK dispatches it during
 provisioning/rejoin while the device is not yet marked provisioned. No
 fresh-add marker is required. For a deterministic test, delete the sensor
@@ -444,13 +469,16 @@ as the O12/G3 record in #337; G3 is complete. Unused research leads
 remain hypotheses and need reassessment only if they enter implementation scope.
 All P100-specific SmartThings hardware cases remain untested. G4a and G5
 passed on 2026-12-13: all six definitions and presentations were verified,
-and candidate `20c0ab2` was packaged, assigned and installed (see
-[CAPABILITIES.md](CAPABILITIES.md) and [TESTING.md](TESTING.md)). The
-pre-handover review identified an alpha-only fingerprint alias and clearer
-mode-transition guidance; this PR must be merged and repackaged before
-mode-change qualification. The German guide is in [TESTER_GUIDE_DE.md](TESTER_GUIDE_DE.md);
-G6 review/send and G7 maintainer sign-off remain. G4b begins with the real
-P100 at the tester's session; no virtual device or maintainer screenshots
-are prerequisites.
+and candidate `20c0ab2` was packaged, assigned and installed as the earlier
+platform-validation build (see [CAPABILITIES.md](CAPABILITIES.md) and
+[TESTING.md](TESTING.md)). PR #343 and PR #344 are now squash-merged into
+`main` as `6314a1f` and `91d630f`; both main-branch CI runs passed the Lua
+fixture suite, pinned APIv22 SDK integration and documentation links. The
+replacement candidate from `91d630f` still requires fresh read-only capability
+verification, packaging and maintainer-hub installation before mode-change
+qualification. The German guide and H01–H35 matrix are prepared; send them
+with the replacement candidate. G7 maintainer sign-off remains pending.
+G4b begins with the real P100 at the tester's session; no virtual device or
+maintainer screenshots are prerequisites.
 The maintainer's own-code license decision remains outstanding before public
 distribution; it does not block the private alpha.
