@@ -16,7 +16,7 @@
     "2026-12-10 scoped physical Raspberry Pi beta.4 follow-up: remote Restart and Shutdown and return to Running/telemetry passed; Wake/Suspend unsupported. Beta.5 update offer displayed, not requested or installed. Exact recovery trigger/time, OS/kernel/ABI, direct cloud profile and journal remain unobserved. Maintainer accepted deferral of further Pi upgrades until direct delivery of final v1.1.0. https://github.com/ldeora/SmartThingsEdgeDrivers/pull/315.",
     "2026-12-10/11 Windows beta.5 fresh-install field acceptance: deliberately recruited first-time user confirmed Setup, discovery, telemetry and optional power worked. G DATA firewall initially interfered; the tester disabled it. No third-party firewall compatibility claim, exact OS version or asset unverified, no same-device upgrade continuity applicable to this first installation. Maintainer accepted existing field/CI scope, no new physical RC tester qualification required beyond planned scoped private exact-build smoke. https://github.com/ldeora/SmartThingsEdgeDrivers/pull/315.",
     "2026-12-11 maintainer-reported exact RC1 hydra agent upgrade and scoped private advertising driver acceptance: identity/key/device continuity, WOL/power choice, telemetry, correct agent version and no update offer, existing no-wake stand-in presentation. #322 and #323. No new live older-agent lifecycle or external physical test claimed.",
-    "2026-12-14 maintainer hydra RC1-to-stable upgrade: 10/10 checks PASS; identity/key, power/WOL, no repeated hub selection, agent 0.5.0 service and telemetry, stable invitation, preferences and no inappropriate RC1 offer. #347. Final stable driver and D3 still pending."
+    "2026-12-14 maintainer hydra RC1-to-stable upgrade: 10/10 checks PASS; identity/key, power/WOL, no repeated hub selection, agent 0.5.0 service and telemetry, stable invitation, preferences and no inappropriate RC1 offer. #347. Final stable driver and D3 subsequently passed, as reported by the maintainer on 2026-12-14; see final deployment record below."
   ],
   "ci_validated": [
     "Exact published source ad2e15e65033529291a55593f6feb74229669a9e: six successful workflows (46732848497, 46732848159, 46732848357, 46732848130, 46732848259, 46737066345), including reproducible Linux installer and native published rc.3 to assembled rc.4 Linux/Windows lifecycle qualification. Windows hosted-runner tests do not establish physical power operation. https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217.",
@@ -42,7 +42,7 @@
     "name": "Computer Host LAN - Beta Testers",
     "driver_id": "2ab3db0e-3b78-499e-bc3b-bcfa7f62b9f7",
     "invitation_url": "https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23",
-    "package_version": "2026-12-09T13:40:29.453035917",
+    "package_version": "2026-12-14T13:36:07.704875388",
     "maintainer_smoke_confirmed": true,
     "external_installation_confirmed": true
   },
@@ -76,7 +76,7 @@
       }
     ]
   },
-  "candidate_acceptance": "Published stable v1.1.0: exact version-only RC1 promotion under #279, frozen source 2c2ef265ad4450920d1e748f3c3e35964d8881cc (#346), unchanged protocol v2, migration pin 0.5.0, stable installer routing and canonical empty stable inventory. RC1 soak closed 2026-12-14; #322/#323 record prior RC publication and advertising qualification, including the unknown original private empty ZIP digest and independently accepted scoped reconciliation. All eight exact-source workflows passed on attempt 1 (69/69 jobs); release run 49281337404 passed 36/36, including native reproducibility and all upgrade lanes. Retained artifact 16748861430 verified by maintainer; immutable 13-asset approval record #347 independently reviewed and merged at 2781f079f781c756e21159fdabd6eca13aa846a4. Actual hydra RC1-to-stable upgrade passed all ten acceptance checks, satisfying the accepted absence of a dedicated published RC1-to-stable CI lane. GitHub release 481622129 published 2026-12-14T12:45:59Z, Latest, all 13 digests/sizes and exact notes verified. SmartThings stable advertising qualification and D3 real v1.0.0 Linux monitoring-only agent remain pending before public assignment; stored channel metadata is historical, not live readback. Accepted #315 physical scope remains unchanged: Windows beta.5 fresh install, Pi beta.4 upgrade, monitoring, no-wake migration and Restart/Shutdown/recovery; no Windows physical same-device upgrade, no Pi beta.5 upgrade or direct cloud profile/journal evidence claimed. Pi receives final ARM64 installer in coordinated pilot after publication. Modern Standby deferred. No runtime changes or automatic agent installation. Historical stable evidence: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119 and https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217.",
+  "candidate_acceptance": "Published stable v1.1.0: exact version-only RC1 promotion under #279, frozen source 2c2ef265ad4450920d1e748f3c3e35964d8881cc (#346), unchanged protocol v2, migration pin 0.5.0, stable installer routing and canonical empty stable inventory. RC1 soak closed 2026-12-14; #322/#323 record prior RC publication and advertising qualification, including the unknown original private empty ZIP digest and independently accepted scoped reconciliation. All eight exact-source workflows passed on attempt 1 (69/69 jobs); release run 49281337404 passed 36/36, including native reproducibility and all upgrade lanes. Retained artifact 16748861430 verified by maintainer; immutable 13-asset approval record #347 independently reviewed and merged at 2781f079f781c756e21159fdabd6eca13aa846a4. Actual hydra RC1-to-stable upgrade passed all ten acceptance checks, satisfying the accepted absence of a dedicated published RC1-to-stable CI lane. GitHub release 481622129 published 2026-12-14T12:45:59Z, Latest, all 13 digests/sizes and exact notes verified. SmartThings stable advertising package independently reviewed and accepted; maintainer reported D3 acceptance passed before public assignment. All three channel readbacks match the exact uploaded platform version; see final deployment record below. Individual D3 observations were not separately supplied. Accepted #315 physical scope remains unchanged: Windows beta.5 fresh install, Pi beta.4 upgrade, monitoring, no-wake migration and Restart/Shutdown/recovery; no Windows physical same-device upgrade, no Pi beta.5 upgrade or direct cloud profile/journal evidence claimed. Pi receives final ARM64 installer in coordinated pilot after publication. Modern Standby deferred. No runtime changes or automatic agent installation. Historical stable evidence: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119 and https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217.",
   "last_published": {
     "tag": "computer-host-lan-v1.1.0",
     "source_commit": "2c2ef265ad4450920d1e748f3c3e35964d8881cc",
@@ -90,11 +90,41 @@
     "channel_id": "7a23289c-d1f8-42cc-ba10-4ffd219b89bb",
     "driver_id": "2ab3db0e-3b78-499e-bc3b-bcfa7f62b9f7",
     "invitation_url": "https://bestow-regional.api.smartthings.com/invite/1J2Qy7ZkxL20",
-    "external_installation_confirmed": true
+    "external_installation_confirmed": true,
+    "package_version": "2026-12-14T13:36:07.704875388"
   },
   "publication_docs_prepared": true,
   "stable_promotion": {
     "candidate_tag": "computer-host-lan-v1.1.0-rc.1",
     "candidate_sha": "519bf65ed930e2d093ab012692afeb765be1a8b2"
+  },
+  "smartthings_stable_deployment": {
+    "date": "2026-12-14",
+    "driver_id": "2ab3db0e-3b78-499e-bc3b-bcfa7f62b9f7",
+    "package_version": "2026-12-14T13:36:07.704875388",
+    "source_commit": "2c2ef265ad4450920d1e748f3c3e35964d8881cc",
+    "artifact_sha256": {
+      "stable-empty-reference.zip": "b51421b17424eadb21203cfcf3f5c1201f2d99c00c889eea8c28acfecef3d4c0",
+      "stable-advertising.zip": "f21b88bc29c36706676eaaf04114ec0312f235cdf01e69a3648c0ea9e6890d51",
+      "advertising/receipt.json": "599de0d9b623857407ba1ff9f6b7c6d41d0ac0de1bf444d6a5720365e75a608a"
+    },
+    "artifact_integrity": "All three local checksum checks passed before upload; only advertising ZIP uploaded.",
+    "acceptance": "Independent review and D3 PASS reported by maintainer; individual D3 observations not separately supplied.",
+    "channel_readbacks": [
+      {
+        "channel": "Development",
+        "last_modified": "2026-12-14T13:38:29.533268370Z"
+      },
+      {
+        "channel": "Stable",
+        "last_modified": "2026-12-14T13:40:16.282180155Z"
+      },
+      {
+        "channel": "Beta Testers",
+        "last_modified": "2026-12-14T13:40:40.553317840Z"
+      }
+    ],
+    "readback_scope": "Maintainer-supplied CLI output confirms same driver ID and platform version in all three channels; does not establish installation on every hub.",
+    "github_asset_readback": "13/13 reported SHA-256 digests and sizes matched immutable publication evidence; non-draft, non-prerelease."
   }
 }
