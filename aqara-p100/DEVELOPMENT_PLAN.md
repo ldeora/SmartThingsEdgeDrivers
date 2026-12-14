@@ -14,7 +14,7 @@ implements explicit hardware preferences, retry/status controls, visible
 matching/unmatched response diagnostics and the complete bounded wake-aware
 sender for the private alpha. There is no master write switch; only explicit
 preference changes create intent. PR #332 adds the default-off H34 reporting
-contingency. PR #344 implements the approved one-shot fresh-pairing Bind + change-only Configure Reporting for both targets, send-now H34 and FCC0/0116 diagnostics, and metadata-only unhandled-frame counting. CI is green on the implementation head (Lua suites, SDK integration 5/5 and documentation links). H34 remains default-off; H35 remains the supervised first setting write. The earlier candidate at main 20c0ab2 was packaged, assigned to the existing tester channel and installed on a hub; no P100-specific hardware qualification is claimed yet.
+contingency. PR #344 implements persisted `doConfigure` commissioning cycles, distinct Bind sequences, send-now H34 and FCC0/0116 diagnostics, and first-occurrence unhandled-frame Diagnostics publication. CI must be green on the final PR head; H34 remains default-off; H35 remains the supervised first setting write. The earlier candidate at main 20c0ab2 was packaged, assigned to the existing tester channel and installed on a hub; no P100-specific hardware qualification is claimed yet.
 
 Build one private alpha (working version 0.1.0-alpha.1) through small
 reviewed PRs. Do not distribute intermediate development builds to the tester.
@@ -27,7 +27,7 @@ A complete implementation is a goal, not a claim that the sensor or SDK is bug-f
 
 | Feature | Initial alpha policy |
 |---|---|
-| Pairing and lifecycle | Exact Aqara/lumi.vibration.agl002 fingerprint plus alpha-only LUMI alias for the same model; transient marker from fresh `added` authorizes exactly one following `doConfigure`; a `doConfigure` without that marker is passive. The marked call makes four independently persisted-at-most-once operations: Bind and change-only Configure Reporting for On/Off and Door Lock; no setting writes; no replay on repeated `doConfigure`, restart, driver update or `driverSwitched` (which clears the marker and remains radio-passive) |
+| Pairing and lifecycle | Exact Aqara/lumi.vibration.agl002 fingerprint plus alpha-only LUMI alias for the same model; every delivered `doConfigure` attempts only operations not yet reserved in the persisted commissioning cycle. Four independently persisted-at-most-once operations: distinct-sequence Bind and change-only Configure Reporting for On/Off and Door Lock; no setting writes. Repeated `doConfigure`, restart, driver update and `driverSwitched` do not replay attempts in the active cycle; after all four attempts and the 130-second response window settle, a later `doConfigure` may start a new cycle. No fresh-add marker. |
 | Battery and voltage | Only genuine complete valid 00F7 fields; separate percentage/voltage, no estimation |
 | Contact and action | Native contact from valid live reports and standard button for triple tap, custom exact action; no sticky read events |
 | Orientation, static and posture | Native reported values via meaningful custom states/events; posture diagnostic |
@@ -123,11 +123,12 @@ capture for Basic, On/Off, Analog Input, Door Lock and Lumi. Each cluster
 registers Report Attributes, Read Attributes Response, Write Attributes
 Response and Default Response handlers. At the Step C baseline, the passive lifecycle did not bind, configure
 reporting, read or write Zigbee attributes; `doConfigure` and `driverSwitched`
-marked local provisioning complete without radio traffic. The approved AD-05
-policy supersedes only the fresh-pairing `doConfigure` behavior: its first
-invocation will make the persisted one-shot Bind + Configure Reporting attempt
-for both targets. `init`, restart, driver update and `driverSwitched` remain
-radio-passive. `driverSwitched` also resets ephemeral runtime state; it
+marked local provisioning complete without radio traffic. The approved AD-05 policy supersedes the Step C passive `doConfigure`
+behavior: every delivered invocation checks the persisted commissioning
+record and attempts any of the four operations not yet reserved. There is no
+fresh-add marker. `init`, restart, driver update and `driverSwitched` alone
+remain radio-passive. Once all four attempts and the 130-second response
+window have settled, a later `doConfigure` may begin a new cycle. `driverSwitched` also resets ephemeral runtime state; it
 deliberately leaves the prior profile unchanged in Step C. PR #330 requests
 `aqara-p100-comprehensive` on this event before marking the migration complete.
 
@@ -342,22 +343,25 @@ that evidence and stop before applying the new automatic configuration to a
 device that now works. If reports still do not arrive, the route is less
 likely to be the cause and the driver change is the next test.
 
-### B. Test the new pairing-time configuration
+### B. Test the provisioning-cycle configuration
 
-Install the PR #344 build. Updating the already-paired device does not execute
-the pairing-time `doConfigure`; to test AD-05, delete the sensor again and
-pair it directly beside the hub with logcat already running. The driver makes
-one persisted attempt for each of four operations: Bind and change-only
-Configure Reporting for endpoint-1 On/Off (`0006/0000`, Contact) and Door
-Lock (`0101/0055`, Action). It does not write mode or other sensor settings.
-Record the Bind and Configure Reporting responses separately. A response
-confirms the request reached the sensor; silence is inconclusive.
+Install the PR #344 build. A normal update to an already-provisioned device
+does not itself deliver `doConfigure`; the pinned SDK dispatches it during
+provisioning/rejoin while the device is not yet marked provisioned. No
+fresh-add marker is required. For a deterministic test, delete the sensor
+again and pair it directly beside the hub with logcat already running. The
+driver makes one persisted attempt for each of four operations: distinct-
+sequence Bind and change-only Configure Reporting for endpoint-1 On/Off
+(`0006/0000`, Contact) and Door Lock (`0101/0055`, Action). It does not write
+mode or other sensor settings. Record the Bind and Configure Reporting
+responses separately. A Bind response is matched only if its ZDO sequence
+matches; silence or an unmatched response is inconclusive.
 
-After pairing, confirm the actual mode locally. Note any Contact or Action
-event that appears before physical stimulus; the sensor may report an initial
-value immediately after Configure Reporting. Repeat the physical tests and
-require exactly one event per stimulus. Two identical actions in a row must
-still produce two events (H07). Record both duplicate events and lost repeats.
+A later `doConfigure` can continue operations that were never reserved in
+the current cycle. It will not replay an attempted operation. Once all four
+operations have been attempted and the 130-second response window has
+settled, a subsequent `doConfigure` starts a new cycle, allowing a factory-
+reset sensor to be recommissioned even if its SmartThings device card remains.
 
 ### C. Explicit diagnostics and remaining acceptance
 
@@ -370,7 +374,7 @@ wait at least 130 seconds before an explicit repeat. No automatic retries
 occur. Record whether reports begin and require exactly one event per
 physical stimulus under H07.
 
-If neither pairing-time configuration nor the explicit diagnostics produces
+If neither provisioning-time configuration nor the explicit diagnostics produces
 useful evidence, preserve raw SDK receive/logcat evidence and the exact hub
 model/firmware. Do not confuse a missing Diagnostics entry with no received
 frame; inspect unhandled Time, OTA or cluster-specific traffic. Do not assume
@@ -421,10 +425,11 @@ integration and fixture CI are green on the merged Step C baseline. PR #331
 adds the Step D2 write path and response diagnostics; PR #332 implements the
 default-off, per-target H34 reporting contingency. PR #333 added the
 FCC0/0116 diagnostic read and default-off verbose metadata preference. PR #344
-implements the approved AD-05 one-shot fresh-pairing Bind + change-only
-Configure Reporting attempt, makes H34 and the FCC0/0116 read explicit
-send-now operations with response windows and durable guards, and adds
-metadata-only SDK fallback counting for otherwise-unhandled Zigbee traffic.
+implements the approved AD-05 persisted `doConfigure` commissioning cycle
+with distinct per-target Bind sequences and change-only Configure Reporting,
+makes H34 and the FCC0/0116 read explicit send-now operations with response
+windows and durable guards, and publishes Diagnostics on the first occurrence
+of each otherwise-unhandled Zigbee cluster/command pair.
 The implementation has pure-Lua and pinned-SDK regression coverage; none of
 these changes establishes P100 hardware behavior. The acceleration increment
 implements a default-off movement/static-true native pairing with stale-state
