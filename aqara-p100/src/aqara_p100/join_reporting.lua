@@ -106,8 +106,9 @@ function M.attempted(state, target, operation)
   return M.operation(state, target, operation) ~= nil
 end
 
--- Reserve exactly one operation. The caller must persist this marker before
--- device:send(); an existing marker is never cleared or automatically replayed.
+-- Reserve exactly one operation per commissioning cycle. The caller must
+-- persist it before device:send(); it is not replayed within the active cycle.
+-- M.begin clears the old records only after all four response windows settle.
 function M.reserve(state, target, operation, now, sequence)
   if not TARGETS[target] then return nil, "unsupported pairing target" end
   if operation ~= "bind" and operation ~= "configure" then
