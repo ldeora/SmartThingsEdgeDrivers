@@ -25,9 +25,9 @@ unhandled-frame Diagnostics publication. H34 remains default-off; H35 remains
 the supervised first setting write. The earlier `20c0ab2` package is a
 superseded platform-validation candidate; it must not be handed to the tester
 as the final build. The replacement candidate must be packaged from the
-integrated `main` head `91d630f` after fresh read-only capability verification
-and maintainer-hub installation. No P100-specific hardware qualification is
-claimed yet.
+integrated `main` head `91d630f` after fresh read-only capability
+verification, then assigned privately and installed on the maintainer's hub.
+No P100-specific hardware qualification is claimed yet.
 
 Build one private alpha (working version 0.1.0-alpha.1) through small
 reviewed PRs. Do not distribute intermediate development builds to the tester.
