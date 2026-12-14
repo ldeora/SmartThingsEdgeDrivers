@@ -11,7 +11,9 @@ The final Step E capability definitions and presentations are the registration
 inputs, including the read-only physical calibration guidance and all seven
 Configuration commands. Do not register an intermediate D1/D2 schema or
 modify an existing account resource automatically. The six IDs and version 1
-remain unchanged. Use the reviewed commit from this PR after merge.
+remain unchanged. PRs #343/#344 change no capability schema or presentation;
+use integrated main commit `91d630f` for the replacement candidate after the
+fresh read-only verification below.
 
 ### Live account acceptance — 2026-12-13
 
@@ -29,11 +31,17 @@ using SmartThings CLI 1.10.2 on hydra. The reviewed contracts at main
 | Orientation | PASS | PASS |
 | Posture | PASS | PASS |
 
-The account phase of G4a is complete based on the maintainer's terminal
-evidence. The consolidated verifier still needs a fresh read-only run on the
-merged correction before candidate packaging; private channel assignment
-and hub installation remain outstanding. G4b and all physical hardware
-cases remain pending. No P100 was used for this account work.
+The account-registration/readback phase of G4a is complete based on the
+maintainer's terminal evidence. The consolidated verifier passed on
+`f9a6a80`; the earlier `20c0ab2` package was subsequently uploaded, assigned
+to `ARoedl SmartThings Edge Drivers` and installed on hub
+`bccf8932-54cb-41f3-b047-813733182069` (driver ID
+`8441c143-f9be-4fd8-aaff-a78d9ab801b6`). That package predates #343/#344 and
+is superseded. The six account resources do not need to be recreated or
+updated. Before packaging the replacement candidate from main `91d630f`,
+rerun the read-only verifier on that exact checkout; then upload, privately
+assign and install the new package on the maintainer's hub. G4b and all
+physical hardware cases remain pending. No P100 was used for account work.
 
 Observed behavior (not a general API guarantee):
 
@@ -120,14 +128,19 @@ smartthings edge:drivers:package aqara-p100
 
 The consolidated read-only verification passed on hydra at main
 `f9a6a80` on 2026-12-13 (all twelve account contracts). The first package
-upload was rejected by the service with HTTP 422 SizeError at
-`definition.options.value` (maximum 36 characters). The eight enumeration
-Preserve labels were 38 characters; shorten them to `Preserve (no write)`
-(19 characters) and validate every enumeration label offline. The internal
-option keys, defaults, capability contracts and runtime remain unchanged.
-Retry packaging the corrected reviewed candidate after green CI; do not
-recreate or update account capabilities. Successful package upload and
-private installation have not yet been established.
+upload was rejected with HTTP 422 SizeError at `definition.options.value`
+(maximum 36 characters); the eight 38-character Preserve labels were shortened
+to `Preserve (no write)` (19 characters), and the corrected package was
+subsequently uploaded and installed as candidate `20c0ab2`. The internal
+option keys, defaults, capability contracts and runtime remained unchanged.
+That historical candidate's driver ID is recorded above. The replacement
+candidate from main `91d630f` has not yet been uploaded or installed. First
+run `./aqara-p100/scripts/register_capabilities.sh --verify-only` from the
+exact current-main checkout; it is strictly read-only. If all twelve account
+contracts match, run `smartthings edge:drivers:package aqara-p100`, record
+the returned driver ID and package version, and privately assign/install that
+exact package on the maintainer's hub. Do not recreate or update capabilities,
+and do not assign to a public channel.
 
 Use the returned driver ID/version for the private channel assignment and
 hub install, recording the result. The tester guide and maintainer sign-off

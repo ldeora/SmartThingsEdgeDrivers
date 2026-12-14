@@ -2,17 +2,21 @@
 
 ## WP1a baseline and current test suites
 
-Current specification: v0.1.30 (Steps A–E merged; #337 closed O12/G3; G4a/G5 passed for candidate `20c0ab2`; pre-handover fixes are in stacked PRs #343/#344. PR #344 implements persisted `doConfigure` commissioning cycles, distinct Bind sequences, send-now H34/mode read and first-occurrence unhandled-frame Diagnostics publication. CI must be green on the final PR head; P100 hardware behavior remains unqualified. H34 remains default-off, H23 live calibration blocked, and H35 supervised). Original v0.1.2
+Current specification: v0.1.31 (Steps A–E and pre-handover corrections #343/#344 are merged into `main`; merge commits `6314a1f` and `91d630f` both passed main-branch Lua fixture, pinned APIv22 SDK integration and documentation-link workflows. The earlier candidate `20c0ab2` is superseded; the replacement package from main `91d630f` has not yet been built. Persisted `doConfigure` commissioning cycles, distinct Bind sequences, send-now H34/mode read and first-occurrence unhandled-frame Diagnostics publication are included. P100 hardware behavior remains unqualified. H34 remains default-off, H23 live calibration blocked, and H35 supervised). Original v0.1.2
 baseline merged in PR #324 (commit `e40d9664c7d13b6f298cd31373111bb563e789f1`);
 WP1a foundation merged in #325. The source tree contains the comprehensive
 driver/profile implementation. All six account-level custom capabilities and
 presentations were registered and verified by the maintainer; the consolidated
 read-only verifier passed at `f9a6a80`. Candidate `20c0ab2` was packaged,
-assigned to the existing enrolled tester channel and installed on the hub
-recorded above. The pre-handover corrections in this revision require a new
-package before mode-change qualification. The private alpha includes the
-complete write path; physical response qualification is performed in the
-supervised H35 session, not as a pre-build gate.
+assigned and installed as the earlier platform-validation build. It predates
+#343/#344 and is superseded. Both PRs are now merged into `main` at
+`91d630f`, and main-branch CI passed on both merge commits. The replacement
+candidate still requires a fresh read-only capability verification, package
+upload, private assignment and installation on the maintainer's hub before
+mode-change qualification. No capability registration/update is needed.
+The private alpha includes the complete write path; physical response
+qualification is performed in the supervised H35 session, not as a pre-build
+gate.
 
 From the repository root:
 
@@ -261,9 +265,9 @@ router. First, with the original driver, delete the sensor from SmartThings
 and pair it again directly beside the hub. Run the same physical checks. If
 reports now arrive, the previous route is the leading explanation; record
 that result and do not proceed to the automatic configuration test without
-maintainer agreement. If reports still do not arrive, install the PR #344
-build, delete the sensor again, and pair it beside the hub with logcat already
-running. A driver update on an already-paired device does not execute
+maintainer agreement. If reports still do not arrive, install the integrated private alpha
+candidate built from main `91d630f`, delete the sensor again, and pair it
+beside the hub with logcat already running. A driver update on an already-paired device does not execute
 `doConfigure`, so it does not exercise AD-05.
 
 After fresh pairing with the new build, confirm the actual mode locally.
@@ -385,10 +389,11 @@ The six version-1 definitions and six presentations were read back and
 matched the checked-in contracts; the consolidated read-only verifier passed
 at `f9a6a80`. Driver `8441c143-f9be-4fd8-aaff-a78d9ab801b6` was uploaded,
 assigned to `ARoedl SmartThings Edge Drivers` and installed on hub
-`bccf8932-54cb-41f3-b047-813733182069`. This PR changes driver source, so
-the corrected candidate must be packaged and installed before mode-change
-qualification. No capability registration needs to be repeated. No P100,
-app screenshot or virtual device was required for G4a.
+`bccf8932-54cb-41f3-b047-813733182069`. PRs #343/#344 change driver source but not the six capability schemas or
+presentations. The old `20c0ab2` candidate is superseded; rerun the read-only
+verifier on current main and package/install the replacement candidate before
+mode-change qualification. No capability registration needs to be repeated.
+No P100, app screenshot or virtual device is required for G4a.
 
 **G4b (tester, first session after pairing):** inspect the real device's
 custom detail views and eleven preferences; check preserve/default-off
@@ -408,12 +413,15 @@ or simulated screenshot; G4b cannot block initial private distribution.
 
 ## G6 — Tester handover
 
-The concise German commissioning guide is [TESTER_GUIDE_DE.md](TESTER_GUIDE_DE.md).
+The German commissioning guide is [TESTER_GUIDE_DE.md](TESTER_GUIDE_DE.md);
+it has been reconciled with the merged #343/#344 commissioning-cycle behavior.
 The single H01–H35 acceptance matrix (including H33 and the supervised H35
 first write) is in §13 of [TECHNICAL_DOCUMENTATION.md](TECHNICAL_DOCUMENTATION.md);
-this document contains the detailed execution guidance. Send the corrected
-guide with the rebuilt candidate. Do not ask the tester to change hardware
-preferences or run H32/H34/experimental controls solely to check presentation.
+this document contains the detailed execution guidance. G6 handover is not
+complete until the corrected guide and checklist are sent with the replacement
+candidate's exact driver version/channel and installation instructions. Do
+not ask the tester to change hardware preferences or run H32/H34/experimental
+controls solely to check presentation; arrange H35 as a supervised session.
 
 All six custom capability definitions and presentations are already
 registered and verified. The historical registration script is now
