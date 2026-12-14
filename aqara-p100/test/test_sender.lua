@@ -11,6 +11,13 @@ end
 package.preload["st.zigbee.device_management"] = function()
   return { build_bind_request = function() return {} end }
 end
+package.preload["st.zigbee.zdo"] = function()
+  return {
+    ZdoHeader = function(sequence)
+      return { seqno = { value = sequence } }
+    end
+  }
+end
 
 package.preload["st.zigbee.data_types"] = function() return {} end
 package.preload["cosock"] = function()
@@ -437,14 +444,18 @@ local function unhandled_rx(cluster, command, direction)
     body = { zcl_header = { frame_ctrl = frame_ctrl, cmd = command, seqno = 7 } }
   }
 end
+local before_unhandled_publications = timeout_publications.diagnostics
+zigbee.handle_unhandled(nil, ud, unhandled_rx(0x000A, 0x00, 0))
 zigbee.handle_unhandled(nil, ud, unhandled_rx(0x000A, 0x00, 0))
 zigbee.handle_unhandled(nil, ud, unhandled_rx(0x0019, 0x01, 0))
 zigbee.handle_unhandled(nil, ud, unhandled_rx(0xFCC0, 0x44, 8))
 local unhandled_summary = diagnostics.summary(lifecycle.get_state(ud).diagnostics)
-assert(unhandled_summary.unhandled_message_count == 3)
-assert(unhandled_summary.unhandled_cluster_command_counts["000A/00"] == 1)
+assert(unhandled_summary.unhandled_message_count == 4)
+assert(unhandled_summary.unhandled_cluster_command_counts["000A/00"] == 2)
 assert(unhandled_summary.unhandled_cluster_command_counts["0019/01"] == 1)
 assert(unhandled_summary.unhandled_cluster_command_counts["FCC0/44"] == 1)
+assert(timeout_publications.diagnostics == before_unhandled_publications + 3,
+  "Diagnostics should publish once for each previously unseen cluster/command pair")
 assert(not (lifecycle.get_state(ud).engine.config.wake
   and lifecycle.get_state(ud).engine.config.wake.used))
 assert(#ud.sent == 0)
