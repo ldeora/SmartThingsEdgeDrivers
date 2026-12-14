@@ -9,9 +9,14 @@ local Telemetry=require "computerhost.telemetry"
 local Power=require "computerhost.power"
 local Presence=require "computerhost.presence"
 local State=require "computerhost.state"
+local Policy=require "computerhost.wake_policy"
+local Firmware=require "computerhost.firmware"
+local ProfileMigration=require "computerhost.profile_migration"
+local ProfilePolicy=require "computerhost.profile_policy"
 
 local template={}
-local poll,metrics_poll,schedule_poll,schedule_metrics
+local poll,metrics_poll,schedule_poll,schedule_metrics,schedule_firmware_deadline
+local migration_package_version
 
 local function switch_state(device,new_state,force)
   local old=device:get_field(C.FIELD_LAST_SWITCH)
@@ -78,7 +83,15 @@ local function clear_pending(device)
   device:set_field(C.FIELD_PENDING_AT,nil,{persist=true})
 end
 
-local function failure(driver,device,reason,publish_switch,known_failed)
+local function failure(driver,device,reason,publish_switch,known_failed,deadline_observation)
+  -- A failed final firmware observation is not an ordinary health sample.
+  -- Mark reachability stale immediately, but leave the ordinary failure
+  -- sequence (and its rediscovery boundary) to the next normal poll.
+  if deadline_observation then
+    device:set_field(C.FIELD_LAST_OK,false)
+    if U.debug(device) then log.debug("Computer Host final firmware health observation failed") end
+    return
+  end
   local previous_failures=device:get_field(C.FIELD_FAILURES)
   local n=(tonumber(previous_failures) or 0)+1
   device:set_field(C.FIELD_FAILURES,n)
@@ -113,7 +126,8 @@ local function failure(driver,device,reason,publish_switch,known_failed)
         "; switch state is based on configured network-failure inference")
     end
   end
-  if n>=U.failure_threshold(device) and n% C.REDISCOVERY_EVERY_FAILURES==0 and not U.host_override(device) then
+  if n>=U.failure_threshold(device)
+      and n% C.REDISCOVERY_EVERY_FAILURES==0 and not U.host_override(device) then
     local ok,err=D.rediscover(driver,device,{known_failed=known_failed})
     if not ok and U.debug(device) then log.info("Computer Host rediscovery: "..tostring(err)) end
   end
@@ -129,16 +143,26 @@ poll=function(driver,device,reason)
   local ok,err=pcall(function()
     local host,port=get_address(device)
     if not host then
+      -- A request deadline is one bounded observation, not a discovery scan.
+      if reason=="firmware deadline" then return end
       local found,find_err=D.rediscover(driver,device)
       if not found then failure(driver,device,"unknown address: "..tostring(find_err),publish_switch); return end
       host,port=get_address(device)
     end
+    local firmware_synced=Firmware.sync_endpoint(device)
+    local generation=Firmware.generation(device)
     local health,health_err=API.fetch_health(host,port)
     local current,current_port=get_address(device)
     if current~=host or tonumber(current_port)~=tonumber(port) then return end
-    if not health then failure(driver,device,health_err,publish_switch,true); return end
-    if health.id~=U.uuid_from_dni(device.device_network_id) then
-      failure(driver,device,"unexpected installation ID at known address",publish_switch,true)
+    if not health then
+      failure(driver,device,health_err,publish_switch,true,reason=="firmware deadline")
+      return
+    end
+    if not Policy.identity_matches(device,health.id,health.platform) then
+      if not device:get_field(C.FIELD_IDENTITY_CONFLICT) then Firmware.invalidate_endpoint(device) end
+      Policy.conflict(device)
+      failure(driver,device,"unexpected installation ID or platform at known address",publish_switch,true,
+        reason=="firmware deadline")
       return
     end
     local previous_boot=device:get_field(C.FIELD_LAST_BOOT)
@@ -149,7 +173,10 @@ poll=function(driver,device,reason)
     if health.boot_id then device:set_field(C.FIELD_LAST_BOOT,health.boot_id,{persist=true}) end
     local migrated=device:get_field(C.FIELD_ENDPOINT_UNCONFIRMED) and not U.host_override(device)
     if migrated then
+      Firmware.invalidate_endpoint(device)
       device:set_field(C.FIELD_ENDPOINT_UNCONFIRMED,nil,{persist=true})
+      firmware_synced=Firmware.sync_endpoint(device)
+      generation=Firmware.generation(device)
       log.info("Computer Host discovered endpoint confirmed by health poll (network address omitted)")
     end
     if U.host_override(device) then
@@ -182,13 +209,49 @@ poll=function(driver,device,reason)
     local previous_successes=device:get_field("computerhost_success_count")
     local n=(tonumber(previous_successes) or 0)+1
     device:set_field("computerhost_success_count",n)
-    if migrated or n==1 or n%20==0 or not U.valid_wol_mac(device:get_field(C.FIELD_MAC)) then
+    -- Missing WOL metadata is not evidence that another immediate read
+    -- will help. Preserve periodic recovery and verified endpoint migration.
+    if reason=="manual refresh" or migrated or n==1 or n%C.METADATA_REFRESH_EVERY_SUCCESSES==0
+        or Firmware.recovery_needed(device) or Firmware.needs_metadata(device,reason) then
+      -- Consume a one-shot recovery attempt before the read; a newly
+      -- detected conflict or override change can create a new obligation.
+      if firmware_synced and Firmware.generation(device)==generation then
+        Firmware.recovery_attempted(device,generation)
+      end
       local info,info_err=D.refresh_fields(device,host,port)
-      if not info and (migrated or n==1 or n%20==0 or U.debug(device)) then
+      local synced=Firmware.sync_endpoint(device)
+      if firmware_synced and synced and Firmware.generation(device)==generation and info then
+        Firmware.observe(device,info)
+        local migration_ok,migration_state=pcall(function()
+          local observed=ProfileMigration.observe(device,info)
+          if not observed then return "blocked" end
+          local version=migration_package_version()
+          if not version then return "disabled" end
+          if not ProfilePolicy.migration_admissible(info) then return "ineligible" end
+          return ProfileMigration.ensure(device,info,version)
+        end)
+        if not migration_ok then
+          log.error("Computer Host profile migration evaluation failed")
+        elseif migration_state=="requested" then
+          log.info("Computer Host profile update pending; awaiting observed profile change")
+        elseif migration_state=="disabled" and U.debug(device) then
+          log.debug("Computer Host profile migration disabled by package version gate")
+        elseif migration_state=="ineligible" and U.debug(device) then
+          log.debug("Computer Host profile migration not admitted by verified hardware/platform policy")
+        elseif migration_state=="complete" and U.debug(device) then
+          log.debug("Computer Host profile migration journal records completion")
+        elseif migration_state=="deferred" and U.debug(device) then
+          log.debug("Computer Host profile migration deferred until the same-name source profile is final")
+        elseif migration_state=="mismatch" then
+          log.error("Computer Host profile migration stopped: observed profile mismatch")
+        elseif migration_state=="failed" then
+          log.warn("Computer Host profile update request failed; a newer qualified package is required for retry")
+        elseif migration_state=="blocked" and U.debug(device) then
+          log.debug("Computer Host profile migration evaluation blocked")
+        end
+      end
+      if not info then
         log.warn("Computer Host metadata refresh failed: "..tostring(info_err))
-      elseif info and not U.valid_wol_mac(device:get_field(C.FIELD_MAC)) then
-        -- The agent can be healthy with a missing NIC, but WOL needs a MAC.
-        log.warn("Computer Host WOL MAC unavailable; set WOL MAC override if needed")
       end
     end
     if U.debug(device) then
@@ -196,10 +259,20 @@ poll=function(driver,device,reason)
         tostring(reason),tostring(host),tostring(port),tostring(health.uptime_seconds)))
     end
   end)
+  -- Keep discovery excluded until firmware publication has completed.
+  -- A runtime error in the optional feature must not strand the poll guard.
+  local firmware_ok=pcall(function()
+    if Firmware.sync_endpoint(device) then
+      Firmware.publish(device,reason=="firmware check")
+    end
+  end)
   device:set_field(C.FIELD_IN_PROGRESS,false)
   -- Lua/runtime defects are not evidence of host/network unavailability.
   -- HTTP failures are counted inside the protected polling body above.
   if not ok then log.error("Computer Host polling exception: "..tostring(err)) end
+  if not firmware_ok then log.error("Computer Host firmware poll publication failed") end
+  -- Never rearm an overdue deadline from its own failed callback.
+  if reason~="firmware deadline" then schedule_firmware_deadline(driver,device) end
   return switch_emitted
 end
 
@@ -224,6 +297,19 @@ metrics_poll=function(driver,device,reason)
   end)
   device:set_field(C.FIELD_METRICS_BUSY,false)
   if not ok then log.error("Computer Host telemetry exception: "..tostring(err)) end
+end
+
+schedule_firmware_deadline=function(driver,device)
+  Firmware.arm_deadline(device,function()
+    -- Attempt the final verified health/info read. If another poll is
+    -- already in progress, expire immediately rather than queue retries.
+    -- The in-flight read may still report a real later installation.
+    if device:get_field(C.FIELD_IN_PROGRESS) then
+      if Firmware.sync_endpoint(device) then Firmware.publish(device) end
+    else
+      poll(driver,device,"firmware deadline")
+    end
+  end)
 end
 
 schedule_poll=function(driver,device,delay)
@@ -252,57 +338,79 @@ local function added(_,device)
   device:set_field(C.FIELD_FAILURES,0)
   device:online()
 end
-local function ensure_profile(device)
-  -- Custom monitoring capabilities must be registered before the advanced
-  -- profile is installed. Request the platform-specific profile if custom capabilities are not yet
-  -- registered on this account; the platform updates profiles asynchronously.
-  local required=C.NAMESPACE..".computerHostStatus"
-  local supported=false
-  if type(device.supports_capability_by_id)=="function" then
-    local ok,result=pcall(device.supports_capability_by_id,device,required,"main")
-    supported=ok and result==true
+migration_package_version=function()
+  local version=C.PROFILE_MIGRATION_VERSION
+  if type(version)=="string" and version==C.DRIVER_VERSION then return version end
+end
+
+local function reconcile_profile(device,project)
+  if project and U.debug(device) then
+    ProfileMigration.debug_projection(device.profile,function(line) log.debug(line) end)
   end
-  if supported or device:get_field(C.FIELD_PROFILE_UPDATE_SENT) then return end
-  if type(device.try_update_metadata)~="function" then
-    log.warn("Computer Host cannot request advanced profile migration on this hub runtime")
-    return
+  local version=migration_package_version()
+  if not version then return "disabled" end
+  local ok,state=pcall(ProfileMigration.reconcile,device,version)
+  if not ok then
+    log.error("Computer Host profile reconciliation failed")
+  elseif state=="mismatch" then
+    log.error("Computer Host profile migration stopped: observed profile mismatch")
+  elseif state=="failed" then
+    log.warn("Computer Host profile update request failed; same-package retry is blocked")
+  elseif state=="complete" and U.debug(device) then
+    log.debug("Computer Host profile migration journal records completion")
+  elseif state=="blocked" and U.debug(device) then
+    log.debug("Computer Host profile reconciliation blocked")
   end
-  local ok,err=pcall(device.try_update_metadata,device,{profile=C.profile_for(device:get_field(C.FIELD_PLATFORM))})
-  if ok then
-    device:set_field(C.FIELD_PROFILE_UPDATE_SENT,true)
-    log.info("Computer Host requested device profile update to "..C.profile_for(device:get_field(C.FIELD_PLATFORM)))
-  else
-    log.warn("Computer Host advanced profile migration request failed: "..tostring(err))
-  end
+  return state
 end
 
 local function init(driver,device)
   local id=U.uuid_from_dni(device.device_network_id)
-  if id then device:set_field(C.FIELD_UUID,id,{persist=true}) end
+  local stored=device:get_field(C.FIELD_UUID)
+  if id and stored==nil then device:set_field(C.FIELD_UUID,id,{persist=true})
+  elseif stored~=id then
+    Firmware.invalidate_endpoint(device)
+    Policy.conflict(device)
+  end
   -- Apply the newly discovered platform BEFORE selecting a profile.
   -- Windows and Linux advertise the same shared capabilities but differ in
   -- their OS-specific profile content.
   D.apply_pending(device)
-  ensure_profile(device)
+  Policy.clear_denied_pending_wake(device)
+  reconcile_profile(device,true)
   device:online()
   device:set_field(C.FIELD_SWITCH_PUBLISHED,false)
   device:set_field(C.FIELD_STATUS_PUBLISHED,false)
   device:set_field(C.FIELD_LAST_OK,false)
+  -- Do not expire a persisted request before its final read. The
+  -- deadline timer restores the original deadline, even when overdue.
+  if Firmware.sync_endpoint(device) then
+    if not Firmware.needs_metadata(device,"init") then Firmware.publish(device,true) end
+    schedule_firmware_deadline(driver,device)
+  else
+    Firmware.cancel_deadline(device)
+  end
   schedule_poll(driver,device,2)
   schedule_metrics(driver,device,8)
 end
 local function removed(_,device)
   cancel(device,C.FIELD_POLL_TIMER)
   cancel(device,C.FIELD_METRICS_TIMER)
+  Firmware.cancel_deadline(device)
 end
 local function info_changed(driver,device)
-  -- The cloud may have completed a profile update since the previous init.
-  -- If it has not, allow one fresh request after this metadata notification.
-  device:set_field(C.FIELD_PROFILE_UPDATE_SENT,nil)
+  -- Reconcile an asynchronous cloud profile change, but never start a new
+  -- request from this metadata callback without a fresh verified agent read.
   device:set_field(C.FIELD_STATUS_PUBLISHED,false)
-  ensure_profile(device)
+  reconcile_profile(device,false)
   -- Avoid secrets in logs; clear the transient metadata refresh counter.
   device:set_field("computerhost_success_count",0)
+  if Firmware.sync_endpoint(device) then
+    if not Firmware.needs_metadata(device,"infoChanged") then Firmware.publish(device,true) end
+    schedule_firmware_deadline(driver,device)
+  else
+    Firmware.cancel_deadline(device)
+  end
   schedule_poll(driver,device,1)
   schedule_metrics(driver,device,4)
 end
@@ -311,6 +419,12 @@ local function refresh(driver,device)
   metrics_poll(driver,device,"manual refresh")
 end
 local function turn_on(driver,device)
+  if Policy.denied(device) then
+    log.error("Computer Host switch ON rejected: Wake-on-LAN unsupported by verified hardware policy")
+    local known=device:get_field(C.FIELD_LAST_SWITCH)
+    if known then switch_state(device,known,true) end
+    return
+  end
   local action,age=pending_age(device)
   if State.shutdown_in_progress(action,age) then
     -- Do not replace the persisted shutdown action with a Wake request while
@@ -398,6 +512,10 @@ local function momentary(driver,device,command)
     end
   end
   if component=="wake" then
+    if Policy.denied(device) then
+      log.error("Computer Host Wake rejected: Wake-on-LAN unsupported by verified hardware policy")
+      return
+    end
     if device:get_field(C.FIELD_LAST_OK) then
       -- Mirror switch ON: verify recent reachability instead of replacing
       -- a running/rebooting/suspending host with a spurious Wake transition.
@@ -433,5 +551,26 @@ template.capability_handlers={
   [caps.refresh.ID]={ [caps.refresh.commands.refresh.NAME]=refresh },
   [caps.momentary.ID]={ [caps.momentary.commands.push.NAME]=momentary },
 }
+Firmware.register_handlers(template.capability_handlers,function(driver,device)
+  if Firmware.supported(device) then poll(driver,device,"firmware check") end
+end,function(driver,device,command)
+  if not Firmware.supported(device) then return end
+  if not Firmware.sync_endpoint(device) then return end
+  -- A delayed callback must not let a new acknowledgement extend an
+  -- expired request without its final read. Do not start a new one while
+  -- the old poll is busy; the user may check/request again afterwards.
+  if Firmware.deadline_due(device) then
+    if device:get_field(C.FIELD_IN_PROGRESS) then
+      if U.debug(device) then
+        log.debug("Computer Host firmware acknowledgement deferred: poll busy at expired request deadline; retry after poll")
+      end
+      Firmware.publish(device)
+      return
+    end
+    poll(driver,device,"firmware deadline")
+  end
+  if Firmware.sync_endpoint(device) then Firmware.request(driver,device,command) end
+  schedule_firmware_deadline(driver,device)
+end)
 log.info(string.format("Starting %s v%s",C.DRIVER_NAME,C.DRIVER_VERSION))
 Driver(C.DRIVER_NAME,template):run()

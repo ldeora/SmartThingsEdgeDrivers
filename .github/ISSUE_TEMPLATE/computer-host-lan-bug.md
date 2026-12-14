@@ -19,7 +19,7 @@ title: "[Computer Host LAN] "
 
 ### Test and reproduction
 
-- Relevant test ([checklist](../../computer-host-lan/docs/testing.md)):
+- Relevant test ([checklist](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/main/computer-host-lan/docs/testing.md)):
 - Monitoring only / opted into power:
 - Steps to reproduce:
 - Expected result:

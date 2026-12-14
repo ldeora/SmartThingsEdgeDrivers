@@ -41,7 +41,8 @@ for attempt in range(25):
         health = get("health")
         assert info["protocol"] == "computer-host-agent" and info["api_version"] == 2
         assert info["platform"] == "linux" and info["agent_version"] == sys.argv[1]
-        assert set(info["power_actions"]) == {"shutdown", "reboot", "suspend"}
+        expected = {"shutdown", "reboot", "suspend"} if sys.argv[1] == "0.4.7-rc.3" else {"shutdown", "reboot"}
+        assert set(info["power_actions"]) == expected
         assert health["status"] == "running" and health["id"] == info["id"]
         assert get("challenge")["nonce"]
         break

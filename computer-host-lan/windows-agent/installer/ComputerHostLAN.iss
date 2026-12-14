@@ -2,9 +2,10 @@
 ; Reuses the ZIP installer scripts to manage the service, firewall and protected
 ; ProgramData state, preserving the existing installation identity and retained key.
 ; Native Windows CI tested; hub discovery and power behavior require physical hardware verification.
-#define IntegrationVersion "1.0.0"
+#define IntegrationVersion "1.1.0"
 ; Must match release.json windows_agent; both CI and Python version tests enforce this.
-#define WindowsAgentVersion "0.2.10"
+#define WindowsAgentVersion "0.3.0"
+#include "channel_invitation.iss"
 [Setup]
 AppId={{B7B83C5C-78B1-4F5F-9BDF-4D5B9D07C12B}
 AppName=Computer Host LAN - Windows Agent
@@ -64,7 +65,7 @@ Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile
 // management continue to use the existing supported PowerShell scripts.
 // Never log, pass on a command line, or persist the 64-hex control token.
 const
-  ChannelURL = 'https://bestow-regional.api.smartthings.com/invite/1J2Qy7ZkxL20';
+  ChannelURL = '{#InstallerChannelInvitation}';
   WM_COPY = $0301;
   EM_SETPASSWORDCHAR = $00CC;
   EM_GETPASSWORDCHAR = $00D2;

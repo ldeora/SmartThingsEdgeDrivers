@@ -46,10 +46,10 @@ func TestAccessibleInstallationRequiresLiteralInstallConfirmation(t *testing.T) 
 		input string
 		run   bool
 	}{
-		{"approved", "s\nk\nk\nINSTALL\n", true},
-		{"unterminated", "s\nk\nk\nINSTALL", false},
-		{"typed ahead", "s\nk\nk\nINSTALL\nnext-line\n", true},
-		{"declined", "s\nk\nk\ny\nquit\n", false},
+		{"approved", "k\nk\nINSTALL\n", true},
+		{"unterminated", "k\nk\nINSTALL", false},
+		{"typed ahead", "k\nk\nINSTALL\nnext-line\n", true},
+		{"declined", "k\nk\ny\nquit\n", false},
 		{"cancelled", "quit\n", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -323,7 +323,7 @@ func TestInstallationOutcomeUsesIdentityAndPowerChoices(t *testing.T) {
 				text := out.String()
 				for _, phrase := range []string{"refresh", "Scan nearby", "Avahi discovery is not confirmed",
 					"firewalld is active", "Persistent WOL configuration was left unchanged", "-recover",
-					"https://bestow-regional.api.smartthings.com/invite/1J2Qy7ZkxL20",
+					installerChannelInvitation,
 					"Never forward the agent port to the Internet",
 					"pre-install observations, not proof of discovery or connectivity"} {
 					if !strings.Contains(text, phrase) {
@@ -469,8 +469,9 @@ func TestWOLManagementRequiresSeparateRemovalConsent(t *testing.T) {
 }
 
 func TestFreshWOLDefaultAndUnsupportedCompletion(t *testing.T) {
-	if defaultWOLChoice(false, "LAN0") != "configure" || defaultWOLChoice(true, "LAN0") != "keep" ||
-		defaultWOLChoice(false, "") != "keep" {
+	pc := &installerHardware{Board: "absent", WakeOnLAN: "unknown", Suspend: "unknown"}
+	if defaultWOLChoice(false, "LAN0", pc) != "configure" || defaultWOLChoice(true, "LAN0", pc) != "keep" ||
+		defaultWOLChoice(false, "", pc) != "keep" {
 		t.Fatal("Incorrect fresh/upgrade WOL default")
 	}
 	reply, err := validatedPrivilegedReply([]byte(`{"schema_version":1,"operation":"install","status":"installed","wol_status":"unsupported","secrets_included":false}`), "install")
@@ -505,7 +506,7 @@ func TestUnknownWOLCompletion(t *testing.T) {
 }
 
 func TestRetainedStateRequiresExplicitReuseConsent(t *testing.T) {
-	inspect := strings.Replace(fixtureInspect, `"detected":true`, `"detected":false,"retained_state_present":true`, 1)
+	inspect := strings.Replace(pcInspectionFixture(), `"detected":true`, `"detected":false,"retained_state_present":true`, 1)
 	inspect = strings.Replace(inspect, `"service_file":"present"`, `"service_file":"absent"`, 1)
 	inspect = strings.Replace(inspect, `"power_dropin":"present"`, `"power_dropin":"absent"`, 1)
 	inspect = strings.Replace(inspect, `"agent_service_state":"active"`, `"agent_service_state":"unknown"`, 1)
@@ -560,6 +561,52 @@ esac
 			}
 		} else if err == nil {
 			t.Fatal("CLI INSTALL adopted orphan state")
+		}
+	}
+}
+
+func TestInstallationOutcomeHardwareShutdownWarning(t *testing.T) {
+	for _, tc := range hardwareWarningCases() {
+		t.Run(tc.board+"_"+tc.power+"_"+tc.dropin, func(t *testing.T) {
+			s := &liveSelection{}
+			s.inspection.Hardware = hardwareFixture(tc.board)
+			s.inspection.Installation.PowerDropin = tc.dropin
+			power := map[string]string{"enabled": "enable", "keep": "preserve", "disabled": "disable"}[tc.power]
+			var out bytes.Buffer
+			showInstallationOutcome(&out, s, privilegedRequest{Action: "upgrade", Power: power},
+				privilegedResult{Status: "installed", IdentityPreserved: "verified"})
+			body := out.String()
+			if tc.warning == "" {
+				if strings.Contains(body, "WARNING: Shutdown is one-way:") ||
+					strings.Contains(body, "WARNING: Wake and suspend are not confirmed.") {
+					t.Fatal("unexpected shutdown warning: " + body)
+				}
+			} else if !strings.Contains(body, "WARNING: "+tc.warning) || !strings.Contains(body, "local") {
+				t.Fatal("missing completion warning: " + body)
+			}
+		})
+	}
+}
+
+func TestAccessibleUpgradeDoesNotRequestHub(t *testing.T) {
+	client := fixtureClient(t)
+	info, err := client.inspect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, hubs := range [][]discoveredHub{nil, {{IPv4: "192.168.1.10", Port: 80}}} {
+		var output bytes.Buffer
+		called := false
+		err := runLiveAccessibleWithHubsMode(strings.NewReader("back\nk\nk\nINSTALL\n"), &output, client, info, hubs, true, func(s *liveSelection) error {
+			called = true
+			req, err := approvedRootRequest(s)
+			if err != nil || req.Action != "upgrade" || req.Power != "preserve" || req.WOLInterface != nil || req.WOLPlanDigest != "" {
+				t.Fatalf("unexpected upgrade request: %+v, %v", req, err)
+			}
+			return nil
+		})
+		if err != nil || !called || strings.Contains(output.String(), "Which SmartThings hub") || strings.Contains(output.String(), "Enter your SmartThings hub IP") || !strings.Contains(output.String(), "Keep existing setup") {
+			t.Fatalf("unexpected upgrade flow: %v, %t, %s", err, called, output.String())
 		}
 	}
 }

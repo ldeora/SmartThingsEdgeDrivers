@@ -117,8 +117,8 @@ class LuaDriverTests(unittest.TestCase):
             function device:try_update_metadata(metadata) self.metadata_update=metadata; return true end
             local driver={}
             TEMPLATE.lifecycle_handlers.init(driver,device)
-            assert(device.metadata_update.profile=='computer-host-linux')
-            assert(fields.computerhost_advanced_profile_update_sent==true)
+            assert(device.metadata_update==nil) -- init never mutates profile metadata
+            assert(fields.computerhost_advanced_profile_update_sent==nil)
             assert(timers['Computer Host health'])
             local before_initial_wake=#device.events
             TEMPLATE.capability_handlers.switch.on(driver,device)

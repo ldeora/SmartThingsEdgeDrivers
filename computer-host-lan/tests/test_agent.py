@@ -65,6 +65,8 @@ class StateTests(unittest.TestCase):
                 with mock.patch.dict(os.environ, {}, clear=True), \
                         mock.patch.object(agent, 'BoundedHTTPServer') as server, \
                         mock.patch.object(agent, 'make_handler') as handler, \
+                        mock.patch.object(agent, 'probe_hardware', return_value={'suspend': 'unknown'}), \
+                        mock.patch.object(agent, 'suspend_policy_observation', return_value={}), \
                         mock.patch('builtins.print'):
                     if value is not None:
                         os.environ['LINUX_HOST_ENABLE_POWER'] = value
@@ -147,6 +149,8 @@ class StateTests(unittest.TestCase):
         """Agent must not permanently cache a missing default route."""
         state = agent.AgentState("22222222-2222-4222-8222-222222222222",
                                  "01" * 32, False, "", None, None)
+        state.suspend._snapshot = agent.CapabilitySnapshot(
+            hardware=agent.HardwareObservation(pi="absent"))
         good = {"wol_interface": "enp3s0", "wol_mac": "02:42:ac:11:00:05",
                 "wol_broadcast": "192.168.50.255"}
         missing = {"wol_interface": None, "wol_mac": None, "wol_broadcast": None}
@@ -160,6 +164,8 @@ class StateTests(unittest.TestCase):
     def test_explicit_wol_interface_overrides_autodetection(self):
         state = agent.AgentState("22222222-2222-4222-8222-222222222222",
                                  "01" * 32, True, "", "enp3s0", None)
+        state.suspend._snapshot = agent.CapabilitySnapshot(
+            hardware=agent.HardwareObservation(pi="absent"))
         with mock.patch.object(agent, "default_interface", side_effect=AssertionError("should not autodetect")), \
              mock.patch.object(agent, "network_details", return_value={
                  "wol_interface": "enp3s0", "wol_mac": "02:42:ac:11:00:05",
@@ -201,7 +207,7 @@ class StateTests(unittest.TestCase):
         self.assertFalse(nonce.consume(challenge))
 
     def test_power_helper_actions(self):
-        self.assertEqual(helper.authorize_and_parse(22, 22, b"suspend\n"), "suspend")
+        self.assertIsNone(helper.authorize_and_parse(22, 22, b"suspend\n"))
         self.assertIsNone(helper.authorize_and_parse(22, 22, b"/bin/sh\n"))
         self.assertIsNone(helper.authorize_and_parse(33, 22, b"reboot\n"))
         self.assertIsNone(helper.authorize_and_parse(22, 22, b"shutdown;rm -rf /\n"))
@@ -428,7 +434,38 @@ class HTTPTests(unittest.TestCase):
         nonce = challenge["nonce"]
         headers = {"X-ComputerHost-Nonce": nonce,
                    "X-ComputerHost-Signature": agent.signature(self.state.secret, "/v2/power/suspend", nonce)}
-        self.assertEqual(self.http("/v2/power/suspend", "POST", headers)[0], 503)
+        with mock.patch.object(self.state.suspend, "available", return_value=True):
+            self.assertEqual(self.http("/v2/power/suspend", "POST", headers)[0], 503)
+
+    def test_suspend_authentication_precedes_cache_gate_and_consumes_nonce(self):
+        path = "/v2/power/suspend"
+        _, challenge = self.http("/v2/challenge")
+        nonce = challenge["nonce"]
+        headers = {"X-ComputerHost-Nonce": nonce,
+                   "X-ComputerHost-Signature": agent.signature(self.state.secret, path, nonce)}
+        with mock.patch.object(self.state.suspend, "available", return_value=False) as cache, \
+             mock.patch.object(agent, "request_power") as request:
+            self.assertEqual(self.http(path, "POST", {**headers,
+                             "X-ComputerHost-Signature": "0"*64})[0], 401)
+            cache.assert_not_called()
+            self.assertEqual(self.http(path, "POST", headers)[0], 409)
+            cache.assert_called_once_with()
+            request.assert_not_called()
+            self.assertEqual(self.http(path, "POST", headers)[0], 401)
+
+    def test_suspend_helper_refusal_and_unknown_outcome(self):
+        path = "/v2/power/suspend"
+        for error, status, message in (
+                (agent.SuspendRefused(), 409, "suspend unavailable"),
+                (agent.SuspendOutcomeUnknown(), 503, "suspend outcome unknown"),
+                (agent.SuspendHelperUnavailable(), 503, "power helper unavailable")):
+            _, challenge = self.http("/v2/challenge")
+            nonce = challenge["nonce"]
+            headers = {"X-ComputerHost-Nonce": nonce,
+                       "X-ComputerHost-Signature": agent.signature(self.state.secret, path, nonce)}
+            with mock.patch.object(self.state.suspend, "available", return_value=True), \
+                 mock.patch.object(agent, "request_power", side_effect=error):
+                self.assertEqual(self.http(path, "POST", headers), (status, {"error": message}))
 
     def test_disabled_control(self):
         disabled = agent.AgentState(self.state.identifier, self.state.secret, False, "", None, None)
@@ -464,7 +501,11 @@ class HelperSocketTests(unittest.TestCase):
             try:
                 agent.request_power(path,'suspend')
                 task.join(timeout=2)
-                self.assertEqual(collected,[b'suspend\n'])
+                self.assertEqual(len(collected), 1)
+                self.assertTrue(collected[0].startswith(agent.SUSPEND_REQUEST_PREFIX))
+                self.assertTrue(collected[0].endswith(b"\n"))
+                self.assertGreater(int(collected[0][len(agent.SUSPEND_REQUEST_PREFIX):-1]),
+                                   agent.suspend_clock_ns())
             finally:
                 listener.close()
 

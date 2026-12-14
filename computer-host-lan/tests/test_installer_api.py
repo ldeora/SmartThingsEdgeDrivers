@@ -68,6 +68,76 @@ class InstallerAPIReadOnlyTests(unittest.TestCase):
         for bad in ('confidential-uuid', 'confidential-token', 'control-token', 'installation-id'):
             self.assertNotIn(bad, raw)
 
+    def test_hardware_inspect_matches_fixed_root_device_tree(self):
+        primary = core.DT_ROOTS[0]
+        fallback = core.DT_ROOTS[1]
+        cases = (
+            ({}, "absent", None),
+            ({primary + "/compatible": b"raspberrypi,future\0",
+              primary + "/model": b"Synthetic Pi\0"}, "pi", "Synthetic Pi"),
+            ({fallback + "/compatible": b"raspberrypi,5-model-b\0"}, "pi", None),
+            ({primary + "/compatible": b"vendor,arm-board\0",
+              fallback + "/compatible": b"raspberrypi,5-model-b\0"}, "non_pi", None),
+            ({primary + "/compatible": b"broken",
+              fallback + "/compatible": b"raspberrypi,5-model-b\0"}, "unknown", None),
+            ({primary + "/compatible": b"raspberrypi,future\0bad tail",
+              primary + "/model": b"bad\nlabel\0"}, "pi", None),
+            ({primary + "/model": b"Raspberry Pi\0"}, "unknown", None),
+            ({primary + "/compatible": b"x" * 4097}, "unknown", None),
+        )
+        for files, board, model in cases:
+            with self.subTest(board=board, files=list(files)), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for name, raw in files.items():
+                    path = root / name.lstrip("/")
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(raw)
+                with mock.patch.object(core.subprocess, "run",
+                                       side_effect=AssertionError("unexpected host command")):
+                    info = api.inspection(root=root, check_services=False)
+                capability = "unsupported" if board == "pi" else "unknown"
+                expected = {"board": board, "wake_on_lan": capability, "suspend": capability}
+                if model is not None:
+                    expected["model"] = model
+                self.assertEqual(info["hardware"], expected)
+                self.assertEqual(core.installer_hardware_observation(root), expected)
+                for name, raw in files.items():
+                    self.assertEqual((root / name.lstrip("/")).read_bytes(), raw)
+
+    def test_plan_board_policy_for_new_wol(self):
+        nic = self.add_wol_interface()
+        compatible = self.root / core.DT_ROOTS[0].lstrip('/') / 'compatible'
+        for board, raw in (('absent', None), ('non_pi', b'vendor,board\0'),
+                           ('pi', b'raspberrypi,future\0'), ('unknown', b'broken')):
+            with self.subTest(board=board):
+                if raw is not None:
+                    self.put(core.DT_ROOTS[0] + '/compatible', raw)
+                allowed = board in ('absent', 'non_pi')
+                for configure in (False, True):
+                    with self.subTest(configure=configure), mock.patch.object(
+                            api.persistent_wol, 'preview_policy', return_value={}) as preview:
+                        if allowed:
+                            result = api.change_plan(root=self.root, wol_interface=nic,
+                                                     configure_wol=configure)
+                            self.assertTrue(result['wol_interface_requested'])
+                            self.assertEqual(preview.call_count, int(configure))
+                        else:
+                            with self.assertRaises(api.WolHardwareUnavailable):
+                                api.change_plan(root=self.root, wol_interface=nic,
+                                                configure_wol=configure)
+                            preview.assert_not_called()
+                self.assertFalse(api.change_plan(root=self.root)['wol_interface_requested'])
+                if raw is not None:
+                    self.assertEqual(compatible.read_bytes(), raw)
+        self.assertFalse((self.root / 'opt').exists())
+
+    def test_wol_hardware_refusal_precedes_interface_validation(self):
+        self.put(core.DT_ROOTS[0] + '/compatible', b'raspberrypi,future\0')
+        with mock.patch.object(api, 'valid_interface') as validate:
+            with self.assertRaises(api.WolHardwareUnavailable):
+                api.change_plan(root=self.root, wol_interface='../invalid')
+            validate.assert_not_called()
+
     def test_inspect_distinguishes_missing_systemd(self):
         result = self.inspect_fixture_cli()
         self.assertFalse(result['installation']['detected'])

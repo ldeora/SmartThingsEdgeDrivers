@@ -31,6 +31,7 @@ _FIXED_PATHS = ('/v2/info', '/v2/health')
 # Versioned v2 agent protocol contract. The unit test checks this against
 # agent/linux_host_agent.py ALLOWED_ACTIONS so future changes cannot drift.
 EXPECTED_POWER_ACTIONS = ('reboot', 'shutdown', 'suspend')
+REQUIRED_POWER_ACTIONS = ('reboot', 'shutdown')
 
 
 def valid_port(port: int) -> bool:
@@ -230,8 +231,11 @@ def verify_runtime(*, port: int = 8765, expected_version: str | None = None,
                       and all(isinstance(f, str) and len(f) <= 64 for f in features))
     power_enabled = valid_features and 'power-control' in features
     actions = info.get('power_actions') if isinstance(info, dict) else None
-    expected_actions = list(EXPECTED_POWER_ACTIONS) if power_enabled else []
-    valid_configuration = valid_features and isinstance(actions, list) and actions == expected_actions
+    # Enabled power retains mandatory shutdown/reboot. Suspend is optional
+    # under the v2 action-advertisement contract; preserve the exact legacy
+    # full set as well. This checks configuration, not hardware eligibility.
+    expected_sets = (list(REQUIRED_POWER_ACTIONS), list(EXPECTED_POWER_ACTIONS)) if power_enabled else ([],)
+    valid_configuration = valid_features and isinstance(actions, list) and actions in expected_sets
     check('power_configuration', 'passed' if valid_configuration else 'failed')
     if expected_power is not None:
         check('expected_power', 'passed' if valid_configuration and power_enabled == expected_power else 'failed')

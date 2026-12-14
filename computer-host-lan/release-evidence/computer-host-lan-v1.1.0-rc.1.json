@@ -1,0 +1,68 @@
+{
+  "assets": {
+    "SHA256SUMS.txt": {
+      "sha256": "d1ac7f36273f0dfd18a8b629402a09d180d76e9ec77ecce05c839091002d447c",
+      "size": 1533
+    },
+    "computer-host-lan-v1.1.0-rc.1-documentation.zip": {
+      "sha256": "9977d0e05dcf38dc02a81b2ca5073143d899e3a0f96aecd84ed2aac8b1b6f8d9",
+      "size": 362754
+    },
+    "computer-host-lan-v1.1.0-rc.1-linux-arm64-third-party-notices.txt": {
+      "sha256": "5d7822537253163a42c974fcbe53d0238396eaecd31884e60156bc8004efac6d",
+      "size": 42508
+    },
+    "computer-host-lan-v1.1.0-rc.1-linux-arm64-unsigned-installer": {
+      "sha256": "e12afafeb2534f17ba27adab65900cea08e8ad54ce62a4caf4224eb3961a588c",
+      "size": 8245705
+    },
+    "computer-host-lan-v1.1.0-rc.1-linux-arm64-unsigned-installer.build-info.json": {
+      "sha256": "67a8e05c56a9a17a3e6d344d3fe22aeff934bbd212edb59ef8f9bf895561a030",
+      "size": 3516
+    },
+    "computer-host-lan-v1.1.0-rc.1-linux-arm64-unsigned-installer.sha256": {
+      "sha256": "a88841cf196afcb3a8e1a885dcd264a31b8f270009e18f4fd566f7ebcfca7dd3",
+      "size": 127
+    },
+    "computer-host-lan-v1.1.0-rc.1-linux-x64-third-party-notices.txt": {
+      "sha256": "36873703009e189ed757fab59487830b2f2cfadf58579ae48bbb39cef5580037",
+      "size": 42508
+    },
+    "computer-host-lan-v1.1.0-rc.1-linux-x64-unsigned-installer": {
+      "sha256": "84cc7faf7035ec97b82e59aefeb0835214384f053a499fadd7db2457d42dad7d",
+      "size": 8569758
+    },
+    "computer-host-lan-v1.1.0-rc.1-linux-x64-unsigned-installer.build-info.json": {
+      "sha256": "f0a6ca4d847b5dab3239b2fce0cb1ff6ed1cd56bfdc1f75bbe4954654bea3c99",
+      "size": 3510
+    },
+    "computer-host-lan-v1.1.0-rc.1-linux-x64-unsigned-installer.sha256": {
+      "sha256": "ebe598007c0fbbfe2ab2270b90c6c4cea2dbcafb277d180e337ab1c55f2f7117",
+      "size": 125
+    },
+    "computer-host-lan-v1.1.0-rc.1-source.zip": {
+      "sha256": "84cff17ac65f7c681ebb5984e4e4e9f1d785dc5fbc1773e59c32f87abea16ad9",
+      "size": 1511749
+    },
+    "computer-host-lan-v1.1.0-rc.1-windows-x64-unsigned-setup.exe": {
+      "sha256": "3ca6e607b3f9181cfe19c4f73a4eb4917aa9d6fc7c504a726a11593683b8a54a",
+      "size": 59527047
+    },
+    "computer-host-lan-v1.1.0-rc.1-windows-x64-unsigned.zip": {
+      "sha256": "21360db42c280fa4af68e00d9b37f438a8d5fff5e34e076f6f8246c98eaad65e",
+      "size": 44911663
+    }
+  },
+  "manifest_sha256": "d1ac7f36273f0dfd18a8b629402a09d180d76e9ec77ecce05c839091002d447c",
+  "qualification": {
+    "artifact_id": 16532457079,
+    "artifact_name": "computer-host-lan-complete-unsigned-candidate",
+    "run_attempt": 1,
+    "run_id": 48804080471
+  },
+  "schema_version": 1,
+  "scope": "complete",
+  "source_commit": "519bf65ed930e2d093ab012692afeb765be1a8b2",
+  "tag": "computer-host-lan-v1.1.0-rc.1",
+  "track": "rc"
+}

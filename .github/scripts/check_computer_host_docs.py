@@ -10,6 +10,7 @@ from collections import Counter
 from functools import lru_cache
 from html.parser import HTMLParser
 import posixpath
+import json
 import subprocess
 import unicodedata
 from urllib.parse import unquote, urlsplit
@@ -100,8 +101,9 @@ def parse(content):
     return links, anchors | used
 
 
-def check(paths, read, scope=in_scope):
+def check(paths, read, scope=in_scope, tagged_notes=None):
     """Return a multiset of (source, target, reason), independent of line edits."""
+    tagged_notes = tagged_notes or {}
     dirs = {""}
     for path in paths:
         parent = posixpath.dirname(path)
@@ -122,8 +124,17 @@ def check(paths, read, scope=in_scope):
                 defects[source, target, "malformed URL"] += 1
                 continue
             if url.scheme or url.netloc:
-                continue  # External URLs are a separate audit, not a network CI gate.
-            path = unquote(url.path)
+                # Current and prospective RC release-page links point to the
+                # future or current exact tag, not to the GitHub release page.
+                # Validate same-version guide paths against this source tree.
+                prefix = tagged_notes.get(source)
+                if (url.scheme, url.netloc) != ("https", "github.com") or not prefix:
+                    continue
+                if not url.path.startswith(prefix):
+                    continue  # Historical/external links require publication audit.
+                path = "/" + unquote(url.path[len(prefix):])
+            else:
+                path = unquote(url.path)
             dest = (posixpath.normpath(path.lstrip("/")) if path.startswith("/")
                     else posixpath.normpath(posixpath.join(posixpath.dirname(source), path))
                     if path else source)
@@ -146,7 +157,24 @@ def check(paths, read, scope=in_scope):
 def revision_defects(revision):
     # Resolve first so a revision cannot be interpreted as a git option.
     sha = git("rev-parse", "--verify", revision + "^{commit}").decode().strip()
-    return check(tracked(sha), lambda p: git("show", f"{sha}:{p}").decode("utf-8"))
+    paths = tracked(sha)
+    def read(path):
+        return git("show", f"{sha}:{path}").decode("utf-8")
+
+    tagged_notes = {}
+    if "computer-host-lan/release.json" in paths:
+        version = json.loads(read("computer-host-lan/release.json"))["integration"]
+        versions = [version]
+        if "-beta." in version:
+            versions.append(version.split("-", 1)[0] + "-rc.1")
+        for item in versions:
+            notes = f"computer-host-lan/docs/release-notes/v{item}.md"
+            if notes in paths:
+                tagged_notes[notes] = (
+                    "/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v"
+                    + item + "/"
+                )
+    return check(paths, read, tagged_notes=tagged_notes)
 
 
 def report(label, defects):

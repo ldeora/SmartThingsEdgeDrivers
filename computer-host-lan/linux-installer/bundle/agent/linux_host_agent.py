@@ -22,16 +22,19 @@ import os
 from pathlib import Path
 import platform
 import secrets
+import shutil
 import socket
 import socketserver
 import struct
+import subprocess
 import sys
 import threading
 import time
+from typing import NamedTuple
 import uuid
 
 PROTOCOL = "computer-host-agent"
-VERSION = "0.4.9"
+VERSION = "0.5.0"
 API_VERSION = 2
 PLATFORM = "linux"
 ALLOWED_ACTIONS = frozenset(("shutdown", "reboot", "suspend"))
@@ -44,6 +47,293 @@ MAX_HTTP_HEADER_SECONDS = 5.0
 CHALLENGE_LIMIT_PER_IP = 20  # per rolling minute; protects nonce allocation
 CHALLENGE_LIMIT_GLOBAL = 120
 MAX_PENDING_NONCES = 128
+
+
+
+# BEGIN SHARED READ-ONLY HARDWARE PROBE
+# Shared read-only hardware observations for runtime metadata and independent
+# power-helper enforcement. Observations alone do not authorize actions.
+# BEGIN SHARED DEVICE-TREE PROBE
+DT_ROOTS = ("/sys/firmware/devicetree/base", "/proc/device-tree")
+PROBE_LIMIT = 4096
+MODEL_LIMIT = 256
+
+
+def read_hardware_bytes(path: str, limit: int) -> bytes:
+    """Read at most limit+1 bytes from a fixed kernel path; never write."""
+    with open(path, "rb") as stream:
+        return stream.read(limit + 1)
+
+
+def _probe_read(reader, path, limit=PROBE_LIMIT):
+    try:
+        raw = reader(path, limit)
+    except FileNotFoundError:
+        return "absent", None
+    except OSError:
+        return "unreadable", None
+    if not isinstance(raw, bytes) or not raw or len(raw) > limit:
+        return "invalid", None
+    return "read", raw
+
+
+def _compatible_tokens(raw):
+    """Only complete, syntactically valid NUL-terminated tokens are evidence."""
+    pieces = raw.split(b"\0")
+    complete = pieces[:-1]
+    valid = []
+    for token in complete:
+        if (token and len(token) <= 256 and
+                all(c in b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789,._+/-" for c in token) and
+                token[:1].isalnum() and token != b"raspberrypi,"):
+            valid.append(token)
+    well_formed = (pieces[-1] == b"" and bool(complete) and
+                   len(valid) == len(complete))
+    return frozenset(valid), well_formed
+
+
+def _model_label(raw):
+    if raw is None or not raw.endswith(b"\0"):
+        return None
+    try:
+        label = raw[:-1].decode("ascii")
+    except UnicodeError:
+        return None
+    if not label or any(not 32 <= ord(c) <= 126 for c in label):
+        return None
+    return label.strip() or None
+
+
+def probe_device_tree(reader=read_hardware_bytes):
+    """Classify fixed device-tree evidence without power or network probes."""
+    access = {f"{field}_{i}": "not_read" for i in range(len(DT_ROOTS))
+              for field in ("compatible", "model")}
+    pi = "unknown"
+    model = None
+    model_evidence = False
+    for index, root in enumerate(DT_ROOTS):
+        status, raw = _probe_read(reader, root + "/compatible")
+        if raw is not None:
+            tokens, complete = _compatible_tokens(raw)
+            pi_seen = any(t.startswith(b"raspberrypi,") and
+                          len(t) > len(b"raspberrypi,") for t in tokens)
+            if not complete:
+                status = "invalid"
+            if pi_seen:
+                pi = "pi"
+            elif complete:
+                pi = "non_pi"
+        access[f"compatible_{index}"] = status
+        model_status, model_raw = _probe_read(reader, root + "/model", MODEL_LIMIT)
+        label = _model_label(model_raw)
+        if model_raw is not None and label is None:
+            model_status = "invalid"
+        access[f"model_{index}"] = model_status
+        model_evidence |= model_status != "absent"
+        # /proc/device-tree normally aliases sysfs. Consult it only when
+        # primary compatible is absent, not after malformed/denied evidence.
+        if status != "absent":
+            model = label
+            break
+    else:
+        if not model_evidence:
+            pi = "absent"
+    # A model-only observation cannot identify the hardware. Never use a
+    # label from a different DT root to classify a compatible token.
+    return pi, model, access
+
+
+# END SHARED DEVICE-TREE PROBE
+
+SLEEP_STATES = frozenset(("freeze", "standby", "mem", "disk"))
+MEM_MODES = frozenset(("s2idle", "shallow", "deep"))
+
+
+def _sleep_tokens(raw):
+    try:
+        text = raw.decode("ascii")
+    except UnicodeError:
+        return []
+    # Reject control characters other than normal kernel whitespace.
+    if any((ord(c) < 32 and c not in " \t\r\n") or ord(c) > 126 for c in text):
+        return []
+    return text.split()
+
+
+def _suspend_observation(pi, state, mem_sleep):
+    if pi == "pi":
+        return "unsupported"
+    if pi == "unknown" or state is None:
+        return "unknown"
+    tokens = _sleep_tokens(state)
+    if not tokens or len(set(tokens)) != len(tokens) or not set(tokens) <= SLEEP_STATES:
+        return "unknown"
+    if "mem" not in tokens:
+        # freeze/standby-only semantics need D2 systemd review; hibernation
+        # alone is not suspend.
+        return "unsupported" if set(tokens) == {"disk"} else "unknown"
+    if mem_sleep is None:
+        return "unknown"
+    modes = _sleep_tokens(mem_sleep)
+    names = []
+    selected = []
+    for mode in modes:
+        if mode.startswith("[") and mode.endswith("]"):
+            name = mode[1:-1]
+            selected.append(name)
+        else:
+            name = mode
+        names.append(name)
+    if (len(selected) != 1 or len(set(names)) != len(names) or
+            not set(names) <= MEM_MODES):
+        return "unknown"
+    # This is kernel evidence, not proof that systemd or hardware will
+    # actually complete suspend. D2 resolves effective systemd policy.
+    return "supported"
+
+
+def probe_hardware(reader=read_hardware_bytes, *, machine_reader=None,
+                   pointer_size_reader=None):
+    """Return bounded observations; injectable readers perform no real power.
+
+    DT absence is normal on PCs; unreadable/malformed evidence is
+    distinct. Use /proc only if primary compatible is absent. A complete
+    valid Pi token wins within the selected source even if the remaining
+    bytes are malformed. Model never authorizes or qualifies a board.
+    """
+    pi, model, access = probe_device_tree(reader)
+
+    access["power_state"], state = _probe_read(reader, "/sys/power/state")
+    access["mem_sleep"], mem_sleep = _probe_read(reader, "/sys/power/mem_sleep")
+    try:
+        machine = (machine_reader or (lambda: os.uname().machine))()
+    except OSError:
+        machine = None
+    architecture = {"x86_64": "amd64", "aarch64": "arm64"}.get(machine) if isinstance(machine, str) else None
+    architecture_state = ("supported" if architecture else
+                          "unsupported" if isinstance(machine, str) and
+                          machine and len(machine) <= 64 and
+                          machine.isascii() and all(c.isalnum() or c in "_-" for c in machine)
+                          else "unknown")
+    try:
+        size = (pointer_size_reader or (lambda: struct.calcsize("P")))()
+    except (OSError, ValueError):
+        size = None
+    userspace_bits = size * 8 if type(size) is int and size in (4, 8) else None
+    return {
+        "pi": pi, "model": model, "architecture": architecture,
+        "architecture_state": architecture_state,
+        "userspace_bits": userspace_bits,
+        "suspend": _suspend_observation(pi, state, mem_sleep),
+        "wake_on_lan": "unsupported" if pi == "pi" else "unknown",
+        "access": access,
+    }
+
+
+def hardware_probe_summary():
+    """Fixed-enum startup diagnostic; no model, raw kernel strings or IDs."""
+    result = probe_hardware()
+    return {key: value for key, value in result.items() if key != "model"}
+
+
+# D2a: read-only system policy observations. This is intentionally not an
+# authorization gate. CanSuspend includes the caller's polkit permissions;
+# the installed unprivileged agent is not the eventual root executor.
+SYSTEM_PROBE_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
+SYSTEM_PROBE_TIMEOUT = 1.5
+SYSTEM_PROBE_ENV = {"PATH": SYSTEM_PROBE_PATH, "LC_ALL": "C"}
+LOGIND_SUSPEND_ARGS = (
+    "--system", "--auto-start=no", "--allow-interactive-authorization=no",
+    "--timeout=1s", "--no-pager", "call", "org.freedesktop.login1",
+    "/org/freedesktop/login1", "org.freedesktop.login1.Manager", "CanSuspend",
+)
+LOGIND_RESULTS = frozenset((
+    "na", "yes", "no", "challenge", "inhibited", "inhibitor-blocked",
+    "challenge-inhibitor-blocked",
+))
+
+
+def _system_probe(name, args, *, runner=None, resolver=None):
+    """Fixed system utilities only; no shell, user PATH, prompt or raw logs."""
+    if runner is None:
+        runner = subprocess.run
+    if resolver is None:
+        resolver = shutil.which
+    try:
+        executable = resolver(name, path=SYSTEM_PROBE_PATH)
+        if not executable or not os.path.isabs(executable):
+            return None
+        result = runner([executable, *args], stdin=subprocess.DEVNULL,
+                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                        timeout=SYSTEM_PROBE_TIMEOUT, check=False,
+                        close_fds=True, cwd="/", env=dict(SYSTEM_PROBE_ENV))
+        # Fixed, trusted local tools produce a short identifier or D-Bus
+        # string. Validate the output before interpreting it.
+        if not isinstance(result.stdout, bytes) or len(result.stdout) > 128:
+            return None
+        return result.returncode, result.stdout.strip()
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def virtualization_observation(*, runner=None, resolver=None):
+    result = _system_probe("systemd-detect-virt", (),
+                           runner=runner, resolver=resolver)
+    if result == (1, b"none"):
+        return "none_detected"
+    if result is not None:
+        status, output = result
+        if (status == 0 and output and output != b"none" and
+                all(c in b"abcdefghijklmnopqrstuvwxyz0123456789_-" for c in output)):
+            return "detected"
+    return "unknown"
+
+
+def logind_suspend_observation(*, runner=None, resolver=None):
+    result = _system_probe("busctl", LOGIND_SUSPEND_ARGS,
+                           runner=runner, resolver=resolver)
+    if result is not None and result[0] == 0:
+        for value in LOGIND_RESULTS:
+            if result[1] == ('s "' + value + '"').encode("ascii"):
+                return value
+    return "unknown"
+
+
+def suspend_policy_observation(kernel, *, runner=None, resolver=None):
+    """Separate kernel, virtualization and caller-sensitive policy evidence.
+
+    No result authorizes execution in D2a. A positive non-root observation
+    still requires independent root-side policy and dispatch checks.
+    """
+    if kernel == "unsupported":
+        return {"virtualization": "not_checked", "logind": "not_checked",
+                "assessment": "unavailable"}
+    virtual = virtualization_observation(runner=runner, resolver=resolver)
+    logind = logind_suspend_observation(runner=runner, resolver=resolver)
+    if logind in ("na", "inhibited", "inhibitor-blocked",
+                  "challenge-inhibitor-blocked"):
+        assessment = "unavailable"
+    elif (kernel == "supported" and virtual == "none_detected" and
+          logind in ("yes", "no", "challenge")):
+        assessment = "root_check_required"
+    else:
+        assessment = "unknown"
+    return {"virtualization": virtual, "logind": logind,
+            "assessment": assessment}
+
+
+# Local suspend request lifetime is shared across processes on the same
+# host. CLOCK_BOOTTIME includes time spent asleep and in the socket queue.
+SUSPEND_LIFETIME_NS = 3_200_000_000
+SUSPEND_CLIENT_BUDGET = 3.5
+SUSPEND_REQUEST_PREFIX = b"suspend-v1 "
+
+
+def suspend_clock_ns():
+    return time.clock_gettime_ns(time.CLOCK_BOOTTIME)
+
+
+# END SHARED READ-ONLY HARDWARE PROBE
 
 
 def state_dir() -> Path:
@@ -569,6 +859,13 @@ class BoundedHTTPServer(ThreadingHTTPServer):
         self.header_timeout = header_timeout
         super().__init__(server_address, request_handler_class)
 
+    def server_bind(self):
+        # HTTPServer.server_bind would call socket.getfqdn() after binding,
+        # before listen(). Keep TCPServer's socket options and bind semantics,
+        # but populate the HTTPServer attributes without a reverse lookup.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
     def get_request(self):
         sock, addr = super().get_request()
         sock.settimeout(self.io_timeout)
@@ -616,9 +913,290 @@ def signature(secret_hex: str, path: str, nonce: str) -> str:
     return hmac.new(bytes.fromhex(secret_hex), data, hashlib.sha256).hexdigest()
 
 
+class SuspendRefused(RuntimeError):
+    """Definite refusal before native dispatch."""
+
+
+class SuspendOutcomeUnknown(RuntimeError):
+    """Native submission may have occurred; never retry automatically."""
+
+
+class SuspendHelperUnavailable(OSError):
+    """Local request definitely not submitted or explicitly denied."""
+
+
+def _bounded_helper_exchange(sockpath, payload, deadline, limit):
+    def remaining():
+        left = (deadline - suspend_clock_ns()) / 1e9
+        if left <= 0:
+            raise TimeoutError("helper deadline")
+        return left
+
+    response = bytearray()
+    sending = False
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+            conn.settimeout(remaining())
+            conn.connect(sockpath)
+            conn.settimeout(remaining())
+            # sendall can fail after a partial or complete write. From
+            # this point a transport error is not proof of non-submission.
+            sending = True
+            conn.sendall(payload)
+            while len(response) < limit and b"\n" not in response:
+                conn.settimeout(remaining())
+                chunk = conn.recv(limit - len(response))
+                if not chunk:
+                    break
+                response.extend(chunk)
+            remaining()
+    except OSError as exc:
+        if not sending:
+            raise SuspendHelperUnavailable("power helper unavailable") from exc
+        raise
+    return bytes(response)
+
+
+def request_suspend(sockpath, timeout=3.5):
+    try:
+        now = suspend_clock_ns()
+    except (OSError, ValueError) as exc:
+        raise SuspendRefused("suspend clock unavailable") from exc
+    # Reserve time for returning the helper's response. A caller-supplied
+    # shorter timeout must not extend the native dispatch lifetime.
+    budget = min(SUSPEND_CLIENT_BUDGET, timeout)
+    lifetime = min(SUSPEND_LIFETIME_NS, int((budget - 0.2) * 1e9))
+    if lifetime <= 0:
+        raise SuspendRefused("insufficient suspend lifetime")
+    deadline = now + lifetime
+    frame = SUSPEND_REQUEST_PREFIX + str(deadline).encode("ascii") + b"\n"
+    try:
+        response = _bounded_helper_exchange(
+            sockpath, frame, now + int(budget * 1e9), 32)
+    except SuspendHelperUnavailable:
+        raise
+    except OSError as exc:
+        # Once writing begins, transport failure cannot prove non-submission.
+        raise SuspendOutcomeUnknown("suspend outcome unknown") from exc
+    if response == b"DENIED\n":
+        raise SuspendHelperUnavailable("power helper unavailable")
+    if response == b"REFUSED\n":
+        raise SuspendRefused("suspend unavailable")
+    if response != b"OK\n":
+        raise SuspendOutcomeUnknown("suspend outcome unknown")
+
+
+def query_suspend_eligibility(sockpath):
+    """Supported, unsupported, ineligible (VM), or inconclusive unknown."""
+    try:
+        raw = _bounded_helper_exchange(sockpath, b"suspend-status\n",
+                                       suspend_clock_ns() + 3_500_000_000, 256)
+        if not raw.endswith(b"\n"):
+            return "unknown"
+        value = json.loads(raw)
+        if (type(value) is not dict or
+                set(value) != {"kernel", "virtualization", "logind",
+                               "eligibility", "inhibitor_observation"} or
+                value["kernel"] not in ("supported", "unsupported", "unknown") or
+                value["virtualization"] not in ("none_detected", "detected", "unknown", "not_checked") or
+                value["eligibility"] not in ("supported", "unsupported", "unknown") or
+                value["logind"] not in ("yes", "no", "challenge", "na", "inhibited",
+                                        "inhibitor-blocked", "challenge-inhibitor-blocked",
+                                        "unknown", "not_checked") or
+                value["inhibitor_observation"] not in ("clear", "blocked", "unknown", "not_checked")):
+            return "unknown"
+        if (value["kernel"] == "unsupported" or value["logind"] == "na" or
+                value["eligibility"] == "unsupported"):
+            return "unsupported"
+        if value["virtualization"] == "detected":
+            return "ineligible"
+        if (value["kernel"] == "supported" and
+                value["virtualization"] == "none_detected" and
+                value["eligibility"] == "supported" and
+                value["logind"] in ("yes", "inhibited", "inhibitor-blocked",
+                                    "challenge-inhibitor-blocked") and
+                value["inhibitor_observation"] in ("clear", "blocked")):
+            return "supported"
+        return "unknown"
+    except (OSError, ValueError, TypeError, RecursionError):
+        return "unknown"
+
+
+HARDWARE_FEATURE = "hardware-capabilities-v1"
+
+
+class HardwareObservation(NamedTuple):
+    # Process-local observations; no arbitrary kernel strings on the wire.
+    pi: str = "unknown"
+    architecture: str | None = None
+    architecture_state: str = "unknown"
+    userspace_bits: int | None = None
+    model: str | None = None
+
+
+def hardware_observation(raw, previous):
+    pi = raw.get("pi")
+    # Positive Pi identification is sticky within this agent process;
+    # neither missing evidence nor a later label can restore WOL.
+    if previous.pi == "pi" or pi == "pi":
+        pi = "pi"
+    elif pi not in ("absent", "non_pi"):
+        pi = previous.pi
+    architecture = raw.get("architecture")
+    target_state = raw.get("architecture_state")
+    if target_state not in ("supported", "unsupported", "unknown"):
+        target_state = "unknown"
+    if target_state != "supported" or architecture not in ("amd64", "arm64"):
+        architecture = None
+        if target_state == "supported":
+            target_state = "unknown"
+    bits = raw.get("userspace_bits")
+    if type(bits) is not int or bits not in (32, 64):
+        bits = None
+    model = raw.get("model")
+    if (type(model) is not str or not 1 <= len(model) < MODEL_LIMIT or
+            not all(32 <= ord(c) <= 126 for c in model) or model.strip() != model):
+        model = None
+    return HardwareObservation(pi, architecture, target_state, bits, model)
+
+
+class CapabilitySnapshot(NamedTuple):
+    eligibility: str = "unknown"
+    expires: int = 0
+    hardware: HardwareObservation = HardwareObservation()
+
+
+def effective_suspend(snapshot):
+    if snapshot.hardware.pi == "pi":
+        return "unsupported"
+    if snapshot.eligibility != "supported":
+        return snapshot.eligibility
+    try:
+        if suspend_clock_ns() < snapshot.expires:
+            return "supported"
+    except (OSError, ValueError):
+        pass
+    return "unknown"
+
+
+class SuspendCapabilitySampler:
+    """Single background worker; HTTP reads only an immutable cached tuple."""
+    REFRESH_SECONDS = 30
+    TTL_NS = 75_000_000_000
+
+    def __init__(self, sockpath, enabled):
+        self.sockpath = sockpath
+        self.enabled = enabled
+        self._stop = threading.Event()
+        self._worker = None
+        self._snapshot = CapabilitySnapshot()
+
+    def available(self):
+        return self.enabled and effective_suspend(self._snapshot) == "supported"
+
+    def info_view(self):
+        # One immutable snapshot and one expiry evaluation for both the
+        # presentation field and the action list; no probes in HTTP.
+        snapshot = self._snapshot
+        observed = snapshot.hardware
+        suspend = effective_suspend(snapshot)
+        fields = {"architecture_state": observed.architecture_state,
+                  "wake_on_lan": "unsupported" if observed.pi == "pi" else "unknown",
+                  "suspend": suspend}
+        if observed.architecture is not None:
+            fields["architecture"] = observed.architecture
+        if observed.userspace_bits is not None:
+            fields["userspace_bits"] = observed.userspace_bits
+        if observed.model is not None:
+            fields["model"] = observed.model
+        # Until a compatible/non-Pi observation exists, withhold network
+        # targets rather than accidentally publishing a Pi MAC at startup.
+        return fields, observed.pi in ("absent", "non_pi"), self.enabled and suspend == "supported"
+
+    def _sample(self, first=False, hardware_only=False):
+        previous = self._snapshot
+        observed = previous.hardware
+        decision = "unknown"
+        try:
+            raw = probe_hardware()
+            observed = hardware_observation(raw, observed)
+            kernel = "unsupported" if observed.pi == "pi" else raw["suspend"]
+            # Publish static observations before potentially slow policy
+            # queries. A definite local denial revokes the lease in the
+            # same atomic assignment; otherwise preserve its original expiry.
+            if kernel == "unsupported":
+                decision = "unsupported"
+                self._snapshot = CapabilitySnapshot("unsupported", 0, observed)
+            elif not self.enabled and previous.eligibility == "supported":
+                self._snapshot = CapabilitySnapshot("unknown", 0, observed)
+            else:
+                self._snapshot = previous._replace(hardware=observed)
+            if hardware_only:
+                return
+            if first:
+                summary = {key: value for key, value in raw.items() if key != "model"}
+                print("Computer Host hardware probe: " + json.dumps(summary, sort_keys=True), flush=True)
+            policy = suspend_policy_observation(kernel)
+            if first:
+                print("Computer Host suspend policy probe: " + json.dumps(policy, sort_keys=True), flush=True)
+            if kernel == "unsupported" or policy["logind"] == "na":
+                decision = "unsupported"
+            elif policy["virtualization"] == "detected":
+                decision = "ineligible"
+            elif (self.enabled and not self._stop.is_set() and kernel == "supported" and
+                  policy["virtualization"] == "none_detected" and
+                  policy["logind"] in ("yes", "no", "challenge", "inhibited",
+                                       "inhibitor-blocked", "challenge-inhibitor-blocked")):
+                decision = query_suspend_eligibility(self.sockpath)
+        except Exception:
+            if first:
+                print("Computer Host hardware probe failed", flush=True)
+            if hardware_only:
+                # A failed local retry leaves the prior snapshot untouched.
+                return
+        if observed.pi == "pi" or decision == "unsupported":
+            self._snapshot = CapabilitySnapshot("unsupported", 0, observed)
+        elif not self.enabled or self._stop.is_set() or decision == "ineligible":
+            # Opt-out and VM policy do not assert physical incapability.
+            self._snapshot = CapabilitySnapshot("unknown", 0, observed)
+        elif decision == "supported":
+            try:
+                self._snapshot = CapabilitySnapshot(
+                    "supported", suspend_clock_ns() + self.TTL_NS, observed)
+            except (OSError, ValueError):
+                self._snapshot = CapabilitySnapshot("unknown", 0, observed)
+        else:
+            # Unknown cannot renew or resurrect a positive lease. Keep
+            # the original expiry, even if static metadata is refreshed.
+            self._snapshot = previous._replace(hardware=observed)
+
+    def _run(self):
+        self._sample(first=True)
+        while self.enabled or self._snapshot.hardware.pi == "unknown":
+            if self._stop.wait(self.REFRESH_SECONDS):
+                break
+            # Monitoring-only retries resolve an inconclusive device-tree
+            # classification using bounded local observations only. No
+            # policy subprocess or privileged status request after startup.
+            self._sample(hardware_only=not self.enabled)
+
+    def start(self):
+        if self._worker is not None:
+            raise RuntimeError("suspend collector already started")
+        self._worker = threading.Thread(target=self._run, name="suspend-capability", daemon=True)
+        self._worker.start()
+
+    def close(self):
+        self._stop.set()
+        if self._worker is not None:
+            self._worker.join(timeout=7)
+
+
 def request_power(sockpath: str, action: str, timeout: float = 3.5) -> None:
     if action not in ALLOWED_ACTIONS:
         raise ValueError("invalid action")
+    if action == "suspend":
+        return request_suspend(sockpath, timeout)
     response = bytearray()
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
         s.settimeout(timeout)
@@ -654,17 +1232,109 @@ class AgentState:
         self.nonces = Nonces()
         self.challenge_limits = ChallengeRateLimiter()
         self.metrics = MetricsSampler(temperature_path)
+        self.suspend = SuspendCapabilitySampler(helper_socket, enable_power)
 
     def info(self) -> dict:
-        actions = sorted(ALLOWED_ACTIONS) if self.enable_power else []
+        hardware, advertise_wol, can_suspend = self.suspend.info_view()
+        actions = ["reboot", "shutdown"] if self.enable_power else []
+        if self.enable_power and can_suspend:
+            actions.append("suspend")
+        features = ["health", "metrics", HARDWARE_FEATURE]
+        network = {}
+        if advertise_wol:
+            features.append("wol-metadata")
+            network = network_details(self.interface or default_interface())
+        if actions:
+            features.append("power-control")
         return envelope(self.identifier, agent_version=VERSION,
                         hostname=socket.gethostname(), os=os_label(),
-                        features=["health", "metrics", "wol-metadata"] + (["power-control"] if actions else []),
-                        power_actions=actions,
-                        **network_details(self.interface or default_interface()))
+                        features=features, power_actions=actions,
+                        hardware=hardware, **network)
 
 
-def make_handler(state: AgentState):
+def _dns_host_name(value: str) -> str | None:
+    if value.endswith("."):
+        value = value[:-1]
+    if not 1 <= len(value) <= 253 or not value.isascii():
+        return None
+    for label in value.split("."):
+        if (not 1 <= len(label) <= 63 or not label[0].isalnum()
+                or not label[-1].isalnum()
+                or any(not (c.isalnum() or c == "-") for c in label)):
+            return None
+    return value.lower()
+
+
+def _valid_host_port(suffix: str) -> bool:
+    return (2 <= len(suffix) <= 6 and suffix.startswith(":")
+            and suffix[1:].isascii() and suffix[1:].isdigit()
+            and 1 <= int(suffix[1:]) <= 65535)
+
+
+class HostAuthority:
+    """Exact local HTTP authority allowlist; never resolve a request's Host."""
+
+    def __init__(self, local_names, aliases: str = ""):
+        names = {"localhost"}
+        for value in local_names:
+            name = _dns_host_name(value)
+            if name is None:
+                continue
+            short = name.split(".")[0]
+            names.update((name, short, short + ".local"))
+        if aliases.strip():
+            entries = aliases.split(",")
+            if len(entries) > 16:
+                raise ValueError("At most 16 HTTP host aliases may be configured")
+            for entry in entries:
+                name = _dns_host_name(entry.strip())
+                if name is None:
+                    raise ValueError("Invalid HTTP host alias; use exact DNS names without ports")
+                try:
+                    ipaddress.IPv4Address(name)
+                except ValueError:
+                    names.add(name)
+                else:
+                    raise ValueError("Invalid HTTP host alias; use exact DNS names without ports")
+        self.names = frozenset(names)
+
+    @classmethod
+    def for_local_machine(cls):
+        # The configured kernel hostname is local and does not require DNS.
+        # Other DNS names must be explicit aliases; startup must not wait
+        # for a resolver or change the allowlist based on boot-time DNS.
+        return cls([socket.gethostname()],
+                   os.environ.get("LINUX_HOST_ALLOWED_HOST_ALIASES", ""))
+
+    def allows(self, authority: str | None) -> bool:
+        if not authority or len(authority) > 260:
+            return False
+        if authority.startswith("["):
+            end = authority.find("]")
+            if end < 0 or (authority[end + 1:] and not _valid_host_port(authority[end + 1:])):
+                return False
+            literal = authority[1:end]
+            if any(c not in "0123456789abcdefABCDEF:." for c in literal):
+                return False
+            try:
+                ipaddress.IPv6Address(literal)
+                return True
+            except ValueError:
+                return False
+        host, separator, port = authority.partition(":")
+        if separator and not _valid_host_port(separator + port):
+            return False
+        try:
+            ipaddress.IPv4Address(host)
+            return True
+        except ValueError:
+            name = _dns_host_name(host)
+            return name is not None and name in self.names
+
+
+def make_handler(state: AgentState, host_authority: HostAuthority | None = None):
+    authority = host_authority if host_authority is not None else HostAuthority.for_local_machine()
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "LinuxHostAgent/" + VERSION
         sys_version = ""
@@ -741,7 +1411,7 @@ def make_handler(state: AgentState):
 
         def parse_request(self):
             try:
-                return super().parse_request()
+                parsed = super().parse_request()
             except OSError:
                 # A peer disconnect or deadline shutdown during header parsing
                 # is connection-local and must not escape the handler thread.
@@ -751,6 +1421,14 @@ def make_handler(state: AgentState):
                 # Stop the timer immediately after the headers are parsed,
                 # before endpoint processing or response generation.
                 self._finish_header_read()
+            if not parsed or self._header_deadline_expired:
+                return False
+            hosts = self.headers.get_all("Host", [])
+            if len(hosts) != 1 or not authority.allows(hosts[0]):
+                self.close_connection = True
+                self.reply({"error": "HTTP host not allowed"}, 421)
+                return False
+            return True
 
         def do_GET(self):
             if self.path == "/v2/info":
@@ -790,8 +1468,14 @@ def make_handler(state: AgentState):
             # A bad guess must not consume another client's valid challenge.
             if not hmac.compare_digest(provided.lower(), expected) or not state.nonces.consume(nonce):
                 return self.reply({"error": "unauthorized"}, 401)
+            if action == "suspend" and not state.suspend.available():
+                return self.reply({"error": "suspend unavailable"}, 409)
             try:
                 request_power(state.helper_socket, action)
+            except SuspendRefused:
+                return self.reply({"error": "suspend unavailable"}, 409)
+            except SuspendOutcomeUnknown:
+                return self.reply({"error": "suspend outcome unknown"}, 503)
             except (OSError, ValueError, RuntimeError) as exc:
                 return self.reply({"error": "power helper unavailable"}, 503)
             return self.reply(envelope(state.identifier, accepted=True, action=action), 202)
@@ -844,12 +1528,19 @@ def main(argv=None) -> int:
                        opts.temperature_path)
     server = BoundedHTTPServer((opts.bind, opts.port), make_handler(state))
     print(f"Linux Host Agent {VERSION} ID={identifier} listening on {opts.bind}:{opts.port}", flush=True)
+    # Keep optional probes off the HTTP startup path. The local worker is
+    # also used for monitoring-only startup diagnostics, but never activates
+    # the root helper unless power is enabled and stable evidence permits.
+    sampler = SuspendCapabilitySampler(opts.helper_socket, opts.enable_power_control)
+    state.suspend = sampler
     try:
         state.metrics.start()
+        sampler.start()
         server.serve_forever(poll_interval=0.5)
     except KeyboardInterrupt:
         pass
     finally:
+        sampler.close()
         state.metrics.close()
         server.server_close()
     return 0

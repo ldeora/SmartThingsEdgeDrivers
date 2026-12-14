@@ -2,7 +2,7 @@
 """Validate that versioned release artifacts describe one immutable release.
 
 SHA-256 integrity is checked separately by the release workflow. This verifier
-prevents passing checksums for the *wrong* version or source commit.
+prevents passing checksums for the wrong version, target or source commit.
 """
 from __future__ import annotations
 
@@ -13,9 +13,13 @@ import re
 from zipfile import ZipFile
 
 if __package__:
-    from .linux_release_metadata import notices_name, validate_metadata
+    from .linux_release_metadata import asset_name, target_notices_name, validate_metadata
+    from .linux_targets import load_targets
+    from .generate_installer_channel import INVITATION, TEMPLATE, invitation_url, render_generated
 else:
-    from linux_release_metadata import notices_name, validate_metadata
+    from linux_release_metadata import asset_name, target_notices_name, validate_metadata
+    from linux_targets import load_targets
+    from generate_installer_channel import INVITATION, TEMPLATE, invitation_url, render_generated
 
 
 def validate_bundle(directory: Path, manifest: dict, commit: str) -> None:
@@ -50,6 +54,20 @@ def validate_bundle(directory: Path, manifest: dict, commit: str) -> None:
         for key, value in expected.items():
             if metadata.get(key) != value:
                 raise ValueError(f"Windows BUILD-INFO {key} mismatch: {metadata.get(key)!r} != {value!r}")
+    # Historical manifests predate the channel selector. For the new schema,
+    # verify the selected channel in the assembled source and fallback ZIP.
+    if "installer_channel" in manifest:
+        url = invitation_url(manifest)
+        with ZipFile(directory / f"{name}-source.zip") as archive:
+            template = archive.read(f"{name}/{TEMPLATE}").decode("utf-8").replace("\r\n", "\n")
+            for path, content in render_generated(manifest, template).items():
+                actual = archive.read(f"{name}/{path}").decode("utf-8").replace("\r\n", "\n")
+                if actual != content:
+                    raise ValueError(f"source archive installer channel mismatch: {path}")
+        with ZipFile(directory / f"{name}-windows-x64-unsigned.zip") as archive:
+            readme = archive.read("README.md").decode("utf-8")
+            if INVITATION.findall(readme) != [url]:
+                raise ValueError("Windows fallback invitation mismatch")
     source_name = f"{name}/release.json"
     docs_name = f"computer-host-lan-docs-v{version}/release.json"
     for filename, member in (
@@ -60,14 +78,24 @@ def validate_bundle(directory: Path, manifest: dict, commit: str) -> None:
             embedded = json.loads(archive.read(member))
             if embedded != manifest:
                 raise ValueError(f"version/release manifest mismatch inside {filename}")
+
+    published = expected_zips | {setups[0]}
     if "linux_installer" in manifest:
-        validate_metadata(directory, manifest, commit)
+        targets = load_targets(manifest)
+        runtimes = {target["runtime"] for target in targets}
+        if "linux-amd64" not in runtimes:
+            raise ValueError("Linux release must retain the linux-amd64 upgrade baseline")
+        for target in targets:
+            runtime = target["runtime"]
+            validate_metadata(directory, manifest, commit, runtime)
+            installer = asset_name(manifest, runtime)
+            published.update({
+                installer,
+                installer + ".sha256",
+                installer + ".build-info.json",
+                target_notices_name(manifest, runtime),
+            })
         from hashlib import sha256
-        installer = f"{name}-linux-x64-unsigned-installer"
-        published = expected_zips | {setups[0], installer,
-                                     installer + ".sha256",
-                                     installer + ".build-info.json",
-                                     notices_name(manifest)}
         sums = directory / "SHA256SUMS.txt"
         entries = {}
         for line in sums.read_text(encoding="ascii").splitlines():
@@ -76,7 +104,9 @@ def validate_bundle(directory: Path, manifest: dict, commit: str) -> None:
                 raise ValueError("invalid or duplicate unified checksum entry")
             entries[match[2]] = match[1]
         if set(entries) != published:
-            raise ValueError("unified checksum manifest does not cover exact release asset set")
+            missing = sorted(published - set(entries))
+            extra = sorted(set(entries) - published)
+            raise ValueError(f"unified checksum manifest does not cover exact release asset set; missing={missing}, extra={extra}")
         for filename, digest in entries.items():
             path = directory / filename
             if path.is_symlink() or not path.is_file() or sha256(path.read_bytes()).hexdigest() != digest:

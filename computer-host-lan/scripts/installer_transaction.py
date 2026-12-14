@@ -38,7 +38,8 @@ _PREAPPLY = frozenset(('INSPECTED', 'STAGED', 'SNAPSHOTTED'))
 _APPLIED = frozenset(('APPLYING', 'ACTIVATING', 'VERIFYING'))
 _ALLOWED_OPS = frozenset(('install', 'upgrade', 'repair'))
 # Safe public pre-apply failure stage names, never raw exception details.
-_ABORT_STAGES = frozenset(('payload', 'existing_state', 'plan', 'snapshot', 'power_configuration'))
+_ABORT_STAGES = frozenset(('payload', 'existing_state', 'plan', 'snapshot',
+                           'power_configuration', 'wol_hardware'))
 _PYTHON_PATH = re.compile(r'/[A-Za-z0-9_./+-]+\Z')
 # Keep in sync with the fixed PATH allowlist in installer-entry.sh.
 _TRUSTED_PYTHON_PREFIXES = ('/usr/sbin/', '/usr/bin/', '/sbin/', '/bin/')
@@ -982,6 +983,16 @@ class InstallerBackend:
         except OSError:
             raise ControllerError('unsafe_managed_parent') from None
 
+    def _check_new_wol(self, request: InstallRequest) -> None:
+        if request.wol_interface is None:
+            return
+        # Production always uses the fixed live kernel paths. The alternate
+        # root belongs to the internal backend fixture, never the request.
+        allowed = (core.installer_allows_new_wol() if self.root == Path('/')
+                   else core.installer_allows_new_wol(self.root))
+        if not allowed:
+            raise ControllerError('aborted', failure_stage='wol_hardware')
+
     def run(self, request: InstallRequest, source: Path,
             trusted_hashes: Mapping[str, str]) -> InstallOutcome:
         if not isinstance(request, InstallRequest):
@@ -1020,6 +1031,12 @@ class InstallerBackend:
             else:
                 if request.reuse_retained:
                     raise ControllerError('invalid_request')
+            # Do not let a new hardware refusal hide required recovery.
+            if request.wol_interface is not None:
+                if ProtectedJournal(root=self.root, owner_uid=self.owner_uid
+                                    ).public_status()['privileged_transaction_state'] != 'none':
+                    raise ControllerError('recovery_required')
+                self._check_new_wol(request)
             return self._run_locked(request, source, trusted_hashes)
 
     def wol_action(self, action, interface):
@@ -1365,6 +1382,8 @@ class InstallerBackend:
                 existing_power = core.read_power_dropin(transaction) is not None
                 power_enabled = request.enable_power or (
                     existing_power and not request.disable_power)
+                failure_stage = 'wol_hardware'
+                self._check_new_wol(request)
                 failure_stage = 'plan'
                 if request.wol_plan_digest is not None:
                     try:
@@ -1400,6 +1419,8 @@ class InstallerBackend:
                                 snapshot_name=backup.name)
                 # NO managed file or service may change before this marker.
                 credential_check.verify(journal)
+                failure_stage = 'wol_hardware'
+                self._check_new_wol(request)
                 journal.advance('SNAPSHOTTED', 'APPLYING')
                 # The existing manual installer creates the service user
                 # before install_core. The backend must do so as well,
@@ -1424,6 +1445,7 @@ class InstallerBackend:
                 # Apply WOL last, with the durable before-state already
                 # captured. An exception takes the same rollback path.
                 if 'persistent_wol' in previous:
+                    self._check_new_wol(request)
                     self._wol.apply(previous['persistent_wol'],
                                     journal._record()['transaction_id'])
                 journal.advance('VERIFYING', 'COMMITTED')

@@ -20,6 +20,26 @@ Current wire contract for Computer Host LAN. Integration and agent versions are 
 * Identifier prefix: `computer-host:<lowercase UUID>`; normal upgrades preserve the same identity
   and SmartThings device; protocol-v1 identities remain separate.
 
+## HTTP authority validation
+
+Agents with #41 require one valid HTTP Host authority before processing
+requests. Literal IPv4 and bracketed IPv6 (unscoped), localhost, the
+configured machine hostname, its short form and short-name.local are
+accepted. On Linux, only the configured kernel hostname is read; the
+managed numeric-address HTTP listener and authority setup perform no
+DNS lookups. A different full DNS name requires an explicit alias.
+Windows also uses the locally configured DNS hostname/domain suffix.
+Names are case-insensitive, an optional final DNS dot and valid port
+are accepted, and up to 16 explicitly configured exact DNS aliases
+are allowed. No wildcard, arbitrary DNS
+resolution of request input, forwarded-host trust, or browser-header
+exception. An untrusted authority returns HTTP 421 (malformed HTTP may
+be rejected earlier by the HTTP server). No monitoring data, challenge
+or power execution occurs on refusal. See the [Linux installation guide](../install-linux.md)
+and [Windows installation guide](../install-windows.md) for aliases.
+This is defense in depth against DNS rebinding, not client authentication
+or a substitute for trusted-LAN/firewall boundaries and HMAC power control.
+
 ## HTTP routes
 
 | Method | Path | Authentication | Expected outcome |
@@ -50,6 +70,107 @@ See [driver state model](architecture.md#state-and-power-transitions).
   "wol_interface": "eth0"
 }
 ```
+
+### Optional hardware capability extension (v1.1 development)
+
+An exact `hardware-capabilities-v1` token in `features` identifies the
+additive `hardware` object. Protocol remains v2; agents without the
+marker are legacy. The beta.4 Linux agent emits the marker even before
+the first sample, with unknown evidence. The current Windows agent does
+not emit this extension and remains legacy for hardware-profile migration;
+the update resolver retains its explicit legacy-Windows x64 compatibility
+rule when a complete verified inventory exists. Windows profile migration
+is held. Older Windows/Linux agents do not need to change.
+
+| Field | Wire contract |
+| --- | --- |
+| `hardware.wake_on_lan` | Required exact string: supported, unsupported or unknown |
+| `hardware.suspend` | Required exact string: supported, unsupported or unknown |
+| `hardware.architecture` | Optional exact installer execution target amd64 or arm64; omit if unknown or unsupported |
+| `hardware.architecture_state` | Optional exact supported/unsupported/unknown target recognition; Linux always emits it. Supported requires a canonical architecture; unknown or unsupported omits architecture. This does not qualify the OS or userspace. |
+| `hardware.userspace_bits` | Optional integer 32 or 64 (Linux Python pointer width); omit unknown; 32-bit is outside current Linux support scope |
+| `hardware.model` | Optional trimmed printable ASCII label, 1–255 characters; not an authorization, profile or update selector |
+
+The capability fields are not opt-in or an authorization interface.
+`power_actions` remains the sole HTTP action advertisement; HMAC, nonce,
+identity and configuration checks remain required. Linux suspend is
+supported only with a valid positive effective-eligibility lease;
+expiration returns unknown. A definite Pi/kernel/OS negative is
+unsupported, VM policy is unknown, and a monitoring-only compatible
+host may be unknown because no privileged suspend evidence is collected.
+Temporary inhibitors do not revoke a positive eligibility lease.
+A subsequent fresh root dispatch can still refuse a supported action.
+Neither capability nor an HTTP 202 proves physical success. If a valid
+action list contains suspend while hardware.suspend is unsupported or
+unknown, the action list governs HTTP command gating; do not introduce
+a second hardware-based authorization check. On an applicable PC
+profile keep the advertised action available rather than presenting
+it as unavailable solely because of the conflicting advisory field.
+The agent still independently enforces the request. Pi-specific
+profile rules remain separate.
+
+Confirmed Raspberry Pi (any valid raspberrypi, compatible token) has
+explicit unsupported WOL and suspend, independent of opt-in, model,
+architecture or configured network interface. Omit the wol-metadata
+feature and **all** wol_* fields. Other Linux hosts report WOL unknown:
+a valid MAC/broadcast is not evidence of electrical wake. After
+compatible/non-Pi evidence, retain the existing best-effort network
+metadata (including null values when unavailable). Until that evidence
+exists, omit the network metadata rather than publish a possible Pi
+target. Positive Pi classification is sticky for the agent process.
+Missing network fields alone are not a WOL denial or proof of support.
+If a marked valid response explicitly denies WOL but carries wol_*
+fields or the wol-metadata feature, ignore those targets and retain
+the explicit denial. Never use a contradictory target to clear it.
+Monitoring-only Linux retries unknown Pi classification in the existing
+background worker using local observations only, not repeated policy
+subprocesses or privileged queries.
+
+The Edge driver's Linux no-wake profile is selected only when a valid
+marked Linux response explicitly reports both WOL and suspend unsupported,
+or when the corresponding identity-bound restriction was already recorded.
+The profile removes Wake and Sleep controls; it does not change the
+protocol's power_actions contract. Shutdown and reboot remain governed by
+the exact advertised action list, host opt-in and HMAC checks. Switch On
+is rejected when verified WOL is unsupported and must not send a magic
+packet or publish Starting.
+
+Example fragment, monitoring-only confirmed Pi (synthetic label):
+
+```json
+{
+  "features": ["health", "metrics", "hardware-capabilities-v1"],
+  "power_actions": [],
+  "hardware": {
+    "architecture": "arm64",
+    "architecture_state": "supported",
+    "userspace_bits": 64,
+    "model": "Raspberry Pi 4 Model B",
+    "wake_on_lan": "unsupported",
+    "suspend": "unsupported"
+  }
+}
+```
+
+Consumers must validate the marker, object and required policy values
+without coercion. Malformed marker-bearing policy is not legacy or a
+valid unknown; do not grant new policy or wake targets, or erase last
+verified explicit denial. Unknown additional keys in an otherwise valid
+hardware object are ignored for forward-compatible additive extensions. Optional invalid target/bitness data cannot
+authorize an update. A missing architecture_state is unknown, not a
+known unsupported target, even when a canonical architecture is present.
+Consumers must not treat that architecture as a recognised installer
+target or use it for an architecture-specific offer. Known unsupported
+architecture or 32-bit userspace must not receive an incompatible
+installer offer. The
+existing approved legacy rules for architecture-unknown Linux and
+historical Windows are separate. Verify identity and endpoint before
+accepting metadata. No new mDNS keys, routes, or protocol version.
+The published legacy driver ignores the new fields; the D6a development
+parser feeds diagnostics and the D6b durable wake policy. The latter
+retains explicit denial across agent rollback and rejects locally before
+wake transmission. D8 must implement profile/update behavior. The beta.1 pilot
+remains monitoring-only and no Pi power routine is authorized by D3.
 
 ### `/v2/health` example
 

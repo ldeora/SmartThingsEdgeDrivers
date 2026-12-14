@@ -365,11 +365,9 @@ func snapshotRunningExecutable() (executableSnapshot, error) {
 	if err != nil {
 		return executableSnapshot{}, errors.New("cannot inspect the running installer image")
 	}
-	st, ok := before.Sys().(*syscall.Stat_t)
-	if !ok || !before.Mode().IsRegular() || before.Mode().Perm()&0o111 == 0 ||
-		before.Mode().Perm()&0o022 != 0 || (int(st.Uid) != 0 && int(st.Uid) != os.Getuid()) ||
-		before.Size() <= 0 || before.Size() > maxHandoffExecutableBytes {
-		return executableSnapshot{}, errors.New("running installer image has unsafe metadata")
+	st, err := validateRunningExecutableMetadata(before, os.Getuid())
+	if err != nil {
+		return executableSnapshot{}, err
 	}
 
 	directory, err := os.MkdirTemp("", "computer-host-handoff-")
@@ -431,6 +429,28 @@ func snapshotRunningExecutable() (executableSnapshot, error) {
 		return fail(errors.New("cannot sync the installer handoff directory"))
 	}
 	return executableSnapshot{directory: directory, digest: hex.EncodeToString(hash.Sum(nil)), cleanup: cleanup}, nil
+}
+
+// Keep the pre-privilege acceptance policy identical to the original guard.
+// Report the first failing condition without printing paths or owner IDs.
+func validateRunningExecutableMetadata(info os.FileInfo, callerUID int) (*syscall.Stat_t, error) {
+	st, ok := info.Sys().(*syscall.Stat_t)
+	switch {
+	case !ok:
+		return nil, errors.New("running installer image has unsafe metadata: ownership metadata unavailable")
+	case !info.Mode().IsRegular():
+		return nil, errors.New("running installer image has unsafe metadata: not a regular file")
+	case info.Mode().Perm()&0o111 == 0:
+		return nil, errors.New("running installer image has unsafe metadata: not executable; use a verified copy on a local executable Linux filesystem and set chmod 700")
+	case info.Mode().Perm()&0o022 != 0:
+		return nil, errors.New("running installer image has unsafe metadata: group or other writable; use a verified copy on a local executable Linux filesystem and set chmod 700")
+	case int(st.Uid) != 0 && int(st.Uid) != callerUID:
+		return nil, errors.New("running installer image has unsafe metadata: not owned by root or the current user; download a fresh verified copy as your ordinary user")
+	case info.Size() <= 0 || info.Size() > maxHandoffExecutableBytes:
+		return nil, errors.New("running installer image has unsafe metadata: invalid file size; download a fresh verified copy")
+	default:
+		return st, nil
+	}
 }
 
 func sameHandoffSourceStat(a, b *syscall.Stat_t) bool {

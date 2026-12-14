@@ -51,6 +51,11 @@ class AgentV2ContractTests(unittest.TestCase):
         info = json.load(urlopen(self.base + '/v2/info', timeout=3))
         self.assertEqual(info['power_actions'], [])
         self.assertNotIn('power-control', info['features'])
+        self.assertIn('hardware-capabilities-v1', info['features'])
+        self.assertEqual(info['hardware'], {'architecture_state': 'unknown',
+                                            'wake_on_lan': 'unknown', 'suspend': 'unknown'})
+        self.assertNotIn('wol-metadata', info['features'])
+        self.assertFalse(any(key.startswith('wol_') for key in info))
 
     def test_payload_cannot_override_response_envelope(self):
         for field in ('protocol', 'api_version', 'platform', 'id'):
@@ -74,13 +79,14 @@ class AgentV2ContractTests(unittest.TestCase):
         self.assertCountEqual(records, [('api', str(contract['api_version'])),
                                         ('agent', contract['name']), ('platform', 'linux')])
 
-    def test_pending_platform_applied_before_initial_profile_check(self):
+    def test_pending_platform_applied_before_profile_reconciliation(self):
         driver = (ROOT / 'edge-driver/src/init.lua').read_text()
         start = driver.index('local function init(driver,device)')
         end = driver.index('local function removed(', start)
         body = driver[start:end]
         self.assertLess(body.index('D.apply_pending(device)'),
-                        body.index('ensure_profile(device)'))
+                        body.index('reconcile_profile(device,true)'))
+        self.assertNotIn('ensure_profile', driver)
 
     def test_shared_contract_signature_matches_python_and_wire_path(self):
         import hmac
@@ -104,6 +110,7 @@ class AgentV2ContractTests(unittest.TestCase):
         import yaml
         profile = yaml.safe_load((ROOT / 'edge-driver/profiles/computer-host-linux.yaml').read_text())
         windows = yaml.safe_load((ROOT / 'edge-driver/profiles/computer-host-windows.yaml').read_text())
+        nowake = yaml.safe_load((ROOT / 'edge-driver/profiles/computer-host-linux-nowake.yaml').read_text())
         def capabilities(config):
             return {c['id'] for c in config['components'][0]['capabilities']}
         linux_caps, windows_caps = capabilities(profile), capabilities(windows)
@@ -120,6 +127,13 @@ class AgentV2ContractTests(unittest.TestCase):
                          {'main', 'wake', 'reboot', 'suspend'})
         self.assertEqual({c['id'] for c in windows['components']},
                          {'main', 'wake', 'reboot', 'suspend'})
+        self.assertEqual({c['id'] for c in nowake['components']}, {'main', 'reboot'})
+        nowake_caps = capabilities(nowake)
+        self.assertEqual(nowake_caps, linux_caps)
+        self.assertIn('firmwareUpdate', linux_caps)
+        self.assertIn('firmwareUpdate', windows_caps)
+        basic = yaml.safe_load((ROOT / 'edge-driver/profiles/computer-host.yaml').read_text())
+        self.assertIn('firmwareUpdate', capabilities(basic))
         self.assertIn('temperatureMeasurement', linux_caps)
         self.assertIn('allowPowerCommands', {p['name'] for p in windows['preferences']})
 
@@ -149,7 +163,10 @@ class DiscoveryV2ContractTests(unittest.TestCase):
             local windows_id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
             package.loaded['computerhost.api']={fetch_info=function(host)
               if host=='192.0.2.10' then
-                return {id=linux_id,platform='linux',hostname='linuxbox',power_actions={'shutdown'}}
+                return {id=linux_id,platform='linux',hostname='linuxbox',power_actions={'shutdown'},
+                        features={'health','metrics','hardware-capabilities-v1'},
+                        hardware={architecture='arm64',architecture_state='supported',userspace_bits=64,
+                                  wake_on_lan='unsupported',suspend='unsupported'}}
               elseif host=='192.0.2.11' then
                 return {id=windows_id,platform='windows',hostname='winbox',power_actions={'suspend'}}
               end
@@ -166,13 +183,45 @@ class DiscoveryV2ContractTests(unittest.TestCase):
             assert(D.process_candidate(driver,{host='192.0.2.10',port=8765})==nil)
             assert(D.process_candidate(driver,{host='192.0.2.11',port=8765})==nil)
             assert(#created==2)
-            assert(created[1].profile=='computer-host-linux')
+            assert(created[1].profile=='computer-host-linux-nowake')
             assert(created[2].profile=='computer-host-windows')
             assert(created[1].device_network_id=='computer-host:'..linux_id)
             assert(created[2].device_network_id=='computer-host:'..windows_id)
             assert(created[1].model=='Linux Computer')
             assert(created[2].model=='Windows Computer')
             assert(created[2].label=='Windows winbox')
+            -- Current development discovery consumes the extension;
+            -- denial remains durable even when compatible-looking data follows.
+            local fields={[C.FIELD_MAC]='02:42:ac:11:00:05',
+                          [C.FIELD_BROADCAST]='192.0.2.255'}
+            local device={preferences={},device_network_id=C.DNI_PREFIX..linux_id}
+            function device:get_field(key) return fields[key] end
+            function device:set_field(key,value,opts) fields[key]=value end
+            D.save_fields(device,'192.0.2.10',8765,linux_id,'linuxbox',
+              {id=linux_id,platform='linux',power_actions={'reboot','shutdown'},
+               features={'health','metrics','power-control','hardware-capabilities-v1'},
+               hardware={architecture='arm64',wake_on_lan='unsupported',suspend='unsupported'}})
+            assert(fields[C.FIELD_UUID]==linux_id)
+            assert(fields[C.FIELD_POWER_ACTIONS]=='reboot,shutdown')
+            assert(fields[C.FIELD_MAC]=='02:42:ac:11:00:05')
+            assert(fields[C.FIELD_BROADCAST]=='192.0.2.255')
+            D.save_fields(device,'192.0.2.10',8765,linux_id,'linuxbox',
+              {id=linux_id,platform='linux',power_actions={'reboot','shutdown','suspend'},
+               wol_mac='02:42:ac:11:00:06',wol_broadcast='192.0.2.255',
+               features={'health','metrics','power-control','wol-metadata','hardware-capabilities-v1'},
+               hardware={architecture='amd64',wake_on_lan='unknown',suspend='supported'}})
+            assert(fields[C.FIELD_POWER_ACTIONS]=='reboot,shutdown,suspend')
+            assert(fields[C.FIELD_MAC]=='02:42:ac:11:00:05')
+            assert(fields[C.FIELD_WOL_POLICY]=='denied')
+            -- An independent ordinary PC still acquires the valid target.
+            fields={}
+            D.save_fields(device,'192.0.2.10',8765,linux_id,'linuxbox',
+              {id=linux_id,platform='linux',power_actions={'reboot','shutdown','suspend'},
+               wol_mac='02:42:ac:11:00:06',wol_broadcast='192.0.2.255',
+               features={'health','metrics','power-control','wol-metadata','hardware-capabilities-v1'},
+               hardware={architecture='amd64',architecture_state='supported',wake_on_lan='unknown',suspend='supported'}})
+            assert(fields[C.FIELD_MAC]=='02:42:ac:11:00:06')
+            assert(fields[C.FIELD_WOL_POLICY]=='compatible')
         ''' % (repr(path), repr(path))
         vm = lib.luaL_newstate()
         try:

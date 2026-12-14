@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../ComputerHost.WindowsAgent/ComputerHost.WindowsAgent.csproj" />
+    <None Include="../../shared/host-authority-fixtures.json" Link="host-authority-fixtures.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

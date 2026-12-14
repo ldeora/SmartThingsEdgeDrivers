@@ -1,54 +1,100 @@
 {
-  "integration": "1.0.0",
-  "agent": "0.4.9",
-  "edge_driver": "0.4.9",
+  "integration": "1.1.0",
+  "agent": "0.5.0",
+  "edge_driver": "0.5.0",
   "agent_protocol": 2,
-  "release_stage": "stable-published-v1.0.0",
+  "release_stage": "stable-published-v1.1.0",
   "hardware_validated": [
     "Exact rc.4 Gentoo physical acceptance: upgrade from rc.3, identity/key continuity, systemd migration, CPU load and suspend recovery, reboot/shutdown/WOL, repair/restore/re-upgrade, uninstall and fresh-identity discovery/monitoring/power opt-in. F6: one observed rc.4 suspend/resume and CPU-window recovery; four further cycles explicitly waived for rc.4, no rc.4 command-to-status timings or five-cycle repeatability established. D2 app full-load observation and final J observations (including fresh-identity post-reboot WOL persistence (J6 record gap), recreated routine and final presentation/duplicate/error checks) not separately reported. Physical Windows and broader platform scope remain unverified. https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217. Historical rc.3 evidence: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119#issuecomment-7228856669.",
     "Exact rc.5 Gentoo physical A–G acceptance on frozen Linux installer and private Edge package: mixed-version rc.4 agent baseline, interactive upgrade, root:root 0700 handoff on writable executable /usr Btrfs, normal cleanup, byte-identical credentials, clean recovery, repair, rc.4 historical restore and rc.5 re-upgrade, restart/shutdown/WOL, five suspend/wake cycles (22–24 s to Suspended, 6–7 s to Running), CPU recovery, retained-state monitoring-only reinstall and power re-enable, reboot/WOL continuity. Maintainer-reported physical evidence: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217#issuecomment-7364939100. /run and /tmp executable on hydra; naturally occurring noexec Debian/Ubuntu physical coverage, fresh-identity-specific rc.5 evidence and additional physical Windows coverage remain outstanding. Independent reviewer disposition reported by maintainer accepts native Linux CI plus Gentoo for rc.5 prerelease only: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217#issuecomment-7364992194.",
     "Stable v1.0.0 disposition (2026-12-06): dedicated physical Windows acceptance was not performed; positive Windows field reports and verified rc.4-to-rc.5 version-only continuity were accepted as substitute evidence. Physical Debian/Ubuntu noexec coverage was not performed and was waived; native noexec CI plus physical Gentoo rc.5 acceptance were accepted. These are explicit waivers, not physical PASS claims. Downloads are upper bounds, not installation counts. Decision and evidence: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217.",
-    "Stable v1.0.0 private V4 hub smoke reported successful by maintainer on 2026-12-06. Exact rc.5 Gentoo acceptance remains the host baseline; no repeated physical installation campaign or additional physical Windows/Debian/Ubuntu claim. https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217#issuecomment-7458040612."
+    "Stable v1.0.0 private V4 hub smoke reported successful by maintainer on 2026-12-06. Exact rc.5 Gentoo acceptance remains the host baseline; no repeated physical installation campaign or additional physical Windows/Debian/Ubuntu claim. https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217#issuecomment-7458040612.",
+    "Historical private beta.2 Gentoo acceptance (#278/#281) and beta.3 real-hub inert stand-in migration, fresh discovery and proportionate D9c ordinary reboot (#282/#284/#285): https://github.com/ldeora/SmartThingsEdgeDrivers/pull/285. This evidence is not exact beta.4 acceptance, physical Raspberry Pi hardware qualification or Windows power qualification.",
+    "Exact v1.1.0-beta.4 private candidate acceptance on Gentoo AMD64 hydra (source 389e497913429492430b09fa3b9c5932e751665f): the beta.4 Linux installer upgraded in place; installation identity, control-token continuity, existing SmartThings device/preferences, persistent WOL policy and power choice were preserved; agent 0.5.0-beta.4, Running status and telemetry verified. #193 B1 command-triggered metadata refresh and B2 Manual Refresh physical Restart checks passed (maintainer-reported). #41 physical qualification accepted: explicit IP and empty Static host paths plus recovery passed; the unauthorized mDNS name was not resolved by the hub, so no live HTTP 421 was observed. This is not a live 421 claim; automated rejection coverage is separate. Exact private Edge package version 2026-12-07T16:33:31.590298769, SHA-256 59c6e79ddce0b193dadb298e0a8440918e3bfdb0181111ff75683f21d691a024; release-candidate artifact SHA-256 0a2af1edfeb08592486c39c433d9d40b998eb20b020285e517f7a63da2301422. Evidence: https://github.com/ldeora/SmartThingsEdgeDrivers/pull/290.",
+    "Published beta.4 physical Raspberry Pi 4 Model B Rev 1.5 monitoring-only upgrade: beta driver first, exact ARM64 checksum verified, safe-permission retry completed, identity/control-token metadata continuity, running agent 0.5.0-beta.4, monitoring and visible no-wake migration passed; identical preferences intentional. Direct cloud profile/journal, ordinary reboot and optional power not captured. https://github.com/ldeora/SmartThingsEdgeDrivers/pull/297.",
+    "2026-12-09 maintainer-reported private beta.5 hydra upgrade and existing no-wake stand-in regression passed: no hub/IP prompt, correct beta invitation, installation identity/control token/device/preferences/WOL and power preserved, running agent 0.5.0-beta.5 and telemetry, Wake/Sleep absent on existing stand-in, correct installed version and no update offer. Windows GUI CI run 48113963749 job 147646453192 logged PASS channel link copying; not physical Windows evidence. Private platform package timestamp and ZIP digest not supplied. #302 accepted tree e64d783b15f7dde9087355aa74c53d21c0c7a636.",
+    "2026-12-10 scoped physical Raspberry Pi beta.4 follow-up: remote Restart and Shutdown and return to Running/telemetry passed; Wake/Suspend unsupported. Beta.5 update offer displayed, not requested or installed. Exact recovery trigger/time, OS/kernel/ABI, direct cloud profile and journal remain unobserved. Maintainer accepted deferral of further Pi upgrades until direct delivery of final v1.1.0. https://github.com/ldeora/SmartThingsEdgeDrivers/pull/315.",
+    "2026-12-10/11 Windows beta.5 fresh-install field acceptance: deliberately recruited first-time user confirmed Setup, discovery, telemetry and optional power worked. G DATA firewall initially interfered; the tester disabled it. No third-party firewall compatibility claim, exact OS version or asset unverified, no same-device upgrade continuity applicable to this first installation. Maintainer accepted existing field/CI scope, no new physical RC tester qualification required beyond planned scoped private exact-build smoke. https://github.com/ldeora/SmartThingsEdgeDrivers/pull/315.",
+    "2026-12-11 maintainer-reported exact RC1 hydra agent upgrade and scoped private advertising driver acceptance: identity/key/device continuity, WOL/power choice, telemetry, correct agent version and no update offer, existing no-wake stand-in presentation. #322 and #323. No new live older-agent lifecycle or external physical test claimed.",
+    "2026-12-14 maintainer hydra RC1-to-stable upgrade: 10/10 checks PASS; identity/key, power/WOL, no repeated hub selection, agent 0.5.0 service and telemetry, stable invitation, preferences and no inappropriate RC1 offer. #347. Final stable driver and D3 still pending."
   ],
   "ci_validated": [
     "Exact published source ad2e15e65033529291a55593f6feb74229669a9e: six successful workflows (46732848497, 46732848159, 46732848357, 46732848130, 46732848259, 46737066345), including reproducible Linux installer and native published rc.3 to assembled rc.4 Linux/Windows lifecycle qualification. Windows hosted-runner tests do not establish physical power operation. https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217.",
     "Pre-version-bump reviewed implementation #231–#235: all applicable exact-head workflows passed (release runs 46978180480, 46984251977, 46991908985, 46994222044, 47000230588); scope and limits in docs/reference/linux-installer.md and https://github.com/ldeora/SmartThingsEdgeDrivers/issues/229. Historical pre-version-bump evidence; exact versioned rc.5 results below.",
     "Exact published source e543e59735151ad785f3bff8111453810b3da089: seven successful workflows (47008192753, 47008192572, 47008192529, 47008192618, 47008192591, 47010205349, 47010210677). All 15 release jobs passed, including independently reproduced AMD64 installer, native Ubuntu noexec fresh and historical rc.3/rc.4 lifecycle, interrupted handoff, and native Windows published rc.3/rc.4 upgrade and rollback. Native ARM64 source testing is not a shipping asset. No physical power claims from CI. https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217.",
-    "Exact published source bdf7f78a59b1bce5a9b165784f67aa17217d9592: all five main workflows and 39/39 checks passed, including 17/17 release jobs (47650680235), reproducible Linux AMD64 build, exact asset-set verification and published rc.3/rc.4/rc.5 Linux noexec and Windows upgrade/rollback. #273 fixed a test-only cancellation/disposal race; production code unchanged. https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217#issuecomment-7458467387."
+    "Exact published source bdf7f78a59b1bce5a9b165784f67aa17217d9592: all five main workflows and 39/39 checks passed, including 17/17 release jobs (47650680235), reproducible Linux AMD64 build, exact asset-set verification and published rc.3/rc.4/rc.5 Linux noexec and Windows upgrade/rollback. #273 fixed a test-only cancellation/disposal race; production code unchanged. https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217#issuecomment-7458467387.",
+    "Exact v1.1.0-beta.4 source PR #289, head c6d53e66a909e406a48137cf2c4fce27a6bd0d66, merged as 389e497913429492430b09fa3b9c5932e751665f: independent review reported 85/85 checks and 710 local tests passed/1 skipped. All eight exact-head workflows succeeded: noexec handoff regression (47858462615), unsigned candidate release validation (47858462800), documentation links (47858462765), Linux ARM64 reference verification (47858462924), Linux reference verification (47858462667), Windows agent/build/power contract (47858462767), Linux installer integration (47858463034), Windows graphical installer candidate validation (47858462845). These are automated/source/build checks, not physical Windows or Pi acceptance.",
+    "Exact frozen publication source fd9cea446c2801005df2afcec425c510be6e5133: successful release workflow 48026953302 (29/29 jobs), both native architectures, reproducible installers, published baseline upgrades/restore and Windows upgrade/rollback. Maintainer verified final artifact 16152757519, SHA-256 d1768652517bd22fa2b12ced796528a186af9eccb39937abf045e0059a1cc5b0, and all 13 publication assets; draft downloads byte-identical; published remote digests unchanged. https://github.com/ldeora/SmartThingsEdgeDrivers/actions/runs/48026953302. Not physical Windows or Pi qualification.",
+    "Exact published beta.5 source 42e615e1571b934f286e4b70ba3e8ee1973c1691: frozen release run 48296795470 passed 29/29 jobs; 13 published assets match approved evidence #304. https://github.com/ldeora/SmartThingsEdgeDrivers/actions/runs/48296795470.",
+    "Pre-version alignment: #319 head 783ac110f30a79cd40734b713309f5c32f836ec5 release workflow 48782604568 passed 36/36 jobs including all six native published beta.4/beta.5 Linux AMD64/ARM64 and Windows AMD64 upgrade/replacement lanes. #320 head 2c11afa504eaf52276b45ee9039cf42c4a041ae6 all five PR workflows passed after retrying a runner preparation failure. These are beta.5-source checks; exact RC1 versioned/frozen-source runs remain required.",
+    "Exact frozen RC1 source 519bf65ed930e2d093ab012692afeb765be1a8b2: release workflow 48804080471 attempt 1 passed 36/36 jobs, including six published beta.4/beta.5 native upgrade lanes; all eight exact-source workflows passed (69 jobs total). Approved asset record #322. Stable build qualification pending.",
+    "Exact stable 2c2ef265ad4450920d1e748f3c3e35964d8881cc: all eight attempt-1 runs passed 69/69; release 49281337404 36/36, Linux 49280244345 17/17, ARM64 49280244307 4/4, installer 49281354209 4/4, noexec 49281348446 3/3, Windows 49280244475 2/2, docs 49280244426 2/2, graphical installer 49281342966 1/1."
   ],
   "managed_state": "/var/lib/linux-host-agent",
   "windows_managed_state": "%ProgramData%/ComputerHostAgent",
   "power_control_default": "disabled",
   "redistribution_license": "Apache-2.0",
-  "linux_reference_baseline": "Gentoo physical rc.5 acceptance: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217#issuecomment-7364939100; historical rc.4 scope in https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217; historical rc.3 evidence in https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119#issuecomment-7228856669",
-  "windows_agent": "0.2.10",
-  "windows_power_control": "Opt-in best effort; WOL hardware dependent; see qualification record for version-specific physical results.",
+  "linux_reference_baseline": "Gentoo physical rc.5/stable v1.0.0 lifecycle baseline: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217#issuecomment-7364939100; exact beta.4 hydra upgrade, #193 B1/B2 and maintainer-accepted #41 physical qualification: https://github.com/ldeora/SmartThingsEdgeDrivers/pull/290. The unauthorized mDNS name was not resolved by the hub; no live HTTP 421 was observed. Historical rc.4 scope in https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217; historical rc.3 evidence in https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119#issuecomment-7228856669.",
+  "windows_agent": "0.3.0",
+  "windows_power_control": "Opt-in best effort; WOL hardware dependent. Scoped Windows beta.5 fresh-install field acceptance passed (Setup, discovery, telemetry and optional power); same-device upgrade not applicable to that tester. Windows suspend behavior is unchanged from v1.0.0; Modern Standby enforcement remains deferred (#125/#250).",
+  "installer_channel": "stable",
   "smartthings_beta_channel": {
+    "name": "Computer Host LAN - Beta Testers",
+    "driver_id": "2ab3db0e-3b78-499e-bc3b-bcfa7f62b9f7",
+    "invitation_url": "https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23",
+    "package_version": "2026-12-09T13:40:29.453035917",
+    "maintainer_smoke_confirmed": true,
+    "external_installation_confirmed": true
+  },
+  "github_prerelease": "https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-rc.1",
+  "field_reports": [
+    "Historical field reports and stable gates: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119. rc.4 field reports: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217.",
+    "Computer Host LAN SmartThings Community thread: https://community.smartthings.com/t/st-edge-computer-host-lan-bring-windows-and-linux-computers-into-smartthings-public-beta/312605. Public earlier Windows 11 reports include successful upgrade/device continuity, telemetry, service recovery, power controls and WOL; later rc.4/rc.5 fresh-install and upgrade feedback is maintainer-reported.",
+    "Windows beta.5 fresh-install and Raspberry Pi beta.4 optional power follow-up accepted within the scoped dispositions of #315: https://github.com/ldeora/SmartThingsEdgeDrivers/pull/315. No physical Windows beta.5 upgrade or Pi beta.5 installation claim."
+  ],
+  "release_candidate_tag": "computer-host-lan-v1.1.0",
+  "linux_installer": {
+    "go_version": "1.25.14",
+    "unsigned": true,
+    "reproducible_build_required": true,
+    "targets": [
+      {
+        "runtime": "linux-amd64",
+        "goarch": "amd64",
+        "goarch_level_key": "GOAMD64",
+        "goarch_level_value": "v1",
+        "asset_arch": "x64",
+        "runner": "ubuntu-24.04"
+      },
+      {
+        "runtime": "linux-arm64",
+        "goarch": "arm64",
+        "goarch_level_key": "GOARM64",
+        "goarch_level_value": "v8.0",
+        "asset_arch": "arm64",
+        "runner": "ubuntu-24.04-arm"
+      }
+    ]
+  },
+  "candidate_acceptance": "Published stable v1.1.0: exact version-only RC1 promotion under #279, frozen source 2c2ef265ad4450920d1e748f3c3e35964d8881cc (#346), unchanged protocol v2, migration pin 0.5.0, stable installer routing and canonical empty stable inventory. RC1 soak closed 2026-12-14; #322/#323 record prior RC publication and advertising qualification, including the unknown original private empty ZIP digest and independently accepted scoped reconciliation. All eight exact-source workflows passed on attempt 1 (69/69 jobs); release run 49281337404 passed 36/36, including native reproducibility and all upgrade lanes. Retained artifact 16748861430 verified by maintainer; immutable 13-asset approval record #347 independently reviewed and merged at 2781f079f781c756e21159fdabd6eca13aa846a4. Actual hydra RC1-to-stable upgrade passed all ten acceptance checks, satisfying the accepted absence of a dedicated published RC1-to-stable CI lane. GitHub release 481622129 published 2026-12-14T12:45:59Z, Latest, all 13 digests/sizes and exact notes verified. SmartThings stable advertising qualification and D3 real v1.0.0 Linux monitoring-only agent remain pending before public assignment; stored channel metadata is historical, not live readback. Accepted #315 physical scope remains unchanged: Windows beta.5 fresh install, Pi beta.4 upgrade, monitoring, no-wake migration and Restart/Shutdown/recovery; no Windows physical same-device upgrade, no Pi beta.5 upgrade or direct cloud profile/journal evidence claimed. Pi receives final ARM64 installer in coordinated pilot after publication. Modern Standby deferred. No runtime changes or automatic agent installation. Historical stable evidence: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119 and https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217.",
+  "last_published": {
+    "tag": "computer-host-lan-v1.1.0",
+    "source_commit": "2c2ef265ad4450920d1e748f3c3e35964d8881cc",
+    "published_at": "2026-12-14T12:45:59Z",
+    "manifest_sha256": "b4941b146e0e812bfccf5a45b0c5d768bd66486c5541384e21eb44829237c857",
+    "url": "https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0"
+  },
+  "github_release": "https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0",
+  "smartthings_stable_channel": {
     "name": "ARoedl SmartThings Edge Drivers",
     "channel_id": "7a23289c-d1f8-42cc-ba10-4ffd219b89bb",
     "driver_id": "2ab3db0e-3b78-499e-bc3b-bcfa7f62b9f7",
     "invitation_url": "https://bestow-regional.api.smartthings.com/invite/1J2Qy7ZkxL20",
     "external_installation_confirmed": true
   },
-  "github_prerelease": "https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0-rc.5",
-  "field_reports": [
-    "Historical field reports and stable gates: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119. rc.4 field reports: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217.",
-    "Computer Host LAN SmartThings Community thread: https://community.smartthings.com/t/st-edge-computer-host-lan-bring-windows-and-linux-computers-into-smartthings-public-beta/312605. Public earlier Windows 11 reports include successful upgrade/device continuity, telemetry, service recovery, power controls and WOL; later rc.4/rc.5 fresh-install and upgrade feedback is maintainer-reported."
-  ],
-  "release_candidate_tag": "computer-host-lan-v1.0.0",
-  "linux_installer": {
-    "runtime": "linux-amd64",
-    "go_version": "1.25.14",
-    "unsigned": true,
-    "reproducible_build_required": true
-  },
-  "candidate_acceptance": "Stable v1.0.0 candidate is a version-only promotion of the exact published rc.5 implementation. Maintainer ended the public rc.5 soak early on 2026-12-06 after approximately 3 days and 8 hours, accepting positive field reports and rc.4-to-rc.5 Windows/Edge version-only code continuity. Physical Windows acceptance was waived in favor of field evidence; physical Debian/Ubuntu noexec coverage was waived in favor of native CI and physical Gentoo evidence. These are documented risk dispositions, not claims that waived tests passed. Exact-head stable-candidate CI and reproducible AMD64 build are required. Published rc.5-to-stable Linux noexec and Windows upgrade/rollback qualification is added by #272 and must pass on this exact stable candidate head. The exact published rc.5 Gentoo physical acceptance is the Linux host physical acceptance baseline for v1.0.0; no repeated physical acceptance on hydra is required because runtime and installer behavior are unchanged. A brief supervised SmartThings V4 hub smoke of the assembled stable Edge package (authenticated power commands and one WOL check) remains required before public assignment. The independent GitHub environment approver requirement under #171 was removed as a v1.0.0 prerequisite by maintainer decision on 2026-12-06; explicit maintainer go/no-go remains required. The automated fail-closed promotion diff gate is deferred for v1.0.0; the maintainer and independent reviewer manual rc.5-tag-to-promotion audits are retained, and the automated gate must be implemented on main before the next stable release. Formal signing, artifact attestation and independent publisher authentication are deferred to v1.2 under #84. No signature, attestation or authenticated publisher-provenance claim is made for v1.0.0. Historical evidence and decisions: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217; authentication deferral: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/84; historical rc.2/rc.3 tracker: https://github.com/ldeora/SmartThingsEdgeDrivers/issues/119. Publication completed on 2026-12-06: the exact stable source and nine released asset digests were verified; GitHub release is Latest and the maintainer separately assigned and read back the smoke-tested public Edge package 2026-12-06T13:08:03.245167826 (channel last modified 2026-12-06T13:46:12.524018148Z). Stable CI and supervised V4 smoke requirements are satisfied on the recorded evidence. Main's post-publication metadata is not the source of the immutable v1.0.0 binaries. https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217#issuecomment-7458467387.",
-  "last_published": {
-    "tag": "computer-host-lan-v1.0.0",
-    "source_commit": "bdf7f78a59b1bce5a9b165784f67aa17217d9592",
-    "published_at": "2026-12-06T13:44:50Z",
-    "manifest_sha256": "f269518695ae5aa4da75e2b9986dbfc9a2ab139b70ee965b18c918c9ea127d31",
-    "url": "https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0"
-  },
-  "github_release": "https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0"
+  "publication_docs_prepared": true,
+  "stable_promotion": {
+    "candidate_tag": "computer-host-lan-v1.1.0-rc.1",
+    "candidate_sha": "519bf65ed930e2d093ab012692afeb765be1a8b2"
+  }
 }

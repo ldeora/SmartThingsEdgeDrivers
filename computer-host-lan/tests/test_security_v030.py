@@ -61,11 +61,73 @@ class NonceSecurityTests(unittest.TestCase):
         self.assertTrue(limiter.permit('192.0.2.1'))
 
 
+class HostAuthorityTests(unittest.TestCase):
+    def test_shared_authority_vectors(self):
+        fixtures = json.loads((ROOT / "shared/host-authority-fixtures.json").read_text())
+        policy = agent.HostAuthority(fixtures["local_names"], fixtures["aliases"])
+        for case in fixtures["cases"]:
+            with self.subTest(case=case):
+                self.assertEqual(policy.allows(case["host"]), case["allowed"])
+        for alias in fixtures["invalid_aliases"]:
+            with self.subTest(alias=alias), self.assertRaises(ValueError):
+                agent.HostAuthority(fixtures["local_names"], alias)
+        default = agent.HostAuthority(fixtures["local_names"])
+        self.assertFalse(default.allows("media.lan"))
+        self.assertTrue(default.allows("HYDRA.local"))
+        self.assertFalse(agent.HostAuthority([]).allows("example.test"))
+
+    def test_local_name_policy_without_dns(self):
+        # A reintroduced resolver call fails immediately, even if a DNS
+        # server would normally answer. Test both configured hostname forms.
+        for hostname, aliases, full_allowed in (
+                ("hydra", "", False),
+                ("hydra", "media.lan,hydra.fritz.box", True),
+                ("hydra.fritz.box", "media.lan", True)):
+            with self.subTest(hostname=hostname, aliases=aliases), \
+                    mock.patch.object(agent.socket, "gethostname", return_value=hostname), \
+                    mock.patch.multiple(agent.socket, **{
+                        name: mock.Mock(side_effect=AssertionError("unexpected DNS lookup"))
+                        for name in ("getfqdn", "gethostbyaddr", "gethostbyname",
+                                     "gethostbyname_ex", "getaddrinfo")}), \
+                    mock.patch.dict(agent.os.environ,
+                                    {"LINUX_HOST_ALLOWED_HOST_ALIASES": aliases}):
+                policy = agent.HostAuthority.for_local_machine()
+                self.assertTrue(policy.allows("HYDRA"))
+                self.assertTrue(policy.allows("hydra.local"))
+                self.assertEqual(policy.allows("hydra.fritz.box"), full_allowed)
+                self.assertEqual(policy.allows("media.lan"), bool(aliases))
+                self.assertFalse(policy.allows("untrusted.example.test"))
+
+    def test_managed_numeric_listener_startup_without_dns(self):
+        # CPython HTTPServer.server_bind also performs getfqdn() before
+        # listen(); exercise the actual production server constructor, not
+        # merely HostAuthority. Numeric binds need no DNS.
+        with mock.patch.object(agent.socket, "gethostname", return_value="hydra"), \
+                mock.patch.multiple(agent.socket, **{
+                    name: mock.Mock(side_effect=AssertionError("unexpected DNS lookup"))
+                    for name in ("getfqdn", "gethostbyaddr", "gethostbyname",
+                                 "gethostbyname_ex", "getaddrinfo")}), \
+                mock.patch.dict(agent.os.environ, {"LINUX_HOST_ALLOWED_HOST_ALIASES": ""}):
+            for bind in ("0.0.0.0", "127.0.0.1"):
+                with self.subTest(bind=bind), agent.BoundedHTTPServer(
+                        (bind, 0), agent.make_handler(mock.Mock())) as server:
+                    self.assertEqual(server.server_address[0], bind)
+                    self.assertEqual(server.server_name, bind)
+                    self.assertEqual(server.server_port, server.socket.getsockname()[1])
+                    self.assertGreater(server.server_port, 0)
+                    self.assertEqual(server.socket.getsockopt(socket.SOL_SOCKET,
+                                                             socket.SO_ACCEPTCONN), 1)
+                    self.assertEqual(server.socket.getsockopt(socket.SOL_SOCKET,
+                                                             socket.SO_REUSEADDR), 1)
+
+
 class LiveHTTPSecurityTests(unittest.TestCase):
     def setUp(self):
         self.state = agent.AgentState('33333333-3333-4333-8333-333333333333', '02'*32,
                                      True, '/nonexistent/power.sock', None, None)
-        self.server = agent.BoundedHTTPServer(('127.0.0.1', 0), agent.make_handler(self.state),
+        self.server = agent.BoundedHTTPServer(('127.0.0.1', 0), agent.make_handler(
+                                                  self.state, agent.HostAuthority(
+                                                      ["hydra", "hydra.fritz.box"], "media.lan")),
                                               max_clients=4, io_timeout=0.5)
         self.worker = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.worker.start()
@@ -83,6 +145,41 @@ class LiveHTTPSecurityTests(unittest.TestCase):
                 return resp.status, json.load(resp), resp.headers
         except HTTPError as exc:
             return exc.code, json.loads(exc.read()), exc.headers
+
+    def test_untrusted_host_is_rejected_before_metadata_nonce_and_power(self):
+        for path in ("/v2/info", "/v2/health", "/v2/metrics", "/v2/challenge"):
+            with self.subTest(path=path):
+                code, body, _ = self.request(path, headers={"Host": "untrusted.example.test"})
+                self.assertEqual((code, body), (421, {"error": "HTTP host not allowed"}))
+        self.assertEqual(len(self.state.nonces.tokens), 0)
+        code, challenge, _ = self.request("/v2/challenge")
+        self.assertEqual(code, 200)
+        nonce = challenge["nonce"]
+        path = "/v2/power/reboot"
+        headers = {"Host": "untrusted.example.test", "X-ComputerHost-Nonce": nonce,
+                   "X-ComputerHost-Signature": agent.signature(self.state.secret, path, nonce)}
+        with mock.patch.object(agent, "request_power") as invoke:
+            self.assertEqual(self.request(path, "POST", headers)[0], 421)
+            invoke.assert_not_called()
+            headers["Host"] = "media.lan"
+            self.assertEqual(self.request(path, "POST", headers)[0], 202)
+            invoke.assert_called_once()
+
+    def test_local_and_configured_authorities(self):
+        for host in ("127.0.0.1:8765", "[::1]", "LOCALHOST", "HYDRA.local",
+                     "hydra.fritz.box.", "media.lan:8765"):
+            with self.subTest(host=host):
+                self.assertEqual(self.request("/v2/info", headers={"Host": host})[0], 200)
+
+    def test_missing_and_duplicate_host_refused(self):
+        for headers in (b"", b"Host: localhost\r\nHost: localhost\r\n",
+                        b"Host: localhost\r\nHost: untrusted.example.test\r\n"):
+            with self.subTest(headers=headers), socket.create_connection(
+                    ("127.0.0.1", self.server.server_port), timeout=2) as conn:
+                conn.sendall(b"GET /v2/info HTTP/1.1\r\n" + headers + b"\r\n")
+                with conn.makefile("rb") as stream:
+                    self.assertIn(b" 421 ", stream.readline())
+        self.assertEqual(self.request("/v2/info")[0], 200)
 
     def test_signed_power_protocol_unchanged(self):
         status, body, _ = self.request('/v2/challenge')
