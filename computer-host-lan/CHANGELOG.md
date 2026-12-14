@@ -1,5 +1,12 @@
 # Computer Host LAN — release history
 
+## v1.1.0 — stable
+
+- Stable promotion of v1.1.0-rc.1: integration 1.1.0, Linux agent and Edge driver 0.5.0, Windows agent 0.3.0; protocol v2 unchanged. No functional runtime changes from RC1.
+- Hardware-aware Linux profiles and power controls, manual agent update notifications, improved installation and maintenance, and stricter host-address validation.
+- Raspberry Pi OS Lite 64-bit support remains a coordinated ARM64 pilot, with monitoring and supported restart/shutdown; no Wake-on-LAN or suspend.
+- Installers route to the stable channel. Updates remain manual; the frozen inventory is empty until a separately verified advertising package is staged from the published release. See the [v1.1.0 release notes](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.1.0/computer-host-lan/docs/release-notes/v1.1.0.md).
+
 ## v1.1.0-rc.1 — release candidate
 
 - Align integration 1.1.0-rc.1, Linux agent and Edge driver 0.5.0-rc.1, Windows agent 0.3.0-rc.1 and the exact migration version pin. Protocol v2 remains unchanged.

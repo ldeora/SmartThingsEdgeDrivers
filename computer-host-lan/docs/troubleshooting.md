@@ -155,8 +155,7 @@ or publishing Starting. Shutdown and reboot may still be advertised if
 host power is explicitly enabled; both actions have been tested on the
 physical beta.4 Raspberry Pi pilot. Wake and Suspend are not supported.
 Existing Stage A installations remain monitoring-only unless the maintainer
-has explicitly coordinated power opt-in. The pilot tester will receive
-final v1.1.0 directly; no beta.5 or RC1 Pi agent upgrade is planned.
+has explicitly coordinated power opt-in. The final v1.1.0 ARM64 upgrade is coordinated directly with the maintainer.
 
 ## Sleep or Wake-on-LAN not working
 
@@ -169,6 +168,11 @@ The agent reports the time since Windows last really started, the same value as 
 ## Installer refuses unsafe state or upgrade fails
 
 Stop and preserve installation identity, credentials, rollback material and journals. Follow [upgrade and recovery](upgrade.md); do not purge state or delete a pending protected journal to bypass refusal. After rc.2 uninstall, use menu option 1 and REUSE before attempting historical restore. If reuse cannot be validated, seek support; a deliberate [completely fresh installation](upgrade.md#start-completely-fresh) creates a different SmartThings device and requires rebuilding routines. Never use that path simply to repair an upgrade.
+
+### Missing recovery helper or unverified credential continuity
+
+- `recovery_helper_missing` (CLI exit 3): the current and previous compatible recovery helpers are unavailable and protected transaction evidence may remain. Preserve `/var/backups/linux-host-agent/wizard-transactions` and `/var/lib/computer-host-installer/staging`, including partial evidence. Seek assistance obtaining an independently verified compatible recovery helper before retrying. Do not delete journals or staging, blindly reinstall a helper, or assume `-recover` alone can proceed.
+- `credential_continuity_unverified`: preserve retained private state and recovery evidence. Ask an administrator to inspect credential layout, ownership, permissions and hard links before retrying. Do not delete or reset credentials. After interruption, successful managed-state recovery does not establish credential continuity with the interrupted transaction; report the fixed redacted diagnostic, never credential values.
 
 ### Linux installer executable permissions
 
@@ -196,11 +200,10 @@ or temporary storage executable as a workaround. Keep the existing agent,
 identity, credentials and recovery material. A version-matched installer
 must be obtained from the trusted release page, not an ordinary CI build.
 
-Stable v1.0.0 and the v1.1 beta.4, beta.5 and RC1 installers support `noexec` on `/run`
+Stable v1.1.0 and earlier v1.0.0, beta.4, beta.5 and RC1 installers support `noexec` on `/run`
 and their bundled temporary storage, but the fixed protected executable
 handoff location under `/usr/libexec/computer-host-lan-handoff` must be
-writable and executable. Use only the matching published release installer;
-for RC1, use the matching prerelease only when published and follow the separate Beta Testers enrollment and download instructions.
+writable and executable. Use only the matching published release installer and follow the version-matched installation guide.
 The following refusal codes distinguish problems:
 
 | Code | What to check |

@@ -4,13 +4,8 @@ Use the instructions matching the exact package you downloaded. Use only a
 trusted, version-matched release installer, not a development source archive
 or ordinary CI artifact.
 
-For ordinary PC installations, use [stable v1.0.0 and its matching guide](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/README.md).
-For opt-in v1.1.0-rc.1 testing, use the matching prerelease only when published on the
-[GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases) and verify that the matching RC driver 0.5.0-rc.1 is available before installation.
-Keep local recovery access and never substitute ordinary CI artifacts.
-Raspberry Pi OS Lite ARM64 remains a maintainer-coordinated pilot; existing
-participants should retain their installation and await final v1.1.0.
-See the [pilot guide](raspberry-pi-pilot.md).
+These instructions are for stable v1.1.0. Use the matching published installer from the [GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases) and verify driver 0.5.0 is available before installing or upgrading. Keep local recovery access and never substitute ordinary CI artifacts.
+Raspberry Pi OS Lite ARM64 remains a maintainer-coordinated pilot. Follow the version-matched instructions provided directly by the maintainer; the [pilot guide](raspberry-pi-pilot.md) is historical beta.1 documentation.
 
 ## 1. Prepare your computer
 
@@ -33,19 +28,15 @@ flags to bypass the check.
 
 ## 2. Download and verify the installer
 
-For RC1 testing, install the
-driver from the separate [beta tester invitation](https://bestow-regional.api.smartthings.com/invite/KajaobWDLW23)
-first, verify the exact installed driver version and existing device operation
-(if upgrading), and only then upgrade the agent. For a fresh installation,
-install the RC driver before the agent. The installer prints the matching
-beta invitation at completion. For older packages, use the invitation in the
-matching release guide.
-If you accidentally return the hub to stable 0.4.9, reinstall Computer Host LAN
-from the beta channel, verify the installed RC driver 0.5.0-rc.1 and check existing
-device monitoring. Do not delete devices or downgrade the agent.
-For RC1 testing, download the exact
-`computer-host-lan-v1.1.0-rc.1-linux-x64-unsigned-installer` and
-`SHA256SUMS.txt` from the matching prerelease on the
+Install Computer Host LAN from the [stable invitation](https://bestow-regional.api.smartthings.com/invite/1J2Qy7ZkxL20)
+first, verify installed driver 0.5.0 and existing device operation (if upgrading),
+and only then upgrade the agent. For a fresh installation, install the
+matching driver before the agent. The installer prints the stable invitation
+at completion. For older packages, use their version-matched guides.
+If the hub still has an older driver, install the matching driver and verify
+existing monitoring before upgrading. Do not delete devices or downgrade the agent.
+Download the exact `computer-host-lan-v1.1.0-linux-x64-unsigned-installer` and
+`SHA256SUMS.txt` from the matching stable release on the
 [GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases).
 Do not substitute ordinary CI artifacts or an older installer.
 Place the qualified x64 files into a private download directory. From that directory run:
