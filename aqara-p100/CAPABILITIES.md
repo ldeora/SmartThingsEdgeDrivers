@@ -191,14 +191,12 @@ last response outcome, including the number of matching responses and later
 unmatched responses with the same response signature. This lets the tester
 verify exactly one matching response during H35.
 
-### Fresh-pairing reporting setup (AD-05)
+### Provisioning-cycle reporting setup (AD-05)
 
-Only the fresh-add lifecycle authorizes this setup: `added` sets a
-transient marker, `init` preserves it, and `driverSwitched` clears it. The
-next `doConfigure` consumes the marker once; a later provisioning callback
-without it is passive. On that marked fresh pairing, the driver's
-`doConfigure` performs one persisted, one-shot commissioning attempt for
-both endpoint-1 targets:
+Every delivered `doConfigure` checks the durable commissioning record and
+attempts only operations not yet reserved. No fresh-add marker is used, so
+SmartThings can continue the setup on a rejoin even when `added` is not
+repeated. The four operations are:
 
 - Contact: Bind On/Off `0x0006` to the hub and Configure Reporting for
   attribute `0x0000`, minimum interval 0, maximum interval 0.
@@ -207,21 +205,22 @@ both endpoint-1 targets:
   maximum interval 0.
 
 The requests configure change-only reporting; they do not write operating
-mode, sensitivity or any other sensor setting. Each individual operation is
-persisted before transmission. Repeated `doConfigure`, startup, restart,
-driver update and `driverSwitched` never replay an attempted operation.
-A local send exception is recorded as uncertain and is not automatically
-retried. Removing and pairing the device again starts a new commissioning
-cycle. Diagnostics retains the per-target Bind and Configure Reporting send
-and response outcomes. Bind responses are matched by ZDO sequence; Configure
-Reporting responses are matched by endpoint/cluster within the bounded
-pairing-response window. Ambiguous or late responses remain unmatched.
+mode, sensitivity or any other sensor setting. Each operation is persisted
+before transmission and attempted at most once in the active cycle. The two
+Bind requests use distinct explicit ZDO sequences; Configure Reporting
+responses are matched by endpoint/cluster within the bounded response window.
+Ambiguous, duplicate or late responses remain unmatched.
 
-The H34 late-response guard starts with pairing-time reporting setup and is
-refreshed by its last send. This prevents a pairing response from being
-mistaken for a later explicit H34 response during the 130-second guard.
-A working sensor is not reconfigured by a driver update; this behavior occurs
-only at fresh pairing.
+Repeated `doConfigure`, startup, restart, driver update and
+`driverSwitched` do not replay an attempted operation in the active cycle.
+Once all four operations have been attempted and the 130-second response
+window has expired, a later `doConfigure` may start a new cycle. This supports
+a factory-reset sensor that rejoins while retaining its SmartThings device
+card. A driver update or lifecycle callback alone does not start a new cycle.
+
+The H34 late-response guard starts with commissioning and is refreshed by its
+last send. This prevents a delayed commissioning response from being mistaken
+for a later explicit H34 response during the 130-second guard.
 
 ### Explicit H34 reporting experiment
 
