@@ -12,7 +12,10 @@ import (
 )
 
 func TestOperationPagesFitMinimum(t *testing.T) {
-	screens := []operationScreen{configurationScreen(), recoveryScreen(), uninstallScreen()}
+	screens := []operationScreen{recoveryScreen(), uninstallScreen()}
+	for _, board := range []string{"absent", "non_pi", "pi", "unknown", ""} {
+		screens = append(screens, configurationScreen(apiInspect{Hardware: hardwareFixture(board)}))
+	}
 	for _, m := range screens {
 		for _, mono := range []bool{false, true} {
 			m.frame.monochrome = mono
@@ -77,7 +80,7 @@ func TestOperationSelectionAndResize(t *testing.T) {
 
 func TestConfigurationSelection(t *testing.T) {
 	for i, action := range []string{"upgrade", "wol", ""} {
-		m := configurationScreen()
+		m := configurationScreen(apiInspect{Hardware: hardwareFixture("absent")})
 		m.frame.width, m.frame.height = 80, 24
 		m.cursor = i
 		next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -116,7 +119,7 @@ func TestOperationScreenPTYHarness(t *testing.T) {
 	var m operationScreen
 	switch mode {
 	case "configure":
-		m = configurationScreen()
+		m = configurationScreen(apiInspect{Hardware: hardwareFixture("absent")})
 	case "recover":
 		m = recoveryScreen()
 	case "uninstall":
@@ -143,4 +146,28 @@ func TestOperationScreenPTYHarness(t *testing.T) {
 		fmt.Println("PTY CONSENT CANCELLED")
 	}
 	fmt.Println("PTY OPERATION CLOSED")
+}
+
+func TestHardwareConfigureScreenRoutes(t *testing.T) {
+	for _, board := range []string{"absent", "non_pi", "pi", "unknown", ""} {
+		t.Run(board, func(t *testing.T) {
+			info := apiInspect{Hardware: hardwareFixture(board)}
+			allowed := board == "absent" || board == "non_pi"
+			for i, action := range []string{"upgrade", "wol", ""} {
+				m := configurationScreen(info)
+				m.frame.width, m.frame.height = 64, 22
+				m.cursor = i
+				view := m.View().Content
+				if strings.Contains(view, "Change power or Wake-on-LAN") != allowed ||
+					!strings.Contains(view, "Check or remove saved Wake-on-LAN") ||
+					strings.Contains(view, "New Wake-on-LAN settings unavailable") == allowed {
+					t.Fatal(view)
+				}
+				next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+				if cmd == nil || next.(operationScreen).chosen != action {
+					t.Fatalf("route %d lost: %s", i, action)
+				}
+			}
+		})
+	}
 }

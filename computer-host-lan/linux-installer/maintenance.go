@@ -79,9 +79,13 @@ type maintenanceOption struct {
 func maintenanceOptions(info apiInspect) []maintenanceOption {
 	options := []maintenanceOption{{"1", "install", "Install / reinstall the agent"}}
 	if info.Installation.Detected {
+		label := "Configure — power control and Wake-on-LAN"
+		if !info.Hardware.allowsNewWOL() {
+			label = "Configure — power control / saved WOL"
+		}
 		options = []maintenanceOption{
 			{"1", "upgrade", "Upgrade / install the bundled agent version"},
-			{"2", "configure", "Configure — power control and Wake-on-LAN"},
+			{"2", "configure", label},
 			{"3", "repair", "Repair using the bundled agent version"},
 		}
 	} else {
@@ -135,10 +139,16 @@ func runMaintenanceMenu(reader io.Reader, writer io.Writer, info apiInspect, dis
 	}
 }
 
-func configureMaintenance(reader io.Reader, writer io.Writer, dispatch func(string) error) error {
+func configureMaintenance(reader io.Reader, writer io.Writer, info apiInspect, dispatch func(string) error) error {
 	fmt.Fprintln(writer, "Configure Computer Host LAN")
-	fmt.Fprintln(writer, "  [1] Change power or WOL settings (rerun setup using the bundled agent version)")
-	fmt.Fprintln(writer, "  [2] Check or remove installer-owned Wake-on-LAN")
+	// Share the actual menu choices and explanation with the framed route.
+	screen := configurationScreen(info)
+	for _, row := range screen.review[1:] {
+		fmt.Fprintln(writer, row.text)
+	}
+	for _, choice := range screen.choices {
+		fmt.Fprintf(writer, "  [%s] %s\n", choice.key, choice.label)
+	}
 	fmt.Fprint(writer, "Choose a task (Enter to exit): ")
 	line, err := readConfirmationLine(reader)
 	if err == io.EOF || err == io.ErrUnexpectedEOF {
@@ -164,7 +174,7 @@ func dispatchMaintenance(choice string, accessible bool, apiPath string, reader 
 	case "install", "upgrade", "repair":
 		return runInstallingWizardMode(accessible, apiPath, reader, writer, method, false, choice)
 	case "configure":
-		return configurePresentation(accessible, reader, writer, func(action string) error {
+		return configurePresentation(accessible, reader, writer, info, func(action string) error {
 			return dispatchMaintenance(action, accessible, apiPath, reader, writer, method, info)
 		})
 	case "inspect":

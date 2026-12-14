@@ -139,6 +139,8 @@ type wizardLayout struct {
 	width, height int
 	monochrome    bool
 	installing    bool
+	powerOnly     bool
+	skipHub       bool
 	groups        []*huh.Group
 }
 
@@ -167,14 +169,30 @@ func (l *wizardLayout) paint(s, fg, bg string, bold bool) string {
 		Background(lipgloss.Color(bg)).Bold(bold).Render(s)
 }
 
+func (l *wizardLayout) stageCount() int {
+	if l.skipHub {
+		return 3
+	}
+	return 4
+}
+
 func (l *wizardLayout) sidebarLine(stage, row int) string {
 	label, fg, bg := "", uiMuted, uiPanel
 	bold := false
 	if row == 0 {
 		label, fg, bold = " SETUP", uiCyan, true
-	} else if row >= 2 && row < 6 {
+	} else if row >= 2 && row < 2+l.stageCount() {
 		i := row - 2
-		label = []string{"Welcome", "Hub", "Power & WOL", "Review"}[i]
+		labels := []string{"Welcome", "Hub", "Power & WOL", "Review"}
+		powerIndex := 2
+		if l.skipHub {
+			labels = []string{"Welcome", "Power & WOL", "Review"}
+			powerIndex = 1
+		}
+		label = labels[i]
+		if i == powerIndex && l.powerOnly {
+			label = "Power"
+		}
 		marker := "  "
 		if i == stage {
 			marker, fg, bg, bold = "> ", uiSelected, uiHighlight, true
@@ -242,6 +260,9 @@ func (l *wizardLayout) render(f *huh.Form) (string, bool) {
 	}
 	key := f.GetFocusedField().GetKey()
 	stage, index := wizardStage(key), wizardGroupIndex(key)
+	if l.skipHub && stage > 1 {
+		stage--
+	}
 	if index < 0 || index >= len(l.groups) {
 		return "Cannot display the current setup page. Ctrl+C cancels.", false
 	}
@@ -308,7 +329,7 @@ func (l *wizardLayout) render(f *huh.Form) (string, bool) {
 	}
 	lines = append(lines,
 		border("├", "─", "┤"),
-		full(fmt.Sprintf("Step %d of 4  |  Ctrl+C Cancel", stage+1)),
+		full(fmt.Sprintf("Step %d of %d  |  Ctrl+C Cancel", stage+1, l.stageCount())),
 		border("└", "─", "┘"),
 	)
 	return strings.Join(lines, "\n"), true
@@ -338,7 +359,7 @@ func newWizardScreen(s *liveSelection, installing, monochrome bool) wizardScreen
 	for _, group := range groups {
 		group.WithShowHelp(false)
 	}
-	layout := &wizardLayout{monochrome: monochrome, installing: installing, groups: groups}
+	layout := &wizardLayout{monochrome: monochrome, installing: installing, powerOnly: !s.inspection.Hardware.allowsNewWOL(), skipHub: s.skipHubSetup(installing), groups: groups}
 	form := huh.NewForm(groups...).WithTheme(wizardTheme(monochrome)).WithLayout(layout)
 	form.SubmitCmd = tea.Quit
 	form.CancelCmd = tea.Quit
@@ -491,6 +512,9 @@ func (m installConsentWizard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if token == "REUSE" {
 			rows = append(rows, detailRow{"Reuse the retained installation identity and key.", "warning"})
+		}
+		if warning := m.state.shutdownWarning(); warning != "" {
+			rows = append(rows, detailRow{warning, "warning"})
 		}
 		m.consent = &consentScreen{
 			frame: detailFrame{

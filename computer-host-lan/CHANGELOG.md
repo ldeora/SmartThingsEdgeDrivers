@@ -1,5 +1,90 @@
 # Computer Host LAN — release history
 
+## v1.1.0 — stable
+
+- Stable promotion of v1.1.0-rc.1: integration 1.1.0, Linux agent and Edge driver 0.5.0, Windows agent 0.3.0; protocol v2 unchanged. No functional runtime changes from RC1.
+- Hardware-aware Linux profiles and power controls, manual agent update notifications, improved installation and maintenance, and stricter host-address validation.
+- Raspberry Pi OS Lite 64-bit support remains a coordinated ARM64 pilot, with monitoring and supported restart/shutdown; no Wake-on-LAN or suspend.
+- Installers route to the stable channel. Updates remain manual; the frozen inventory is empty until a separately verified advertising package is staged from the published release. See the [v1.1.0 release notes](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.1.0/computer-host-lan/docs/release-notes/v1.1.0.md).
+
+## v1.1.0-rc.1 — release candidate
+
+- Align integration 1.1.0-rc.1, Linux agent and Edge driver 0.5.0-rc.1, Windows agent 0.3.0-rc.1 and the exact migration version pin. Protocol v2 remains unchanged.
+- RC manual update notifications are supported for eligible older prerelease agents through a separately verified, complete advertising package after publication; the frozen source contains an empty inventory.
+- Add native published beta.4/beta.5 upgrade qualification for Linux AMD64, Linux ARM64 and Windows AMD64; retain existing historical coverage.
+- Refine user documentation, installation guidance and authentic beta.5 Windows Setup illustrations. See the [RC1 release notes](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.1.0-rc.1/computer-host-lan/docs/release-notes/v1.1.0-rc.1.md).
+
+## v1.1.0-beta.5 — published opt-in beta (2026-12-09 UTC)
+
+[Published prerelease](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.5). Use the matching beta driver and published assets, not ordinary CI artifacts.
+
+- Linux installer permission diagnostics and existing-install hub-selection
+  bypass are implemented in #298. The original pre-privilege validation is
+  retained; verified downloads require `chmod 700`, and upgrades/repairs no
+  longer prompt for hub discovery or IP entry.
+- #301 derives Linux, Windows Setup, installed HTML and Windows fallback
+  invitations from the explicit `installer_channel` in release.json. Beta.5
+  selects the separate beta invitation; no runtime lookup or channel
+  reassignment occurs.
+- Versions: integration 1.1.0-beta.5; Linux agent and Edge driver
+  0.5.0-beta.5; Windows agent 0.3.0-beta.5. Protocol v2 is unchanged, the
+  migration gate is pinned to the exact beta.5 driver, power remains opt-in,
+  and the update inventory remains empty.
+- Private beta.5 hydra upgrade and existing no-wake stand-in acceptance passed
+  on 2026-12-09; native Windows GUI clipboard coverage passed.
+  A first-time Windows tester completed fresh Setup, discovery, monitoring
+  and optional power successfully. The physical beta.4 Pi pilot completed
+  monitoring, Restart and Shutdown; a beta.5 update was not requested or installed.
+  The separately verified beta.5 advertising package is assigned to Beta Testers.
+  See the [acceptance record](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/297fa943860c156ccec8f271c104fcb8659473de/computer-host-lan/docs/design/v1.1-beta5-advertising-acceptance.md).
+
+## v1.1.0-beta.4 — opt-in beta published 2026-12-08 UTC
+
+[Published prerelease](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0-beta.4) · [Publication record](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/v1.1/development/computer-host-lan/docs/design/v1.1-beta4-publication-checklist.md)
+
+- Manual Refresh and cached-negative HTTP power commands obtain one
+  verified metadata read when needed; recheck authorization before the
+  single power POST. No automatic POST retry or added periodic reads (#193).
+- Linux and Windows agents validate HTTP Host authorities before processing
+  requests; the Edge driver explains HTTP 421. Explicit custom hostname
+  aliases are supported (#41).
+- Linux and Edge are 0.5.0-beta.4; Windows agent is 0.3.0-beta.4.
+  The Linux no-wake profile is selected only by verified explicit WOL and
+  suspend denial. The exact migration gate is pinned to the beta.4 driver
+  without resetting existing journals; Windows migration remains held.
+- The beta.4 private candidate was upgraded and physically accepted on
+  hydra for identity/preferences continuity, #193 B1/B2 and the
+  maintainer-accepted #41 positive-path/recovery checks. The unauthorized
+  mDNS name was not resolved by the hub; no live HTTP 421 was observed.
+  See [PR #290](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/290)
+  and the [acceptance record](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/e1a2d74f6f514f63dfa8c946429e388aeed05d49/computer-host-lan/docs/design/v1.1-beta4-hydra-physical-acceptance.md).
+- The update inventory remains empty; no real update offer or automatic
+  agent installation is enabled. The separate beta channel and invitation
+  have passed the maintainer's smoke test. All 13 public assets were
+  verified; the post-publication channel readback matched the approved packages. The public stable channel remains 0.4.9.
+  The immutable beta.1 Pi pilot is unchanged. The coordinated physical
+  beta.4 Raspberry Pi 4 Model B Rev 1.5 monitoring-only upgrade and visible
+  no-wake migration passed (#297); direct cloud profile/journal evidence,
+  ordinary reboot and optional power were not captured. Exact physical
+  Windows regression remains open. Windows suspend behavior is unchanged;
+  Modern Standby enforcement and German Setup are deferred (#287).
+
+## v1.1.0-beta.2 / beta.3 — historical private qualification
+
+- Edge power commands now require an exact advertised action from verified
+  agent metadata. Missing or malformed `power_actions` grants no HTTP
+  power actions. Existing rc.5 cached advertisements remain usable; the
+  first successful health poll refreshes metadata. Verified offline
+  Wake-on-LAN remains independent of HTTP endpoint confirmation.
+- Distinct beta.2 host versions for private qualification; preserve the immutable beta.1 Pi pilot. Published stable Linux/Windows upgrades are covered by checksum-pinned CI lanes.
+- Beta.3 enables the exact-version Linux migration gate for private real-hub qualification; host agent code and versions remain beta.2. Update advertising remains inactive. Distinguish disabled, ineligible and source-profile deferral diagnostics.
+
+## v1.1.0-beta.1 — Raspberry Pi-only pilot published 2026-12-03 UTC
+
+- Native Linux ARM64 installer builds, architecture-specific notices and build metadata, and exact assembled lifecycle/noexec and fresh monitoring-only qualification. AMD64/Windows release coverage remains in place.
+- Stage A: Raspberry Pi OS Lite 64-bit monitoring-only, explicit WOL Keep, public rc.5 Edge driver at pilot publication (now stable 0.4.9); physical qualification remains separate. See [pilot guide](docs/raspberry-pi-pilot.md) and the matching v1.1.0-beta.1 candidate notes included in the documentation and Windows archives.
+- Version identifiers only in the original pilot agent/driver/Windows runtime. The published prerelease contains only the ARM64 pilot ZIP; no beta Edge assignment or general PC release. Preserve existing pilot installations for migration.
+
 ## v1.0.0 — published 2026-12-06 UTC
 
 [Published release notes](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0) · [Qualification record](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217)
@@ -82,7 +167,7 @@ and Wake handling; Private-network warnings and recovery improvements.
 
 Release candidate installation/upgrade readiness and cross-platform
 packaging. Later security fixes are not in rc.1: see
-[rc.1 security notice](SECURITY.md#known-issues-in-the-published-rc1).
+[v1.0.0-rc.1 security notice](SECURITY.md#known-issues-in-the-published-v100-rc1).
 [Tagged documentation](https://github.com/ldeora/SmartThingsEdgeDrivers/tree/computer-host-lan-v1.0.0-rc.1/computer-host-lan).
 
 ## v0.5.x betas

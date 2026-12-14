@@ -19,6 +19,11 @@ STABLE = re.compile(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)")
 BETA = re.compile(STABLE.pattern + r"-beta\.[1-9]\d*")
 HISTORICAL_RC = "e543e59735151ad785f3bff8111453810b3da089"
 HISTORICAL_STABLE = "bdf7f78a59b1bce5a9b165784f67aa17217d9592"
+# Published v1.1.0 baseline: only the exact independently qualified tag,
+# not a new stable candidate or an arbitrary last_published claim.
+PUBLISHED_V110 = "2c2ef265ad4450920d1e748f3c3e35964d8881cc"
+PUBLISHED_V110_RC = "519bf65ed930e2d093ab012692afeb765be1a8b2"
+PUBLISHED_V110_MANIFEST = "b4941b146e0e812bfccf5a45b0c5d768bd66486c5541384e21eb44829237c857"
 # Historical audit only: exact old/new blobs, never a forward-looking exemption.
 HISTORICAL_TESTS = {
     ".github/workflows/computer-host-release.yml":
@@ -285,6 +290,31 @@ def workflow_check(repo, head):
             and manifest["release_stage"] == "stable-published-v1.0.0"
             and manifest.get("last_published", {}).get("source_commit") == HISTORICAL_STABLE):
         return {"status": "not-applicable", "promotion_sha": head, "reason": "published v1.0.0 baseline"}
+    # A published baseline on the integration/development line can contain
+    # unrelated drivers and post-publication records. Replay the original
+    # promotion on the immutable release commit instead of comparing that
+    # later repository tree to RC1. Never exempt a stable candidate.
+    if (manifest["integration"] == "1.1.0"
+            and manifest["release_stage"] == "stable-published-v1.1.0"):
+        tag = PREFIX + "1.1.0"
+        rc_tag = tag + "-rc.1"
+        published = manifest.get("last_published", {})
+        require(isinstance(published, dict)
+                and published.get("tag") == tag
+                and published.get("source_commit") == PUBLISHED_V110
+                and published.get("manifest_sha256") == PUBLISHED_V110_MANIFEST
+                and published.get("url") == "https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/" + tag
+                and manifest.get("github_release") == published["url"],
+                "published v1.1.0 baseline identity mismatch")
+        require(manifest.get("stable_promotion") == {
+            "candidate_tag": rc_tag, "candidate_sha": PUBLISHED_V110_RC},
+            "published v1.1.0 RC pin mismatch")
+        require(git(repo, "rev-parse", "--verify", "refs/tags/" + tag + "^{commit}").decode().strip()
+                == PUBLISHED_V110, "published v1.1.0 tag mismatch")
+        git(repo, "merge-base", "--is-ancestor", PUBLISHED_V110, head)
+        check(repo, rc_tag, PUBLISHED_V110_RC, PUBLISHED_V110)
+        return {"status": "not-applicable", "promotion_sha": head,
+                "reason": "published v1.1.0 baseline", "published_sha": PUBLISHED_V110}
     pin = manifest.get("stable_promotion")
     require(isinstance(pin, dict) and set(pin) == {"candidate_tag", "candidate_sha"},
             "stable release requires reviewed stable_promotion pin")

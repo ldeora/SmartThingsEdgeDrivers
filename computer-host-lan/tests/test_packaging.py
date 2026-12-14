@@ -16,11 +16,20 @@ class StaticChecks(unittest.TestCase):
         self.assertEqual({x['id'] for x in profile['components'][1:]}, {'wake','suspend','reboot'})
         self.assertNotIn('presenceSensor',str(profile))
         advanced=yaml.safe_load((ROOT/'edge-driver/profiles/computer-host-linux.yaml').read_text())
+        nowake=yaml.safe_load((ROOT/'edge-driver/profiles/computer-host-linux-nowake.yaml').read_text())
         self.assertEqual(advanced['name'],'computer-host-linux')
+        self.assertEqual(nowake['name'],'computer-host-linux-nowake')
         advanced_ids={cap['id'] for cap in advanced['components'][0]['capabilities']}
         self.assertTrue({'oceancircle09600.computerHostStatus','oceancircle09600.computerCpuUsage',
                          'oceancircle09600.computerMemoryUsage','oceancircle09600.computerDiskUsage',
-                         'oceancircle09600.computerUptime','oceancircle09600.linuxLoad'}.issubset(advanced_ids))
+                         'oceancircle09600.computerUptime','oceancircle09600.linuxLoad',
+                         'firmwareUpdate'}.issubset(advanced_ids))
+        nowake_ids={cap['id'] for cap in nowake['components'][0]['capabilities']}
+        self.assertEqual(nowake_ids, advanced_ids)
+        self.assertEqual(nowake['preferences'], advanced['preferences'])
+        self.assertEqual({x['id'] for x in nowake['components']}, {'main','reboot'})
+        basic_ids={cap['id'] for cap in profile['components'][0]['capabilities']}
+        self.assertIn('firmwareUpdate', basic_ids)
         constants=(ROOT/'edge-driver/src/computerhost/constants.lua').read_text()
         self.assertIn('M.PROFILE_NAME = "computer-host-linux"',constants)
         prefs={x['name']:x for x in profile['preferences']}
@@ -32,6 +41,7 @@ class StaticChecks(unittest.TestCase):
         for path in [
             ROOT/'edge-driver/profiles/computer-host.yaml',
             ROOT/'edge-driver/profiles/computer-host-linux.yaml',
+            ROOT/'edge-driver/profiles/computer-host-linux-nowake.yaml',
         ]:
             with self.subTest(profile=path.name):
                 profile=yaml.safe_load(path.read_text())

@@ -359,6 +359,9 @@ class RootProtocolTests(unittest.TestCase):
             {'wol_interface': ['eth0']},
             {'expected_identity': 'secret'},
             {'python_bin': '/tmp/python'},
+            {'root': '/tmp/fake-board'},
+            {'hardware': {'board': 'non_pi'}},
+            {'board': 'non_pi'},
         ]
         for update in bad:
             with self.subTest(update=update), self.assertRaises(bridge.RequestError):

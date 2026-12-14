@@ -1,10 +1,11 @@
 # Install on Linux
 
-Use the instructions matching the package you downloaded. Use only a trusted version-matched release installer, not a development source archive or ordinary CI artifact.
+Use the instructions matching the exact package you downloaded. Use only a
+trusted, version-matched release installer, not a development source archive
+or ordinary CI artifact.
 
-For public installations, use the versioned release page below. If unavailable, use the last published release and its matching guide.
-
-The rc.3 and rc.4 installers require executable `/run` for the privileged handoff. The v1.0.0 installer includes the protected handoff correction described below; this behavior does not apply to older rc.3/rc.4 binaries. See [filesystem troubleshooting](troubleshooting.md#linux-installer-filesystem-refusal).
+These instructions are for stable v1.1.0. Use the matching published installer from the [GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases) and verify driver 0.5.0 is available before installing or upgrading. Keep local recovery access and never substitute ordinary CI artifacts.
+Raspberry Pi OS Lite ARM64 remains a maintainer-coordinated pilot. Follow the version-matched instructions provided directly by the maintainer; the [pilot guide](raspberry-pi-pilot.md) is historical beta.1 documentation.
 
 ## 1. Prepare your computer
 
@@ -16,11 +17,10 @@ forward the agent port to the Internet. See
 [Avahi and firewall troubleshooting](troubleshooting.md#firewall-and-avahi)
 for distribution-specific instructions. See the [support table](../README.md#platforms-and-requirements).
 
-For v1.0.0, normal `noexec` mounts on `/run` and temporary storage
-(e.g. `/tmp`) are supported by the bundled installer. Keep those mount
-policies in place. The privileged installer instead needs protected,
-writable, executable storage under `/usr/libexec`, including for status
-and recovery. Managed agent paths must have real root-owned parent
+The current installer supports normal `noexec` mounts on
+`/run` and temporary storage (e.g. `/tmp`). Keep those mount policies in
+place. The privileged installer instead needs protected, writable,
+executable storage under `/usr/libexec`, including for status and recovery. Managed agent paths must have real root-owned parent
 directories without group or other write permission. If the installer
 refuses an unsafe layout, have an administrator investigate the affected
 path and local policy rather than weakening permissions or changing mount
@@ -28,9 +28,18 @@ flags to bypass the check.
 
 ## 2. Download and verify the installer
 
-Download `computer-host-lan-v1.0.0-linux-x64-unsigned-installer`
-and `SHA256SUMS.txt` from the [v1.0.0 release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0)
-into a private download directory. From that directory run:
+Install Computer Host LAN from the [stable invitation](https://bestow-regional.api.smartthings.com/invite/1J2Qy7ZkxL20)
+first, verify installed driver 0.5.0 and existing device operation (if upgrading),
+and only then upgrade the agent. For a fresh installation, install the
+matching driver before the agent. The installer prints the stable invitation
+at completion. For older packages, use their version-matched guides.
+If the hub still has an older driver, install the matching driver and verify
+existing monitoring before upgrading. Do not delete devices or downgrade the agent.
+Download the exact `computer-host-lan-v1.1.0-linux-x64-unsigned-installer` and
+`SHA256SUMS.txt` from the matching stable release on the
+[GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases).
+Do not substitute ordinary CI artifacts or an older installer.
+Place the qualified x64 files into a private download directory. From that directory run:
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS.txt
@@ -44,7 +53,7 @@ for the commands below.
 
 ## 3. Run Setup
 
-As your ordinary user (do not prefix the executable with sudo), after verifying the published SHA-256 checksum. Use mode 700 rather than only adding execute permission: group- or other-writable installer files are deliberately refused before administrator authorization. If your download is on a USB stick or network share that cannot enforce Unix file modes, copy it into a private directory on an executable local Linux filesystem (for example under your home directory) and verify its checksum there before setting mode 700.
+As your ordinary user (do not prefix the executable with sudo), after verifying the download. Use mode 700 rather than only adding execute permission: group- or other-writable installer files are deliberately refused before administrator authorization. If your download is on a USB stick or network share that cannot enforce Unix file modes, copy it into a private directory on an executable local Linux filesystem (for example under your home directory) and verify its checksum there before setting mode 700.
 
 ```sh
 chmod 700 ./computer-host-linux-installer
@@ -52,29 +61,31 @@ chmod 700 ./computer-host-linux-installer
 ```
 
 The full-screen terminal interface keeps setup, review and literal consent together; the actual administrator prompt appears on the ordinary terminal. On completion, review the structured result before exiting. A clean host opens setup directly. On an existing installation choose
-**1 — Upgrade**; for retained data choose **1 — Install / reinstall**. Confirm or enter
-your hub's IPv4, or choose it later. Leave remote power at its default for
+**1 — Upgrade**; for retained data choose **1 — Install / reinstall**. Fresh setup offers hub discovery, manual IPv4 entry or choosing later. An existing installation skips hub selection: no hub IP is needed for an upgrade or repair. The installer does not store a hub address or change the existing SmartThings association. Leave remote power at its default for
 initial monitoring; an existing power preference is retained unless changed.
 Review the plan and type **INSTALL** (or **REUSE** for eligible retained rc.2 state) only if you agree to the changes. The
 wizard then requests administrator authorization. You can cancel before
 consent. The installer does not change firewall rules, start Avahi or pair
-a SmartThings device. On a new installation with a suggested wired adapter,
-Configure Wake-on-LAN is selected by default. Existing installations default
-to Keep. Hardware support is checked after authorization; if the adapter
-does not support magic packets or the check is unavailable (for example
-ethtool is missing), the agent installs without configuring WOL and shows a
-warning. If the optional network policy cannot be reviewed on a fresh setup,
+a SmartThings device. On a new installation with a suggested wired adapter and positive
+non-Pi hardware classification, Configure Wake-on-LAN is selected by
+default. Raspberry Pi classification suppresses new WOL configuration;
+existing settings remain unchanged and the installer reports WOL as
+unsupported. Existing installations default to Keep. Hardware support
+is checked after authorization; if the adapter does not support magic
+packets or the check is unavailable (for example ethtool is missing),
+the agent installs without configuring WOL and shows a warning. If the optional network policy cannot be reviewed on a fresh setup,
 the review offers installation with WOL left unchanged. Install ethtool
 if missing and run setup again to enable WOL.
 
 For plain-text prompts, run `./computer-host-linux-installer -accessible`.
-For a real read-only plan, use `./computer-host-linux-installer -live -preview`.
-For an inert simulated wizard, use `-demo` (or `-demo -accessible` for
-plain-text prompts). Use `-preview` alone for a simulated plan. These modes
-perform no real inspection, discovery, installation, WOL configuration or
-runtime verification. The real read-only plan and simulated modes never
-elevate; the accessible installation wizard still requires explicit
-consent and administrator authorization.
+For read-only inspection and a real installation plan, use
+`./computer-host-linux-installer -live -preview`. This checks the actual
+host without administrator authorization, but does not install the agent,
+change WOL settings or establish runtime health. For an inert simulated
+wizard, use `-demo` (or `-demo -accessible` for plain-text prompts).
+Use `-preview` alone for a simulated plan; the simulated modes do not
+inspect or discover real hosts. The accessible installation wizard still
+requires explicit consent and administrator authorization.
 
 ## 4. Connect to SmartThings
 
@@ -119,7 +130,7 @@ not be present on every computer.
 | `/var/lib/linux-host-agent-installer/protocol` | Installer ownership/protocol marker | Retained |
 | `/var/backups/linux-host-agent` | Private snapshots and recovery material | Retained |
 | `/usr/libexec/computer-host-lan`, `/var/lib/computer-host-installer` | Trusted recovery helper, transaction and payload staging material | Retained as required for safe recovery |
-| `/usr/libexec/computer-host-lan-handoff` (introduced in rc.5; retained in v1.0.0) | Root-private executable handoff directory (0700), separate from recovery data | Directory retained, normally empty; interrupted copies may remain on disk |
+| `/usr/libexec/computer-host-lan-handoff` (v1.0.0 and later) | Root-private executable handoff directory (0700), separate from recovery data | Directory retained, normally empty; interrupted copies may remain on disk |
 | NetworkManager profile or per-MAC systemd .link rule | Persistent wired WOL, if configured | Retained unless separately authorized for removal |
 
 The installer does not install firewall software, change firewall rules or start
@@ -147,7 +158,7 @@ backups for reinstall. For upgrade, repair, historical restore, interrupted
 recovery and intentional fresh identity, see [maintenance](upgrade.md).
 There is no supported automatic Linux purge of all recovery components.
 Do not manually delete protected journals, transaction staging files, helpers
-or backups to bypass refusal. In v1.0.0, interrupted handoff copies may survive
+or backups to bypass refusal. In rc.5, interrupted handoff copies may survive
 uninstall and reboot; they are not reused or automatically reclaimed. See
 [administrator inspection of abandoned handoffs](troubleshooting.md#abandoned-linux-installer-handoffs)
 for the separate, limited cleanup procedure. Seek support if you require
@@ -184,8 +195,39 @@ See [maintenance](upgrade.md) for backup and reuse choices.
 The CLI reports one redacted JSON result (except help). Exit 0 means
 completed, 1 failure or unknown outcome, 2 invalid invocation, 3
 outstanding transaction or cleanup. Status may initialize coordination
-locks and the private executable handoff directory (introduced in rc.5 and retained in v1.0.0) but does not install. A plan's privileged state is unknown;
+locks and the private executable handoff directory (v1.0.0-rc.5 and later) but does not install. A plan's privileged state is unknown;
 it does not establish hub reachability or runtime health. Do not recover
 an active transaction simply because status returns 3. Lost or uncertain
 results require status inspection before deciding on recovery, not
 blindly retrying a modifying operation.
+
+
+### Static host address using a custom DNS name (v1.1)
+
+Agents with Host validation accept IP literals, localhost, the
+configured Linux hostname (including a full name if the hostname itself
+is set to that name), its short form and short-name.local. There is no
+DNS lookup to expand the hostname at startup. For any other full DNS
+name or alias, including a router-provided DNS suffix, configure an
+explicit alias or use the IP address. Restart the agent after renaming
+the computer or changing its configured aliases.
+If your SmartThings Static host address uses another DNS name,
+use the IP address instead or explicitly authorize that exact trusted
+name on the computer before upgrading. For a managed Linux service,
+create a separate administrator-owned drop-in using
+`systemctl edit --drop-in=91-host-aliases.conf linux-host-agent.service`
+(or create the file directly under
+`/etc/systemd/system/linux-host-agent.service.d/`):
+
+```ini
+[Service]
+Environment="LINUX_HOST_ALLOWED_HOST_ALIASES=media.lan,backup-pc.lan"
+```
+
+Reload systemd configuration and restart the agent. Do not change
+the installer-managed power or WOL drop-ins. The separate alias file
+is not part of the managed configuration; retain a copy if uninstalling
+or restoring. Specify only DNS names you control; no wildcards, URLs,
+ports or more than 16 comma-separated names. Invalid alias configuration
+prevents startup rather than allowing all names. The firewall and power
+authentication requirements remain unchanged.

@@ -32,6 +32,7 @@ builder.Services.AddSingleton<PowerConfiguration>();
 builder.Services.AddSingleton<PowerDispatcher>();
 builder.Services.AddHostedService<CpuSamplingService>();
 builder.Services.AddHostedService<MdnsAdvertisingService>();
+var hostAuthority = HostAuthority.ForLocalMachine(options.AllowedHostAliases);
 var app = builder.Build();
 
 // Fail at startup if persistent identity is invalid or cannot be written.
@@ -39,6 +40,19 @@ _ = app.Services.GetRequiredService<PersistentIdentity>();
 _ = app.Services.GetRequiredService<BootSession>();
 // Preflight optional power privileges before advertising actions to SmartThings.
 _ = app.Services.GetRequiredService<PowerConfiguration>();
+// Kestrel rejects malformed HTTP syntax itself. Apply our exact local
+// authority rule before any endpoint, including challenge or power dispatch.
+app.Use(async (context, next) =>
+{
+    var hosts = context.Request.Headers.Host;
+    if (hosts.Count != 1 || !hostAuthority.Allows(hosts[0]))
+    {
+        context.Response.StatusCode = 421;
+        context.Response.Headers["Cache-Control"] = "no-store";
+        return;
+    }
+    await next(context);
+});
 app.MapGet("/v2/info", (PersistentIdentity identity, PowerConfiguration power, WolMetadata wol) =>
 {
     var build = Environment.OSVersion.Version.Build;

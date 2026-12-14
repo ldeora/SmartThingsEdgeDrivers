@@ -6,6 +6,28 @@ For contributors and maintainers. End users should start with the
 reference](reference/linux-installer.md). Keep user instructions current;
 put open design work in issues, not historical narratives in user guides.
 
+## Current v1.1 qualification status
+
+The last verified public prerelease is v1.1.0-rc.1 (2026-12-11), source `519bf65ed930e2d093ab012692afeb765be1a8b2`. The [approval record](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/322) covers the exact 13 assets; [#323](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/323) records advertising qualification and distribution. The maintainer closed the soak on 2026-12-14. Stable v1.0.0 and Edge 0.4.9 remain the ordinary-use baseline until stable publication and assignment.
+
+This tree prepares the unpublished stable v1.1.0 promotion from the exact RC1 tag, with protocol v2, migration pin 0.5.0, stable installer routing and the canonical empty stable inventory. The isolated release branch avoids unrelated Aqara P100 changes in main. Require independent technical review, the unchanged #279 fail-closed gate, eight exact-source workflow successes, complete retained artifact verification, separate approval/evidence and private acceptance. The stable tag must identify that exact qualified commit. No stable publication or channel assignment is implied.
+
+Hydra beta.5 private acceptance and the existing no-wake stand-in passed;
+the physical Pi beta.4 upgrade, no-wake migration and later Restart/Shutdown
+and recovery passed within recorded limits. Direct cloud profile/journal
+evidence was not collected. The Pi beta.5 update was not requested or
+installed; the existing participant stays on beta.4 until final v1.1.0.
+The scoped Windows beta.5 fresh installation passed Setup, discovery,
+telemetry and optional power. Same-device upgrade continuity is not
+applicable to the first-time tester; Windows Modern Standby enforcement
+remains deferred. The live unauthorized mDNS-name attempt on hydra did
+not reach HTTP 421; automated rejection tests are separate.
+RC1 release run 48804080471 passed all 36 jobs, including the six published
+beta.4/beta.5 native upgrade lanes. The stable candidate must pass the same
+qualification. A dedicated RC1-to-stable lane is absent; obtain reviewer
+disposition and perform the hydra RC1-to-stable upgrade. The immutable beta.1
+pilot remains unchanged.
+
 ## Build and test
 
 Work from the computer-host-lan directory in the monorepo. Use separate
@@ -32,17 +54,37 @@ Linux standalone installer (Go version from release.json; currently
 ```sh
 cd linux-installer
 python3 sync_bundle.py --check
+python3 ../scripts/ci/generate_installer_channel.py --check
 go mod verify
 go test ./...
 go test -race ./...
 go vet ./...
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o computer-host-linux-installer-test .
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOAMD64=v1 go build -trimpath -o computer-host-linux-installer-amd64 .
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 GOARM64=v8.0 go build -trimpath -o computer-host-linux-installer-arm64 .
 ```
+
+The reviewed release targets are listed in `release.json` and validated by
+`scripts/ci/linux_targets.py`. Release CI builds two independent replicas
+on each target's native hosted runner and verifies byte identity, target
+metadata and target-specific third-party notices. A local cross-build is
+useful for compile checks, but is not a reproducible release artifact or
+physical Raspberry Pi qualification. Build-info JSON now includes `goarch`
+and `goarch_level` for each architecture, including AMD64. This is a
+v1.1 release-tooling change; the published v1.0 assets stay unchanged.
+
 
 Only demo/preview or unprivileged test workflows are appropriate for a
 development build. When an authoritative agent/script/unit changes,
 run sync_bundle.py and review the embedded diff in the same commit.
 CI rejects stale payload bytes. Do not edit bundle copies independently.
+For subsequent installers, set the explicit `installer_channel` in `release.json`
+and run `python3 scripts/ci/generate_installer_channel.py` from the project root.
+Commit the generated Go, Inno and connection HTML files together. Stable and
+beta versions must select their matching channel; RC routing is an explicit
+maintainer decision. The Windows fallback README is generated from the same
+selector. Build checks reject drift, invalid metadata or cross-track selection;
+no runtime lookup or channel reassignment is involved. Published beta.4 assets
+retain their historical embedded link; regenerate only for a new candidate.
 Release builds must use the exact CI build flags and clean VCS identity
 rather than treating a local development binary as a distributable.
 Reconcile Linux third-party notices against the actual linked module
@@ -79,10 +121,11 @@ implementation remains in scripts and retains its own tests.
 | Workflow under repository .github/workflows | Responsibility |
 | --- | --- |
 | computer-host-linux.yml | Python 3.10–3.14, Lua, distro smoke, native cosock, NetworkManager, source archive and separate research-fixture matrix |
-| computer-host-linux-installer.yml | Go, embedded parity, PTY/terminal stress, integration and license evidence |
+| computer-host-linux-installer.yml | Shared native AMD64/ARM64 Go, embedded parity, PTY/terminal stress, integration and license evidence |
+| computer-host-linux-arm64.yml | Native ARM64 Python/Edge, transport and Debian container qualification |
 | computer-host-windows.yml | .NET contract/service/power tests and ARM64 build |
 | computer-host-inno.yml | Native Setup GUI and lifecycle/upgrade/uninstall |
-| computer-host-release.yml | Exact-source unsigned candidate, reproducible Linux binary, Windows installer, archive checks, native AMD64 fresh/upgrade/restore and interrupted-handoff qualification |
+| computer-host-release.yml | Exact-source unsigned candidate, independently reproducible AMD64/ARM64 binaries, Windows installer, archive checks, native AMD64 fresh/upgrade/restore and interrupted-handoff qualification, exact ARM64 lifecycle and combined noexec installer-namespace qualification |
 | computer-host-linux-noexec.yml | Immutable published rc.4 paired exec/noexec control, native handoff/staging refusal smoke and native ARM64 test-only lifecycle |
 | computer-host-docs.yml | Strict tracked links/anchors, generated user/Windows ZIP links and independent pinned actionlint for all workflows |
 | computer-host-linux-attested-release.yml | Separate optional protected attestation workflow, not ordinary release publication |
@@ -106,8 +149,12 @@ negative control is narrowly path-triggered/manual; its green result
 reproduces the old defect rather than qualifying the old installer. Both
 published rc.3 and rc.4 historical upgrade lanes must pass on the exact
 assembled versioned candidate, including the distinguishable rc.4 → rc.5
-→ rc.4 restore → rc.5 sequence. ARM64 is native source/test-only, never an
-rc.5 release asset. Record actual physical Debian/Ubuntu and Gentoo
+→ rc.4 restore → rc.5 sequence. Published rc.5 ARM64 evidence is native
+source/test-only, never a published rc.5 asset. On the isolated v1.1
+qualification branch, the assembled ARM64 binary also runs a combined
+noexec lifecycle in a private installer mount namespace; the AMD64
+host-wide lane and the independent ARM64 source-only lane are retained.
+Record actual physical Debian/Ubuntu and Gentoo
 acceptance separately; never change mount policy or inject failure on a
 working user's host. See the [filesystem qualification record](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/229) and [release gate](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/217).
 
@@ -252,20 +299,151 @@ separate. No public assignment or account mutation without explicit approval.
    or replace published assets under the same version.
 6. Record the verified published tag, source commit, UTC publication time,
    URL and manifest digest in release.json last_published, update the
-   published stage and published URL on main, and retain the prior record
+   published stage and published URL on the appropriate development or stable line, and retain the prior record
    during preparation of a new candidate. Main's stage describes the
    release version, not the identity of every later CI build. Do not set
    it to published until the exact release is independently verified.
-7. Only after publication and channel approval, assign the previously
-   qualified exact Edge package to public channel; verify separately.
-   Do not repackage the tested driver. Announce both distributions only
-   when confirmed. Record the actual platform package version separately
-   in the qualification issue; never infer public assignment from GitHub.
+7. After verified stable publication, stage the complete advertising inventory
+   using the approved public assets. Build and retain both an empty reference
+   ZIP and an advertising ZIP, compare actual file members (only the inventory
+   may differ), retain hashes and receipt, then upload only the exact retained
+   advertising ZIP. Qualify it on Development, including the older v1.0.0
+   monitoring-only agent compatibility check (or accepted equivalent field
+   evidence). Notify the Pi tester and obtain separate approval before assigning
+   the same package to Stable and Beta Testers. Verify all three assignments
+   and installed version. Do not repackage after acceptance. Announce only when
+   the GitHub release and public distribution agree. Record platform package
+   version separately; never infer public assignment from GitHub. Preserve the
+   exact tagged source through a post-publication merge commit into main, with
+   the reviewed pinned published-baseline handling and release records.
 
 Ordinary candidate assets include documentation/source ZIP, Windows x64
-ZIP and Setup.exe, Linux x64 installer, its checksum/build-info/notices
-and unified SHA256SUMS.txt. Verify the precise workflow contract, not this
+ZIP and Setup.exe, and a Linux installer with checksum/build-info/notices
+for each enabled target, plus unified SHA256SUMS.txt. The two-target v1.1
+prototype requires twelve checksummed assets plus the checksum manifest
+(thirteen publication assets; intermediate CI evidence is separate). Verify the precise workflow contract, not this
 summary alone. For redistribution see [notices](THIRD-PARTY-NOTICES.md).
+
+The isolated Raspberry Pi qualification branch combined the rc.5 safety
+baseline and reviewed ARM64 prototype. Its immutable beta.1 pilot was
+published on 2026-12-03, without a beta Edge assignment. The historical
+rc.5-labelled qualification builds remain internal evidence and must not
+be distributed. At the time of this historical qualification, ordinary PC users used stable v1.0.0. Beta.3 enabled the distinct Linux migration gate with beta.2 host
+versions. The v1.1.0-beta.4 private qualification candidate advances
+all component versions, includes #193/#41 and retains the exact-version
+Linux migration gate and prior journal history. Keep both architecture targets, published upgrade
+baselines and the empty update inventory. Exact-build CI,
+independent review, private acceptance and explicit approval are required
+before delivery. Preserve the existing beta.1 Pi installation until
+migration instructions are provided; do not replace the published pilot ZIP.
+
+### D9 physical PC acceptance
+
+The beta.4 hydra physical acceptance is complete and recorded in
+[PR #290](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/290)
+and the [hydra evidence record](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/e1a2d74f6f514f63dfa8c946429e388aeed05d49/computer-host-lan/docs/design/v1.1-beta4-hydra-physical-acceptance.md).
+The exact beta.4 Linux AMD64 installer upgraded hydra in place; identity,
+control-token continuity, existing device/preferences, persistent WOL and
+power choice were preserved; agent version and monitoring were verified.
+Both #193 B1/B2 physical Restart checks passed. The maintainer accepted
+the #41 physical qualification for the explicit-IP and empty-host paths
+and recovery. The unauthorized mDNS name was not resolved by the hub,
+so no live HTTP 421 was observed.
+
+This closes the hydra beta.4 physical scope only. It does not claim that
+the beta.2 suspend/WOL cycles were repeated on beta.4, or that physical
+Windows beta.4 regression, beta.4 Pi preflight/upgrade/migration or a
+real firmware-update offer lifecycle is complete. The hosted Linux
+upgrade lane intentionally suppresses suspend on virtualized hardware;
+it does not qualify physical sleep. Windows retains v1.0 suspend behavior
+per #287; #250 remains draft. Windows monitoring, same-name profile
+update and supported power regression remain separate physical gates.
+Do not bypass hardware policy to pass a test. Keep migration and update
+advertising separate: a later distinct package must be qualified
+against the verified published inventory.
+
+### D9 private hub rollback acceptance (historical beta.2 plan)
+
+The maintainer removed the beta.2 driver rollback test from this phase:
+general distribution is driver-first, with matching host installers
+following. Beta.2 rollback was not tested. The following historical
+procedure is retained as a reference, not a pending beta.2 task. A
+migration-capable package has different recovery risks; its rollback
+and reverse-migration gates are not waived.
+
+Before installing beta.2, record the installed stable 0.4.9 package
+(`2026-12-06T13:08:03.245167826`), its channel availability, and the
+existing Computer Host LAN device pages, device identities, routines
+and preferences on the development hub. The hub is also used for everyday
+operation: a same-driver package update affects all its Computer Host LAN
+devices. Confirm the rollback package is available before proceeding.
+Keep the public channel unchanged and do not delete, re-pair or recreate
+devices or routines. Do not expose private keys or identifiers in reports.
+
+After private beta.2 acceptance, reinstall the exact known-good stable
+0.4.9 package from the existing channel on this hub only. Verify the
+actual installed package and allow normal presentation refresh. Check
+that every existing Computer Host LAN device returns to the stable
+layout (including removal of the beta firmware tile), retains its
+identity and preferences, and continues monitoring and working with
+its existing routines. Check mixed-version compatibility with the
+beta.2 agent left installed; do not conflate driver rollback with
+agent rollback. Record PASS/FAIL/NOT TESTED per affected device and
+routine, with any cached or persistent presentation differences.
+Do not declare rollback successful merely because the package install
+succeeded. If the stable presentation or continuity does not recover,
+stop, preserve evidence and investigate; do not force recovery by
+re-pairing, resetting preferences or deleting routines. For that historical procedure, return
+the hub to beta.2 only after a successful rollback or explicitly
+reviewed disposition. No public assignment or automatic migration
+activation is part of this test.
+
+### Raspberry Pi Stage A — monitoring-only qualification
+
+The Stage A release job uses a checksum-verified assembled ARM64 installer
+on a fresh disposable hosted VM. It explicitly selects disabled power and
+WOL Keep, verifies an inactive and disabled power socket, protocol-v2
+telemetry and HTTP 403 responses from the challenge and all three power
+endpoints without supplying valid credentials or sending a magic packet.
+It compares installer WOL ownership, observed runtime WOL modes where
+available, and persistent network configuration before and after the install.
+It verifies that both power-opt-in and WOL-interface drop-ins are absent.
+The log distinguishes no eligible wired adapter from incomplete runtime
+observation, reporting counts only; unexercised checks are not qualified.
+Physical Raspberry Pi evidence is separate and remains mandatory.
+
+For the physical pilot, use only a separately versioned, reviewed beta
+package, delivered directly by the maintainer after exact-build CI and
+checksum verification. Build the distributable package only from a
+successful push or workflow_dispatch release run on the frozen qualification
+branch head. Pull request merge-ref builds are review evidence only, even
+when their file tree matches the approved head. Before handoff, verify the
+actual source SHA in the assembled build-info, the complete checksum
+manifest and the ARM64 executable digest; record the source SHA, run ID and
+verified digest in issue #216. Testers must not elevate anything other than
+the qualified, checksum-verified beta supplied by the maintainer. The public
+Edge driver was 0.4.9-rc.5 at pilot publication and is now stable 0.4.9;
+the development beta driver is not publicly deployed. Record actual mixed-version
+hub compatibility from the pilot. See the [pilot guide](raspberry-pi-pilot.md).
+If the candidate bytes change after pilot distribution, use a new beta
+version for further distribution; do not reuse the version for different
+bytes or imply that pilot evidence qualifies a changed public release.
+Run the installer as an ordinary user: in the wizard select disabled power
+and **Keep** at the WOL
+step (a fresh wired NIC otherwise defaults to Configure), or use
+`./installer cli install --confirm INSTALL --power disable --wol keep`
+with the actual verified versioned installer filename. Disable the
+SmartThings power-command preference; do not use On or Wake, set a WOL
+MAC override, or create routines invoking them. The existing public Edge
+driver can still send a magic packet and display Starting even with
+power commands disabled. Stage A must not exercise that path.
+
+Record model, OS, kernel/userspace architecture, network transport, and
+`findmnt -T /run` and `findmnt -T /tmp` mount options, together with
+managed-parent modes and before/after WOL ownership and available hardware
+WOL observation. Do not change mount flags, NIC settings, or power
+policy to make a test pass. Never publish MAC addresses, control tokens,
+raw configuration, or identity hashes.
 
 ## Stable qualification
 

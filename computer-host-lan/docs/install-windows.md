@@ -2,45 +2,82 @@
 
 Use the instructions matching the version of the package you downloaded.
 
-For public installations, use the versioned release page below. If unavailable, use the last published release and its matching guide.
+These instructions are for stable v1.1.0. Use the matching published installer from the [GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases) and verify driver 0.5.0 is available before installing or upgrading. Keep local recovery access.
 
 ## 1. Prepare and download
 
-Use Windows 11 x64 and a SmartThings hub on the same trusted private LAN. Download `computer-host-lan-v1.0.0-windows-x64-unsigned-setup.exe` and SHA256SUMS.txt from the [v1.0.0 release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0). Do not substitute ordinary CI artifacts. In PowerShell in the download directory:
+Use Windows 11 x64 and a SmartThings hub on the same trusted private LAN.
+Download the exact
+`computer-host-lan-v1.1.0-windows-x64-unsigned-setup.exe` and
+`SHA256SUMS.txt` from the matching stable release on the
+[GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases).
+Do not substitute ordinary CI artifacts or an older installer. In PowerShell
+in the download directory:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath '.\computer-host-lan-v1.0.0-windows-x64-unsigned-setup.exe'
+Get-FileHash -Algorithm SHA256 -LiteralPath '.\computer-host-lan-v1.1.0-windows-x64-unsigned-setup.exe'
 ```
 
 Compare the full hash with the corresponding manifest entry. Stop on mismatch. Windows packages are unsigned; unknown publisher, SmartScreen and Smart App Control may warn or block. A matching checksum is not publisher authentication or a code signature. Do not disable protections to run an untrusted file.
 
 ## 2. Run Setup
 
+Install Computer Host LAN from the [stable invitation](https://bestow-regional.api.smartthings.com/invite/1J2Qy7ZkxL20) first,
+verify installed driver 0.5.0 and existing device operation (if upgrading),
+and only then upgrade the agent. For a fresh installation, install the
+matching driver before the agent. Setup, installed connection HTML and fallback
+instructions provide the stable invitation. For older packages, use their
+version-matched guides. If the hub still has an older driver, install the
+matching driver and verify existing monitoring before upgrading. Do not delete
+devices or downgrade the agent.
 Run the verified Setup as administrator.
 
-![Setup welcome page](images/windows-setup/01-welcome.png)
+The screenshots below show the actual Windows Setup from v1.1.0-beta.5,
+captured automatically on a Windows CI runner in
+[workflow run 48292781622](https://github.com/ldeora/SmartThingsEdgeDrivers/actions/runs/48292781622)
+on 9 December 2026. They illustrate the wizard; your downloaded Setup will
+show its own version and release-specific invitation. The example hub address
+192.0.2.20 is reserved for documentation; use your own hub address instead.
+
+![Setup welcome page (v1.1.0-beta.5)](images/windows-setup/01-welcome.png)
 
 **Upgrading?** Run Setup directly over the previous Setup or ZIP installation; do not uninstall or purge state first. An existing installation shows a keep-current-settings summary when its hub/firewall scope and power preference are valid. Click Next to keep them; choose Change settings only when needed. Missing or ambiguous scope requires an explicit selection. See [upgrade](upgrade.md).
 
-![Upgrade page that keeps the current settings](images/windows-setup/02-upgrade.png)
+![Upgrade page that keeps the current settings (v1.1.0-beta.5)](images/windows-setup/02-upgrade.png)
 
 **SmartThings hub.** Confirm the discovered hub, use Search again, or type its IP address; the status line then shows the address Setup will use. Give the hub a fixed IP address in your router. Prefer the hub-only Private firewall rule; choose the local-network option under Advanced options only if necessary.
 
+![Hub address entered manually, with Advanced options expanded](images/windows-setup/02-hub-address.png)
+
+If you cannot determine the hub address, the [local-network option](images/windows-setup/02-hub-local-network-option.png) permits devices on the trusted Private network to connect instead. During an upgrade, [the previous hub address can be retained](images/windows-setup/02-hub-retained-address.png).
+
 **Power management.** Leave "Allow SmartThings to shut down, restart and put this PC to sleep" off for first-time monitoring. To switch the PC on from SmartThings, enable Wake-on-LAN in the network adapter's properties and in the BIOS/UEFI; Setup does not change these settings.
+
+![Monitoring-only installation, with optional power control left unchecked](images/windows-setup/03-power-monitoring-only.png)
+
+If you intend to use shutdown, restart or sleep, [enable the optional power-control checkbox](images/windows-setup/03-power-enabled.png). Existing installations retain their power-control setting unless you change it.
 
 ## 3. Connect to SmartThings
 
 Follow [SmartThings setup](smartthings.md#add-a-computer). Refresh an existing device instead of pairing again.
 
-After a new installation, Setup shows the same steps and the invitation link:
+After a new installation, Setup shows the connection page below. Use the
+**Open driver channel** or **Copy invitation link** button in your actual
+Setup, or the matching invitation above.
 
-![Connect to SmartThings page](images/windows-setup/04-connect.png)
+The example shows the beta.5 Beta Testers invitation. For your release,
+use the invitation in your own Setup or its matching installation guide.
+Do not copy the address from the image.
 
-If you allowed power control, the next page shows the power control key; keep it private.
+![Connect to SmartThings page (v1.1.0-beta.5 Beta Testers channel)](images/windows-setup/04-connect.png)
+
+If you enabled power control, Setup can show the private power control key.
+A successful upgrade skips the connection page; if the existing power key
+was retained, Setup also skips the key page. Keep the existing key private.
 
 ## 4. Check operation
 
-Verify CPU, RAM, disk, uptime and host status. Windows ARM64 packages are cross-built but not physically qualified; this guide is for x64. If a valid retained key was kept, no new key setup is needed. If monitoring is not working, check [troubleshooting](troubleshooting.md). Optional remote power requires host opt-in, Enable shutdown/reboot/suspend and the matching private 64-hex Power control key in device settings. Save work and keep physical access before testing. Sleep and Wake-on-LAN depend on hardware.
+Verify CPU, RAM, disk, uptime and host status. Windows ARM64 is not a supported installer target; this guide is for Windows x64. If a valid retained key was kept, no new key setup is needed. If monitoring is not working, check [troubleshooting](troubleshooting.md). Optional remote power requires host opt-in, Enable shutdown/reboot/suspend and the matching private 64-hex Power control key in device settings. Save work and keep physical access before testing. Sleep and Wake-on-LAN depend on hardware.
 
 See [upgrade and recovery](upgrade.md).
 
@@ -81,7 +118,7 @@ Settings → Apps → Installed apps → "Computer Host LAN - Windows Agent" →
 
 ### Is Setup available in German?
 
-Not yet. The device capabilities include German translations; Setup itself is English. A German Setup is planned after the stable release ([#210](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/210)).
+Not yet. The device capabilities include German translations; Setup itself is English. A German Setup is planned for v1.2 ([#210](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/210)).
 
 ### Why does the uptime show several days although I shut the PC down?
 
@@ -89,8 +126,10 @@ See [Windows uptime and Fast Startup](troubleshooting.md#uptime-looks-too-long-w
 
 ## PowerShell fallback
 
-Prefer graphical Setup on Windows x64. If it cannot be used, download the
-matching Windows ZIP from the [release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0), verify the ZIP checksum,
+Prefer graphical Setup on Windows x64. If Setup cannot be used, obtain the
+exact matching Windows ZIP from the stable v1.1.0 release. Complete matching driver
+installation first and use the stable invitation in the fallback ZIP instructions. For older packages use the matching release guide.
+Verify the ZIP checksum,
 extract it and open Windows PowerShell as Administrator in its directory:
 
 ```powershell
@@ -126,3 +165,33 @@ installed maintenance script from elevated PowerShell, replacing the IP:
 ```
 
 See [firewall troubleshooting](troubleshooting.md#firewall-and-avahi).
+
+
+### Static host address using a custom DNS name (v1.1)
+
+Agents with Host validation accept IP literals, localhost, the
+computer's own hostname, locally known FQDN and short-name.local.
+Local names are determined at startup; restart the agent after renaming
+the computer or changing its DNS domain.
+If your SmartThings Static host address uses a different DNS alias,
+use the IP address instead or authorize the exact trusted name before
+upgrading. As an administrator, add the following property inside the
+existing `HostAgent` object in the installed
+`appsettings.json` (preserve other settings):
+
+```json
+"AllowedHostAliases": "media.lan,backup-pc.lan"
+```
+
+Restart the ComputerHostAgent service after editing. Setup/ZIP upgrades
+preserve existing appsettings values; keep a copy for uninstall or
+historical restore. Only exact DNS names you control are allowed, up to
+16 comma-separated names, no wildcards, URLs or ports. Invalid alias
+configuration prevents startup. Firewall and HMAC requirements remain
+unchanged.
+
+### Known Sleep limitation
+
+On Windows Modern Standby (S0 low-power idle) PCs, Sleep may be offered
+but may not work. v1.1 retains the existing Windows power behavior;
+hardware-specific Windows suspend enforcement remains deferred (#125).

@@ -152,7 +152,17 @@ func (s *liveSelection) installPreview() string {
 	preview = strings.Replace(preview,
 		"Preview only — your Linux agent, SmartThings devices and settings\nwill remain unchanged. No installation or pairing will happen.",
 		"After confirmation, the wizard will request administrator permission\nand install or upgrade the Linux agent. No SmartThings pairing or firewall\nchanges will happen automatically.", 1)
-	if s.requestedAction == "repair" {
+	if !s.inspection.Hardware.allowsNewWOL() {
+		// Keep the full safety warning visible on small Pi/SSH consoles.
+		// Compact only routine prose, never network or recovery warnings.
+		preview = strings.Replace(preview, compactPreviewNotice,
+			"Administrator authorization follows confirmation.\nInstall/upgrade agent. No pairing or firewall changes.", 1)
+		if s.requestedAction == "repair" {
+			preview = "Action: Repair using the bundled agent version\n" + preview
+		} else if s.requestedAction == "upgrade" {
+			preview = "Action: Install bundled agent (upgrade/configure)\n" + preview
+		}
+	} else if s.requestedAction == "repair" {
 		preview = "Action: Repair using the bundled agent version\n\n" + preview
 	} else if s.requestedAction == "upgrade" {
 		preview = "Action: Install the bundled agent version (upgrade or configuration change)\n\n" + preview
@@ -176,6 +186,11 @@ func (s *liveSelection) installConfirmation() string {
 func approvedRootRequest(s *liveSelection) (privilegedRequest, error) {
 	plan, err := s.currentPlan()
 	if err != nil {
+		// Preserve only this fixed refusal for CLI diagnostics, including
+		// hardware evidence that changed after the initial inspection.
+		if errors.Is(err, apiError{"wol_hardware_unavailable"}) {
+			return privilegedRequest{}, apiError{"wol_hardware_unavailable"}
+		}
 		return privilegedRequest{}, errors.New("read-only installation plan failed")
 	}
 	if !s.inspection.Python.VersionSupported ||
@@ -361,7 +376,7 @@ func validAbortedFailureStage(code, stage string) bool {
 		return false
 	}
 	switch stage {
-	case "payload", "existing_state", "plan", "snapshot", "power_configuration":
+	case "payload", "existing_state", "plan", "snapshot", "power_configuration", "wol_hardware":
 		return true
 	}
 	return false
@@ -442,6 +457,8 @@ func userFacingPrivilegeFailure(reply privilegedResult) error {
 			return errors.New("installation aborted before applying changes (existing agent/service state); inspect service and protected identity prerequisites")
 		case "plan":
 			return errors.New("installation aborted before applying changes (installation plan); inspect managed paths, systemd templates or Wake-on-LAN policy. Choose Keep to install without changing WOL, or use Configure (-configure) to check/remove an existing installer setting first")
+		case "wol_hardware":
+			return errors.New("installation aborted before applying changes: new Wake-on-LAN settings are unavailable on Raspberry Pi or inconclusive board evidence. Leave existing WOL settings unchanged and review again")
 		case "snapshot":
 			return errors.New("installation aborted before applying changes (backup snapshot); inspect the existing backup directory and available storage")
 		default:
@@ -642,7 +659,7 @@ func showInstallationOutcome(w io.Writer, s *liveSelection, req privilegedReques
 		fmt.Fprintln(w, "For first-time onboarding, install the Computer Host LAN Edge driver, then Add device → Scan nearby.")
 	}
 	fmt.Fprintln(w, "If you need the Edge driver, enroll your hub using the channel invitation:")
-	fmt.Fprintln(w, "  https://bestow-regional.api.smartthings.com/invite/1J2Qy7ZkxL20")
+	fmt.Fprintln(w, "  "+installerChannelInvitation)
 	fmt.Fprintln(w, "Keep the hub and computer on a trusted private LAN; allow incoming TCP 8765 (or your configured agent port) from the hub and mDNS where needed. Never forward the agent port to the Internet.")
 	s.showNetworkWarnings(w)
 	fmt.Fprintln(w, "These are pre-install observations, not proof of discovery or connectivity. If warnings appear above, recheck those conditions before relying on Scan nearby.")
@@ -656,6 +673,11 @@ func showInstallationOutcome(w io.Writer, s *liveSelection, req privilegedReques
 		fmt.Fprintln(w, "Wi-Fi and routed-subnet WOL are not supported by this setup.")
 	} else {
 		fmt.Fprintln(w, "Persistent WOL configuration was left unchanged.")
+	}
+	if warning := s.inspection.Hardware.powerWarning(); warning != "" &&
+		(req.Power == "enable" || (req.Power == "preserve" && s.inspection.Installation.PowerDropin == "present")) {
+		fmt.Fprintln(w, "WARNING:", warning)
+		fmt.Fprintln(w, "The SmartThings preference may mention suspend; the agent only accepts actions it advertises as available.")
 	}
 	switch req.Power {
 	case "enable":
@@ -716,7 +738,7 @@ func runInstallingWizardMode(accessible bool, apiPath string, reader io.Reader, 
 	if action != "" && ((action == "install") == info.Installation.Detected) {
 		return errors.New("installation state changed; start setup again")
 	}
-	hubs := discoverHubs()
+	hubs := hubsForInstall(info, discoverHubs)
 	s := newLiveSelection(api, info, hubs)
 	s.requestedAction = action
 	if accessible {

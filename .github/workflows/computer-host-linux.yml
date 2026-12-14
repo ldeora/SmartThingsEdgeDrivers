@@ -16,7 +16,7 @@ permissions:
   contents: read
 jobs:
   python-tests:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       COMPUTER_HOST_REQUIRE_LUA: '1'
     defaults:
@@ -37,6 +37,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends liblua5.4-0
       - name: Install test-only requirements
         run: python -m pip install -r requirements-test.txt
+      - name: Verify generated update inventory is empty (offline)
+        run: python scripts/ci/generate_agent_update_inventory.py --check
       - name: Unit and loopback HTTP regression tests
         run: |
           python -m unittest discover -s tests -q
@@ -111,10 +113,10 @@ jobs:
             install: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-yaml systemd passwd coreutils util-linux liblua5.4-0 git
           - name: fedora-43
             image: fedora:43
-            install: dnf install -y python3 python3-pyyaml systemd shadow-utils coreutils util-linux lua-libs git
+            install: dnf install -y python3 python3-pyyaml systemd shadow-utils coreutils util-linux lua-libs git-core
           - name: fedora-44
             image: fedora:44
-            install: dnf install -y python3 python3-pyyaml systemd shadow-utils coreutils util-linux lua-libs git
+            install: dnf install -y python3 python3-pyyaml systemd shadow-utils coreutils util-linux lua-libs git-core
     container:
       image: ${{ matrix.image }}
     steps:
@@ -139,6 +141,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
+      - name: Install Lua runtime for experimental capture fixtures
+        run: sudo apt-get update && sudo apt-get install -y liblua5.4-0
       - name: Run isolated experimental fixture suite (no privileged operations)
         run: |
           python -m pip install -r requirements-test.txt

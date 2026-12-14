@@ -97,6 +97,15 @@ func discoverHubs() []discoveredHub {
 	return discoverHubsWith(executable)
 }
 
+// Only a fresh setup needs advisory hub discovery. An existing installation
+// does not need it, even when the hub address or mDNS availability changed.
+func hubsForInstall(info apiInspect, discover func() []discoveredHub) []discoveredHub {
+	if info.Installation.Detected {
+		return nil
+	}
+	return discover()
+}
+
 func hubChoices(hubs []discoveredHub) []string {
 	var ips []string
 	for _, h := range hubs {

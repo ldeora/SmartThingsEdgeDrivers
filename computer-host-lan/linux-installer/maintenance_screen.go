@@ -117,8 +117,14 @@ func newMaintenanceScreen(info apiInspect, installed, bundled string, monochrome
 		return visualMaintenanceChoice{key, action, title, detail, ok}
 	}
 	first, second := "Install / reinstall", "Configure saved Wake-on-LAN"
+	secondDetail := "Check or remove installer-owned WOL."
 	if info.Installation.Detected {
 		first, second = "Upgrade / install", "Configure power and Wake-on-LAN"
+		secondDetail = "Review power or network settings."
+		if !info.Hardware.allowsNewWOL() {
+			second = "Configure power / saved WOL"
+			secondDetail = "Change power; check or remove saved WOL."
+		}
 	}
 	m := maintenanceScreen{
 		installed: installed, bundled: bundled, monochrome: monochrome,
@@ -127,7 +133,7 @@ func newMaintenanceScreen(info apiInspect, installed, bundled string, monochrome
 		service:    menuServiceLabel(info.Installation.AgentServiceState),
 		choices: []visualMaintenanceChoice{
 			choice("1", first, "Review setup using the bundled version."),
-			choice("2", second, "Review power or network settings."),
+			choice("2", second, secondDetail),
 			choice("3", "Repair", "Reinstall managed files using the bundled version."),
 			choice("4", "Restore", "Backups are checked after administrator authorization."),
 			choice("5", "Recover", "Review an interrupted operation."),

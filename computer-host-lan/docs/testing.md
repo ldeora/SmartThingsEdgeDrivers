@@ -1,8 +1,15 @@
 # Volunteer testing checklist
 
-Use only the trusted, version-matched [versioned release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0) and
-[SmartThings driver](smartthings.md#add-a-computer). This is a practical
-volunteer checklist, not a claim that every test has passed. If the release page is unavailable, use the matching previous published documentation. No special
+For ordinary PC testing, use the matching published stable v1.1.0 assets from the
+[GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases) and the
+[stable invitation](https://bestow-regional.api.smartthings.com/invite/1J2Qy7ZkxL20).
+Follow the driver-first order in
+[SmartThings setup](smartthings.md#driver-channels-and-qualification-builds).
+Verify driver 0.5.0 and existing device operation first, and only then upgrade the agent.
+The installers use the stable invitation. Never substitute ordinary CI artifacts.
+Raspberry Pi pilot upgrades are coordinated directly with the maintainer.
+Use the matching agent and SmartThings driver. This is a practical
+qualification checklist, not a claim that every test has passed. No special
 hardware is needed for monitoring; optional power requires physical access.
 Save your work. Do not test unsafe-state or destructive recovery fixtures on
 a working computer.
@@ -23,6 +30,34 @@ a working computer.
 | WOL persistence (Linux) | Supported wired adapter still wakes after reboot; report network manager and unsupported states. |
 | Maintenance | Normal repair, reinstall or uninstall if desired; retained identity reuses existing device. Never manufacture interrupted transactions on a real installation. |
 | Soak | Leave running during normal use and note missed updates, false state changes or service failures. |
+
+<a id="beta4-baseline-and-beta5-checks"></a>
+
+## Additional v1.1 checks
+
+Use only the matching published assets and verify each downloaded file
+against its entry in SHA256SUMS.txt. Begin with the driver-first check on an
+existing installation: keep the current agent, install the exact stable driver
+0.5.0, record its version, verify telemetry, status, device identity,
+settings and routine references, then upgrade the agent in place and repeat
+those checks. On a fresh installation verify discovery with monitoring only.
+Confirm Linux and Windows installer invitation links resolve to the stable channel.
+Confirm an existing Linux upgrade/repair skips hub discovery and IP entry,
+while fresh setup retains its normal choices. Run the verified Linux installer
+from a private local directory with mode 700. Do not deliberately introduce
+unsafe permissions or faulty configuration on a working computer.
+Record Windows and Linux results separately. Pi upgrades and deliberate power
+tests retain their separate maintainer-coordinated scope.
+
+| Area | Expected result / qualification boundary |
+| --- | --- |
+| Power metadata refresh | After intentionally enabling optional power on a suitable non-critical test computer, refresh its existing device and check the available controls. Allow the agent metadata to update before a deliberate command. Do not repeat a command whose acceptance is uncertain. |
+| Static host address | If you use a custom address, verify an IP address or an explicitly configured trusted DNS alias. Do not change global DNS, router or firewall policy to manufacture an error. |
+| Linux no-wake profile | With the matching driver installed, check that a computer known not to support WOL or suspend has the expected no-wake controls. Wake and Sleep controls are absent; Switch On is refused without a packet or Starting. Pi power tests require separate maintainer coordination; Wake and Suspend are not supported. |
+| Firmware/version capability | Check that the installed agent version is correct. If an eligible update is offered, the Update button only acknowledges it; the agent is updated manually using the verified published installer. |
+| Windows installation | Report any difficulty with the installer, discovery, monitoring, optional power or third-party firewall configuration. Keep the firewall enabled and use the [troubleshooting instructions](troubleshooting.md#firewall-and-avahi). |
+
+The coordinated beta.4 Pi upgrade, no-wake migration, monitoring, Restart, Shutdown and recovery passed. The final v1.1.0 upgrade is coordinated directly; no additional physical qualification campaign is requested.
 
 Report PASS / FAIL / NOT TESTED / N/A for each attempted check; unsupported
 hardware wake is not automatically an installer failure. Include exact

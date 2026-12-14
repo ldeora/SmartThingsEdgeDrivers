@@ -1,5 +1,8 @@
 name: Computer Host LAN authenticated Linux installer
 
+# This workflow currently attests one linux-amd64 installer. The eligibility
+# gate refuses a multi-target manifest until build, verification and draft
+# upload are generalized to cover every configured target (planned v1.2).
 # Dispatch explicitly on an already approved, protected lightweight tag.
 # No PR, branch push, or tag push can automatically sign or publish.
 on:
@@ -89,6 +92,7 @@ jobs:
           go mod tidy -diff
           python3 -B -m unittest -v test_sync_bundle
           python3 -B sync_bundle.py --check
+          python3 -B ../scripts/ci/generate_installer_channel.py --check
           go test -count=1 ./...
           go vet ./...
           test -z "$(git status --porcelain)"
