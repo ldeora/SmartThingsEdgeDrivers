@@ -14,7 +14,7 @@ Monitoring is the default. Remote shutdown, restart and sleep require explicit o
 
 ## Get started
 
-These guides describe stable Computer Host LAN v1.1.0 for Windows x64 and Linux x86-64. Download the matching release from the [GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases) or use [Latest stable release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/latest) once v1.1.0 is designated Latest. GitHub publication and SmartThings driver assignment are separate: proceed only when both the v1.1.0 assets and driver 0.5.0 are available. For earlier releases use their version-matched documentation.
+**Current published release: v1.1.0.** These guides describe stable Computer Host LAN v1.1.0 for Windows x64 and Linux x86-64. Download the matching release from the [v1.1.0 release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0) or use [Latest stable release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/latest). GitHub publication and SmartThings driver assignment are separate: proceed only when both the v1.1.0 assets and driver 0.5.0 are available. For earlier releases use their version-matched documentation.
 
 1. Enroll your SmartThings hub using the [stable invitation](https://bestow-regional.api.smartthings.com/invite/1J2Qy7ZkxL20) and install **Computer Host LAN** under Available Drivers. Verify driver 0.5.0 before installing or upgrading the agent.
 2. Download the matching release package and verify its SHA-256 checksum. The packages are unsigned; use only trusted release assets.
@@ -33,7 +33,7 @@ A SmartThings hub supporting Edge and a trusted private LAN are required. Agent 
 | --- | --- |
 | Windows x64 | Windows 11; self-contained agent runtime. Graphical Setup is recommended; a PowerShell ZIP is available as a fallback. |
 | Linux x86-64 | systemd, Python 3.10+ and Avahi for discovery. Standalone terminal installer. Protected writable, executable storage under `/usr/libexec` is required; ordinary noexec mount protections on `/run` and temporary storage can remain in place. |
-| Raspberry Pi OS Lite 64-bit | ARM64 pilot only, coordinated directly with the maintainer. Monitoring and optional restart/shutdown have been tested on a Raspberry Pi 4; Wake-on-LAN and suspend are not supported. See the [pilot guide](docs/raspberry-pi-pilot.md) for existing pilot participants. |
+| Raspberry Pi OS Lite 64-bit | ARM64 pilot only, coordinated directly with the maintainer. Monitoring and optional restart/shutdown have been tested on a Raspberry Pi 4; Wake-on-LAN and suspend are not supported. The [historical beta.1 pilot guide](docs/raspberry-pi-pilot.md) documents the original pilot; contact the maintainer for current upgrade instructions. |
 | Windows ARM64 | Not a supported installer target; cross-build only. |
 
 Linux persistent Wake-on-LAN configuration supports wired Ethernet only; Windows adapter and firmware settings are configured manually.

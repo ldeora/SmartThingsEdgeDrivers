@@ -4,7 +4,7 @@ Use the instructions matching the exact package you downloaded. Use only a
 trusted, version-matched release installer, not a development source archive
 or ordinary CI artifact.
 
-These instructions are for stable v1.1.0. Use the matching published installer from the [GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases) and verify driver 0.5.0 is available before installing or upgrading. Keep local recovery access and never substitute ordinary CI artifacts.
+These instructions are for stable v1.1.0. Use the matching published installer from the [v1.1.0 release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0) and verify driver 0.5.0 is available before installing or upgrading. Keep local recovery access and never substitute ordinary CI artifacts.
 Raspberry Pi OS Lite ARM64 remains a maintainer-coordinated pilot. Follow the version-matched instructions provided directly by the maintainer; the [pilot guide](raspberry-pi-pilot.md) is historical beta.1 documentation.
 
 ## 1. Prepare your computer
@@ -37,7 +37,7 @@ If the hub still has an older driver, install the matching driver and verify
 existing monitoring before upgrading. Do not delete devices or downgrade the agent.
 Download the exact `computer-host-lan-v1.1.0-linux-x64-unsigned-installer` and
 `SHA256SUMS.txt` from the matching stable release on the
-[GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases).
+[v1.1.0 release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0).
 Do not substitute ordinary CI artifacts or an older installer.
 Place the qualified x64 files into a private download directory. From that directory run:
 

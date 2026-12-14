@@ -8,9 +8,9 @@ put open design work in issues, not historical narratives in user guides.
 
 ## Current v1.1 qualification status
 
-The last verified public prerelease is v1.1.0-rc.1 (2026-12-11), source `519bf65ed930e2d093ab012692afeb765be1a8b2`. The [approval record](https://github.com/ldeora/SmartThingsEdgeDrivers/pull/322) covers the exact 13 assets; [#323](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/323) records advertising qualification and distribution. The maintainer closed the soak on 2026-12-14. Stable v1.0.0 and Edge 0.4.9 remain the ordinary-use baseline until stable publication and assignment.
+**Current published release:** [v1.1.0](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0), published 2026-12-14T12:45:59Z from exact frozen source `2c2ef265ad4450920d1e748f3c3e35964d8881cc`. The isolated release branch retained the exact RC1 ancestry and avoided unrelated Aqara changes. Independent review #346, eight exact-source workflows (69/69), retained artifact verification and approval #347, and ten successful hydra upgrade checks preceded publication. GitHub release 481622129 is Latest, with 13 approved assets and unchanged release notes. The approved checksum manifest SHA-256 is `b4941b146e0e812bfccf5a45b0c5d768bd66486c5541384e21eb44829237c857`.
 
-This tree prepares the unpublished stable v1.1.0 promotion from the exact RC1 tag, with protocol v2, migration pin 0.5.0, stable installer routing and the canonical empty stable inventory. The isolated release branch avoids unrelated Aqara P100 changes in main. Require independent technical review, the unchanged #279 fail-closed gate, eight exact-source workflow successes, complete retained artifact verification, separate approval/evidence and private acceptance. The stable tag must identify that exact qualified commit. No stable publication or channel assignment is implied.
+The last public prerelease remains v1.1.0-rc.1 (2026-12-11), source `519bf65ed930e2d093ab012692afeb765be1a8b2`; #322 and #323 preserve its publication and advertising history. The maintainer closed the soak on 2026-12-14. GitHub publication is complete; final SmartThings advertising qualification, D3 and public assignments are separate and still pending. The frozen source and published assets remain immutable. The main integration uses the pinned published-baseline handling to replay the original promotion on the exact tag, not on the combined repository tree.
 
 Hydra beta.5 private acceptance and the existing no-wake stand-in passed;
 the physical Pi beta.4 upgrade, no-wake migration and later Restart/Shutdown
@@ -23,9 +23,7 @@ applicable to the first-time tester; Windows Modern Standby enforcement
 remains deferred. The live unauthorized mDNS-name attempt on hydra did
 not reach HTTP 421; automated rejection tests are separate.
 RC1 release run 48804080471 passed all 36 jobs, including the six published
-beta.4/beta.5 native upgrade lanes. The stable candidate must pass the same
-qualification. A dedicated RC1-to-stable lane is absent; obtain reviewer
-disposition and perform the hydra RC1-to-stable upgrade. The immutable beta.1
+beta.4/beta.5 native upgrade lanes. Stable release run 49281337404 passed all 36 jobs. The reviewer accepted the absence of a dedicated RC1-to-stable lane; the actual hydra RC1-to-stable upgrade passed all ten checks. The immutable beta.1
 pilot remains unchanged.
 
 ## Build and test

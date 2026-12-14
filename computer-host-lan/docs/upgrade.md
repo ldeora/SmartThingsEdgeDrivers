@@ -174,7 +174,7 @@ Follow the [Linux configuration instructions](install-linux.md#enable-power-or-w
 
 ## v1.1.0 and the Raspberry Pi pilot
 
-For v1.1.0, use the matching published stable release from the [GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases) and the [driver-first instructions](smartthings.md#driver-channels-and-qualification-builds).
+For v1.1.0, use the matching published stable release from the [v1.1.0 release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0) and the [driver-first instructions](smartthings.md#driver-channels-and-qualification-builds).
 Verify driver 0.5.0 and existing-device operation before upgrading the agent.
 
 Raspberry Pi OS Lite ARM64 remains a maintainer-coordinated pilot. Existing

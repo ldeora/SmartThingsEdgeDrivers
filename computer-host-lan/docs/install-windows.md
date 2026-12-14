@@ -2,7 +2,7 @@
 
 Use the instructions matching the version of the package you downloaded.
 
-These instructions are for stable v1.1.0. Use the matching published installer from the [GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases) and verify driver 0.5.0 is available before installing or upgrading. Keep local recovery access.
+These instructions are for stable v1.1.0. Use the matching published installer from the [v1.1.0 release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0) and verify driver 0.5.0 is available before installing or upgrading. Keep local recovery access.
 
 ## 1. Prepare and download
 
@@ -10,7 +10,7 @@ Use Windows 11 x64 and a SmartThings hub on the same trusted private LAN.
 Download the exact
 `computer-host-lan-v1.1.0-windows-x64-unsigned-setup.exe` and
 `SHA256SUMS.txt` from the matching stable release on the
-[GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases).
+[v1.1.0 release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0).
 Do not substitute ordinary CI artifacts or an older installer. In PowerShell
 in the download directory:
 

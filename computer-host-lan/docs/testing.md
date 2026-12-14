@@ -1,7 +1,7 @@
 # Volunteer testing checklist
 
 For ordinary PC testing, use the matching published stable v1.1.0 assets from the
-[GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases) and the
+[v1.1.0 release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0) and the
 [stable invitation](https://bestow-regional.api.smartthings.com/invite/1J2Qy7ZkxL20).
 Follow the driver-first order in
 [SmartThings setup](smartthings.md#driver-channels-and-qualification-builds).

@@ -2,7 +2,7 @@
 
 Computer Host LAN is designed for a trusted private LAN, not an Internet-facing
 service. These are the current protocol-v2 guarantees and limitations. Use the
-[GitHub Releases page](https://github.com/ldeora/SmartThingsEdgeDrivers/releases) for the matching published stable v1.1.0 installer and verify driver 0.5.0 is available before installation. Follow the [stable driver-first instructions](docs/smartthings.md#driver-channels-and-qualification-builds). Keep local recovery access and do not test on a critical host. Raspberry Pi OS Lite remains a maintainer-coordinated pilot; follow the version-matched instructions provided directly by the maintainer and do not substitute development artifacts.
+[v1.1.0 release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0) for the matching published stable v1.1.0 installer and verify driver 0.5.0 is available before installation. Follow the [stable driver-first instructions](docs/smartthings.md#driver-channels-and-qualification-builds). Keep local recovery access and do not test on a critical host. Raspberry Pi OS Lite remains a maintainer-coordinated pilot; follow the version-matched instructions provided directly by the maintainer and do not substitute development artifacts.
 
 ## Network and data
 
