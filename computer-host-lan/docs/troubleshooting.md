@@ -27,7 +27,7 @@ curl -fsS http://127.0.0.1:8765/v2/health
 avahi-browse -rt _computerhost._tcp
 ```
 
-Use the actual configured port if different. A successful local health request does not establish hub reachability. Windows Setup opens a Private-profile rule scoped to the hub or explicitly selected LocalSubnet. Only change the network to Private if it is genuinely trusted. Linux does not automatically change firewall rules or start Avahi. Check the trusted LAN's firewall zone and allow agent TCP only from the hub where practical, plus the required local mDNS traffic. Verify Avahi is running and advertising; if the directory was absent at install time, install/start Avahi according to your distribution and repair the agent installation.
+Use the actual configured port if different. A successful local health request does not establish hub reachability. Windows Setup opens a Private-profile rule scoped to the hub or explicitly selected LocalSubnet. Only change the network to Private if it is genuinely trusted. This TCP rule is created in Windows Defender Firewall only; Setup does not configure a third-party firewall or open mDNS. If a third-party security suite supplies the active firewall, it may ignore the Windows rule. Add an equivalent inbound allow rule in that suite for TCP 8765 (or the configured agent port), limited to the SmartThings hub's IP, and permit local multicast DNS/DNS-SD traffic on UDP 5353 on the trusted LAN. Keep both limited to the trusted network; do not disable the firewall, broadly open the agent port or expose it to the Internet. Linux does not automatically change firewall rules or start Avahi. Check the trusted LAN's firewall zone and allow agent TCP only from the hub where practical, plus the required local mDNS traffic. Verify Avahi is running and advertising; if the directory was absent at install time, install/start Avahi according to your distribution and repair the agent installation.
 
 ### Avahi / mDNS
 
@@ -128,9 +128,38 @@ See [Host Status and the switch](smartthings.md#host-status-and-the-switch). An 
 
 Refresh the existing device and check service health using the commands above. Confirm the installed agent and driver versions. Some fields are optional on older protocol-v2 agents. Windows does not fabricate CPU temperature or Linux load averages. Linux filesystem available space may exclude reserved blocks; Used + Available need not equal Total.
 
+## Firmware version tile shows no update
+
+The firmware version tile reports the agent's installed version. An update
+appears only when an eligible newer version is offered for your computer.
+No offer by itself is not an installation failure.
+
+Pressing Update only acknowledges the offer. Download the matching published
+installer, verify its SHA-256, and install it manually after confirming the
+matching driver. The driver never downloads or installs software on the
+computer. Do not substitute ordinary CI artifacts.
+Existing Raspberry Pi pilot participants should retain their agent installation
+until the maintainer provides final v1.1.0.
+
+## Wake or Sleep controls are missing
+
+The v1.1 Linux driver can assign the computer-host-linux-nowake profile
+when the agent reports a valid hardware-capability record with both
+Wake-on-LAN and suspend explicitly unsupported. This profile retains
+monitoring, Switch and Restart, but deliberately omits Wake and Sleep.
+It is not a preference that can be changed in the app, and manually
+switching profiles is not a supported workaround.
+
+On a confirmed Pi, Switch On is rejected without sending a magic packet
+or publishing Starting. Shutdown and reboot may still be advertised if
+host power is explicitly enabled; both actions have been tested on the
+physical beta.4 Raspberry Pi pilot. Wake and Suspend are not supported.
+Existing Stage A installations remain monitoring-only unless the maintainer
+has explicitly coordinated power opt-in. The final v1.1.0 ARM64 upgrade is coordinated directly with the maintainer.
+
 ## Sleep or Wake-on-LAN not working
 
-Check the NIC's wake support, firmware settings, supported sleep states, and network connectivity. On Windows, `powercfg /a` reports supported sleep states. On Linux, `cat /sys/power/mem_sleep` can show available suspend modes. WOL is best effort; Modern Standby, hibernate, Fast Startup and S5 wake vary by device. On Linux, choose maintenance 2 → change power or WOL settings, then Configure on a wired adapter. Fresh setup suggests Configure for wired Ethernet, upgrades retain the existing policy. Ordinary-user ethtool may report permission denied; hardware support is checked after authorization. If ethtool is missing or support cannot be checked, the agent can install without WOL and shows a warning. Install ethtool if missing and retry setup. If a network policy or ownership conflict is reported, leave it unchanged and investigate NetworkManager or /etc/systemd/network. Windows NIC WOL remains manual. Verify that the running agent has supplied WOL metadata and retain physical recovery access. Do not assume every advertised power action succeeds on every host.
+Check the NIC's wake support, firmware settings, supported sleep states, and network connectivity. On Windows, `powercfg /a` reports supported sleep states. On Linux, `cat /sys/power/mem_sleep` can show available suspend modes. WOL is best effort; Modern Standby, hibernate, Fast Startup and S5 wake vary by device. A confirmed Raspberry Pi reports WOL unsupported: do not try to configure it, and retain WOL Keep. On other Linux hosts, choose maintenance 2 → change power or WOL settings, then Configure on a supported wired adapter. Fresh setup suggests Configure only after positive non-Pi hardware classification; upgrades retain the existing policy. Ordinary-user ethtool may report permission denied; hardware support is checked after authorization. If ethtool is missing or support cannot be checked, the agent can install without WOL and shows a warning. Install ethtool if missing and retry setup. If a network policy or ownership conflict is reported, leave it unchanged and investigate NetworkManager or /etc/systemd/network. Windows NIC WOL remains manual. Verify that the running agent has supplied WOL metadata and retain physical recovery access. Do not assume every advertised power action succeeds on every host.
 
 ## Uptime looks too long (Windows)
 
@@ -139,6 +168,11 @@ The agent reports the time since Windows last really started, the same value as 
 ## Installer refuses unsafe state or upgrade fails
 
 Stop and preserve installation identity, credentials, rollback material and journals. Follow [upgrade and recovery](upgrade.md); do not purge state or delete a pending protected journal to bypass refusal. After rc.2 uninstall, use menu option 1 and REUSE before attempting historical restore. If reuse cannot be validated, seek support; a deliberate [completely fresh installation](upgrade.md#start-completely-fresh) creates a different SmartThings device and requires rebuilding routines. Never use that path simply to repair an upgrade.
+
+### Missing recovery helper or unverified credential continuity
+
+- `recovery_helper_missing` (CLI exit 3): the current and previous compatible recovery helpers are unavailable and protected transaction evidence may remain. Preserve `/var/backups/linux-host-agent/wizard-transactions` and `/var/lib/computer-host-installer/staging`, including partial evidence. Seek assistance obtaining an independently verified compatible recovery helper before retrying. Do not delete journals or staging, blindly reinstall a helper, or assume `-recover` alone can proceed.
+- `credential_continuity_unverified`: preserve retained private state and recovery evidence. Ask an administrator to inspect credential layout, ownership, permissions and hard links before retrying. Do not delete or reset credentials. After interruption, successful managed-state recovery does not establish credential continuity with the interrupted transaction; report the fixed redacted diagnostic, never credential values.
 
 ### Linux installer executable permissions
 
@@ -166,9 +200,10 @@ or temporary storage executable as a workaround. Keep the existing agent,
 identity, credentials and recovery material. A version-matched installer
 must be obtained from the trusted release page, not an ordinary CI build.
 
-The v1.0.0 installer supports `noexec` on `/run` and its bundled temporary
-storage, but the fixed protected executable handoff location under
-`/usr/libexec/computer-host-lan-handoff` must be writable and executable.
+Stable v1.1.0 and earlier v1.0.0, beta.4, beta.5 and RC1 installers support `noexec` on `/run`
+and their bundled temporary storage, but the fixed protected executable
+handoff location under `/usr/libexec/computer-host-lan-handoff` must be
+writable and executable. Use only the matching published release installer and follow the version-matched installation guide.
 The following refusal codes distinguish problems:
 
 | Code | What to check |
@@ -200,7 +235,7 @@ the verified path and retry **Recover**, not Upgrade or Install.
 
 ### Abandoned Linux installer handoffs
 
-The v1.0.0 installer creates a root-owned 0700 directory
+The v1.0.0 and later installers create a root-owned 0700 directory
 `/usr/libexec/computer-host-lan-handoff`. It normally contains no files
 after an operation. Abrupt termination or shutdown may leave a
 `handoff-<32 lowercase hexadecimal digits>/installer` entry (a full or
@@ -360,3 +395,22 @@ silently overwriting administrator settings. Keep the original file and check
 its ownership, permissions and contents. See [power configuration compatibility](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0/computer-host-lan/docs/reference/linux-installer.md#power-configuration-compatibility)
 for the recognized templates and safe administrative review. Do not delete
 private state, credentials or backups to work around the refusal.
+
+### Agent rejects the host name (HTTP 421)
+
+With Host validation enabled in the agent, a custom Static host address
+may be refused even if DNS resolves correctly. After the configured
+failure threshold, Host Status can show **Unknown**; the hub log shows
+`HTTP status 421 (agent rejected host name; use the IP address or configure an agent host alias)`.
+This is an HTTP refusal, not evidence that the computer is off or
+suspended. However, the hub may fail to resolve the configured name
+before it sends any HTTP request. A resolver/transport failure can also
+lead to Unknown, but it is not an HTTP 421 and does not prove that the
+agent received an unauthorized Host value.
+
+Use the computer's IP address or authorize its exact trusted DNS alias
+in the agent settings
+([Linux](install-linux.md#static-host-address-using-a-custom-dns-name-v11),
+[Windows](install-windows.md#static-host-address-using-a-custom-dns-name-v11)).
+Do not delete the device, reset its identity/key, or disable firewall
+protection. After correcting the address or alias, press Refresh.

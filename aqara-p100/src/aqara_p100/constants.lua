@@ -15,11 +15,13 @@ local M = {
     0x0A, -- Report Attributes
     0x01, -- Read Attributes Response
     0x04, -- Write Attributes Response
+    0x07, -- Configure Reporting Response (H34)
     0x0B  -- Default Response
   },
   COMMAND = {
     READ_ATTRIBUTES_RESPONSE = 0x01,
     WRITE_ATTRIBUTES_RESPONSE = 0x04,
+    CONFIGURE_REPORTING_RESPONSE = 0x07,
     REPORT_ATTRIBUTES = 0x0A,
     DEFAULT_RESPONSE = 0x0B
   },
@@ -48,6 +50,7 @@ local M = {
     "voltageMeasurement",
     "contactSensor",
     "button",
+    "accelerationSensor",
     "oceancircle09600.aqaraP100Action",
     "oceancircle09600.aqaraP100Orientation",
     "oceancircle09600.aqaraP100Posture",

@@ -1,15 +1,23 @@
 -- SmartThings Edge SDK boundary. Pure protocol semantics remain in events/engine.
 -- Incoming global messages are normalized from the actual SDK ZCL objects.
 local cluster_base = require "st.zigbee.cluster_base"
+local device_management = require "st.zigbee.device_management"
+local zdo_messages = require "st.zigbee.zdo"
 local data_types = require "st.zigbee.data_types"
 local cosock = require "cosock"
+local log = require "log"
 
 local constants = require "aqara_p100.constants"
 local engine = require "aqara_p100.engine"
 local lifecycle = require "aqara_p100.lifecycle"
 local diagnostics = require "aqara_p100.diagnostics"
 local settings = require "aqara_p100.settings"
+local reporting_experiment = require "aqara_p100.reporting_experiment"
+local join_reporting = require "aqara_p100.join_reporting"
 local event_adapter = require "aqara_p100.event_adapter"
+local mode_read = require "aqara_p100.mode_read"
+local acceleration = require "aqara_p100.acceleration"
+local reset_experiment = require "aqara_p100.reset_experiment"
 
 local M = {}
 local socket = cosock.socket
@@ -140,19 +148,255 @@ function M.normalize_response(zb_rx)
   return nil, "not a configuration response"
 end
 
-local function handle_attribute_message(device, runtime, zb_rx, meta, body, now)
+function M.normalize_reporting_response(zb_rx)
+  local meta = message_meta(zb_rx)
+  local _, body = zcl_parts(zb_rx)
+  if not meta or meta.command ~= constants.COMMAND.CONFIGURE_REPORTING_RESPONSE
+      or type(body) ~= "table" then
+    return nil, "missing Configure Reporting response"
+  end
+  local records = {}
+  for _, record in ipairs(type(body.config_records) == "table" and body.config_records or {}) do
+    records[#records + 1] = {
+      status = scalar(record.status),
+      direction = scalar(record.direction),
+      attribute = scalar(record.attr_id)
+    }
+  end
+  return {
+    endpoint = meta.endpoint,
+    cluster = meta.cluster,
+    manufacturer = meta.manufacturer,
+    sequence = meta.sequence,
+    direction = meta.direction,
+    command = meta.command,
+    global_status = scalar(body.global_status),
+    records = records
+  }
+end
+
+function M.build_reporting_experiment(device, hub_eui, target_name, bind_sequence)
+  local target = reporting_experiment.target(target_name)
+  if not target then return nil, "unsupported H34 target" end
+  if type(hub_eui) ~= "string" or #hub_eui == 0 then
+    return nil, "hub Zigbee EUI unavailable"
+  end
+  local bind = device_management.build_bind_request(
+    device, target.cluster, hub_eui, constants.ENDPOINT)
+  if bind_sequence ~= nil then
+    if type(bind_sequence) ~= "number" or math.tointeger(bind_sequence) == nil
+        or bind_sequence < 0 or bind_sequence > 0xFF then
+      return nil, "invalid ZDO Bind sequence"
+    end
+    bind.body.zdo_header = zdo_messages.ZdoHeader(bind_sequence)
+  end
+  local configure = cluster_base.configure_reporting(
+    device, data_types.ClusterId(target.cluster), target.attribute, target.data_type,
+    0, 0, target.reportable_change)
+  if type(configure.to_endpoint) == "function" then
+    configure:to_endpoint(constants.ENDPOINT)
+  end
+  return { bind = bind, configure = configure, target = target }
+end
+
+local function zdo_sequence(message)
+  local envelope = type(message) == "table" and message.body or nil
+  local header = type(envelope) == "table" and envelope.zdo_header or nil
+  return header and scalar(header.seqno) or nil
+end
+
+M.zdo_sequence = zdo_sequence
+
+function M.handle_bind_response(driver, device, zb_rx)
+  local envelope = type(zb_rx) == "table" and zb_rx.body or nil
+  local body = type(envelope) == "table" and envelope.zdo_body or nil
+  local status = body and scalar(body.status)
+  if type(status) ~= "number" then return end
+  local runtime = lifecycle.get_state(device)
+  local now, sequence = socket.gettime(), zdo_sequence(zb_rx)
+  local pairing_match, target, pairing_result = join_reporting.match_bind(
+    runtime.join_reporting, sequence, status, now)
+  if pairing_match then
+    diagnostics.observe_join_reporting(runtime.diagnostics, target, "bind",
+      pairing_result, now, status)
+    diagnostics.observe_bind_response(runtime.diagnostics, sequence, status, now, true)
+    log.info(string.format("Aqara P100 pairing Bind response: target=%s status=0x%02X sequence=%s",
+      target, status, tostring(sequence)))
+  elseif pairing_result == "ambiguous Bind sequence"
+      or pairing_result == "duplicate pairing Bind response" then
+    -- Do not let an ambiguous or duplicate pairing response settle H34.
+    diagnostics.observe_bind_response(runtime.diagnostics, sequence, status, now, false)
+    log.warn("Aqara P100 pairing Bind response left unmatched: " .. pairing_result)
+  else
+    local matched = reporting_experiment.bind_response(
+      runtime.reporting_experiment, sequence, status, now)
+    diagnostics.observe_bind_response(runtime.diagnostics, sequence, status, now, matched)
+  end
+  event_adapter.publish_configuration(device, runtime.engine,
+    runtime.preference_issues, runtime.reporting_experiment)
+  event_adapter.publish_diagnostics(device, runtime.diagnostics)
+  lifecycle.persist(device, runtime)
+end
+
+function M.send_reporting_experiment(driver, device, runtime, now)
+  if reset_experiment.awaiting(runtime.diagnostics.reset_experiment)
+      or reset_experiment.armed(runtime.diagnostics.reset_experiment) then
+    return nil, "reset experiment active"
+  end
+  if mode_read.awaiting(runtime.diagnostics.mode_read) then return nil, "diagnostic read outstanding" end
+  local state = runtime.reporting_experiment
+  if reporting_experiment.status(state) ~= "queued" then
+    return nil, "H34 not queued"
+  end
+  if diagnostics.has_application_report(runtime.diagnostics, state.target) then
+    reporting_experiment.cancel_if_observed(state)
+    lifecycle.persist(device, runtime)
+    event_adapter.publish_configuration(device, runtime.engine, runtime.preference_issues, state)
+    return nil, "native report already observed"
+  end
+  local ready, wait_reason = reporting_experiment.ready(state, now)
+  if not ready then return nil, wait_reason end
+  if engine.outstanding(runtime.engine) then
+    return nil, "setting write outstanding"
+  end
+  if not (device.thread and type(device.thread.call_with_delay) == "function") then
+    return nil, "timeout timer unavailable"
+  end
+  local hub_eui = driver and driver.environment_info
+      and driver.environment_info.hub_zigbee_eui
+  local built, messages, build_error = pcall(M.build_reporting_experiment,
+    device, hub_eui, state.target)
+  if not built or not messages then
+    state.status = "failed"
+    state.last_error = "H34 frame construction failed"
+    log.warn("Aqara P100 H34 builder failed: " .. tostring(built and build_error or messages))
+    lifecycle.persist(device, runtime)
+    event_adapter.publish_configuration(device, runtime.engine, runtime.preference_issues, state)
+    return nil, state.last_error
+  end
+
+  local before = reporting_experiment.snapshot(state)
+  local previous_persisted = device:get_field(constants.FIELD.PERSISTED)
+  local token, reserve_error = reporting_experiment.reserve(state, now)
+  if not token then return nil, reserve_error end
+  state.bind_sequence = zdo_sequence(messages.bind)
+  local persisted, persist_error = pcall(lifecycle.persist, device, runtime)
+  if not persisted then
+    runtime.reporting_experiment = reporting_experiment.new(before)
+    pcall(function()
+      device:set_field(constants.FIELD.PERSISTED, previous_persisted, { persist = true })
+      device:set_field(constants.FIELD.RUNTIME, runtime)
+    end)
+    log.warn("Aqara P100 H34 not sent; reservation persistence failed: "
+      .. tostring(persist_error))
+    return nil, "reservation persistence failed"
+  end
+
+  local scheduled, schedule_error = pcall(function()
+    device.thread:call_with_delay(reporting_experiment.RESPONSE_TIMEOUT, function()
+      local callback_now = socket.gettime()
+      local current = lifecycle.get_state(device)
+      local expired, expire_reason = reporting_experiment.expire(
+        current.reporting_experiment, callback_now, token)
+      if expired then
+        event_adapter.publish_configuration(
+          device, current.engine, current.preference_issues, current.reporting_experiment)
+        local saved, save_error = pcall(lifecycle.persist, device, current)
+        if not saved then
+          log.warn("Aqara P100 H34 timeout persistence failed: " .. tostring(save_error))
+        end
+        log.warn("Aqara P100 H34 reporting experiment ended: "
+          .. tostring(expire_reason))
+      end
+    end)
+  end)
+  if not scheduled then
+    reporting_experiment.rollback_reservation(state, token)
+    pcall(lifecycle.persist, device, runtime)
+    log.warn("Aqara P100 H34 not sent; timeout scheduling failed: "
+      .. tostring(schedule_error))
+    return nil, "timeout timer unavailable"
+  end
+
+  local bind_ok, bind_error = pcall(function() device:send(messages.bind) end)
+  if not bind_ok then
+    reporting_experiment.mark_uncertain(state, token, now, "bind send: " .. tostring(bind_error))
+    pcall(lifecycle.persist, device, runtime)
+    event_adapter.publish_configuration(device, runtime.engine, runtime.preference_issues, runtime.reporting_experiment)
+    log.warn("Aqara P100 H34 bind send uncertain: " .. tostring(bind_error))
+    return nil, "bind send uncertain"
+  end
+
+  local configure_ok, configure_error = pcall(function()
+    device:send(messages.configure)
+  end)
+  if not configure_ok then
+    reporting_experiment.mark_uncertain(
+      state, token, now, "Configure Reporting send: " .. tostring(configure_error))
+    pcall(lifecycle.persist, device, runtime)
+    event_adapter.publish_configuration(device, runtime.engine, runtime.preference_issues, runtime.reporting_experiment)
+    log.warn("Aqara P100 H34 Configure Reporting send uncertain: "
+      .. tostring(configure_error))
+    return nil, "Configure Reporting send uncertain"
+  end
+
+  reporting_experiment.mark_sent(state, token, now)
+  event_adapter.publish_configuration(device, runtime.engine, runtime.preference_issues, runtime.reporting_experiment)
+  local saved, save_error = pcall(lifecycle.persist, device, runtime)
+  if not saved then
+    log.warn("Aqara P100 H34 post-send persistence failed: " .. tostring(save_error))
+  end
+  log.info(string.format("Aqara P100 H34 sent: target=%s cluster=0x%04X attribute=0x%04X endpoint=1 min=0 max=0x0000",
+    tostring(messages.target.name), messages.target.cluster, messages.target.attribute))
+  return true, "sent"
+end
+
+local send_reset_reply
+
+local function handle_attribute_message(driver, device, runtime, zb_rx, meta, body, now)
   local records = type(body.attr_records) == "table" and body.attr_records or {}
   diagnostics.observe_message(runtime.diagnostics, meta, now, #records)
-  local wake_eligible = false
+  local wake_eligible, reset_match = false, false
+  reset_experiment.expire(runtime.diagnostics.reset_experiment, now)
+  lifecycle.sync_acceleration(device, runtime)
+  local verbose = device.preferences and device.preferences.verboseDiagnostics == true
+  mode_read.expire(runtime.diagnostics.mode_read, now)
+  if verbose then
+    log.info(diagnostics.verbose_message(meta, #records))
+  end
 
-  for _, sdk_record in ipairs(records) do
+  for index, sdk_record in ipairs(records) do
     local record = normalize_attribute(meta, meta.command, sdk_record)
     if record and record.attribute ~= nil then
+      local previous_mode, previous_source = runtime.engine.mode.mode, runtime.engine.mode.source
       local emissions, observation, eligible = engine.ingest(runtime.engine, record, false)
       event_adapter.emit_observations(device, emissions)
+      lifecycle.sync_acceleration(device, runtime)
+      -- Only a mode-authorized semantic action can be a candidate.
+      -- Use the classifier's original report evidence; don't infer from reads.
+      local action_allowed = false
+      for _, item in ipairs(emissions) do
+        if item.kind == "action" then action_allowed = true end
+      end
+      if action_allowed then
+        local state = runtime.diagnostics.acceleration
+        local candidate = acceleration.candidate(state, observation)
+        if candidate and event_adapter.emit_observations(device,
+            { { kind = "acceleration", value = candidate } }) == 1 then
+          acceleration.commit(state, candidate, now)
+        end
+      end
       diagnostics.observe_record(runtime.diagnostics, meta, record.attribute,
         record.dtype, record.status, observation)
       diagnostics.observe_observation(runtime.diagnostics, observation, now)
+      if observation.kind == "resetRequest" and observation.matched then reset_match = true end
+      if mode_read.response(runtime.diagnostics.mode_read, record, now) then
+        mode_read.observe_mode_effect(runtime.diagnostics.mode_read,
+          previous_mode, previous_source, runtime.engine.mode)
+      end
+      if verbose and index <= diagnostics.VERBOSE_RECORD_LIMIT then
+        log.info(diagnostics.verbose_record(record, observation))
+      end
       if observation.kind == "telemetry" then
         diagnostics.observe_telemetry(runtime.diagnostics, observation.telemetry, now, observation.report)
       end
@@ -166,13 +410,36 @@ local function handle_attribute_message(device, runtime, zb_rx, meta, body, now)
   end
 
   if wake_eligible then
+    reporting_experiment.expire(runtime.reporting_experiment, now)
     local opened = engine.wake(runtime.engine, now)
     if not opened then
       runtime.diagnostics.clock_deferred_frames =
         (runtime.diagnostics.clock_deferred_frames or 0) + 1
+    else
+      -- Only explicit H32 replies and explicit setting preferences can use
+      -- an application wake. H34 and the 0116 diagnostic read are send-now
+      -- commands and are never queued or replayed from this report path.
+      if reset_experiment.awaiting(runtime.diagnostics.reset_experiment) then
+        -- A reset transaction occupies the live slot.
+      elseif reset_match and reset_experiment.armed(runtime.diagnostics.reset_experiment) then
+        -- Exact request only: do not queue a response for a later wake.
+        local sent, reason = send_reset_reply(device, runtime, now)
+        if not sent and reset_experiment.armed(runtime.diagnostics.reset_experiment) then
+          runtime.diagnostics.reset_experiment.last_skipped = reason
+        end
+      elseif mode_read.awaiting(runtime.diagnostics.mode_read) then
+        -- An explicit diagnostic read occupies the live slot.
+      elseif reporting_experiment.is_busy(runtime.reporting_experiment) then
+        -- An explicit H34 transaction occupies the live slot.
+      else
+        M.send_pending(device, runtime, now)
+      end
     end
   end
+  -- A setting reservation can start a mode transition during this wake.
+  lifecycle.sync_acceleration(device, runtime)
   event_adapter.publish_mode(device, runtime.engine)
+  event_adapter.publish_configuration(device, runtime.engine, runtime.preference_issues, runtime.reporting_experiment)
   event_adapter.publish_diagnostics(device, runtime.diagnostics)
   lifecycle.persist(device, runtime)
 end
@@ -186,20 +453,137 @@ function M.handle_global(driver, device, zb_rx, expected_command)
   local runtime = lifecycle.get_state(device)
   if meta.command == constants.COMMAND.REPORT_ATTRIBUTES
       or meta.command == constants.COMMAND.READ_ATTRIBUTES_RESPONSE then
-    handle_attribute_message(device, runtime, zb_rx, meta, body, now)
+    handle_attribute_message(driver, device, runtime, zb_rx, meta, body, now)
+  elseif meta.command == constants.COMMAND.CONFIGURE_REPORTING_RESPONSE then
+    diagnostics.observe_message(runtime.diagnostics, meta, now, 0)
+    local response, reason = M.normalize_reporting_response(zb_rx)
+    if response then
+      local pairing_match, target, pairing_status, pairing_result =
+        join_reporting.match_reporting_response(runtime.join_reporting, response, now)
+      local status, matched
+      if pairing_match then
+        status = "pairing_" .. tostring(pairing_result)
+        matched = true
+        diagnostics.observe_join_reporting(runtime.diagnostics, target,
+          "configure", pairing_result, now, pairing_status)
+        log.info(string.format(
+          "Aqara P100 pairing Configure Reporting response: target=%s status=0x%02X",
+          target, pairing_status))
+      elseif pairing_result then
+        -- Duplicate/malformed pairing responses are not eligible to settle H34.
+        status = pairing_result
+        matched = false
+        log.warn("Aqara P100 Configure Reporting response left unmatched: "
+          .. tostring(pairing_result))
+      else
+        local _, h34_status = reporting_experiment.response(
+          runtime.reporting_experiment, response, now)
+        status = h34_status
+        matched = status == "acknowledged" or status == "failed"
+      end
+      diagnostics.observe_reporting_response(
+        runtime.diagnostics, response, status, matched)
+    else
+      runtime.diagnostics.last_reporting_response_issue = reason
+    end
+    event_adapter.publish_configuration(device, runtime.engine, runtime.preference_issues, runtime.reporting_experiment)
+    event_adapter.publish_diagnostics(device, runtime.diagnostics)
+    lifecycle.persist(device, runtime)
   elseif meta.command == constants.COMMAND.WRITE_ATTRIBUTES_RESPONSE
       or meta.command == constants.COMMAND.DEFAULT_RESPONSE then
     diagnostics.observe_message(runtime.diagnostics, meta, now, 0)
     local response, reason = M.normalize_response(zb_rx)
     if response then
-      local tx, status = engine.response(runtime.engine, response, now)
-      diagnostics.observe_response(runtime.diagnostics, response, status, tx)
+      if response.cluster == 0 then
+        -- Basic is not a setting-write signature. Retain the reset outcome
+        -- independently, including unexpected/late responses on its signature.
+        reset_experiment.observe_response(runtime.diagnostics.reset_experiment, response, now)
+      else
+        local tx, status = engine.response(runtime.engine, response, now)
+        diagnostics.observe_response(runtime.diagnostics, response, status, tx)
+        if tx then
+          local elapsed = tx.sent_at and (now - tx.sent_at) or nil
+          log.info(string.format(
+            "Aqara P100 setting response: name=%s attempt=%s result=%s elapsed=%s response_sequence=%s",
+            tostring(tx.name), tostring(tx.attempt), tostring(status),
+            elapsed and string.format("%.3f", elapsed) or "unknown",
+            tostring(response.sequence)))
+        end
+      end
     else
       runtime.diagnostics.last_response_issue = reason
     end
     event_adapter.publish_mode(device, runtime.engine)
+    event_adapter.publish_configuration(device, runtime.engine, runtime.preference_issues, runtime.reporting_experiment)
     event_adapter.publish_diagnostics(device, runtime.diagnostics)
     lifecycle.persist(device, runtime)
+  end
+end
+
+-- The SDK dispatcher invokes this only when no registered handler
+-- matches. It is intentionally diagnostic-only: no sensor events, wake
+-- accounting, queued work or Zigbee sends.
+local function unhandled_meta(zb_rx)
+  local meta = message_meta(zb_rx)
+  if meta then return meta end
+  local address = type(zb_rx) == "table" and zb_rx.address_header or nil
+  local header = zcl_parts(zb_rx)
+  if type(address) ~= "table" or type(header) ~= "table" then return nil end
+  local cluster, command = scalar(address.cluster), scalar(header.cmd)
+  if type(cluster) ~= "number" or type(command) ~= "number" then return nil end
+  local frame_ctrl = header.frame_ctrl
+  local direction = "unknown"
+  if type(frame_ctrl) == "table" and type(frame_ctrl.get_direction) == "function" then
+    local value = scalar(frame_ctrl:get_direction())
+    if type(value) == "number" then
+      direction = value ~= 0 and "server_to_client" or "client_to_server"
+    end
+  end
+  local manufacturer, manufacturer_flag
+  if type(frame_ctrl) == "table" and type(frame_ctrl.is_mfg_specific_set) == "function" then
+    if frame_ctrl:is_mfg_specific_set() then
+      manufacturer_flag = true
+      manufacturer = scalar(header.mfg_code)
+    else
+      manufacturer_flag, manufacturer = false, false
+    end
+  end
+  return {
+    endpoint = scalar(address.src_endpoint),
+    cluster = cluster,
+    command = command,
+    sequence = scalar(header.seqno),
+    direction = direction,
+    manufacturer = manufacturer,
+    manufacturer_flag = manufacturer_flag
+  }
+end
+
+function M.handle_unhandled(driver, device, zb_rx)
+  local meta = unhandled_meta(zb_rx)
+  if not meta then
+    log.warn("Aqara P100 unhandled Zigbee message: cluster/command metadata unavailable")
+    return
+  end
+  local now = socket.gettime()
+  local runtime = lifecycle.get_state(device)
+  local count = diagnostics.observe_unhandled_message(runtime.diagnostics, meta, now)
+  if count == 1 or count % 25 == 0 then
+    log.info(string.format(
+      "Aqara P100 unhandled Zigbee traffic: cluster=0x%04X command=0x%02X direction=%s count=%d",
+      meta.cluster, meta.command, tostring(meta.direction), count))
+  end
+  -- Persist metadata only. Publish Diagnostics on the first occurrence of
+  -- each distinct pair so Last report becomes visible; repeated frames do not
+  -- cause repeated UI updates. No sensor event, wake opportunity or response.
+  lifecycle.persist(device, runtime)
+  if count == 1 then
+    local published, publish_error = pcall(
+      event_adapter.publish_diagnostics, device, runtime.diagnostics)
+    if not published then
+      log.warn("Aqara P100 unhandled Diagnostics publication failed: "
+        .. tostring(publish_error))
+    end
   end
 end
 
@@ -231,7 +615,99 @@ function M.build_write(device, setting)
   return message
 end
 
-function M.build_read(device, cluster, attribute, manufacturer, endpoint)
+-- Fixed upstream protocol reply; no caller-supplied payload or address.
+function M.build_reset_reply(device)
+  local message = cluster_base.write_manufacturer_specific_attribute(
+    device, 0x0000, 0xFFF0, 0x115F, data_types.OctetString,
+    string.char(0xAA,0x10,0x05,0x41,0x47,0x01,0x01,0x10,0x01))
+  if not message or type(message.to_endpoint) ~= "function" then return nil end
+  message:to_endpoint(1)
+  return message
+end
+
+local function schedule_reset_expiry(device,state,delay)
+  if not (device.thread and type(device.thread.call_with_delay)=="function") then return false end
+  local phase=state.status
+  local ok,timer=pcall(device.thread.call_with_delay,device.thread,delay,function()
+    local current=lifecycle.get_state(device)
+    if current.diagnostics.reset_experiment==state and state.status==phase
+        and reset_experiment.expire(state,socket.gettime()) then
+      lifecycle.persist(device,current)
+      event_adapter.publish_diagnostics(device,current.diagnostics)
+    end
+  end)
+  return ok and timer~=false
+end
+
+function M.cancel_reset_experiment(device,runtime,now)
+  local state=runtime.diagnostics.reset_experiment
+  reset_experiment.expire(state,now)
+  local cancelled=reset_experiment.cancel(state)
+  lifecycle.persist(device,runtime)
+  event_adapter.publish_diagnostics(device,runtime.diagnostics)
+  return cancelled, cancelled and "cancelled" or "no unsent arm"
+end
+
+function M.arm_reset_experiment(device,runtime,now)
+  local previous=runtime.diagnostics.reset_experiment
+  local state,reason=reset_experiment.arm(previous,now,
+    (runtime.diagnostics.reset_request_count or 0)>0)
+  if not state then
+    lifecycle.persist(device,runtime)
+    event_adapter.publish_diagnostics(device,runtime.diagnostics)
+    return nil,reason
+  end
+  runtime.diagnostics.reset_experiment=state
+  if not schedule_reset_expiry(device,state,reset_experiment.ARM_TTL) then
+    state.status,state.deadline="timer_unavailable",nil
+  end
+  if not pcall(lifecycle.persist,device,runtime) then
+    runtime.diagnostics.reset_experiment=previous
+    return nil,"arm persistence failed"
+  end
+  event_adapter.publish_diagnostics(device,runtime.diagnostics)
+  return reset_experiment.armed(state),state.status
+end
+
+send_reset_reply = function(device,runtime,now)
+  local state=runtime.diagnostics.reset_experiment
+  reset_experiment.expire(state,now)
+  if not reset_experiment.armed(state) then return nil,"not armed" end
+  if engine.outstanding(runtime.engine) or mode_read.awaiting(runtime.diagnostics.mode_read)
+      or reporting_experiment.is_busy(runtime.reporting_experiment) then
+    return nil,"another transaction active"
+  end
+  local checkpoint=engine.checkpoint(runtime.engine)
+  local used,reason=engine.consume_wake(runtime.engine,now)
+  if not used then return nil,reason end
+  local built,message=pcall(M.build_reset_reply,device)
+  if not built or not message then
+    runtime.engine=engine.restore(checkpoint)
+    state.status,state.deadline="build_failed",nil
+    return nil,state.status
+  end
+  if not reset_experiment.reserve(state,now,M.sequence(message)) then
+    runtime.engine=engine.restore(checkpoint)
+    return nil,"reservation rejected"
+  end
+  if not schedule_reset_expiry(device,state,reset_experiment.RESPONSE_TIMEOUT)
+      or not pcall(lifecycle.persist,device,runtime) then
+    runtime.engine=engine.restore(checkpoint)
+    state.status,state.deadline="reservation_failed",nil
+    state.guard_at,state.guard_until=nil,nil
+    pcall(lifecycle.persist,device,runtime)
+    return nil,state.status
+  end
+  local ok,result=pcall(device.send,device,message)
+  if not ok or result==false then
+    state.send_uncertain=true
+    pcall(lifecycle.persist,device,runtime)
+    return nil,"local send uncertain"
+  end
+  return true,state.status
+end
+
+ function M.build_read(device, cluster, attribute, manufacturer, endpoint)
   local message = cluster_base.read_manufacturer_specific_attribute(
     device, cluster, attribute, manufacturer)
   if endpoint and type(message.to_endpoint) == "function" then
@@ -240,10 +716,219 @@ function M.build_read(device, cluster, attribute, manufacturer, endpoint)
   return message
 end
 
+-- Expiry callbacks never send radio traffic and cannot expire a newer phase.
+local function schedule_read_expiry(device, state, delay)
+  if not (device.thread and type(device.thread.call_with_delay) == "function") then return false end
+  local id, phase = state.id, state.status
+  local ok, timer = pcall(device.thread.call_with_delay, device.thread, delay, function()
+    local current = lifecycle.get_state(device)
+    if current.diagnostics.mode_read == state
+        and mode_read.expire(state, socket.gettime(), id, phase) then
+      lifecycle.persist(device, current)
+      event_adapter.publish_diagnostics(device, current.diagnostics)
+    end
+  end)
+  return ok and timer ~= false
+end
+
+function M.request_mode_read(device, runtime, now)
+  if reset_experiment.awaiting(runtime.diagnostics.reset_experiment)
+      or reset_experiment.armed(runtime.diagnostics.reset_experiment) then
+    return nil, "reset experiment active"
+  end
+  if engine.outstanding(runtime.engine)
+      or reporting_experiment.is_busy(runtime.reporting_experiment) then
+    return nil, "another transaction active"
+  end
+  local previous = runtime.diagnostics.mode_read
+  local state, reason = mode_read.request(previous, now)
+  if not state then
+    lifecycle.persist(device, runtime)
+    event_adapter.publish_diagnostics(device, runtime.diagnostics)
+    return nil, reason
+  end
+  runtime.diagnostics.mode_read = state
+  local sent, send_reason = M.send_mode_read(device, runtime, now)
+  event_adapter.publish_diagnostics(device, runtime.diagnostics)
+  return sent, send_reason or state.status
+end
+
+function M.send_mode_read(device, runtime, now)
+  if reset_experiment.awaiting(runtime.diagnostics.reset_experiment)
+      or reset_experiment.armed(runtime.diagnostics.reset_experiment) then
+    return nil, "reset experiment active"
+  end
+  local state = runtime.diagnostics.mode_read
+  mode_read.expire(state, now)
+  if not mode_read.queued(state) then return nil, "no queued diagnostic read" end
+  if engine.outstanding(runtime.engine)
+      or reporting_experiment.is_busy(runtime.reporting_experiment) then
+    return nil, "another transaction active"
+  end
+  if not (device.thread and type(device.thread.call_with_delay) == "function") then
+    state.status, state.deadline = "timer_unavailable", nil
+    pcall(lifecycle.persist, device, runtime)
+    return nil, state.status
+  end
+
+  local built, message = pcall(M.build_read, device, 0xFCC0, 0x0116,
+    constants.MANUFACTURER_CODE, 1)
+  if not built or not message then
+    state.status, state.deadline = "build_failed", nil
+    pcall(lifecycle.persist, device, runtime)
+    log.warn("Aqara P100 diagnostic mode read builder failed: " .. tostring(message))
+    return nil, state.status
+  end
+
+  if not mode_read.reserve(state, now) then
+    state.status, state.deadline = "reservation_failed", nil
+    pcall(lifecycle.persist, device, runtime)
+    return nil, state.status
+  end
+  if not schedule_read_expiry(device, state, mode_read.RESPONSE_TIMEOUT) then
+    state.status, state.deadline = "timer_unavailable", nil
+    state.guard_started_at, state.guard_until = nil, nil
+    pcall(lifecycle.persist, device, runtime)
+    return nil, state.status
+  end
+
+  local persisted, persist_error = pcall(lifecycle.persist, device, runtime)
+  if not persisted then
+    state.status, state.deadline = "reservation_failed", nil
+    state.guard_started_at, state.guard_until = nil, nil
+    pcall(lifecycle.persist, device, runtime)
+    log.warn("Aqara P100 diagnostic mode read not sent; reservation persistence failed: "
+      .. tostring(persist_error))
+    return nil, state.status
+  end
+
+  local sent, send_error = pcall(device.send, device, message)
+  if not sent then
+    state.send_uncertain = true
+    pcall(lifecycle.persist, device, runtime)
+    log.warn("Aqara P100 diagnostic mode read send uncertain: " .. tostring(send_error))
+    return nil, "local send uncertain"
+  end
+  log.info("Aqara P100 diagnostic mode read sent: endpoint=1 cluster=0xFCC0 attribute=0x0116")
+  return true, state.status
+end
+
 function M.sequence(message)
   local header = message and (message.zcl_header
       or (message.body and message.body.zcl_header))
   return header and scalar(header.seqno) or nil
+end
+
+-- One bounded send from one eligible wake opportunity. Only explicit,
+-- previously changed preferences can create pending intent; preserve defaults
+-- never enter this sender. A reservation and response guard are persisted
+-- before device:send().
+function M.send_pending(device, runtime, now)
+  if reset_experiment.awaiting(runtime.diagnostics.reset_experiment) then return nil, "reset reply outstanding" end
+  if mode_read.awaiting(runtime.diagnostics.mode_read) then return nil, "diagnostic read outstanding" end
+  if reporting_experiment.is_busy(runtime.reporting_experiment) then
+    return nil, "H34 experiment active"
+  end
+  if not (device.thread and type(device.thread.call_with_delay) == "function") then
+    return nil, "timeout timer unavailable"
+  end
+
+  local item, reason = engine.next(runtime.engine, now)
+  if not item then return nil, reason end
+  local message, build_error = M.build_write(device, item)
+  if not message then
+    log.warn("Aqara P100 setting frame construction failed: " .. tostring(build_error))
+    return nil, build_error
+  end
+
+  local before_engine = engine.checkpoint(runtime.engine)
+  local before_diagnostics = diagnostics.snapshot(runtime.diagnostics)
+  local previous_persisted = device:get_field(constants.FIELD.PERSISTED)
+  local tx, reserve_error = engine.reserve(runtime.engine, item, M.sequence(message), now)
+  if not tx then return nil, reserve_error end
+  diagnostics.observe_write(runtime.diagnostics, tx, now, "reserved")
+
+  local persisted, persist_error = pcall(lifecycle.persist, device, runtime)
+  if not persisted then
+    -- No radio send has occurred. Restore the in-memory and, where possible,
+    -- persisted pre-reservation snapshot.
+    runtime.engine = engine.restore(before_engine)
+    runtime.diagnostics = diagnostics.new(before_diagnostics)
+    local restored = pcall(lifecycle.persist, device, runtime)
+    if not restored then
+      pcall(function()
+        device:set_field(constants.FIELD.PERSISTED, previous_persisted, { persist = true })
+        device:set_field(constants.FIELD.RUNTIME, runtime)
+      end)
+    end
+    log.warn("Aqara P100 setting write not sent; reservation persistence failed: "
+      .. tostring(persist_error))
+    return nil, "reservation persistence failed"
+  end
+
+  local scheduled, schedule_error = pcall(function()
+    device.thread:call_with_delay(engine.RESPONSE_TIMEOUT, function()
+      local callback_now = socket.gettime()
+      local current = lifecycle.get_state(device)
+      local expired, expire_reason = engine.expire(current.engine, callback_now, tx)
+      if expired or expire_reason == "clock rollback" then
+        diagnostics.observe_timeout(current.diagnostics, tx, callback_now,
+          expired and "timeout" or "clock rollback")
+        event_adapter.publish_mode(device, current.engine)
+        event_adapter.publish_configuration(
+          device, current.engine, current.preference_issues, current.reporting_experiment)
+        event_adapter.publish_diagnostics(device, current.diagnostics)
+        local saved, save_error = pcall(lifecycle.persist, device, current)
+        if not saved then
+          log.warn("Aqara P100 timeout persistence failed: " .. tostring(save_error))
+        end
+        if expired then
+          log.warn(string.format(
+            "Aqara P100 setting write timed out: name=%s attempt=%s",
+            tostring(expired.name), tostring(expired.attempt)))
+        else
+          log.warn("Aqara P100 outstanding write settled after a wall-clock rollback")
+        end
+      end
+    end)
+  end)
+  if not scheduled then
+    runtime.engine = engine.restore(before_engine)
+    runtime.diagnostics = diagnostics.new(before_diagnostics)
+    local restored, restore_error = pcall(lifecycle.persist, device, runtime)
+    if not restored then
+      log.warn("Aqara P100 timer-failure rollback persistence failed: "
+        .. tostring(restore_error))
+    end
+    log.warn("Aqara P100 setting write not sent; timeout scheduling failed: "
+      .. tostring(schedule_error))
+    return nil, "timeout timer unavailable"
+  end
+
+  local sent, send_error = pcall(function() device:send(message) end)
+  if not sent then
+    engine.send_failed(runtime.engine, tx, now)
+    diagnostics.observe_write(runtime.diagnostics, tx, now, "local send uncertain")
+    event_adapter.publish_configuration(
+      device, runtime.engine, runtime.preference_issues, runtime.reporting_experiment)
+    local saved, save_error = pcall(lifecycle.persist, device, runtime)
+    if not saved then
+      log.warn("Aqara P100 local-send failure persistence failed: " .. tostring(save_error))
+    end
+    log.warn("Aqara P100 setting send is uncertain: " .. tostring(send_error))
+    return nil, "local send uncertain"
+  end
+
+  diagnostics.observe_write(runtime.diagnostics, tx, now, "sent")
+  event_adapter.publish_configuration(device, runtime.engine, runtime.preference_issues, runtime.reporting_experiment)
+  local saved, save_error = pcall(lifecycle.persist, device, runtime)
+  if not saved then
+    log.warn("Aqara P100 post-send diagnostic persistence failed: " .. tostring(save_error))
+  end
+  log.info(string.format(
+    "Aqara P100 setting write sent: name=%s attempt=%s at=%.3f sequence_hint=%s",
+    tostring(tx.name), tostring(tx.attempt), now, tostring(tx.seq)))
+  return tx, "sent"
 end
 
 M.message_meta = message_meta

@@ -4,6 +4,10 @@ local capabilities = require "st.capabilities"
 local log = require "log"
 local constants = require "aqara_p100.constants"
 local engine = require "aqara_p100.engine"
+local settings = require "aqara_p100.settings"
+local mode_read = require "aqara_p100.mode_read"
+local acceleration = require "aqara_p100.acceleration"
+local reset_experiment = require "aqara_p100.reset_experiment"
 
 local M = {}
 local C = constants.CAPABILITY
@@ -39,9 +43,12 @@ local PUBLISHED_ATTRIBUTES = {
     "peakTiltAngle", "vibrationDuration", "movementDuration"
   },
   [C.CONFIGURATION] = {
-    "operatingMode", "observedMode", "modeEvidence", "modeConflict"
+    "operatingMode", "observedMode", "modeEvidence", "modeConflict",
+    "configurationStatus", "calibrationGuidance"
   },
   [C.DIAGNOSTICS] = {
+    "lastWriteStatus", "lastWriteResponse", "lastReportingResponse", "lastModeReadStatus",
+    "accelerationStatus", "resetExperimentStatus",
     "lastReport", "lastReportAt", "lastApplicationReportAt",
     "lastSensorEvent", "lastSensorEventAt", "telemetryStatus",
     "lastTelemetryReportAt", "applicationVersion", "stackVersion",
@@ -115,6 +122,11 @@ local function emit_observation(device, item)
       end
       return capabilities.contactSensor.contact.closed()
     end)
+  elseif kind == "acceleration" then
+    if item.value ~= "active" and item.value ~= "inactive" then return false end
+    return emit_standard(device, capabilities.accelerationSensor.ID, function()
+      return capabilities.accelerationSensor.acceleration[item.value]()
+    end)
   elseif kind == "button" then
     return emit_standard(device, capabilities.button.ID, function()
       return capabilities.button.button.pushed({ state_change = true })
@@ -142,6 +154,8 @@ function M.emit_observations(device, observations)
   return emitted
 end
 
+-- Instruction, not an observed calibration state or a command. No radio
+-- operation can be initiated by displaying this read-only guidance.
 function M.initialize(device)
   if supports(device, capabilities.button.ID) then
     emit_standard(device, capabilities.button.ID, function()
@@ -152,6 +166,8 @@ function M.initialize(device)
       return capabilities.button.numberOfButtons(1, QUIET)
     end)
   end
+  emit_custom(device, C.CONFIGURATION, "calibrationGuidance",
+    "Physical button only: keep the sensor still at the intended reference posture (door/window fully closed in door/window mode, or a stable vertical/horizontal reference in object mode). Press the top button three times. Check the LED and actual sensor reports. Remote calibration is unavailable.", QUIET, true)
 end
 
 local function mode_name(value)
@@ -165,7 +181,8 @@ function M.publish_mode(device, engine_state, force_operating_mode)
   local evidence = state.source or "unknown"
   if state.conflict then
     evidence = "conflict"
-  elseif state.transition and not state.transition.resolved then
+  elseif state.transition then
+    -- A settled hardware mode request still requires explicit recommissioning.
     evidence = "transition"
   elseif evidence == "user-declared" then
     evidence = "userDeclared"
@@ -193,6 +210,72 @@ function M.republish_operating_mode(device, engine_state)
     mode_name(state.mode), nil, false)
 end
 
+local function configuration_summary(engine_state, preference_issues, reporting_state)
+  local snapshot = engine.snapshot(engine_state)
+  local rows = {}
+  for _, name in ipairs(settings.order) do
+    local status, reason = engine.status(engine_state, name)
+    if status ~= "unmanaged" then
+      local entry = snapshot.config.entries[name]
+      local detail = status == "failed" and entry and entry.last_error or reason
+      local row = name .. ": " .. status
+      if detail and detail ~= "" then row = row .. " (" .. tostring(detail) .. ")" end
+      rows[#rows + 1] = row
+    end
+  end
+  local outstanding = engine.outstanding(engine_state)
+  if outstanding then
+    local represented = false
+    for _, name in ipairs(settings.order) do
+      if name == outstanding.name then
+        local status = engine.status(engine_state, name)
+        represented = status == "outstanding"
+        break
+      end
+    end
+    if not represented then
+      rows[#rows + 1] = string.format(
+        "In-flight write: %s (attempt %s)", outstanding.name, outstanding.attempt)
+    end
+  end
+  -- Mode-dependent events stay suppressed until explicit recommissioning.
+  local mode_state = snapshot.mode or {}
+  if mode_state.conflict then
+    rows[#rows + 1] = "Mode conflict: use Confirm operating mode to resume mode-dependent events"
+  elseif mode_state.transition and mode_state.transition.resolved then
+    rows[#rows + 1] = "Mode change settled: recalibrate, then use Confirm operating mode to resume mode-dependent events"
+  end
+  for _, issue in ipairs(preference_issues or {}) do
+    rows[#rows + 1] = "Preference rejected: " .. tostring(issue.name)
+      .. " (" .. tostring(issue.reason) .. ")"
+  end
+  for _, target in ipairs({ "contact", "action" }) do
+    local result = reporting_state and (reporting_state.target == target
+        and reporting_state or reporting_state.results and reporting_state.results[target])
+    if result and result.status and result.status ~= "not_started" then
+      local row = "H34 " .. target .. ": " .. result.status
+      if type(result.response_status) == "number" then
+        row = row .. string.format(" (Configure Reporting ZCL status 0x%02X)", result.response_status)
+      elseif result.last_error then
+        row = row .. " (" .. tostring(result.last_error) .. ")"
+      end
+      if type(result.bind_status) == "number" then
+        row = row .. string.format("; Bind ZDO status 0x%02X", result.bind_status)
+      end
+      rows[#rows + 1] = row
+    end
+  end
+  if #rows == 0 then rows[1] = "No settings requested" end
+  local value = table.concat(rows, "; ")
+  if #value > 512 then value = value:sub(1, 509) .. "..." end
+  return value
+end
+
+function M.publish_configuration(device, engine_state, preference_issues, reporting_state)
+  return emit_custom(device, C.CONFIGURATION, "configurationStatus",
+    configuration_summary(engine_state, preference_issues, reporting_state), QUIET, true)
+end
+
 local function timestamp(value)
   if type(value) ~= "number" or value ~= value or value < 0
       or value == math.huge then return nil end
@@ -214,8 +297,94 @@ local command_names = {
 }
 
 function M.publish_diagnostics(device, state)
+  local reset_status = reset_experiment.describe(state.reset_experiment,
+    state.reset_request_count, state.last_reset_request_at, state.previous_reset_request_at)
+  if reset_status then
+    emit_custom(device, C.DIAGNOSTICS, "resetExperimentStatus", reset_status, QUIET, true)
+  end
+  local acceleration_status = acceleration.describe(state.acceleration)
+  if acceleration_status then
+    emit_custom(device, C.DIAGNOSTICS, "accelerationStatus", acceleration_status, QUIET, true)
+  end
+  local read_status = mode_read.describe(state.mode_read)
+  if read_status then emit_custom(device, C.DIAGNOSTICS, "lastModeReadStatus", read_status, QUIET, true) end
+  local write = state.last_write
+  if write then
+    local status = string.format("%s attempt %s: %s; matching responses=%s; unmatched same-signature responses=%s",
+      tostring(write.name), tostring(write.attempt), tostring(write.status or write.result or "unknown"),
+      tostring(write.matching_response_count or 0),
+      tostring(write.unmatched_same_signature_count or 0))
+    emit_custom(device, C.DIAGNOSTICS, "lastWriteStatus", status, QUIET, true)
+  end
+
+  local response = state.last_response
+  if response then
+    local zcl_status = type(response.zcl_status) == "number"
+      and math.tointeger(response.zcl_status) ~= nil
+      and string.format("0x%02X", response.zcl_status)
+      or tostring(response.zcl_status or "unknown")
+    local status = string.format("matched=%s; result=%s; ZCL status=%s; response sequence=%s; request sequence hint=%s; sequence hint match=%s",
+      tostring(response.matched == true), tostring(response.result or "unknown"),
+      zcl_status,
+      tostring(response.response_sequence or "unknown"),
+      tostring(response.request_sequence_hint or "unknown"),
+      tostring(response.sequence_hint_match))
+    emit_custom(device, C.DIAGNOSTICS, "lastWriteResponse", status, QUIET, true)
+  end
+
+  local reporting_response = state.last_reporting_response
+  local bind_response = state.last_bind_response
+  local rendered
+  local join = state.join_reporting
+  if join then
+    local parts = {}
+    for _, target in ipairs({ "contact", "action" }) do
+      local target_state = join[target]
+      if target_state then
+        for _, operation in ipairs({ "bind", "configure" }) do
+          local item = target_state[operation]
+          if item then
+            local value = tostring(item.status or "unknown")
+            if type(item.response_status) == "number" then
+              value = value .. string.format("/0x%02X", item.response_status)
+            end
+            parts[#parts + 1] = target .. " " .. operation .. "=" .. value
+          end
+        end
+      end
+    end
+    if #parts > 0 then rendered = "Pairing setup: " .. table.concat(parts, "; ") end
+  end
+  if reporting_response then
+    local status = type(reporting_response.status) == "number"
+        and math.tointeger(reporting_response.status) ~= nil
+        and string.format("0x%02X", reporting_response.status)
+        or tostring(reporting_response.status or "unknown")
+    local latest = string.format(
+      "matched=%s; result=%s; ZCL status=%s; cluster=0x%04X; attribute=%s; sequence=%s",
+      tostring(reporting_response.matched == true),
+      tostring(reporting_response.result or "unknown"),
+      status,
+      reporting_response.cluster or 0,
+      reporting_response.attribute and string.format("0x%04X", reporting_response.attribute) or "unknown",
+      tostring(reporting_response.sequence or "unknown"))
+    rendered = rendered and (rendered .. "; " .. latest) or latest
+  end
+  if bind_response then
+    local bind = string.format("last Bind response: status=0x%02X; sequence=%s; matched=%s",
+      bind_response.status, tostring(bind_response.sequence or "unknown"),
+      tostring(bind_response.matched == true))
+    rendered = rendered and (rendered .. "; " .. bind) or bind
+  end
+  if rendered then
+    emit_custom(device, C.DIAGNOSTICS, "lastReportingResponse", rendered, QUIET, true)
+  end
+
   local record = state.last_record
-  if record and record.command == constants.COMMAND.REPORT_ATTRIBUTES then
+  local unhandled = state.last_unhandled_message
+  if record and record.command == constants.COMMAND.REPORT_ATTRIBUTES
+      and (not unhandled or type(record.at) ~= "number"
+        or type(unhandled.at) ~= "number" or record.at >= unhandled.at) then
     local cluster = cluster_names[record.cluster] or "Unknown cluster"
     local command = command_names[record.command] or "ZCL message"
     local classification = record.classification or "unclassified"
@@ -223,6 +392,12 @@ function M.publish_diagnostics(device, state)
       cluster .. " / " .. command .. " / " .. classification, QUIET, true)
     emit_custom(device, C.DIAGNOSTICS, "lastReportAt",
       timestamp(record.at) or "time unavailable", QUIET, true)
+  elseif unhandled then
+    emit_custom(device, C.DIAGNOSTICS, "lastReport",
+      string.format("Unhandled Zigbee message: cluster 0x%04X / command 0x%02X (count %d)",
+        unhandled.cluster or 0, unhandled.command or 0, unhandled.count or 0), QUIET, true)
+    emit_custom(device, C.DIAGNOSTICS, "lastReportAt",
+      timestamp(unhandled.at) or "time unavailable", QUIET, true)
   end
 
   if state.last_application_report_at then

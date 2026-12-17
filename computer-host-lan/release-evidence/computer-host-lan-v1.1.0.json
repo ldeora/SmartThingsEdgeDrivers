@@ -1,0 +1,68 @@
+{
+  "assets": {
+    "SHA256SUMS.txt": {
+      "sha256": "b4941b146e0e812bfccf5a45b0c5d768bd66486c5541384e21eb44829237c857",
+      "size": 1473
+    },
+    "computer-host-lan-v1.1.0-documentation.zip": {
+      "sha256": "6d160f540de0f2bb67fbb5f4ef133b0a220221d4f6c70ee8c4809a881575e4a9",
+      "size": 362511
+    },
+    "computer-host-lan-v1.1.0-linux-arm64-third-party-notices.txt": {
+      "sha256": "5d7822537253163a42c974fcbe53d0238396eaecd31884e60156bc8004efac6d",
+      "size": 42508
+    },
+    "computer-host-lan-v1.1.0-linux-arm64-unsigned-installer": {
+      "sha256": "1dbc1233bbe64b0bd1e101b42733729ab5c696b076c828ada38fcd4dd68b64b5",
+      "size": 8245705
+    },
+    "computer-host-lan-v1.1.0-linux-arm64-unsigned-installer.build-info.json": {
+      "sha256": "129ec0b61a6f3af70b356f2f0a6cccdb9f7d754e0763ba0b20a25d5553ae08fd",
+      "size": 3496
+    },
+    "computer-host-lan-v1.1.0-linux-arm64-unsigned-installer.sha256": {
+      "sha256": "bfa355a011fdf5f580df196c4bb33dc66cfd02698b8bb3e40977ed23eeea6ba7",
+      "size": 122
+    },
+    "computer-host-lan-v1.1.0-linux-x64-third-party-notices.txt": {
+      "sha256": "36873703009e189ed757fab59487830b2f2cfadf58579ae48bbb39cef5580037",
+      "size": 42508
+    },
+    "computer-host-lan-v1.1.0-linux-x64-unsigned-installer": {
+      "sha256": "9ec2171108d17ca3ca383b9d587ccc11c42e0540d519a71db9c46204af4a7f13",
+      "size": 8569758
+    },
+    "computer-host-lan-v1.1.0-linux-x64-unsigned-installer.build-info.json": {
+      "sha256": "518f34f5ff9eda9ef7e871cd0dd6dc60f7fb90bd1162425ecf08f7a56f22afff",
+      "size": 3490
+    },
+    "computer-host-lan-v1.1.0-linux-x64-unsigned-installer.sha256": {
+      "sha256": "62fd00a600fce9269fdd5399643f0bcc1c0012f98fb6854e2a5ec22e3ec98b5b",
+      "size": 120
+    },
+    "computer-host-lan-v1.1.0-source.zip": {
+      "sha256": "bad281bc6a690e032db50ecd2e03272d860211cabd7d083cba5786ab018fe550",
+      "size": 1511821
+    },
+    "computer-host-lan-v1.1.0-windows-x64-unsigned-setup.exe": {
+      "sha256": "a55ddb2f5abea8ddcc1feb737cd655190dc78e13a2eaac346080d90cc0f68982",
+      "size": 59525001
+    },
+    "computer-host-lan-v1.1.0-windows-x64-unsigned.zip": {
+      "sha256": "04e7eb9a6faa2268f00a25b7bc0c12ee15e7a6a352b9ef1c7b6eafa881280f36",
+      "size": 44911376
+    }
+  },
+  "manifest_sha256": "b4941b146e0e812bfccf5a45b0c5d768bd66486c5541384e21eb44829237c857",
+  "qualification": {
+    "artifact_id": 16748861430,
+    "artifact_name": "computer-host-lan-complete-unsigned-candidate",
+    "run_attempt": 1,
+    "run_id": 49281337404
+  },
+  "schema_version": 1,
+  "scope": "complete",
+  "source_commit": "2c2ef265ad4450920d1e748f3c3e35964d8881cc",
+  "tag": "computer-host-lan-v1.1.0",
+  "track": "stable"
+}

@@ -1,6 +1,10 @@
 local M = {}
 M.DRIVER_NAME = "Computer Host LAN"
-M.DRIVER_VERSION = "0.4.9"
+M.DRIVER_VERSION = "0.5.0"
+-- Set only in a separately qualified migration-capable package. It must
+-- exactly equal DRIVER_VERSION; nil disables migration requests/reconciliation.
+-- Verified no-wake observation and safe new-device profile selection remain active.
+M.PROFILE_MIGRATION_VERSION = "0.5.0"
 M.PROFILE_NAME = "computer-host-linux"
 M.WINDOWS_PROFILE_NAME = "computer-host-windows"
 M.BASIC_PROFILE_NAME = "computer-host"
@@ -19,6 +23,11 @@ M.HTTP_TIMEOUT = 4
 M.HTTP_TOTAL_DEADLINE = 8
 M.DEFAULT_POLL_INTERVAL = 20
 M.DEFAULT_TELEMETRY_INTERVAL = 60
+M.METADATA_REFRESH_EVERY_SUCCESSES = 20
+-- Diagnostics are transient; policy and identity-conflict guards persist.
+M.FIELD_WOL_DIAGNOSTIC = "computerhost_wol_diagnostic"
+M.FIELD_WOL_POLICY = "computerhost_wol_policy"
+M.FIELD_IDENTITY_CONFLICT = "computerhost_identity_conflict"
 M.REDISCOVERY_EVERY_FAILURES = 5
 M.FIELD_HOST = "computerhost_host"
 M.FIELD_PORT = "computerhost_port"
@@ -49,6 +58,5 @@ M.FIELD_PENDING_AT = "computerhost_pending_at"
 M.FIELD_SETTLED = "computerhost_settled"
 M.FIELD_LAST_TEMP = "computerhost_last_temperature"
 M.FIELD_LAST_METRICS = "computerhost_metrics_values"
-M.FIELD_PROFILE_UPDATE_SENT = "computerhost_advanced_profile_update_sent"
 M.NAMESPACE = "oceancircle09600"
 return M

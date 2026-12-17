@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/ci/stable_promotion_gate.py"
 SPEC = importlib.util.spec_from_file_location("stable_promotion_gate", SCRIPT)
@@ -101,6 +102,48 @@ class StablePromotionTests(unittest.TestCase):
         self.assertEqual(result["status"], "passed")
         self.assertIn("generated empty inventory track", [c["rule"] for c in result["changes"]])
         self.assertEqual(result, G.workflow_check(self.repo, result["promotion_sha"]))
+
+    def test_published_v110_baseline_requires_exact_tag_and_ancestry(self):
+        # Exercise the new route with real Git trees and a fixture-specific
+        # release SHA. The production pins are not taken from the manifest.
+        stable = self.commit()
+        tag = G.PREFIX + "1.1.0"
+        self.git("tag", tag, stable)
+        url = "https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/" + tag
+        self.new.update(release_stage="stable-published-v1.1.0",
+                        last_published={"tag": tag, "source_commit": stable,
+                                        "manifest_sha256": G.PUBLISHED_V110_MANIFEST, "url": url},
+                        github_release=url)
+        self.write(G.MANIFEST, json.dumps(self.new))
+        self.write("unrelated-driver/new-file", "post-publication work\n")
+        head = self.commit()
+        with patch.object(G, "PUBLISHED_V110", stable), patch.object(G, "PUBLISHED_V110_RC", self.candidate):
+            result = G.workflow_check(self.repo, head)
+            self.assertEqual(result["status"], "not-applicable")
+            self.assertEqual(result["published_sha"], stable)
+            self.new["last_published"]["source_commit"] = self.candidate
+            self.write(G.MANIFEST, json.dumps(self.new))
+            with self.assertRaisesRegex(ValueError, "baseline identity mismatch"):
+                G.workflow_check(self.repo, self.commit())
+            self.new["last_published"]["source_commit"] = stable
+            self.write(G.MANIFEST, json.dumps(self.new))
+            restored = self.commit()
+            self.git("tag", "-f", tag, restored)
+            with self.assertRaisesRegex(ValueError, "tag mismatch"):
+                G.workflow_check(self.repo, restored)
+            self.git("tag", "-f", tag, stable)
+            self.git("reset", "--hard", self.candidate)
+            self.write(G.MANIFEST, json.dumps(self.new))
+            with self.assertRaises(subprocess.CalledProcessError):
+                G.workflow_check(self.repo, self.commit())
+
+    def test_v110_candidate_cannot_use_published_baseline_exception(self):
+        stable = self.commit()
+        self.git("tag", G.PREFIX + "1.1.0", stable)
+        self.write("unrelated-driver/new-file", "not allowed before publication\n")
+        with patch.object(G, "PUBLISHED_V110", stable), patch.object(G, "PUBLISHED_V110_RC", self.candidate):
+            with self.assertRaisesRegex(ValueError, "unexpected new path"):
+                G.workflow_check(self.repo, self.commit())
 
     def test_extra_functional_line(self):
         self.write(G.ROOT + "agent/linux_host_agent.py",

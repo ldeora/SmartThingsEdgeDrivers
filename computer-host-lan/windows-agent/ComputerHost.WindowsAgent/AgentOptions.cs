@@ -9,4 +9,5 @@ public sealed class AgentOptions
     public string? StateDirectory { get; set; }
     public bool EnablePowerControl { get; set; } = false;
     public string? WolInterfaceId { get; set; }
+    public string? AllowedHostAliases { get; set; }
 }

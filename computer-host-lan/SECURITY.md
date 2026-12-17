@@ -2,7 +2,7 @@
 
 Computer Host LAN is designed for a trusted private LAN, not an Internet-facing
 service. These are the current protocol-v2 guarantees and limitations. Use the
-[versioned release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.0.0) and its matching instructions.
+[v1.1.0 release](https://github.com/ldeora/SmartThingsEdgeDrivers/releases/tag/computer-host-lan-v1.1.0) for the matching published stable v1.1.0 installer and verify driver 0.5.0 is available before installation. Follow the [stable driver-first instructions](docs/smartthings.md#driver-channels-and-qualification-builds). Keep local recovery access and do not test on a critical host. Raspberry Pi OS Lite remains a maintainer-coordinated pilot; follow the version-matched instructions provided directly by the maintainer and do not substitute development artifacts.
 
 ## Network and data
 
@@ -32,8 +32,13 @@ with five-second cumulative header deadlines. The Edge driver uses a
 four-second inactivity timeout and an eight-second cooperative HTTP request
 budget; response size is capped at 32 KiB and redirects are not followed.
 These limits mitigate resource exhaustion, not authentication or protection
-from distributed saturation, shared-source contention, DNS rebinding or
-all LAN interference. The cooperative deadline has a compatibility fallback
+from distributed saturation, shared-source contention or all LAN interference.
+Beta.4 adds exact local Host-authority validation in both agents (#41)
+to reduce browser DNS-rebinding exposure. It does not authenticate LAN
+clients, encrypt monitoring traffic or replace firewall restrictions.
+Custom Static host address aliases require explicit configuration; see
+[Linux](docs/install-linux.md#static-host-address-using-a-custom-dns-name-v11)
+and [Windows](docs/install-windows.md#static-host-address-using-a-custom-dns-name-v11). The cooperative deadline has a compatibility fallback
 to inactivity-only behavior and is not a preemptive DNS/runtime deadline.
 Automatic discovery prefers a responsive known matching endpoint and requires
 health confirmation after migration before power POSTs or WOL metadata
@@ -115,18 +120,18 @@ maintainer for a private reporting channel in a non-sensitive public message.
 Do not post exploit details, credentials or identifying diagnostics in public.
 For ordinary bugs use [troubleshooting and reporting](docs/troubleshooting.md#reporting-a-problem).
 
-## Known issues in the published rc.1
+## Known issues in the published v1.0.0-rc.1
 
-The published rc.1 binaries **do not include the later security fixes**.
+The published v1.0.0-rc.1 binaries **do not include the later security fixes**.
 
-**Version-specific security notice:** The downloadable **v1.0.0-rc.1** Windows Setup.exe, Windows ZIP and Linux source archive were published on November 20, 2026 **UTC** from commit `5466ad0`, not the current `main` implementation. The fixes below were merged **after** rc.1 and are included in published rc.2 and later releases. They do **not** apply retroactively to the published rc.1 release.
+**Version-specific security notice:** The downloadable **v1.0.0-rc.1** Windows Setup.exe, Windows ZIP and Linux source archive were published on November 20, 2026 **UTC** from commit `5466ad0`, not the current implementation. **This historical notice does not describe v1.1.0-rc.1.** The fixes below were merged **after** v1.0.0-rc.1 and are included in published v1.0.0-rc.2 and later releases. They do **not** apply retroactively to the published v1.0.0-rc.1 release.
 
-- **Windows retained state and control key ([#32](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/32)):** rc.1 does **not** verify the ownership and access rules of a pre-existing ProgramData state directory before reusing its token, nor create a new directory with the final protected ACL atomically. A less-trusted local Windows account may be able to influence the control key used for authenticated power commands. **Do not enable power control on rc.1 on shared PCs with untrusted local accounts.** A preliminary check of `%ProgramData%\ComputerHostAgent` for unexpected files and ownership is prudent, but **cannot eliminate the fresh-creation race**. Do not delete valid retained state or re-pair the existing SmartThings device. The Windows containment described above is included in rc.2 and later, not rc.1.
-- **HTTP reliability ([#30](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/30), [#31](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/31)):** rc.1 does not include the corrected Edge-driver HTTP timeout enforcement or the cumulative Linux HTTP-header deadline behavior introduced in PR #56; unresponsive or slow connections can behave differently.
-- **Power acknowledgments ([#33](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/33), [#44](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/44)):** rc.1 lacks PR #57's Windows native shutdown/reboot acceptance/error mapping and Linux executable validation and delayed power-off/reboot attempt. The HTTP 409/503 and one-second grace-period semantics in the current release do **not** apply to rc.1.
-- **Network diagnostics ([#46](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/46)):** rc.1 does not include the additional Windows Public-network warning introduced after rc.1. All releases continue to require an appropriately configured trusted private LAN.
+- **Windows retained state and control key ([#32](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/32)):** v1.0.0-rc.1 does **not** verify the ownership and access rules of a pre-existing ProgramData state directory before reusing its token, nor create a new directory with the final protected ACL atomically. A less-trusted local Windows account may be able to influence the control key used for authenticated power commands. **Do not enable power control on v1.0.0-rc.1 on shared PCs with untrusted local accounts.** A preliminary check of `%ProgramData%\ComputerHostAgent` for unexpected files and ownership is prudent, but **cannot eliminate the fresh-creation race**. Do not delete valid retained state or re-pair the existing SmartThings device. The Windows containment described above is included in v1.0.0-rc.2 and later, not v1.0.0-rc.1.
+- **HTTP reliability ([#30](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/30), [#31](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/31)):** v1.0.0-rc.1 does not include the corrected Edge-driver HTTP timeout enforcement or the cumulative Linux HTTP-header deadline behavior introduced in PR #56; unresponsive or slow connections can behave differently.
+- **Power acknowledgments ([#33](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/33), [#44](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/44)):** v1.0.0-rc.1 lacks PR #57's Windows native shutdown/reboot acceptance/error mapping and Linux executable validation and delayed power-off/reboot attempt. The HTTP 409/503 and one-second grace-period semantics in the current release do **not** apply to v1.0.0-rc.1.
+- **Network diagnostics ([#46](https://github.com/ldeora/SmartThingsEdgeDrivers/issues/46)):** v1.0.0-rc.1 does not include the additional Windows Public-network warning introduced after v1.0.0-rc.1. All releases continue to require an appropriately configured trusted private LAN.
 
-Use the published rc.1 **only with its documented limitations**; prefer the current published release. Neither GitHub publication nor green CI replaces physical hardware acceptance.
+Use the published v1.0.0-rc.1 **only with its documented limitations**; prefer the current published release. Neither GitHub publication nor green CI replaces physical hardware acceptance.
 
 For the complete version-matched historical security and transport details,
 see the [rc.3 tagged security reference](https://github.com/ldeora/SmartThingsEdgeDrivers/blob/computer-host-lan-v1.0.0-rc.3/computer-host-lan/SECURITY.md).

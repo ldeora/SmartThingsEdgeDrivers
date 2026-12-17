@@ -41,6 +41,11 @@ function M.new(saved)
     last_time=state.last_attempt_at}
 end
 function M.snapshot(s) return copy(s.durable) end
+
+-- In-memory rollback checkpoint. Unlike new(saved), this preserves ephemeral
+-- wake timing and inferred mode context when a reservation is not committed.
+function M.checkpoint(s) return copy(s) end
+function M.restore(checkpoint) return copy(checkpoint) end
 local function entry(s,name)
   local e=s.durable.entries[name]
   if not e then e={attempts=0}; s.durable.entries[name]=e end
@@ -98,9 +103,23 @@ local function tick(s, now)
   s.last_time=now
   return true
 end
-function M.expire(s,now)
-  if not tick(s,now) then return nil,"invalid clock" end
+function M.expire(s,now,expected)
   local tx=s.outstanding
+  -- Reject stale callbacks before ticking the clock: an old timer must not
+  -- mutate or settle a newer transaction, even if the wall clock moved back.
+  if expected and (not tx or expected.name~=tx.name
+      or expected.revision~=tx.revision or expected.attempt~=tx.attempt
+      or expected.deadline~=tx.deadline) then
+    return nil,"stale timeout"
+  end
+  if not tick(s,now) then return nil,"invalid clock" end
+  tx=s.outstanding
+  if expected and not tx then return nil,"clock rollback" end
+  if expected and (expected.name~=tx.name
+      or expected.revision~=tx.revision or expected.attempt~=tx.attempt
+      or expected.deadline~=tx.deadline) then
+    return nil,"stale timeout"
+  end
   if tx and now>=tx.deadline then
     settle(s,tx,"timeout",false)
     return copy(tx),"timeout"
@@ -113,6 +132,16 @@ function M.wake(s,now)
   M.expire(s,now)
   if not s.last_rx or now-s.last_rx>=M.WAKE_GAP then s.wake={start=now,used=false} end
   s.last_rx=now
+  return true
+end
+-- H34 uses the same wake budget, without reserving a setting transaction.
+function M.consume_wake(s,now)
+  if not tick(s,now) then return nil,"invalid clock" end
+  M.expire(s,now)
+  if s.outstanding then return nil,"outstanding" end
+  if not s.wake or s.wake.used or now-s.wake.start>M.WAKE_WINDOW then return nil,"no wake" end
+  s.wake.used=true
+  s.durable.last_attempt_at=now
   return true
 end
 function M.candidate(s,name,authorized_mode)
@@ -169,6 +198,7 @@ function M.reserve(s,item,seq_hint,now,authorized_mode)
   end
   local e=s.durable.entries[tx.name]
   tx.attempt=e.attempts+1
+  tx.sent_at=now
   tx.deadline=now+M.RESPONSE_TIMEOUT
   s.durable.response_guard[key]=tx.deadline+M.LATE_GUARD
   s.outstanding=tx; s.wake.used=true

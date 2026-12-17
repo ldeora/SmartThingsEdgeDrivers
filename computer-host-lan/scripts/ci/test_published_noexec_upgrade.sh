@@ -12,36 +12,40 @@ test "$#" = 1
 baseline="$1"
 case "$baseline" in
   rc.3)
+    old_tag=computer-host-lan-v1.0.0-rc.3
     old_version=0.4.7-rc.3
     old_digest=4334d16bf147f43fca4adc9f9a2c22d4e97855853915c9acdde063bd977a84bf
     ;;
   rc.4)
+    old_tag=computer-host-lan-v1.0.0-rc.4
     old_version=0.4.8-rc.4
     old_digest=7ca83d7c66c4fdc44bbeb80289f28807553c53910f76cba1eacefd1acbf6965a
     ;;
   rc.5)
+    old_tag=computer-host-lan-v1.0.0-rc.5
     old_version=0.4.9-rc.5
     old_digest=711e65bb98bb005c52311245f650a35814c8f8d0ba24f98473ae797e9d62040d
+    ;;
+  v1.0.0)
+    old_tag=computer-host-lan-v1.0.0
+    old_version=0.4.9
+    old_digest=d89aa89584e06a0962fa1dadb839d7406fb318bab5f87b746c166d7e962b84df
     ;;
   *) exit 2 ;;
 esac
 integration=$(python3 -c 'import json; print(json.load(open("computer-host-lan/release.json"))["integration"])')
 version=$(python3 -c 'import json; print(json.load(open("computer-host-lan/release.json"))["agent"])')
-# On main, release.json remains at rc.5 until the stable-promotion PR
-# is incorporated. Permit this one baseline to run there as a same-version
-# lifecycle check; on PR #271 the same lane becomes rc.5 -> stable (0.4.9).
-# Keep the guard for rc.3 and rc.4 so their candidate must remain newer.
-if [ "$version" = "$old_version" ] && [ "$integration" != 1.0.0-rc.5 ]; then
-  echo 'Candidate agent version must differ from the historical baseline outside the pre-promotion main manifest' >&2
+if [ "$version" = "$old_version" ]; then
+  echo 'Candidate agent version must differ from the historical baseline' >&2
   exit 1
 fi
 candidate="$RUNNER_TEMP/qualified-candidate/computer-host-lan-v$integration-linux-x64-unsigned-installer"
-old_name="computer-host-lan-v1.0.0-$baseline-linux-x64-unsigned-installer"
+old_name="$old_tag-linux-x64-unsigned-installer"
 old="$RUNNER_TEMP/$old_name"
 test ! -e "$old"
 test ! -L "$old"
 curl --fail --location --retry 3 --silent --show-error \
-  "https://github.com/ldeora/SmartThingsEdgeDrivers/releases/download/computer-host-lan-v1.0.0-$baseline/$old_name" -o "$old"
+  "https://github.com/ldeora/SmartThingsEdgeDrivers/releases/download/$old_tag/$old_name" -o "$old"
 printf '%s  %s\n' "$old_digest" "$old" | sha256sum -c -
 (cd "$RUNNER_TEMP/qualified-candidate"; sha256sum -c SHA256SUMS.txt)
 for binary in "$old" "$candidate"; do
@@ -213,7 +217,9 @@ for _ in range(25):
         assert health["status"] == "running" and health["id"] == info["id"]
         assert metrics["id"] == info["id"] and metrics["platform"] == "linux"
         assert metrics["memory_total_bytes"] > 0 and metrics["disk_root_total_bytes"] > 0
-        assert set(info["power_actions"]) == {"shutdown", "reboot", "suspend"}
+        # v1.1 intentionally hides suspend on the virtualized hosted runner.
+        expected = {"shutdown", "reboot", "suspend"} if sys.argv[1] in ("0.4.7-rc.3", "0.4.8-rc.4", "0.4.9-rc.5", "0.4.9") else {"shutdown", "reboot"}
+        assert set(info["power_actions"]) == expected
         assert get("challenge")["nonce"]
         break
     except (OSError, ValueError, AssertionError, KeyError):
@@ -289,7 +295,6 @@ old_dropin=$(fingerprint "$dropin")
 old_unit=$(fingerprint "$unit")
 old_agent=$(fingerprint "$agent")
 old_helper=$(fingerprint "$helper/installer_transaction.py")
-old_root_helper=$(fingerprint "$helper/installer_root.py")
 if [ "$baseline" = rc.3 ]; then
   grep -q '^ExecStart=.*--enable-power-control$' "$dropin"
 else
@@ -324,15 +329,7 @@ check_runtime "$version"
 check_continuity
 check_clean
 check_candidate_payload
-if [ "$baseline" = rc.5 ]; then
-  # rc.5 -> stable is a version-only promotion: both privileged helpers
-  # must remain byte-identical to the published rc.5 installation.
-  test "$(fingerprint "$helper/installer_transaction.py")" = "$old_helper"
-  test "$(fingerprint "$helper/installer_root.py")" = "$old_root_helper"
-else
-  # rc.3/rc.4 -> candidate includes the protected-handoff helper correction.
-  test "$(fingerprint "$helper/installer_transaction.py")" != "$old_helper"
-fi
+test "$(fingerprint "$helper/installer_transaction.py")" != "$old_helper"
 grep -Fxq 'Environment=LINUX_HOST_ENABLE_POWER=1' "$dropin"
 if grep -q '^ExecStart=' "$dropin"; then
   echo 'Legacy ExecStart override remains after upgrade' >&2
@@ -364,8 +361,9 @@ check_clean
 test "$(fingerprint "$dropin")" = "$old_dropin"
 test "$(fingerprint "$unit")" = "$old_unit"
 test "$(fingerprint "$agent")" = "$old_agent"
-# Restore agent files, not the historical privileged helper.
+# Restore agent files, not the historical privileged helpers.
 cmp -s "$helper/installer_transaction.py" "$checkout/computer-host-lan/linux-installer/bundle/scripts/installer_transaction.py"
+cmp -s "$helper/installer_root.py" "$checkout/computer-host-lan/linux-installer/bundle/scripts/installer_root.py"
 check_reply "$candidate" upgrade installed --confirm UPGRADE --power preserve --wol keep
 check_runtime "$version"
 check_continuity

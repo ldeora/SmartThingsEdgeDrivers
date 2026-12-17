@@ -64,7 +64,49 @@ attributes:
       required:
         - "value"
     enumCommands: []
+  configurationStatus:
+    schema:
+      type: "object"
+      properties:
+        value:
+          title: "Hardware configuration status"
+          type: "string"
+          maxLength: 512
+      additionalProperties: false
+      required:
+        - "value"
+    enumCommands: []
+  calibrationGuidance:
+    schema:
+      type: "object"
+      properties:
+        value:
+          title: "Physical calibration guidance"
+          type: "string"
+          maxLength: 512
+      additionalProperties: false
+      required:
+        - "value"
+    enumCommands: []
 commands:
+  armResetExperiment:
+    name: "armResetExperiment"
+    arguments: []
+  cancelResetExperiment:
+    name: "cancelResetExperiment"
+    arguments: []
+  requestModeRead:
+    name: "requestModeRead"
+    arguments: []
+  retryPending:
+    name: "retryPending"
+    arguments: []
+  startContactReportingExperiment:
+    name: "startContactReportingExperiment"
+    arguments: []
+  startActionReportingExperiment:
+    name: "startActionReportingExperiment"
+    arguments: []
   confirmOperatingMode:
     name: "confirmOperatingMode"
     arguments:

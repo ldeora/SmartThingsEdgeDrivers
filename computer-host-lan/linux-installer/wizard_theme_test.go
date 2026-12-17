@@ -177,43 +177,84 @@ func TestWizardFrameResizeAndCancel(t *testing.T) {
 }
 
 func TestWizardStandardPagesFitEveryWidth(t *testing.T) {
-	for _, installing := range []bool{false, true} {
-		for _, mono := range []bool{false, true} {
-			_, s := fixtureWizard(t, mono)
-			m := newWizardScreen(s, installing, mono)
-			m.Update(tea.WindowSizeMsg{Width: 110, Height: 40})
-			for i, field := range []string{"welcome", "hub", "power", "wol", "review"} {
-				if i > 0 {
-					deliverFormMessage(t, m.form, huh.NextField())
-				}
-				if got := m.form.GetFocusedField().GetKey(); got != field {
-					t.Fatalf("unexpected field %q, want %q", got, field)
-				}
-				for _, height := range []int{22, 24} {
-					for width := 64; width <= 140; width++ {
-						m.Update(tea.WindowSizeMsg{Width: width, Height: height})
-						view, fits := m.layout.render(m.form)
-						if !fits || lipgloss.Width(view) > width || lipgloss.Height(view) > height {
-							t.Fatalf("install=%t mono=%t field=%s at %dx%d: %s", installing, mono, field, width, height, view)
+	for _, tc := range []struct {
+		board, power, dropin string
+	}{
+		{"absent", "keep", "present"},
+		{"non_pi", "keep", "present"},
+		{"pi", "enabled", "absent"},
+		{"pi", "keep", "present"},
+		{"unknown", "enabled", "absent"},
+		{"unknown", "keep", "present"},
+		{"", "enabled", "absent"},
+		{"", "keep", "present"},
+	} {
+		t.Run(tc.board+"_"+tc.power, func(t *testing.T) {
+			for _, installing := range []bool{false, true} {
+				for _, mono := range []bool{false, true} {
+					_, s := fixtureWizard(t, mono)
+					s.inspection.Hardware = hardwareFixture(tc.board)
+					s.inspection.Installation.Detected = tc.dropin == "present"
+					s.inspection.Installation.PowerDropin = tc.dropin
+					s.powerChoice = tc.power
+					if installing && s.inspection.Installation.Detected && !s.inspection.Hardware.allowsNewWOL() {
+						s.requestedAction = "upgrade"
+					}
+					fields := []string{"welcome", "hub", "power", "review"}
+					if s.inspection.Hardware.allowsNewWOL() {
+						fields = []string{"welcome", "hub", "power", "wol", "review"}
+					}
+					if s.skipHubSetup(installing) {
+						fields = append(fields[:1], fields[2:]...)
+					}
+					m := newWizardScreen(s, installing, mono)
+					m.Update(tea.WindowSizeMsg{Width: 110, Height: 40})
+					for i, field := range fields {
+						if i > 0 {
+							deliverFormMessage(t, m.form, huh.NextField())
 						}
-						if field == "review" {
-							// The actual button labels and essential navigation
-							// must survive even at the sidebar threshold.
-							label := "Finish preview"
-							if installing {
-								label = "Continue to confirmation"
-							}
-							for _, want := range []string{label, "Cancel", "Enter", "Shift+Tab back"} {
-								if !strings.Contains(view, want) {
-									t.Fatalf("review missing %q at %dx%d:\n%s", want, width, height, view)
+						if got := m.form.GetFocusedField().GetKey(); got != field {
+							t.Fatalf("unexpected field %q, want %q", got, field)
+						}
+						for _, height := range []int{22, 23, 24} {
+							for width := 64; width <= 140; width++ {
+								m.Update(tea.WindowSizeMsg{Width: width, Height: height})
+								view, fits := m.layout.render(m.form)
+								if !fits || lipgloss.Width(view) > width || lipgloss.Height(view) > height {
+									t.Fatalf("install=%t mono=%t field=%s at %dx%d: %s", installing, mono, field, width, height, view)
+								}
+								if field == "review" {
+									if !s.inspection.Hardware.allowsNewWOL() {
+										if !strings.Contains(view, "existing settings unchanged") {
+											t.Fatal("review lost WOL preservation disclosure")
+										}
+										phrase := "Wake and suspend are not confirmed."
+										if tc.board == "pi" {
+											phrase = "Shutdown is one-way:"
+										}
+										if !strings.Contains(view, phrase) || !strings.Contains(view, "local") {
+											t.Fatalf("review lost shutdown warning at %dx%d: %s", width, height, view)
+										}
+									}
+									// The actual button labels and essential navigation
+									// must survive even at the sidebar threshold.
+									label := "Finish preview"
+									if installing {
+										label = "Continue to confirmation"
+									}
+									for _, want := range []string{label, "Cancel", "Enter", "Shift+Tab back"} {
+										if !strings.Contains(view, want) {
+											t.Fatalf("review missing %q at %dx%d:\n%s", want, width, height, view)
+										}
+									}
 								}
 							}
 						}
+						m.Update(tea.WindowSizeMsg{Width: 110, Height: 40})
 					}
 				}
-				m.Update(tea.WindowSizeMsg{Width: 110, Height: 40})
 			}
-		}
+		})
 	}
 }
 
@@ -223,7 +264,11 @@ func TestWizardReviewDefaultAndExplicitCancel(t *testing.T) {
 			_, s := fixtureWizard(t, true)
 			m := newWizardScreen(s, installing, true)
 			m.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
-			for i := 0; i < 4; i++ {
+			steps := 4
+			if s.skipHubSetup(installing) {
+				steps--
+			}
+			for i := 0; i < steps; i++ {
 				deliverFormMessage(t, m.form, huh.NextField())
 			}
 			if m.form.GetFocusedField().GetKey() != "review" || !*m.reviewChoice || s.finished {
@@ -240,6 +285,101 @@ func TestWizardReviewDefaultAndExplicitCancel(t *testing.T) {
 			if m.form.State != huh.StateCompleted || *m.reviewChoice == cancel || s.finished {
 				t.Fatalf("unexpected review outcome: install=%t cancel=%t state=%v choice=%t finished=%t",
 					installing, cancel, m.form.State, *m.reviewChoice, s.finished)
+			}
+		}
+	}
+}
+
+// Both native and framed forms share the same groups. Exercise actual
+// focus navigation, including Back from Review over the hidden NIC group.
+func TestHardwareAwareWizardNavigation(t *testing.T) {
+	for _, board := range []string{"absent", "non_pi", "pi", "unknown", ""} {
+		t.Run(board, func(t *testing.T) {
+			_, s := fixtureWizard(t, true)
+			s.inspection.Installation.Detected = false
+			s.inspection.Installation.PowerDropin = "absent"
+			s.inspection.Hardware = nil
+			if board != "" {
+				capability := "unknown"
+				if board == "pi" {
+					capability = "unsupported"
+				}
+				s.inspection.Hardware = &installerHardware{Board: board, WakeOnLAN: capability, Suspend: capability}
+			}
+			s.powerChoice = "enabled"
+			m := newWizardScreen(s, true, true)
+			m.Update(tea.WindowSizeMsg{Width: 110, Height: 40})
+			for _, want := range []string{"hub", "power"} {
+				deliverFormMessage(t, m.form, huh.NextField())
+				if got := m.form.GetFocusedField().GetKey(); got != want {
+					t.Fatalf("got %s, want %s", got, want)
+				}
+			}
+			allowed := board == "absent" || board == "non_pi"
+			powerView, fits := m.layout.render(m.form)
+			if !fits || strings.Contains(powerView, "Shutdown is one-way") != (board == "pi") {
+				t.Fatal(powerView)
+			}
+			if strings.Contains(powerView, "> Power & WOL") != allowed ||
+				(!allowed && !strings.Contains(powerView, "> Power")) {
+				t.Fatal("incorrect active sidebar label: " + powerView)
+			}
+			if !allowed && strings.Contains(powerView, "Allow shutdown, restart and suspend") {
+				t.Fatal("unsupported or unconfirmed action advertised")
+			}
+			deliverFormMessage(t, m.form, huh.NextField())
+			if allowed {
+				if m.form.GetFocusedField().GetKey() != "wol" {
+					t.Fatal("PC WOL field lost")
+				}
+				deliverFormMessage(t, m.form, huh.NextField())
+			}
+			if m.form.GetFocusedField().GetKey() != "review" {
+				t.Fatal("Review not reached")
+			}
+			review := s.installPreview()
+			if !allowed && (!strings.Contains(review, s.inspection.Hardware.powerWarning()) ||
+				!strings.Contains(review, s.inspection.Hardware.wolUnavailable())) {
+				t.Fatal(review)
+			}
+			if !allowed && strings.Contains(review, "Allow shutdown, restart and suspend") {
+				t.Fatal(review)
+			}
+			deliverFormMessage(t, m.form, huh.PrevField())
+			want := "power"
+			if allowed {
+				want = "wol"
+			}
+			if m.form.GetFocusedField().GetKey() != want {
+				t.Fatal("Back reached a hidden field")
+			}
+		})
+	}
+}
+
+func TestUpgradeWizardOmitsHubRegardlessOfDiscovery(t *testing.T) {
+	for _, board := range []string{"pi", "non_pi"} {
+		for _, hubs := range [][]discoveredHub{nil, {{IPv4: "192.168.1.10", Port: 80}}} {
+			_, s := fixtureWizard(t, true)
+			s.inspection.Hardware = hardwareFixture(board)
+			s.hubs = hubs
+			s.hubChoice = defaultHubChoice(hubs)
+			m := newWizardScreen(s, true, true)
+			m.Update(tea.WindowSizeMsg{Width: 110, Height: 40})
+			deliverFormMessage(t, m.form, huh.NextField())
+			if m.form.GetFocusedField().GetKey() != "power" {
+				t.Fatal("upgrade asked for hub instead of power")
+			}
+			view, fits := m.layout.render(m.form)
+			if !fits || !strings.Contains(view, "Step 2 of 3") || strings.Contains(view, "SmartThings hub") {
+				t.Fatalf("unexpected upgrade page: %s", view)
+			}
+			deliverFormMessage(t, m.form, huh.PrevField())
+			if m.form.GetFocusedField().GetKey() != "welcome" {
+				t.Fatal("back navigation entered skipped hub page")
+			}
+			if s.selectedHub() != "Keep existing setup" {
+				t.Fatal("review must disclose retained setup without claiming discovered IP")
 			}
 		}
 	}

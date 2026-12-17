@@ -12,7 +12,7 @@
   },
   "detailView": [
     {
-      "label": "Operating mode (commissioning evidence)",
+      "label": "Confirm existing operating mode (local only)",
       "displayType": "list",
       "list": {
         "command": {
@@ -50,6 +50,13 @@
             }
           ]
         }
+      }
+    },
+    {
+      "label": "Calibration (physical button only)",
+      "displayType": "state",
+      "state": {
+        "label": "{{calibrationGuidance.value}}"
       }
     },
     {
@@ -113,6 +120,55 @@
             "type": "active"
           }
         ]
+      }
+    },
+    {
+      "label": "Hardware configuration status",
+      "displayType": "state",
+      "state": {
+        "label": "{{configurationStatus.value}}"
+      }
+    },
+    {
+      "label": "Retry failed settings",
+      "displayType": "pushButton",
+      "pushButton": {
+        "command": "retryPending"
+      }
+    },
+    {
+      "label": "H34: configure contact reporting (one-shot)",
+      "displayType": "pushButton",
+      "pushButton": {
+        "command": "startContactReportingExperiment"
+      }
+    },
+    {
+      "label": "H34: configure action reporting (one-shot)",
+      "displayType": "pushButton",
+      "pushButton": {
+        "command": "startActionReportingExperiment"
+      }
+    },
+    {
+      "label": "Read device mode setting (diagnostic)",
+      "displayType": "pushButton",
+      "pushButton": {
+        "command": "requestModeRead"
+      }
+    },
+    {
+      "label": "H32: arm one reset-prevention reply (supervised)",
+      "displayType": "pushButton",
+      "pushButton": {
+        "command": "armResetExperiment"
+      }
+    },
+    {
+      "label": "Cancel unsent reset-prevention reply",
+      "displayType": "pushButton",
+      "pushButton": {
+        "command": "cancelResetExperiment"
       }
     }
   ],

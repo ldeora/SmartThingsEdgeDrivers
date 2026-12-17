@@ -16,6 +16,12 @@ import (
 
 const fixtureInspect = `{"schema_version":1,"operation":"inspect","mode":"read_only","checks":[{"id":"linux","status":"passed"},{"id":"python_3_10_plus","status":"passed"},{"id":"avahi_discovery","status":"passed"}],"python":{"selected_interpreter":"/usr/bin/python3.11","version_supported":true},"avahi":{"services_directory":"present","daemon_state":"active"},"installation":{"detected":true,"service_file":"present","power_dropin":"present","avahi_service_file":"absent","agent_service_state":"active","agent_service_enabled":"enabled"},"privileged_transaction_state":"unknown","identity_preserved":"not_verified","secrets_included":false}`
 
+// Use explicit PC evidence for ordinary wizard fixtures. Keep fixtureInspect
+// without the optional field for legacy and decoder contract tests.
+func pcInspectionFixture() string {
+	return strings.TrimSuffix(fixtureInspect, "}") + `,"hardware":{"board":"absent","wake_on_lan":"unknown","suspend":"unknown"}}`
+}
+
 const fixturePlan = `{"schema_version":1,"operation":"plan","mode":"read_only","changes":[{"path":"/opt/linux-host-agent/linux_host_agent.py","action":"replace"},{"path":"/etc/systemd/system/linux-host-agent.service","action":"replace"}],"selected_python":"/usr/bin/python3.11","power_option":"%s","wol_interface_requested":%s,"privileged_transaction_state":"unknown","runtime_verified":false,"changes_applied":false,"secrets_included":false}`
 
 // Explicit test doubles, not the real system's launcher or service files.
@@ -40,7 +46,7 @@ func fixtureClient(t *testing.T) apiClient {
 case "$1" in
   inspect)
     cat <<'JSON'
-` + fixtureInspect + `
+` + pcInspectionFixture() + `
 JSON
     ;;
   plan)
@@ -107,6 +113,49 @@ func TestLiveBackendInspectAndPlanAreActualTypedData(t *testing.T) {
 	}
 	if !strings.Contains(info.brief(), "Agent active: active; enabled: enabled") {
 		t.Fatalf("service state lost: %s", info.brief())
+	}
+}
+
+func TestInstallerHardwareObservationValidation(t *testing.T) {
+	for _, tc := range []struct {
+		name, hardware string
+		valid          bool
+		want           string
+	}{
+		{"legacy", "", true, "unknown (not reported)"},
+		{"empty model", `{"board":"pi","model":"","wake_on_lan":"unsupported","suspend":"unsupported"}`, true, "Raspberry Pi"},
+		{"pi", `{"board":"pi","model":"Synthetic Pi","wake_on_lan":"unsupported","suspend":"unsupported"}`, true, "Raspberry Pi"},
+		{"absent", `{"board":"absent","wake_on_lan":"unknown","suspend":"unknown"}`, true, "no device-tree evidence"},
+		{"non-pi", `{"board":"non_pi","wake_on_lan":"unknown","suspend":"unknown"}`, true, "non-Pi device tree"},
+		{"unknown", `{"board":"unknown","wake_on_lan":"unknown","suspend":"unknown"}`, true, "inconclusive"},
+		{"bad board", `{"board":"arm64","wake_on_lan":"unknown","suspend":"unknown"}`, false, ""},
+		{"contradictory Pi", `{"board":"pi","wake_on_lan":"unknown","suspend":"unsupported"}`, false, ""},
+		{"unsupported PC claim", `{"board":"non_pi","wake_on_lan":"unsupported","suspend":"unknown"}`, false, ""},
+		{"positive claim", `{"board":"absent","wake_on_lan":"supported","suspend":"unknown"}`, false, ""},
+		{"missing capability", `{"board":"pi","wake_on_lan":"unsupported"}`, false, ""},
+		{"control", `{"board":"pi","model":"bad\nlabel","wake_on_lan":"unsupported","suspend":"unsupported"}`, false, ""},
+		{"Unicode", `{"board":"pi","model":"Pi é","wake_on_lan":"unsupported","suspend":"unsupported"}`, false, ""},
+		{"untrimmed", `{"board":"pi","model":" Pi","wake_on_lan":"unsupported","suspend":"unsupported"}`, false, ""},
+		{"oversize", `{"board":"pi","model":"` + strings.Repeat("x", 256) + `","wake_on_lan":"unsupported","suspend":"unsupported"}`, false, ""},
+		{"unknown member", `{"board":"pi","wake_on_lan":"unsupported","suspend":"unsupported","extra":true}`, false, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			payload := fixtureInspect
+			if tc.hardware != "" {
+				payload = strings.TrimSuffix(payload, "}") + `,"hardware":` + tc.hardware + "}"
+			}
+			client := scriptClient(t, "#!/bin/sh\ncat <<'JSON'\n"+payload+"\nJSON\n")
+			info, err := client.inspect()
+			if (err == nil) != tc.valid {
+				t.Fatalf("unexpected validation result: %v", err)
+			}
+			if tc.valid && !strings.Contains(info.brief(), tc.want) {
+				t.Fatalf("observation missing from read-only inspection: %s", info.brief())
+			}
+			if tc.name == "empty model" && strings.Contains(info.brief(), "Reported model:") {
+				t.Fatal("empty model must be treated as an omitted display label")
+			}
+		})
 	}
 }
 
@@ -426,8 +475,51 @@ func TestFreshWOLPreviewPTY(t *testing.T) {
 	}
 }
 
+func TestFreshWiredDefaultRespectsHardwareEvidence(t *testing.T) {
+	for _, tc := range []struct {
+		name, board, want string
+	}{
+		{"absent", "absent", "configure"},
+		{"non-Pi", "non_pi", "configure"},
+		{"Pi", "pi", "keep"},
+		{"unknown", "unknown", "keep"},
+		{"legacy missing", "", "keep"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			api := fixtureClient(t)
+			info, err := api.inspect()
+			if err != nil {
+				t.Fatal(err)
+			}
+			info.Installation.Detected = false
+			info.Installation.PowerDropin = "absent"
+			info.Hardware = nil
+			if tc.board != "" {
+				capability := "unknown"
+				if tc.board == "pi" {
+					capability = "unsupported"
+				}
+				info.Hardware = &installerHardware{Board: tc.board, WakeOnLAN: capability, Suspend: capability}
+			}
+			s := newLiveSelectionWithNIC(api, info, nil, func(string) string { return "LAN0" })
+			if s.wolChoice != tc.want || s.powerChoice != "keep" {
+				t.Fatalf("unexpected defaults: WOL=%s power=%s", s.wolChoice, s.powerChoice)
+			}
+			plan, err := s.currentPlan()
+			if err != nil || plan.WOLInterfaceRequested != (tc.want == "configure") || plan.WOLPreviewSkipped {
+				t.Fatalf("default review did not produce the expected plan: %+v (%v)", plan, err)
+			}
+			for _, existing := range []bool{false, true} {
+				if defaultWOLChoice(existing, "", info.Hardware) != "keep" || (existing && defaultWOLChoice(existing, "LAN0", info.Hardware) != "keep") {
+					t.Fatal("unwired or existing setup must keep WOL")
+				}
+			}
+		})
+	}
+}
+
 func TestFreshWizardFallsBackOnlyOnWOLPreviewFailure(t *testing.T) {
-	for _, code := range []string{"wol_preview_unavailable", "prerequisite_missing"} {
+	for _, code := range []string{"wol_preview_unavailable", "prerequisite_missing", "wol_hardware_unavailable"} {
 		t.Run(code, func(t *testing.T) {
 			source := `#!/bin/sh
 case "$1" in
@@ -453,6 +545,7 @@ esac
 				t.Fatal(err)
 			}
 			info.Installation.Detected = false
+			info.Hardware = &installerHardware{Board: "absent", WakeOnLAN: "unknown", Suspend: "unknown"}
 			s := newLiveSelectionWithNIC(api, info, nil, func(string) string { return "LAN0" })
 			plan, err := s.currentPlan()
 			if code != "wol_preview_unavailable" {
@@ -502,5 +595,94 @@ func TestBundledAPIUsesShellButExternalAPIKeepsDirectExecution(t *testing.T) {
 	got, err := bundled.call("inspect")
 	if err != nil || string(got) != "ok" {
 		t.Fatalf("bundled shell backend failed: %q, %v", got, err)
+	}
+}
+
+func TestHardwareAwareAccessibleSetupAndBack(t *testing.T) {
+	for _, board := range []string{"absent", "non_pi", "pi", "unknown", ""} {
+		t.Run(board, func(t *testing.T) {
+			api := fixtureClient(t)
+			info, err := api.inspect()
+			if err != nil {
+				t.Fatal(err)
+			}
+			info.Installation.Detected = false
+			info.Installation.PowerDropin = "absent"
+			info.Hardware = nil
+			if board != "" {
+				capability := "unknown"
+				if board == "pi" {
+					capability = "unsupported"
+				}
+				info.Hardware = &installerHardware{Board: board, WakeOnLAN: capability, Suspend: capability}
+			}
+			allowed := board == "absent" || board == "non_pi"
+			s := newLiveSelectionWithNIC(api, info, nil, func(string) string {
+				if !allowed {
+					t.Fatal("unavailable WOL must not suggest a NIC")
+				}
+				return "LAN0"
+			})
+			input := "s\nk\nback\ny\nINSTALL\nnext-line\n"
+			if allowed {
+				input = "s\ny\nk\nback\nk\nINSTALL\nnext-line\n"
+			}
+			reader := strings.NewReader(input)
+			var out bytes.Buffer
+			called := false
+			err = runLiveAccessibleSelection(reader, &out, s, true, func(s *liveSelection) error {
+				called = true
+				req, err := approvedRootRequest(s)
+				if err != nil || req.Power != "enable" || req.WOLInterface != nil || req.WOLPlanDigest != "" {
+					t.Fatalf("unexpected request: %+v (%v)", req, err)
+				}
+				return nil
+			})
+			if err != nil || !called || reader.Len() != len("next-line\n") {
+				t.Fatalf("setup failed or consumed later input: %v\n%s", err, out.String())
+			}
+			if strings.Contains(out.String(), "[c] configure") != allowed ||
+				strings.Contains(out.String(), "[p] pin interface") != allowed ||
+				strings.Contains(out.String(), "Shutdown is one-way") != (board == "pi") {
+				t.Fatal(out.String())
+			}
+			if !allowed && (!strings.Contains(out.String(), info.Hardware.wolUnavailable()) ||
+				!strings.Contains(out.String(), info.Hardware.powerWarning())) {
+				t.Fatal("review did not disclose preserved WOL settings and shutdown risk")
+			}
+		})
+	}
+}
+
+func hardwareFixture(board string) *installerHardware {
+	if board == "" {
+		return nil
+	}
+	capability := "unknown"
+	if board == "pi" {
+		capability = "unsupported"
+	}
+	return &installerHardware{Board: board, WakeOnLAN: capability, Suspend: capability}
+}
+
+// Independent expected warning phrases, not computed from the policy under test.
+func hardwareWarningCases() []struct {
+	board, power, dropin, warning string
+} {
+	return []struct {
+		board, power, dropin, warning string
+	}{
+		{"pi", "enabled", "absent", "Shutdown is one-way:"},
+		{"pi", "keep", "present", "Shutdown is one-way:"},
+		{"pi", "keep", "absent", ""},
+		{"pi", "disabled", "present", ""},
+		{"unknown", "enabled", "absent", "Wake and suspend are not confirmed."},
+		{"unknown", "keep", "present", "Wake and suspend are not confirmed."},
+		{"", "enabled", "absent", "Wake and suspend are not confirmed."},
+		{"", "keep", "present", "Wake and suspend are not confirmed."},
+		{"unknown", "keep", "absent", ""},
+		{"", "disabled", "present", ""},
+		{"absent", "enabled", "absent", ""},
+		{"non_pi", "keep", "present", ""},
 	}
 }

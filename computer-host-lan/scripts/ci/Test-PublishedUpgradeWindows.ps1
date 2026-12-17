@@ -1,5 +1,5 @@
 # Disposable Windows runner only; no physical power action.
-param([Parameter(Mandatory)][string]$Integration,[Parameter(Mandatory)][string]$AgentVersion,[Parameter(Mandatory)][ValidateSet('rc.3','rc.4','rc.5')][string]$Baseline)
+param([Parameter(Mandatory)][string]$Integration,[Parameter(Mandatory)][string]$AgentVersion,[Parameter(Mandatory)][ValidateSet('rc.3','rc.4','rc.5','v1.0.0','beta.4','beta.5')][string]$Baseline)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Disposable hosted runner required' }
 $programs = Join-Path $env:ProgramFiles 'Computer Host Agent'
@@ -7,25 +7,68 @@ $state = Join-Path $env:ProgramData 'ComputerHostAgent'
 $snapshot = "$programs.upgrade-rollback"
 if ((Get-Service ComputerHostAgent -ErrorAction SilentlyContinue) -or (Test-Path $programs) -or (Test-Path $state) -or (Test-Path $snapshot)) { throw 'Runner is not clean' }
 switch ($Baseline) {
-  'rc.3' { $oldVersion = '0.2.8-rc.3'; $oldDigest = 'fdc7e183f12750a91b44fe80b7d14ac9bcb2344b8fccd5ecbfafddce0759c4e6' }
-  'rc.4' { $oldVersion = '0.2.9-rc.4'; $oldDigest = '636b6d9e213866d9af9663c3fd9bcfbee9376a4baeb4c700ae96083362e06c16' }
-  'rc.5' { $oldVersion = '0.2.10-rc.5'; $oldDigest = '792d05a00b2e5284b73c016121d3003145f8869747ed620d3d72670a668a9708' }
+  'rc.3' { $oldTag = 'computer-host-lan-v1.0.0-rc.3'; $oldVersion = '0.2.8-rc.3'; $oldDigest = 'fdc7e183f12750a91b44fe80b7d14ac9bcb2344b8fccd5ecbfafddce0759c4e6' }
+  'rc.4' { $oldTag = 'computer-host-lan-v1.0.0-rc.4'; $oldVersion = '0.2.9-rc.4'; $oldDigest = '636b6d9e213866d9af9663c3fd9bcfbee9376a4baeb4c700ae96083362e06c16' }
+  'rc.5' { $oldTag = 'computer-host-lan-v1.0.0-rc.5'; $oldVersion = '0.2.10-rc.5'; $oldDigest = '792d05a00b2e5284b73c016121d3003145f8869747ed620d3d72670a668a9708' }
+  'v1.0.0' { $oldTag = 'computer-host-lan-v1.0.0'; $oldVersion = '0.2.10'; $oldDigest = 'd014567b0dd09bed58d45a400738e0edf09b3d2e71d5617386941508e49a3a5b' }
+  'beta.4' { $oldTag = 'computer-host-lan-v1.1.0-beta.4'; $oldVersion = '0.3.0-beta.4'; $oldDigest = '3bb783b5b2a58946cc068b38b1b1d6b0d326bc8fae0f5dc60e17abc6093a4c1d'; $oldManifestDigest = 'df3d25eaf65cfe8c56f1dc828c0426a3184a59a14e828dadb97ff893a4a2892e' }
+  'beta.5' { $oldTag = 'computer-host-lan-v1.1.0-beta.5'; $oldVersion = '0.3.0-beta.5'; $oldDigest = 'fb6a75167468b5c69b501639c176a188da9915386dd9b3f6455a6fedff331d1c'; $oldManifestDigest = 'defd372caa4cd19e0a348d3a2e0bc931ecbbb9fffe46885f49627a19b17960fe' }
   default { throw 'Unsupported historical baseline' }
 }
-if ($AgentVersion -eq $oldVersion -and $Integration -ne '1.0.0-rc.5') {
-  throw 'Candidate agent version must differ from the historical baseline outside the pre-promotion main manifest'
+if ($AgentVersion -eq $oldVersion) {
+  if ($Baseline -ne 'beta.5' -or $Integration -ne '1.1.0-beta.5') { throw 'Candidate agent version must differ from the historical baseline' }
+  Write-Host 'Same-version beta.5 replacement qualification (not a cross-version RC upgrade)'
 }
-$oldName = "computer-host-lan-v1.0.0-$Baseline-windows-x64-unsigned-setup.exe"
+$oldName = "$oldTag-windows-x64-unsigned-setup.exe"
 $old = Join-Path $env:RUNNER_TEMP $oldName
-Invoke-WebRequest -Uri "https://github.com/ldeora/SmartThingsEdgeDrivers/releases/download/computer-host-lan-v1.0.0-$Baseline/$oldName" -OutFile $old
+if ($Baseline -in @('beta.4','beta.5')) {
+  $oldSums = Join-Path $env:RUNNER_TEMP "$oldTag-SHA256SUMS.txt"
+  Invoke-WebRequest -Uri "https://github.com/ldeora/SmartThingsEdgeDrivers/releases/download/$oldTag/SHA256SUMS.txt" -OutFile $oldSums
+  if ((Get-FileHash -LiteralPath $oldSums).Hash -ine $oldManifestDigest) { throw 'Published checksum manifest mismatch' }
+  $oldEntries = [System.Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+  foreach ($line in (Get-Content -LiteralPath $oldSums)) {
+    if ($line -cnotmatch '^([0-9a-f]{64})  ([A-Za-z0-9._-]+)$') { throw 'Invalid historical checksum entry' }
+    $oldEntries.Add($Matches[2], $Matches[1])
+  }
+  if ($oldEntries.Count -ne 12 -or -not $oldEntries.ContainsKey($oldName) -or $oldEntries[$oldName] -cne $oldDigest) { throw 'Pinned historical Setup mismatch' }
+}
+Invoke-WebRequest -Uri "https://github.com/ldeora/SmartThingsEdgeDrivers/releases/download/$oldTag/$oldName" -OutFile $old
 if ((Get-FileHash -LiteralPath $old).Hash -ine $oldDigest) { throw "Published $Baseline checksum mismatch" }
 $dir = Join-Path $env:RUNNER_TEMP 'qualified-candidate'
 $entries = @(Get-Content -LiteralPath (Join-Path $dir 'SHA256SUMS.txt'))
-if ($entries.Count -ne 8) { throw 'Unexpected release manifest count' }
+# The release target table is validated by release assembly. Independently
+# require the exact candidate asset names here before exercising rollback.
+$manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../release.json') -Raw | ConvertFrom-Json
+if ($manifest.integration -cne $Integration) { throw 'Candidate version mismatch' }
+$prefix = "computer-host-lan-v$Integration"
+$expected = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+foreach ($suffix in @('source.zip', 'documentation.zip', 'windows-x64-unsigned.zip', 'windows-x64-unsigned-setup.exe')) {
+  [void]$expected.Add("$prefix-$suffix")
+}
+$targets = @($manifest.linux_installer.targets)
+if ($targets.Count -eq 0) { throw 'Missing Linux release targets' }
+foreach ($target in $targets) {
+  $arch = switch -CaseSensitive ($target.runtime) {
+    'linux-amd64' { 'x64' }
+    'linux-arm64' { 'arm64' }
+    default { throw 'Unknown Linux release target' }
+  }
+  if ($target.asset_arch -cne $arch) { throw 'Linux target asset architecture mismatch' }
+  $installer = "$prefix-linux-$arch-unsigned-installer"
+  foreach ($name in @($installer, "$installer.sha256", "$installer.build-info.json", "$prefix-linux-$arch-third-party-notices.txt")) {
+    if (-not $expected.Add($name)) { throw 'Duplicate release target asset' }
+  }
+}
+if (-not $expected.Contains("$prefix-linux-x64-unsigned-installer")) { throw 'Missing AMD64 release target' }
+if ($entries.Count -ne $expected.Count) { throw 'Unexpected release manifest count' }
 foreach ($line in $entries) {
   if ($line -cnotmatch '^([0-9a-f]{64})  ([A-Za-z0-9._-]+)$') { throw 'Invalid checksum manifest entry' }
-  if ((Get-FileHash -LiteralPath (Join-Path $dir $Matches[2])).Hash -ine $Matches[1]) { throw 'Candidate checksum mismatch' }
+  $digest = $Matches[1]
+  $filename = $Matches[2]
+  if (-not $expected.Remove($filename)) { throw 'Unexpected or duplicate candidate checksum entry' }
+  if ((Get-FileHash -LiteralPath (Join-Path $dir $filename)).Hash -ine $digest) { throw 'Candidate checksum mismatch' }
 }
+if ($expected.Count -ne 0) { throw 'Missing candidate checksum entries' }
 $setup = Join-Path $dir "computer-host-lan-v$Integration-windows-x64-unsigned-setup.exe"
 $zip = Join-Path $dir "computer-host-lan-v$Integration-windows-x64-unsigned.zip"
 $fixture = Join-Path $env:RUNNER_TEMP 'rollback-fixture/rollback-fixture.exe'
@@ -115,4 +158,6 @@ Write-Host "PASS candidate ZIP failure restored published $Baseline"
 RunSetup $setup '' 0 'exact-candidate-setup'
 if ((AssertRuntime $AgentVersion $port) -cne $baselineActions) { throw 'Upgrade changed power availability' }
 AssertContinuity
+# The candidate ZIP and Setup carry the same runtime payload.
+if ((Get-FileHash -LiteralPath $exe).Hash -cne (Get-FileHash -LiteralPath (Join-Path $unpack 'publish/win-x64/ComputerHost.WindowsAgent.exe')).Hash) { throw 'Installed candidate executable differs from candidate ZIP payload' }
 Write-Host "PASS published $Baseline -> exact candidate Setup, preserved custom port, firewall, identity, key and power preference"

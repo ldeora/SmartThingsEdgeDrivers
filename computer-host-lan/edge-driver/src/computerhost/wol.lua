@@ -11,7 +11,7 @@ function M.packet(mac)
   if not six then return nil end
   return string.rep(string.char(255),6)..string.rep(six,16)
 end
-function M.send(mac,broadcast,port)
+function M.send(mac,broadcast,port,still_allowed)
   local payload=M.packet(mac)
   if not payload then return false,"missing or invalid unicast Ethernet MAC" end
   if not U.is_ipv4(broadcast) then return false,"invalid IPv4 broadcast address" end
@@ -27,6 +27,10 @@ function M.send(mac,broadcast,port)
     -- packet can acknowledge the requested switch ON, but only subsequent
     -- health polls can verify that the computer actually booted.
     for _=1,3 do
+      if still_allowed then
+        local permitted,reason=still_allowed()
+        if not permitted then return false,reason end
+      end
       local sent,send_err=udp:sendto(payload,broadcast,port)
       if not sent then return false,"UDP send error: "..tostring(send_err) end
     end

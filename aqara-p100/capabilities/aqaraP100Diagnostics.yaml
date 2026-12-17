@@ -4,6 +4,42 @@ status: "proposed"
 name: "Aqara P100 Diagnostics"
 ephemeral: false
 attributes:
+  lastReportingResponse:
+    schema:
+      type: "object"
+      properties:
+        value:
+          title: "Last reporting experiment response"
+          type: "string"
+          maxLength: 512
+      additionalProperties: false
+      required:
+        - "value"
+    enumCommands: []
+  lastWriteStatus:
+    schema:
+      type: "object"
+      properties:
+        value:
+          title: "Last setting write status"
+          type: "string"
+          maxLength: 512
+      additionalProperties: false
+      required:
+        - "value"
+    enumCommands: []
+  lastWriteResponse:
+    schema:
+      type: "object"
+      properties:
+        value:
+          title: "Last setting write response"
+          type: "string"
+          maxLength: 512
+      additionalProperties: false
+      required:
+        - "value"
+    enumCommands: []
   lastReport:
     schema:
       type: "object"
@@ -161,6 +197,42 @@ attributes:
         value:
           title: "Software build ID"
           type: "string"
+      additionalProperties: false
+      required:
+        - "value"
+    enumCommands: []
+  lastModeReadStatus:
+    schema:
+      type: "object"
+      properties:
+        value:
+          title: "Last diagnostic mode read"
+          type: "string"
+          maxLength: 256
+      additionalProperties: false
+      required:
+        - "value"
+    enumCommands: []
+  accelerationStatus:
+    schema:
+      type: "object"
+      properties:
+        value:
+          title: "Experimental acceleration status"
+          type: "string"
+          maxLength: 256
+      additionalProperties: false
+      required:
+        - "value"
+    enumCommands: []
+  resetExperimentStatus:
+    schema:
+      type: "object"
+      properties:
+        value:
+          title: "Reset-prevention experiment status"
+          type: "string"
+          maxLength: 512
       additionalProperties: false
       required:
         - "value"

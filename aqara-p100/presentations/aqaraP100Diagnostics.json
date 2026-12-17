@@ -12,6 +12,48 @@
   },
   "detailView": [
     {
+      "label": "Reset-prevention experiment status",
+      "displayType": "state",
+      "state": {
+        "label": "{{resetExperimentStatus.value}}"
+      }
+    },
+    {
+      "label": "Experimental acceleration status",
+      "displayType": "state",
+      "state": {
+        "label": "{{accelerationStatus.value}}"
+      }
+    },
+    {
+      "label": "Last diagnostic mode read",
+      "displayType": "state",
+      "state": {
+        "label": "{{lastModeReadStatus.value}}"
+      }
+    },
+    {
+      "label": "Last reporting experiment response",
+      "displayType": "state",
+      "state": {
+        "label": "{{lastReportingResponse.value}}"
+      }
+    },
+    {
+      "label": "Last setting write status",
+      "displayType": "state",
+      "state": {
+        "label": "{{lastWriteStatus.value}}"
+      }
+    },
+    {
+      "label": "Last setting write response",
+      "displayType": "state",
+      "state": {
+        "label": "{{lastWriteResponse.value}}"
+      }
+    },
+    {
       "label": "Last report",
       "displayType": "state",
       "state": {

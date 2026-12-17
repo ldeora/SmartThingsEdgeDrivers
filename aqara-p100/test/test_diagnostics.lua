@@ -19,3 +19,38 @@ assert(not rendered:find("DEADBEEF01020304", 1, true), "IEEE address hex leaked"
 assert(not rendered:find("1032547698BADCFE0123456789ABCDEF", 1, true), "security key hex leaked")
 
 print("P100 diagnostics redaction tests passed")
+
+-- Verbose metadata must never render raw/decoded payload values, including
+-- unknown numeric fields and opaque security/address records.
+local verbose = diagnostics.verbose_record({
+  attribute=0x00F7, dtype=0x41, status=0, value="DO_NOT_LOG_PAYLOAD"
+}, {kind="telemetry", telemetry={records={
+  {tag=0x01, dtype=0xF0, raw="DO_NOT_LOG_ADDRESS"},
+  {tag=0x02, dtype=0xF1, value="DO_NOT_LOG_KEY"},
+  {tag=0x03, dtype=0x23, value=123456789}
+}}})
+assert(verbose:find("0x01/0xF0",1,true))
+assert(verbose:find("0x02/0xF1",1,true))
+assert(not verbose:find("DO_NOT_LOG",1,true))
+assert(not verbose:find("123456789",1,true))
+
+-- Reset cadence is bounded metadata, not raw payload or a predicted schedule.
+local state=diagnostics.new()
+local matching={kind="resetRequest",matched=true,report=true}
+diagnostics.observe_observation(state,matching,100)
+assert(state.previous_reset_request_at==nil)
+diagnostics.observe_observation(state,matching,130)
+assert(state.previous_reset_request_at==100 and state.last_reset_request_at==130)
+diagnostics.observe_observation(state,matching,130)
+assert(state.reset_request_count==3 and state.previous_reset_request_at==100)
+diagnostics.observe_observation(state,{kind="resetRequest",matched=false,report=true},140)
+assert(state.last_reset_request_at==130)
+local saved=diagnostics.new(diagnostics.snapshot(state))
+assert(diagnostics.summary(saved).previous_reset_request_at==100)
+diagnostics.observe_observation(saved,matching,90)
+assert(saved.previous_reset_request_at==nil and saved.last_reset_request_at==90)
+diagnostics.observe_observation(saved,matching,150)
+assert(saved.previous_reset_request_at==90)
+diagnostics.observe_observation(saved,matching,math.huge)
+assert(saved.previous_reset_request_at==90 and saved.last_reset_request_at==150)
+print("P100 reset request cadence tests passed")

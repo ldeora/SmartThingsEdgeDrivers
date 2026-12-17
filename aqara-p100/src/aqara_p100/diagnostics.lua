@@ -1,6 +1,7 @@
 -- Read-only, bounded diagnostics. Never retain or format raw Zigbee frames.
 -- Opaque TLV address/key records are redacted by ZCL data type, not tag.
-local M = {}
+local configuration = require "aqara_p100.configuration"
+local M = { VERBOSE_RECORD_LIMIT = 16 }
 
 local function copy(value)
   if type(value) ~= "table" then return value end
@@ -14,11 +15,48 @@ function M.new(saved)
   state.message_count = state.message_count or 0
   state.record_counts = state.record_counts or {}
   state.cluster_command_counts = state.cluster_command_counts or {}
+  state.unhandled_message_count = state.unhandled_message_count or 0
+  state.unhandled_cluster_command_counts = state.unhandled_cluster_command_counts or {}
   return state
 end
 
 function M.snapshot(state)
   return copy(state)
+end
+
+function M.observe_unhandled_message(state, meta, now)
+  state.unhandled_message_count = (state.unhandled_message_count or 0) + 1
+  local key = string.format("%04X/%02X", meta.cluster, meta.command)
+  state.unhandled_cluster_command_counts =
+    state.unhandled_cluster_command_counts or {}
+  state.unhandled_cluster_command_counts[key] =
+    (state.unhandled_cluster_command_counts[key] or 0) + 1
+  state.last_unhandled_message = {
+    at = now,
+    endpoint = meta.endpoint,
+    cluster = meta.cluster,
+    command = meta.command,
+    direction = meta.direction,
+    sequence = meta.sequence,
+    manufacturer_flag_known = meta.manufacturer_flag ~= nil,
+    manufacturer_flag = meta.manufacturer_flag,
+    manufacturer_code = type(meta.manufacturer) == "number" and meta.manufacturer or nil,
+    count = state.unhandled_cluster_command_counts[key]
+  }
+  return state.unhandled_cluster_command_counts[key]
+end
+
+function M.observe_join_reporting(state, target, operation, status, now, response_status)
+  if type(state.join_reporting) ~= "table" then state.join_reporting = {} end
+  if type(state.join_reporting[target]) ~= "table" then
+    state.join_reporting[target] = {}
+  end
+  local record = type(state.join_reporting[target][operation]) == "table"
+    and state.join_reporting[target][operation] or {}
+  record.status = status
+  record.at = now
+  if response_status ~= nil then record.response_status = response_status end
+  state.join_reporting[target][operation] = record
 end
 
 function M.observe_message(state, meta, now, record_count)
@@ -80,6 +118,8 @@ end
 function M.observe_observation(state, observation, now)
   if observation and observation.report == true
       and (observation.kind == "contact" or observation.kind == "action") then
+    state.application_report_at = state.application_report_at or {}
+    state.application_report_at[observation.kind] = now
     state.last_application_event = {
       at = now,
       kind = observation.kind,
@@ -88,7 +128,51 @@ function M.observe_observation(state, observation, now)
   end
   if observation and observation.kind == "resetRequest" and observation.matched then
     state.reset_request_count = (state.reset_request_count or 0) + 1
-    state.last_reset_request_at = now
+    -- Keep only two distinct arrival times, not a purported periodicity.
+    -- Multiple matching records in the same frame share a timestamp.
+    if type(now)=="number" and now==now and now>=0 and now<math.huge then
+      local last=state.last_reset_request_at
+      if type(last)=="number" and last>=0 and last<now then
+        state.previous_reset_request_at=last
+      elseif last~=now then
+        -- Clock rollback/unknown old time: no valid interval across it.
+        state.previous_reset_request_at=nil
+      end
+      state.last_reset_request_at=now
+    end
+  end
+end
+
+function M.has_application_report(state, target)
+  return (state.application_report_at and state.application_report_at[target] ~= nil)
+    or (state.last_application_event and state.last_application_event.kind == target)
+    or false
+end
+
+function M.observe_write(state, tx, now, status)
+  state.last_write = {
+    at = now,
+    name = tx.name,
+    value = tx.value,
+    revision = tx.revision,
+    attempt = tx.attempt,
+    endpoint = tx.endpoint,
+    cluster = tx.cluster,
+    manufacturer = tx.manufacturer,
+    attribute = tx.attr,
+    sequence_hint = tx.seq,
+    matching_response_count = 0,
+    unmatched_same_signature_count = 0,
+    status = status or "reserved"
+  }
+end
+
+function M.observe_timeout(state, tx, now, status)
+  local last = state.last_write
+  if last and last.name == tx.name and last.revision == tx.revision
+      and last.attempt == tx.attempt then
+    last.status = status or "timeout"
+    last.timeout_at = now
   end
 end
 
@@ -98,8 +182,9 @@ function M.observe_response(state, response, status, tx)
   if type(request_sequence_hint) == "number" and type(response.sequence) == "number" then
     sequence_hint_match = request_sequence_hint == response.sequence
   end
+  local response_at = state.last_message and state.last_message.at
   state.last_response = {
-    at = state.last_message and state.last_message.at,
+    at = response_at,
     command = response.command,
     zcl_status = response.status or (response.records and response.records[1]
       and response.records[1].status),
@@ -109,6 +194,54 @@ function M.observe_response(state, response, status, tx)
     response_sequence = response.sequence,
     request_sequence_hint = request_sequence_hint,
     sequence_hint_match = sequence_hint_match
+  }
+  local last = state.last_write
+  if tx and last and last.name == tx.name and last.revision == tx.revision
+      and last.attempt == tx.attempt then
+    last.response_at = response_at
+    if type(response_at) == "number" and type(tx.sent_at) == "number" then
+      last.response_delay_seconds = response_at - tx.sent_at
+    end
+    last.result = status
+    last.status = status
+    last.response_sequence = response.sequence
+    last.matching_response_count = (last.matching_response_count or 0) + 1
+  elseif not tx and last and response.endpoint == last.endpoint
+      and response.cluster == last.cluster
+      and (response.manufacturer == last.manufacturer or response.manufacturer == false)
+      and type(response_at) == "number" and type(last.at) == "number"
+      and response_at >= last.at and response_at <= last.at + configuration.RESPONSE_TIMEOUT
+        + configuration.LATE_GUARD then
+    -- It cannot be attributed to an earlier transaction with certainty, but
+    -- it is an unmatched response on the last write's signature and should
+    -- remain visible during the duplicate/late-response observation window.
+    last.unmatched_same_signature_count =
+      (last.unmatched_same_signature_count or 0) + 1
+  end
+end
+
+function M.observe_bind_response(state, sequence, status, now, matched)
+  state.last_bind_response = {
+    at = now, sequence = sequence, status = status, matched = matched == true
+  }
+end
+
+function M.observe_reporting_response(state, response, result, matched)
+  local status = response.global_status
+  local attribute
+  if type(response.records) == "table" and response.records[1] then
+    status = response.records[1].status
+    attribute = response.records[1].attribute
+  end
+  state.last_reporting_response = {
+    at = state.last_message and state.last_message.at,
+    endpoint = response.endpoint,
+    cluster = response.cluster,
+    attribute = attribute,
+    status = status,
+    result = result,
+    matched = matched == true,
+    sequence = response.sequence
   }
 end
 
@@ -164,20 +297,63 @@ function M.format_tlv_records(records)
   return table.concat(lines, "\n")
 end
 
+-- Opt-in logcat diagnostics contain protocol metadata only. Never include a
+-- raw message, decoded scalar/string value, identifier or opaque TLV payload.
+local function hex(value, width)
+  if type(value) ~= "number" or math.tointeger(value) == nil or value < 0
+      or value > 0xFFFF then return "unknown" end
+  return string.format("0x%0" .. width .. "X", value)
+end
+
+function M.verbose_message(meta, count)
+  local manufacturer = meta.manufacturer == false and "absent" or hex(meta.manufacturer, 4)
+  return string.format("P100 diagnostic frame: ep=%s cluster=%s command=%s sequence=%s manufacturer=%s records=%d",
+    hex(meta.endpoint, 2), hex(meta.cluster, 4), hex(meta.command, 2),
+    hex(meta.sequence, 2), manufacturer, count)
+end
+
+function M.verbose_record(record, observation)
+  local line = string.format("P100 diagnostic record: attribute=%s type=%s status=%s class=%s",
+    hex(record.attribute, 4), hex(record.dtype, 2), hex(record.status, 2), observation.kind)
+  if observation.kind == "telemetry" then
+    local tlvs = observation.telemetry.records or {}
+    local tags = {}
+    for i = 1, math.min(#tlvs, M.VERBOSE_RECORD_LIMIT) do
+      local item = tlvs[i]
+      tags[#tags + 1] = hex(item.tag, 2) .. "/" .. hex(item.dtype, 2)
+    end
+    line = line .. "; TLV tag/type=" .. table.concat(tags, ",")
+      .. "; total=" .. tostring(#tlvs)
+  end
+  return line
+end
+
 function M.summary(state)
   return {
     message_count = state.message_count,
     last_message = copy(state.last_message),
     last_record = copy(state.last_record),
     last_response = copy(state.last_response),
+    last_write = copy(state.last_write),
+    last_reporting_response = copy(state.last_reporting_response),
+    last_bind_response = copy(state.last_bind_response),
+    mode_read = copy(state.mode_read),
+    reset_experiment = copy(state.reset_experiment),
+    acceleration = copy(state.acceleration),
     last_telemetry = copy(state.last_telemetry),
     last_telemetry_report_at = state.last_telemetry_report_at,
     last_application_event = copy(state.last_application_event),
+    application_report_at = copy(state.application_report_at),
     last_application_report_at = state.last_application_report_at,
     firmware = copy(state.firmware),
     reset_request_count = state.reset_request_count or 0,
     last_reset_request_at = state.last_reset_request_at,
-    clock_deferred_frames = state.clock_deferred_frames or 0
+    previous_reset_request_at = state.previous_reset_request_at,
+    clock_deferred_frames = state.clock_deferred_frames or 0,
+    join_reporting = copy(state.join_reporting),
+    unhandled_message_count = state.unhandled_message_count or 0,
+    unhandled_cluster_command_counts = copy(state.unhandled_cluster_command_counts),
+    last_unhandled_message = copy(state.last_unhandled_message)
   }
 end
 

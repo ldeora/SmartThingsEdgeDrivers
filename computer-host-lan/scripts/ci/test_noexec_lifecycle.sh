@@ -1,6 +1,7 @@
 #!/bin/bash
 # Real native systemd lifecycle, only on disposable hosted CI VMs.
-# AMD64: assembled checksum-verified asset. ARM64: native test-only build.
+# AMD64 and ARM64: assembled checksum-verified assets; ARM64 also retains
+# the independent native test-only source build lane.
 # No actual shutdown, reboot, suspend or Wake-on-LAN command is sent.
 set -euo pipefail
 test "$GITHUB_ACTIONS" = true
@@ -18,8 +19,12 @@ case "$(uname -m)" in
     (cd "$RUNNER_TEMP/qualified-candidate"; sha256sum -c SHA256SUMS.txt)
     ;;
   aarch64)
-    test "$candidate" = "$RUNNER_TEMP/chl-arm64-NOT-FOR-RELEASE"
     test "$policy" = both
+    if [ "$candidate" != "$RUNNER_TEMP/chl-arm64-NOT-FOR-RELEASE" ]; then
+      integration=$(python3 -c 'import json; print(json.load(open("computer-host-lan/release.json"))["integration"])')
+      test "$candidate" = "$RUNNER_TEMP/qualified-candidate/computer-host-lan-v$integration-linux-arm64-unsigned-installer"
+      (cd "$RUNNER_TEMP/qualified-candidate"; sha256sum -c SHA256SUMS.txt)
+    fi
     ;;
   *) exit 2 ;;
 esac
@@ -313,12 +318,20 @@ for _ in range(25):
         info, health, metrics = (get(p) for p in ("info","health","metrics"))
         assert info["protocol"] == "computer-host-agent" and info["api_version"] == 2
         assert info["platform"] == "linux" and info["agent_version"] == sys.argv[1]
+        import platform
+        assert "hardware-capabilities-v1" in info["features"]
+        hardware = info["hardware"]
+        assert hardware["architecture"] == {"x86_64": "amd64", "aarch64": "arm64"}[platform.machine()]
+        assert hardware["architecture_state"] == "supported" and hardware["userspace_bits"] == 64
+        assert hardware["wake_on_lan"] == "unknown"
+        assert hardware["suspend"] in ("unknown", "unsupported")
+        assert "wol-metadata" in info["features"]
         assert health["status"] == "running" and health["id"] == info["id"]
         assert metrics["id"] == info["id"] and metrics["platform"] == "linux"
         assert metrics["memory_total_bytes"] > 0 and metrics["disk_root_total_bytes"] > 0
         assert metrics["uptime_seconds"] >= 0
         if sys.argv[2] == "enabled":
-            assert set(info["power_actions"]) == {"shutdown", "reboot", "suspend"}
+            assert set(info["power_actions"]) == {"shutdown", "reboot"}
             assert get("challenge")["nonce"]
         else:
             assert info["power_actions"] == []

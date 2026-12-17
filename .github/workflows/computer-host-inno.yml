@@ -9,10 +9,13 @@ on:
       - 'computer-host-lan/windows-agent/**'
       - '.github/workflows/computer-host-inno.yml'
       - 'computer-host-lan/release.json'
+      - 'computer-host-lan/scripts/ci/generate_installer_channel.py'
   pull_request:
     paths:
       - 'computer-host-lan/windows-agent/**'
       - '.github/workflows/computer-host-inno.yml'
+      - 'computer-host-lan/release.json'
+      - 'computer-host-lan/scripts/ci/generate_installer_channel.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,6 +27,11 @@ jobs:
         working-directory: computer-host-lan
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify generated installer invitation
+        run: python scripts/ci/generate_installer_channel.py --check
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
@@ -356,7 +364,9 @@ jobs:
           $notices = Join-Path $env:ProgramFiles 'Computer Host Agent/Docs/THIRD-PARTY-NOTICES.md'
           if (-not (Test-Path $notices)) { throw 'Third-party notice missing from installed application' }
           $guideText = Get-Content -LiteralPath $guide -Raw
-          if ($guideText -notmatch 'Scan nearby' -or $guideText -notmatch '1J2Qy7ZkxL20' -or $guideText -notmatch 'Power control key') { throw 'Onboarding guide instructions incomplete' }
+          $expectedInvitation = python scripts/ci/generate_installer_channel.py --url
+          if ($LASTEXITCODE -ne 0) { throw 'Invalid installer channel metadata' }
+          if ($guideText -notmatch 'Scan nearby' -or -not $guideText.Contains($expectedInvitation) -or $guideText -notmatch 'Power control key') { throw 'Onboarding guide instructions incomplete' }
           if ($guideText -match [regex]::Escape((Get-Content -LiteralPath $key -Raw).Trim())) { throw 'Private control token leaked to installed guide' }
           $shortcut = Join-Path $env:ProgramData 'Microsoft/Windows/Start Menu/Programs/Computer Host LAN/Connect to SmartThings.lnk'
           if (-not (Test-Path $shortcut)) { throw 'Start Menu onboarding shortcut missing' }

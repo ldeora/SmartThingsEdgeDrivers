@@ -4,3 +4,9 @@ zigbeeManufacturer:
     manufacturer: Aqara
     model: lumi.vibration.agl002
     deviceProfileName: aqara-p100-comprehensive
+  # Alpha-only defensive alias for the same exact model; not evidence of a LUMI unit.
+  - id: "LUMI/lumi.vibration.agl002"
+    deviceLabel: Aqara Multi-State Sensor P100
+    manufacturer: LUMI
+    model: lumi.vibration.agl002
+    deviceProfileName: aqara-p100-comprehensive
