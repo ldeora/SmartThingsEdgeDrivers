@@ -94,7 +94,10 @@ function M.observe_record(state, meta, attr, dtype, status, observation)
     data_type = dtype,
     status = status,
     classification = observation and observation.kind or "unavailable",
-    reason = observation and observation.reason or nil
+    reason = observation and observation.reason or nil,
+    manufacturer = meta.manufacturer,
+    direction = meta.direction,
+    count = state.record_counts[key]
   }
 end
 
@@ -140,6 +143,24 @@ function M.observe_observation(state, observation, now)
       end
       state.last_reset_request_at=now
     end
+  end
+end
+
+-- Distinguish accepted wire classification from mode authorization and actual
+-- primary capability submission (not UI/cloud delivery). Legacy snapshots
+-- keep last_application_event as classified-report evidence only.
+function M.observe_projection(state, observation, emissions, submitted, now)
+  if not observation or observation.report ~= true
+      or (observation.kind ~= "contact" and observation.kind ~= "action") then return end
+  local authorized = false
+  for _, item in ipairs(emissions or {}) do
+    if item.kind == observation.kind then authorized = true end
+  end
+  local outcome = not authorized and "suppressed" or
+    (submitted and submitted[observation.kind] == true and "submitted" or "emit_failed")
+  state.last_projection = { at = now, kind = observation.kind, value = observation.value, outcome = outcome }
+  if outcome == "submitted" then
+    state.last_emitted_event = copy(state.last_projection)
   end
 end
 
@@ -353,7 +374,12 @@ function M.summary(state)
     join_reporting = copy(state.join_reporting),
     unhandled_message_count = state.unhandled_message_count or 0,
     unhandled_cluster_command_counts = copy(state.unhandled_cluster_command_counts),
-    last_unhandled_message = copy(state.last_unhandled_message)
+    last_unhandled_message = copy(state.last_unhandled_message),
+    last_projection = copy(state.last_projection),
+    last_emitted_event = copy(state.last_emitted_event),
+    last_time_request = copy(state.last_time_request),
+    time_request_count = state.time_request_count or 0,
+    last_commissioning_policy = copy(state.last_commissioning_policy)
   }
 end
 

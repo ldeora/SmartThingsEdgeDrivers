@@ -218,7 +218,8 @@ function M.response(state, response, now)
       or response.cluster ~= target.cluster
       or response.command ~= 0x07
       or response.direction ~= "server_to_client"
-      or response.manufacturer ~= false then
+      or (response.manufacturer ~= false
+        and not (state.target == "action" and response.manufacturer == 0x115F)) then
     return nil, "H34 response metadata mismatch"
   end
   if not valid_time(now) then return nil, "invalid response time" end

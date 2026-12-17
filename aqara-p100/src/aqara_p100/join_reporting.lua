@@ -215,7 +215,8 @@ function M.match_reporting_response(state, response, now)
   if type(response) ~= "table" or response.endpoint ~= 1
       or response.command ~= 0x07
       or response.direction ~= "server_to_client"
-      or response.manufacturer ~= false
+      or (response.manufacturer ~= false
+        and not (response.cluster == 0x0101 and response.manufacturer == 0x115F))
       or not valid_time(now) then
     return false, nil, nil, "reporting response metadata mismatch"
   end
