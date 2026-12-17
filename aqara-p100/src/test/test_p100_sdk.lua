@@ -407,8 +407,13 @@ test.register_coroutine_test(
         assert(message.body.zcl_header.frame_ctrl:is_direction_set())
         self.sent[#self.sent+1] = message
       end
-      template.zigbee_handlers.global[0x000A][0x00](pairing_driver, native_device, time_rx)
-      assert(#native_device.sent == 1)
+      local original_time_now = zigbee.time_now
+      zigbee.time_now = function() return 946684800 + 1234 end
+      local time_ok, time_error = pcall(template.zigbee_handlers.global[0x000A][0x00],
+        pairing_driver, native_device, time_rx)
+      zigbee.time_now = original_time_now
+      assert(time_ok, time_error)
+      assert(#native_device.sent == 1, native_runtime.diagnostics.last_time_request.outcome)
       assert(native_runtime.diagnostics.last_time_request.outcome == "submitted")
 
       -- Rejoining without deleting the SmartThings device card can invoke

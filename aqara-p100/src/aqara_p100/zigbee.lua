@@ -637,6 +637,10 @@ function M.build_time_response(meta, ids, policy, now)
   })
 end
 
+-- Use the civil-time clock for UTC; the transaction clock is also virtualized
+-- in SDK tests. Reject an invalid epoch rather than inventing time.
+function M.time_now() return os.time() end
+
 function M.handle_time_read(driver, device, zb_rx)
   local meta, ids = time_request(zb_rx)
   local runtime = lifecycle.get_state(device)
@@ -667,7 +671,9 @@ function M.handle_time_read(driver, device, zb_rx)
     if duplicate then
       evidence.outcome = "duplicate"
     else
-      local ok, tx = pcall(M.build_time_response, meta, ids, policy, now)
+      local ok, tx = pcall(function()
+        return M.build_time_response(meta, ids, policy, M.time_now())
+      end)
       if ok and tx then
         evidence.outcome = "reserved"
         if pcall(lifecycle.persist, device, runtime) then
