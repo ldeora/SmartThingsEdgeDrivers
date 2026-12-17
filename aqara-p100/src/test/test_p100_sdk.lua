@@ -272,7 +272,7 @@ local function check_sdk_parsers_and_handler_registration()
   assert(time_reply.address_header.cluster.value==0x000A)
   local time_header=time_reply.body.zcl_header
   assert(time_header.seqno.value==0x55 and time_header.cmd.value==1)
-  assert(time_header.frame_ctrl:get_direction()==8)
+  assert(time_header.frame_ctrl:is_direction_set())
   assert(time_header.frame_ctrl:is_disable_default_response_set())
   assert(not time_header.frame_ctrl:is_mfg_specific_set())
   local time_body=time_reply.body.zcl_body or time_reply.body
@@ -384,6 +384,32 @@ test.register_coroutine_test(
       assert(native_runtime.join_reporting.started_at==nil)
       local native_saved=native_device:get_field(constants.FIELD.PERSISTED)
       assert(native_saved.diagnostics.last_commissioning_policy.policy=="native")
+
+      -- Feed the actual SDK ReadAttribute body through the registered Time
+      -- handler. An ordinary incoming Time read must be observed, not answered.
+      local read_attr = require "st.zigbee.zcl.global_commands.read_attribute"
+      local time_rx = make_rx(0x000A, 0x00,
+        read_attr.ReadAttribute.deserialize(buf.Reader("\x00\x00\x02\x00\x05\x00")), 0)
+      time_rx.address_header.src_addr = data_types.Uint16(0x1234)
+      time_rx.address_header.dest_addr = data_types.Uint16(0)
+      time_rx.address_header.dest_endpoint = data_types.Uint8(1)
+      time_rx.address_header.profile = data_types.Uint16(0x0104)
+      template.zigbee_handlers.global[0x000A][0x00](pairing_driver, native_device, time_rx)
+      assert(native_runtime.diagnostics.last_time_request.valid == true)
+      assert(native_runtime.diagnostics.last_time_request.attributes == "0000,0002,0005")
+      assert(native_runtime.diagnostics.last_time_request.outcome == "observed")
+      assert(#native_device.sent == 0)
+      native_device.preferences = { timeResponsePolicy = "utc" }
+      function native_device:send(message)
+        local saved = assert(self:get_field(constants.FIELD.PERSISTED))
+        assert(saved.diagnostics.last_time_request.outcome == "reserved")
+        assert(message.address_header.dest_addr.value == 0x1234)
+        assert(message.body.zcl_header.frame_ctrl:is_direction_set())
+        self.sent[#self.sent+1] = message
+      end
+      template.zigbee_handlers.global[0x000A][0x00](pairing_driver, native_device, time_rx)
+      assert(#native_device.sent == 1)
+      assert(native_runtime.diagnostics.last_time_request.outcome == "submitted")
 
       -- Rejoining without deleting the SmartThings device card can invoke
       -- doConfigure without added/init; AD-05 must still run in that case.
