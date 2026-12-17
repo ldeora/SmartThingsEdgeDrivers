@@ -12,6 +12,7 @@ local reset_experiment = require "aqara_p100.reset_experiment"
 local M = {}
 local C = constants.CAPABILITY
 local QUIET = { visibility = { displayed = false } }
+local VISIBLE = { visibility = { displayed = true } }
 
 local function supports(device, id)
   if type(device.supports_capability_by_id) == "function" then
@@ -68,8 +69,8 @@ end
 
 local function emit_standard(device, id, make_event)
   if not supports(device, id) then return false end
-  local ok, err = pcall(function() device:emit_event(make_event()) end)
-  if not ok then
+  local ok, err = pcall(function() return device:emit_event(make_event()) end)
+  if not ok or err == false then
     log.warn("Aqara P100 standard capability event failed: " .. tostring(err))
     return false
   end
@@ -92,9 +93,9 @@ local function emit_custom(device, id, attribute, value, options, only_if_change
       error("custom attribute unavailable: " .. id .. "." .. attribute)
     end
     local event = constructor(value, options)
-    device:emit_event(event)
+    return device:emit_event(event)
   end)
-  if not ok then
+  if not ok or err == false then
     log.warn("Aqara P100 custom capability event failed: " .. tostring(err))
     return false
   end
@@ -147,11 +148,14 @@ local function emit_observation(device, item)
 end
 
 function M.emit_observations(device, observations)
-  local emitted = 0
+  local emitted, submitted = 0, {}
   for _, item in ipairs(observations or {}) do
-    if emit_observation(device, item) then emitted = emitted + 1 end
+    if emit_observation(device, item) then
+      emitted = emitted + 1
+      submitted[item.kind] = true
+    end
   end
-  return emitted
+  return emitted, submitted
 end
 
 -- Instruction, not an observed calibration state or a command. No radio
@@ -282,134 +286,193 @@ local function timestamp(value)
   return os.date("!%Y-%m-%dT%H:%M:%SZ", math.floor(value))
 end
 
-local cluster_names = {
-  [0x0000] = "Basic",
-  [0x0006] = "On/Off",
-  [0x000C] = "Analog Input",
-  [0x0101] = "Door Lock",
-  [0xFCC0] = "Lumi"
-}
-local command_names = {
-  [0x01] = "Read Attributes Response",
-  [0x04] = "Write Attributes Response",
-  [0x0A] = "Report Attributes",
-  [0x0B] = "Default Response"
-}
+local function short_status(status)
+  local names = {
+    acknowledged = "ACK", awaiting_response = "Sent?", sent = "Sent",
+    timeout = "Timeout", response_timeout = "Timeout", read_error = "ZCL error",
+    observed = "Observed", failed = "Failed", default_response = "ZCL reply",
+    send_uncertain = "Uncertain", ["local send uncertain"] = "Uncertain",
+    ["clock rollback"] = "Clock err", interrupted = "Interrupted",
+    reserved = "Reserved", queued = "Queued"
+  }
+  return names[status] or tostring(status or "unknown")
+end
 
-function M.publish_diagnostics(device, state)
+local function stamp(value)
+  return timestamp(value) or "time unknown"
+end
+
+local function tile_time(value)
+  local iso = timestamp(value)
+  if not iso then return "time unknown" end
+  return iso:sub(12,19) .. "Z " .. iso:sub(1,10)
+end
+
+local function hex(v, width)
+  if type(v) ~= "number" or math.tointeger(v) == nil or v < 0 then return "?" end
+  return string.format("%0" .. tostring(width) .. "X", v)
+end
+
+local function manufacturer(v)
+  return v == false and "--" or hex(v, 4)
+end
+
+local function direction(v)
+  return v == "client_to_server" and "C>S" or v == "server_to_client" and "S>C" or "?"
+end
+
+-- Compact first token survives app tile truncation. Full detail is the same
+-- capability event, so no artificial double update or schema registration.
+-- A visible snapshot is explicitly historical and only published on enabling
+-- verbose diagnostics; ordinary init/migration replays are quiet.
+function M.publish_diagnostics(device, state, source)
+  local verbose = device.preferences and device.preferences.verboseDiagnostics == true
+  local function diagnostic(attribute, value, live, max)
+    if not value then return end
+    local snapshot = source == "snapshot"
+    if snapshot then value = value .. " | saved snapshot (not new traffic)" end
+    if max and #value > max then value = value:sub(1, max-3) .. "..." end
+    emit_custom(device, C.DIAGNOSTICS, attribute, value,
+      verbose and (live or snapshot) and VISIBLE or QUIET, true)
+  end
   local reset_status = reset_experiment.describe(state.reset_experiment,
     state.reset_request_count, state.last_reset_request_at, state.previous_reset_request_at)
   if reset_status then
-    emit_custom(device, C.DIAGNOSTICS, "resetExperimentStatus", reset_status, QUIET, true)
+    diagnostic("resetExperimentStatus", tostring(state.reset_request_count or 0) .. " req | " .. reset_status,
+      source == "reset", 512)
   end
   local acceleration_status = acceleration.describe(state.acceleration)
   if acceleration_status then
     emit_custom(device, C.DIAGNOSTICS, "accelerationStatus", acceleration_status, QUIET, true)
   end
   local read_status = mode_read.describe(state.mode_read)
-  if read_status then emit_custom(device, C.DIAGNOSTICS, "lastModeReadStatus", read_status, QUIET, true) end
+  if read_status then
+    local read = state.mode_read
+    diagnostic("lastModeReadStatus", short_status(read.status) .. " | " .. read_status
+      .. " | " .. stamp(read.response_at or read.phase_at), source == "probe", 256)
+  end
   local write = state.last_write
   if write then
-    local status = string.format("%s attempt %s: %s; matching responses=%s; unmatched same-signature responses=%s",
-      tostring(write.name), tostring(write.attempt), tostring(write.status or write.result or "unknown"),
-      tostring(write.matching_response_count or 0),
-      tostring(write.unmatched_same_signature_count or 0))
-    emit_custom(device, C.DIAGNOSTICS, "lastWriteStatus", status, QUIET, true)
+    local status = string.format("%s | %s #%s; matching=%s; unmatched=%s; %s",
+      short_status(write.status or write.result), tostring(write.name), tostring(write.attempt),
+      tostring(write.matching_response_count or 0), tostring(write.unmatched_same_signature_count or 0),
+      stamp(write.response_at or write.timeout_at or write.at))
+    diagnostic("lastWriteStatus", status, source == "setting" or source == "report" or source == "time", 512)
   end
-
   local response = state.last_response
   if response then
-    local zcl_status = type(response.zcl_status) == "number"
-      and math.tointeger(response.zcl_status) ~= nil
-      and string.format("0x%02X", response.zcl_status)
-      or tostring(response.zcl_status or "unknown")
-    local status = string.format("matched=%s; result=%s; ZCL status=%s; response sequence=%s; request sequence hint=%s; sequence hint match=%s",
-      tostring(response.matched == true), tostring(response.result or "unknown"),
-      zcl_status,
-      tostring(response.response_sequence or "unknown"),
-      tostring(response.request_sequence_hint or "unknown"),
-      tostring(response.sequence_hint_match))
-    emit_custom(device, C.DIAGNOSTICS, "lastWriteResponse", status, QUIET, true)
+    local status = string.format("ZCL %s | matched=%s; result=%s; seq=%s; hint=%s; hint match=%s; %s",
+      hex(response.zcl_status,2), tostring(response.matched == true),
+      tostring(response.result or "unknown"), tostring(response.response_sequence or "?"),
+      tostring(response.request_sequence_hint or "?"), tostring(response.sequence_hint_match), stamp(response.at))
+    diagnostic("lastWriteResponse", status, source == "setting", 512)
   end
 
   local reporting_response = state.last_reporting_response
   local bind_response = state.last_bind_response
   local rendered
+  local policy = state.last_commissioning_policy
   local join = state.join_reporting
   if join then
-    local parts = {}
+    local parts, acknowledged = {}, 0
     for _, target in ipairs({ "contact", "action" }) do
       local target_state = join[target]
-      if target_state then
-        for _, operation in ipairs({ "bind", "configure" }) do
-          local item = target_state[operation]
-          if item then
-            local value = tostring(item.status or "unknown")
-            if type(item.response_status) == "number" then
-              value = value .. string.format("/0x%02X", item.response_status)
+      for _, operation in ipairs({ "bind", "configure" }) do
+        local item = target_state and target_state[operation]
+        if item then
+          local value = tostring(item.status or "unknown")
+          if type(item.response_status) == "number" then
+            value = value .. "/0x" .. hex(item.response_status,2)
+            if item.response_status == 0 and item.status == "acknowledged" then
+              acknowledged = acknowledged + 1
             end
-            parts[#parts + 1] = target .. " " .. operation .. "=" .. value
           end
+          parts[#parts+1] = target:sub(1,1):upper() .. "-" .. (operation == "bind" and "B" or "R")
+            .. "=" .. value .. "@" .. stamp(item.at)
         end
       end
     end
-    if #parts > 0 then rendered = "Pairing setup: " .. table.concat(parts, "; ") end
+    if #parts > 0 then
+      rendered = tostring(acknowledged) .. "/4 OK | "
+        .. (policy and policy.policy == "native" and "prior AD-05; " or "AD-05; ")
+        .. table.concat(parts, "; ")
+    end
+  end
+  if policy and policy.policy == "native" then
+    rendered = "Native | no AD-05 on " .. stamp(policy.at)
+      .. (rendered and "; " .. rendered or "")
+  elseif policy and not rendered then
+    rendered = "0/4 OK | AD-05 requested " .. stamp(policy.at) .. "; no operation recorded"
   end
   if reporting_response then
-    local status = type(reporting_response.status) == "number"
-        and math.tointeger(reporting_response.status) ~= nil
-        and string.format("0x%02X", reporting_response.status)
-        or tostring(reporting_response.status or "unknown")
-    local latest = string.format(
-      "matched=%s; result=%s; ZCL status=%s; cluster=0x%04X; attribute=%s; sequence=%s",
-      tostring(reporting_response.matched == true),
-      tostring(reporting_response.result or "unknown"),
-      status,
-      reporting_response.cluster or 0,
-      reporting_response.attribute and string.format("0x%04X", reporting_response.attribute) or "unknown",
-      tostring(reporting_response.sequence or "unknown"))
+    local latest = string.format("Report ZCL %s matched=%s %s C%s A%s M%s seq=%s @%s",
+      hex(reporting_response.status,2), tostring(reporting_response.matched == true),
+      tostring(reporting_response.result or "?"), hex(reporting_response.cluster,4),
+      hex(reporting_response.attribute,4), manufacturer(reporting_response.manufacturer),
+      tostring(reporting_response.sequence or "?"), stamp(reporting_response.at))
     rendered = rendered and (rendered .. "; " .. latest) or latest
   end
   if bind_response then
-    local bind = string.format("last Bind response: status=0x%02X; sequence=%s; matched=%s",
-      bind_response.status, tostring(bind_response.sequence or "unknown"),
-      tostring(bind_response.matched == true))
+    local bind = string.format("Bind ZDO %s seq=%s matched=%s @%s",
+      hex(bind_response.status,2), tostring(bind_response.sequence or "?"),
+      tostring(bind_response.matched == true), stamp(bind_response.at))
     rendered = rendered and (rendered .. "; " .. bind) or bind
   end
-  if rendered then
-    emit_custom(device, C.DIAGNOSTICS, "lastReportingResponse", rendered, QUIET, true)
-  end
+  if rendered then diagnostic("lastReportingResponse", rendered, source == "pairing" or source == "reporting", 512) end
 
-  local record = state.last_record
-  local unhandled = state.last_unhandled_message
-  if record and record.command == constants.COMMAND.REPORT_ATTRIBUTES
-      and (not unhandled or type(record.at) ~= "number"
-        or type(unhandled.at) ~= "number" or record.at >= unhandled.at) then
-    local cluster = cluster_names[record.cluster] or "Unknown cluster"
-    local command = command_names[record.command] or "ZCL message"
-    local classification = record.classification or "unclassified"
-    emit_custom(device, C.DIAGNOSTICS, "lastReport",
-      cluster .. " / " .. command .. " / " .. classification, QUIET, true)
-    emit_custom(device, C.DIAGNOSTICS, "lastReportAt",
-      timestamp(record.at) or "time unavailable", QUIET, true)
-  elseif unhandled then
-    emit_custom(device, C.DIAGNOSTICS, "lastReport",
-      string.format("Unhandled Zigbee message: cluster 0x%04X / command 0x%02X (count %d)",
-        unhandled.cluster or 0, unhandled.command or 0, unhandled.count or 0), QUIET, true)
-    emit_custom(device, C.DIAGNOSTICS, "lastReportAt",
-      timestamp(unhandled.at) or "time unavailable", QUIET, true)
+  -- Choose the most recent *actual* decoded record/request/fallback. Include
+  -- timestamps and count so repeated reports are distinguishable in History.
+  local latest, kind = state.last_record, "record"
+  local function consider(candidate, candidate_kind)
+    if candidate and (not latest or (type(candidate.at) == "number"
+      and (type(latest.at) ~= "number" or candidate.at >= latest.at))) then
+      latest, kind = candidate, candidate_kind
+    end
+  end
+  consider(state.last_unhandled_message, "unhandled")
+  consider(state.last_time_request, "time")
+  if latest then
+    local value
+    if kind == "time" then
+      value = string.format("000A/00 | EP%s seq=%s attrs=%s #%s %s; %s%s",
+        tostring(latest.endpoint or "?"), tostring(latest.sequence or "?"),
+        tostring(latest.attributes or ""), tostring(latest.count or 0),
+        tostring(latest.outcome or "?"), stamp(latest.at),
+        latest.wake_result and ("; wake=" .. latest.wake_result) or "")
+    else
+      local mfg = latest.manufacturer
+      if kind == "unhandled" then
+        mfg = latest.manufacturer_code
+        if latest.manufacturer_flag_known and latest.manufacturer_flag == false then mfg = false end
+      end
+      value = string.format("%s/%s | EP%s %s M%s #%s %s",
+        hex(latest.cluster,4), hex(latest.command,2), tostring(latest.endpoint or "?"),
+        direction(latest.direction), manufacturer(mfg), tostring(latest.count or "?"), kind == "unhandled" and "unhandled" or
+          ("A" .. hex(latest.attribute,4) .. " T" .. hex(latest.data_type,2)
+          .. " " .. tostring(latest.classification or "?") .. (latest.reason and (" (" .. latest.reason .. ")") or "")))
+        .. " | " .. stamp(latest.at)
+    end
+    diagnostic("lastReport", value, (kind == "time" and source == "time")
+      or (kind == "unhandled" and source == "unhandled")
+      or (kind == "record" and (source == "report" or source == "probe" or source == "reset")), 512)
+    emit_custom(device, C.DIAGNOSTICS, "lastReportAt", tile_time(latest.at), QUIET, true)
   end
 
   if state.last_application_report_at then
     emit_custom(device, C.DIAGNOSTICS, "lastApplicationReportAt",
-      timestamp(state.last_application_report_at), QUIET, true)
+      tile_time(state.last_application_report_at), QUIET, true)
   end
-  if state.last_application_event then
-    local item = state.last_application_event
-    emit_custom(device, C.DIAGNOSTICS, "lastSensorEvent",
-      tostring(item.kind) .. ": " .. tostring(item.value), QUIET, true)
-    emit_custom(device, C.DIAGNOSTICS, "lastSensorEventAt",
-      timestamp(item.at) or "time unavailable", QUIET, true)
+  local item = state.last_projection or state.last_application_event
+  if item then
+    local value = tostring(item.value) .. " | " .. tostring(item.kind) .. " "
+      .. (item.outcome or "classified; prior emission unknown") .. " @" .. stamp(item.at)
+    if item.outcome ~= "submitted" and state.last_emitted_event then
+      local prior = state.last_emitted_event
+      value = value .. "; last submitted " .. tostring(prior.kind) .. ":" .. tostring(prior.value)
+        .. " @" .. stamp(prior.at)
+    end
+    diagnostic("lastSensorEvent", value, source == "report", 512)
+    emit_custom(device, C.DIAGNOSTICS, "lastSensorEventAt", tile_time(item.at), QUIET, true)
   end
   if state.last_telemetry then
     emit_custom(device, C.DIAGNOSTICS, "telemetryStatus",
@@ -417,7 +480,7 @@ function M.publish_diagnostics(device, state)
   end
   if state.last_telemetry_report_at then
     emit_custom(device, C.DIAGNOSTICS, "lastTelemetryReportAt",
-      timestamp(state.last_telemetry_report_at), QUIET, true)
+      tile_time(state.last_telemetry_report_at), QUIET, true)
   end
 
   local firmware = state.firmware or {}
