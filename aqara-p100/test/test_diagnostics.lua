@@ -54,3 +54,19 @@ assert(saved.previous_reset_request_at==90)
 diagnostics.observe_observation(saved,matching,math.huge)
 assert(saved.previous_reset_request_at==90 and saved.last_reset_request_at==150)
 print("P100 reset request cadence tests passed")
+
+-- Classification must not fabricate a capability submission.
+local p=diagnostics.new()
+local obs={kind="contact",value="open",report=true}
+diagnostics.observe_observation(p,obs,200)
+diagnostics.observe_projection(p,obs,{},nil,200)
+assert(p.last_projection.outcome=="suppressed" and p.last_emitted_event==nil)
+diagnostics.observe_projection(p,obs,{{kind="contact"}},{contact=false},201)
+assert(p.last_projection.outcome=="emit_failed" and p.last_emitted_event==nil)
+diagnostics.observe_projection(p,obs,{{kind="contact"}},{contact=true},202)
+assert(p.last_projection.outcome=="submitted" and p.last_emitted_event.at==202)
+diagnostics.observe_projection(p,{kind="action",value="movement",report=true},
+  {{kind="action"},{kind="button"}},{button=true},203)
+assert(p.last_projection.outcome=="emit_failed" and p.last_emitted_event.at==202)
+assert(diagnostics.summary(diagnostics.new(diagnostics.snapshot(p))).last_emitted_event.at==202)
+print("P100 projection evidence tests passed")

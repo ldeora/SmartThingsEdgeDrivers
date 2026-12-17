@@ -107,7 +107,14 @@ expected_preferences = {
     "orientationDetection", "movementDetection", "fallDetection",
     "vibrationDetection", "tripleTapDetection",
 }
-assert set(preferences) == expected_preferences | {"verboseDiagnostics", "experimentalAcceleration"}
+assert set(preferences) == expected_preferences | {
+    "verboseDiagnostics", "experimentalAcceleration", "commissioningPolicy",
+    "timeResponsePolicy", "experimentalRequestWake", "connectivityProbe",
+}
+assert preferences["commissioningPolicy"]["definition"]["default"] == "native"
+assert preferences["timeResponsePolicy"]["definition"]["default"] == "observe"
+assert preferences["experimentalRequestWake"]["definition"]["default"] is False
+assert preferences["connectivityProbe"]["definition"]["default"] == "mode"
 assert preferences["experimentalAcceleration"]["preferenceType"] == "boolean"
 assert preferences["experimentalAcceleration"]["definition"]["default"] is False
 assert preferences["verboseDiagnostics"]["preferenceType"] == "boolean"

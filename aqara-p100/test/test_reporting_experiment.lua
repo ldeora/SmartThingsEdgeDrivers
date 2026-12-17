@@ -43,6 +43,10 @@ eq(wrong_cluster, nil)
 eq(wrong_reason, "H34 response metadata mismatch")
 eq(reporting.status(state), "awaiting_response")
 
+assert(not reporting.response(state, {
+  endpoint=1, cluster=0x0006, command=7, direction="server_to_client",
+  manufacturer=0x115F, global_status=0
+}, 5))
 local success, success_status = reporting.response(state, {
   endpoint = 1, cluster = 0x0006, command = 0x07,
   direction = "server_to_client", manufacturer = false,
@@ -86,9 +90,13 @@ eq(failed_reservation.target.cluster, 0x0101)
 eq(failed_reservation.target.attribute, 0x0055)
 eq(failed_reservation.target.data_type, 0x21)
 assert(reporting.mark_sent(failed, failed_reservation, 11))
+assert(not reporting.response(failed, {
+  endpoint=1, cluster=0x0101, command=7, direction="server_to_client",
+  manufacturer=0x1234, global_status=0
+}, 12))
 local ok, failed_status = reporting.response(failed, {
   endpoint = 1, cluster = 0x0101, command = 0x07,
-  direction = "server_to_client", manufacturer = false,
+  direction = "server_to_client", manufacturer = 0x115F,
   records = { { direction = 0, attribute = 0x0055, status = 0x86 } }
 }, 12)
 eq(ok, false)
