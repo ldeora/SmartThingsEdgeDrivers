@@ -839,7 +839,8 @@ function M.build_connectivity_probe(device, kind)
     message = commands.Identify(device, 5)
   else return nil end
   if not message or type(message.to_endpoint) ~= "function" then return nil end
-  return message:to_endpoint(1)
+  message:to_endpoint(1)
+  return message
 end
 
 -- Expiry callbacks never send radio traffic and cannot expire a newer phase.

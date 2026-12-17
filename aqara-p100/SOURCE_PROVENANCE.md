@@ -1,5 +1,7 @@
 # Aqara P100 — O12 alpha source and provenance review
 
+> **2026-12-17 follow-up:** [FIELD_INVESTIGATION.md](FIELD_INVESTIGATION.md) records the source evidence and limits of the independently implemented Time-service and connectivity experiments. The earlier W100-based AD-05 default is superseded by native reporting on fresh pairing; AD-05 remains an opt-in comparison. No external driver implementation code is copied.
+
 Audit date: 2026-12-13. Audited baseline: [25d7ab1](https://github.com/ldeora/SmartThingsEdgeDrivers/commit/25d7ab1a3ca088607fa618632bc8633460978b10), after #336. This is a scoped implementation-provenance record for independent review, not hardware qualification or a legal opinion. The independent reviewer accepted this record at PR #337 head 34b2cd1; O12/G3 close on merge of #337. G4–G7 remain separate.
 
 ## Evidence and implementation crosswalk

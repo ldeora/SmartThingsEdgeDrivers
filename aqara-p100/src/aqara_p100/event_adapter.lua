@@ -330,8 +330,9 @@ function M.publish_diagnostics(device, state, source)
   local function diagnostic(attribute, value, live, max)
     if not value then return end
     local snapshot = source == "snapshot"
-    if snapshot then value = value .. " | saved snapshot (not new traffic)" end
-    if max and #value > max then value = value:sub(1, max-3) .. "..." end
+    local suffix = snapshot and " | saved snapshot (not new traffic)" or ""
+    if max and #value + #suffix > max then value = value:sub(1, max-#suffix-3) .. "..." end
+    value = value .. suffix
     emit_custom(device, C.DIAGNOSTICS, attribute, value,
       verbose and (live or snapshot) and VISIBLE or QUIET, true)
   end

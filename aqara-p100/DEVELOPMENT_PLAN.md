@@ -1,5 +1,7 @@
 # Aqara P100 — external alpha development plan
 
+> **2026-12-17 field-investigation candidate:** [FIELD_INVESTIGATION.md](FIELD_INVESTIGATION.md) supersedes the older handover sequence, default AD-05 policy and candidate distribution status below. Retain the current association across the update. Native reporting is now the fresh-pairing default; AD-05 is opt-in. The previous mode-read experiment was not initiated and object mode remains untested. All new experiments are in a single build; enable one at a time. Historical implementation records below are retained for audit.
+
 ## Decision and baseline
 
 The maintainer cannot currently test with a P100 and requests a best-effort,

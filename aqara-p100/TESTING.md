@@ -1,5 +1,7 @@
 # Aqara P100 — testing and evidence
 
+> **Current test plan (2026-12-17):** follow [FIELD_INVESTIGATION.md](FIELD_INVESTIGATION.md) and [the German tester guide](TESTER_GUIDE_DE.md) in place of the previous A/B handover, unconditional AD-05 and mode-read-only instructions below. The historical tests and previous candidate records are retained. The next candidate requires final-head green CI and updated presentation readback before packaging.
+
 ## WP1a baseline and current test suites
 
 Current specification: v0.1.31 (Steps A–E and pre-handover corrections #343/#344 are merged into `main`; merge commits `6314a1f` and `91d630f` both passed main-branch Lua fixture, pinned APIv22 SDK integration and documentation-link workflows. The earlier candidate `20c0ab2` is superseded; the replacement package from main `91d630f` has not yet been built. Persisted `doConfigure` commissioning cycles, distinct Bind sequences, send-now H34/mode read and first-occurrence unhandled-frame Diagnostics publication are included. P100 hardware behavior remains unqualified. H34 remains default-off, H23 live calibration blocked, and H35 supervised). Original v0.1.2
