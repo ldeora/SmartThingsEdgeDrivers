@@ -64,6 +64,9 @@ local function device()
     elseif message.reset_reply then
       assert(saved and saved.diagnostics.reset_experiment.status == "awaiting_response",
         "reset reservation must be persisted before device:send")
+    elseif message.time_reply then
+      assert(saved and saved.diagnostics.last_time_request.outcome == "reserved",
+        "Time reply evidence must be persisted before device:send")
     elseif message.mode_read then
       assert(saved and saved.diagnostics.mode_read.status == "awaiting_response",
         "read reservation must be persisted before device:send")
@@ -238,8 +241,8 @@ assert(engine.wake(hr.engine, clock))
 assert(zigbee.send_pending(hd, hr, clock) == nil) -- The setting transaction is still outstanding.
 zigbee.build_reporting_experiment = original_reporting_builder
 
--- Native reports are retained per target, and a queued target is canceled
--- if its report arrives before transmission.
+-- A historical report is not ongoing reliability. An explicit H34 remains
+-- available for a target even after one valid native report.
 local cd = device()
 local cr = lifecycle.get_state(cd)
 diagnostics.observe_observation(cr.diagnostics, { kind = "action", report = true }, 210)
@@ -248,9 +251,15 @@ assert(not diagnostics.has_application_report(cr.diagnostics, "contact"))
 assert(reporting.request(cr.reporting_experiment, "contact", 210))
 diagnostics.observe_observation(cr.diagnostics, { kind = "contact", report = true }, 211)
 assert(engine.wake(cr.engine, 211))
-assert(zigbee.send_reporting_experiment(fake_driver, cd, cr, 211) == nil)
-assert(cr.reporting_experiment.status == "not_applicable")
-assert(#cd.sent == 0)
+zigbee.build_reporting_experiment = function()
+  return { bind = { body = { zdo_header = { seqno = 34 } } },
+    configure = {}, target = reporting.target("contact") }
+end
+clock = 211
+assert(zigbee.send_reporting_experiment(fake_driver, cd, cr, 211))
+assert(cr.reporting_experiment.status == "awaiting_response")
+assert(#cd.sent == 2)
+zigbee.build_reporting_experiment = original_reporting_builder
 assert(diagnostics.has_application_report(cr.diagnostics, "action"))
 
 -- Local builder failures cannot leave the whole setting sender blocked.
@@ -460,4 +469,126 @@ assert(not (lifecycle.get_state(ud).engine.config.wake
   and lifecycle.get_state(ud).engine.config.wake.used))
 assert(#ud.sent == 0)
 
+-- Repeated fallback is rate-limited with verbose diagnostics, not a wake.
+ud.preferences = {verboseDiagnostics=true}
+clock = 1000
+local old_count = timeout_publications.diagnostics
+zigbee.handle_unhandled(nil, ud, unhandled_rx(0x0019,0x01,0))
+zigbee.handle_unhandled(nil, ud, unhandled_rx(0x0019,0x01,0))
+assert(timeout_publications.diagnostics == old_count+1)
+clock = 1006
+zigbee.handle_unhandled(nil, ud, unhandled_rx(0x0019,0x01,0))
+assert(timeout_publications.diagnostics == old_count+2)
+assert(#ud.sent==0)
+
+local function time_rx(seq, direction, ids)
+  return {
+    address_header={src_endpoint=1,dest_endpoint=1,src_addr=0x2345,dest_addr=0,
+      cluster=0x000A,profile=0x0104},
+    body={zcl_header={cmd=0,seqno=seq,frame_ctrl={
+      get_frame_type=function() return 0 end,
+      get_direction=function() return direction or 0 end,
+      is_mfg_specific_set=function() return false end}},
+      zcl_body={attr_ids=ids or {0,2,5}}}
+  }
+end
+local td=device()
+local tr=lifecycle.get_state(td)
+assert(engine.request(tr.engine,"sensitivity",7))
+clock=1700000000
+zigbee.handle_time_read(nil,td,time_rx(1))
+assert(#td.sent==0 and tr.engine.config.wake==nil)
+assert(tr.diagnostics.last_time_request.outcome=="observed")
+td.preferences={experimentalRequestWake=true}
+clock=clock+4
+zigbee.handle_time_read(nil,td,time_rx(2,8))
+assert(#td.sent==0 and tr.diagnostics.last_time_request.outcome=="invalid")
+clock=clock+4
+zigbee.handle_time_read(nil,td,time_rx(3))
+assert(#td.sent==1 and tr.diagnostics.last_time_request.outcome=="setting_submitted")
+assert(engine.outstanding(tr.engine) and tr.engine.config.wake.used)
+clock=clock+1
+zigbee.handle_time_read(nil,td,time_rx(4))
+assert(#td.sent==1)
+
+local t2=device()
+local t2r=lifecycle.get_state(t2)
+assert(engine.request(t2r.engine,"sensitivity",7))
+t2.preferences={timeResponsePolicy="utc",experimentalRequestWake=true}
+local old_builder=zigbee.build_time_response
+zigbee.build_time_response=function(meta, ids, policy, now)
+  assert(meta.sequence==5 and ids[1]==0 and policy=="utc")
+  return {time_reply=true}
+end
+clock=clock+10
+zigbee.handle_time_read(nil,t2,time_rx(5))
+assert(#t2.sent==1 and t2r.diagnostics.last_time_request.outcome=="submitted")
+assert(t2r.engine.config.wake.used and not engine.outstanding(t2r.engine))
+assert(not zigbee.send_pending(t2,t2r,clock))
+clock=clock+1
+zigbee.handle_time_read(nil,t2,time_rx(5))
+assert(#t2.sent==1 and t2r.diagnostics.last_time_request.outcome=="duplicate")
+zigbee.build_time_response=old_builder
+
+-- Invalid civil clock never reaches the builder or radio, and does not
+-- fall through to a pending setting even when both experiments are enabled.
+local invalid_time_device=device()
+local it=lifecycle.get_state(invalid_time_device)
+invalid_time_device.preferences={timeResponsePolicy="utc",experimentalRequestWake=true}
+assert(engine.request(it.engine,"sensitivity",7))
+local saved_time_now=zigbee.time_now
+zigbee.time_now=function() return 1704067199 end
+local builder_called=false
+zigbee.build_time_response=function() builder_called=true; error("must not build") end
+clock=clock+10
+zigbee.handle_time_read(nil,invalid_time_device,time_rx(6))
+assert(not builder_called and #invalid_time_device.sent==0)
+assert(it.diagnostics.last_time_request.outcome=="invalid_clock")
+assert(not engine.outstanding(it.engine))
+zigbee.time_now=saved_time_now
+zigbee.build_time_response=old_builder
+
+-- Extra decoded-report wake is opt-in. The report remains unclassified
+-- and cannot fabricate an application event or a valid application report.
+local function extra_report(d, cluster, attr, options)
+  options=options or {}
+  local cmd=options.command or 0x0A
+  local frame={address_header={src_endpoint=options.endpoint or 1,cluster=cluster},
+    body={zcl_header={cmd=cmd,seqno=42,frame_ctrl={
+      is_mfg_specific_set=function() return options.manufacturer~=nil end,
+      get_direction=function() return options.direction or 8 end},
+      mfg_code=options.manufacturer},zcl_body={attr_records={
+        {attr_id=attr,data_type=options.dtype or 0x20,data=options.value or 25,status=0}}}}}
+  zigbee.handle_global(nil,d,frame,cmd)
+end
+local extra=device()
+local xr=lifecycle.get_state(extra)
+assert(engine.request(xr.engine,"sensitivity",7))
+clock=clock+10
+extra_report(extra,0,1)
+assert(#extra.sent==0 and xr.engine.config.wake==nil)
+extra.preferences={experimentalRequestWake=true}
+extra_report(extra,0,1,{command=1})
+extra_report(extra,0,1,{manufacturer=0x1234})
+extra_report(extra,0,1,{direction=0})
+extra_report(extra,0,1,{endpoint=3})
+extra_report(extra,0,0xFFF0)
+extra_report(extra,0xFCC0,0x00FC)
+extra_report(extra,6,0,{dtype=0x20})
+assert(#extra.sent==0 and xr.engine.config.wake==nil)
+extra_report(extra,0,1)
+assert(#extra.sent==1 and engine.outstanding(xr.engine))
+assert(xr.diagnostics.experimental_report_wake_count==1)
+assert(xr.diagnostics.last_application_report_at==nil)
+assert(xr.diagnostics.last_application_event==nil)
+clock=clock+1
+extra_report(extra,0x000C,0x0055,{endpoint=2})
+assert(#extra.sent==1)
+local analog=device()
+analog.preferences={experimentalRequestWake=true}
+local an=lifecycle.get_state(analog)
+assert(engine.request(an.engine,"sensitivity",7))
+clock=clock+10
+extra_report(analog,0x000C,0x0055,{endpoint=2,dtype=0x39,value=1.5})
+assert(#analog.sent==1 and an.diagnostics.last_application_report_at==nil)
 print("Aqara P100 bounded sender tests passed")

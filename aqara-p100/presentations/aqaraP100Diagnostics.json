@@ -26,14 +26,14 @@
       }
     },
     {
-      "label": "Last diagnostic mode read",
+      "label": "Last connectivity probe",
       "displayType": "state",
       "state": {
         "label": "{{lastModeReadStatus.value}}"
       }
     },
     {
-      "label": "Last reporting experiment response",
+      "label": "Commissioning and reporting",
       "displayType": "state",
       "state": {
         "label": "{{lastReportingResponse.value}}"
@@ -54,7 +54,7 @@
       }
     },
     {
-      "label": "Last report",
+      "label": "Last Zigbee record or request",
       "displayType": "state",
       "state": {
         "label": "{{lastReport.value}}"
@@ -75,7 +75,7 @@
       }
     },
     {
-      "label": "Last sensor event",
+      "label": "Last classified sensor report / projection",
       "displayType": "state",
       "state": {
         "label": "{{lastSensorEvent.value}}"

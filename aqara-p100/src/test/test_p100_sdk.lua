@@ -246,6 +246,9 @@ local function check_sdk_parsers_and_handler_registration()
     p100_device, zigbee_test_utils.mock_hub_eui, "action"))
   assert(action_experiment.bind:get_length() > 0)
   local action_config = action_experiment.configure
+  assert(not action_config.body.zcl_header.frame_ctrl:is_mfg_specific_set(),
+    "retain unflagged outgoing Action reporting request pending physical evidence")
+  assert(not contact_config.body.zcl_header.frame_ctrl:is_mfg_specific_set())
   assert(action_config.address_header.cluster.value == 0x0101)
   assert(action_config.address_header.dest_endpoint.value == 1)
   local action_config_body = action_config.body.zcl_body or action_config.body
@@ -255,6 +258,41 @@ local function check_sdk_parsers_and_handler_registration()
   assert(action_record.minimum_reporting_interval.value == 0)
   assert(action_record.maximum_reporting_interval.value == 0)
   assert(action_record.reportable_change.value == 0)
+
+  -- The actual SDK response objects must preserve direction, sequence,
+  -- endpoints and typed Time attributes. Unsupported attributes have status only.
+  local meta={cluster=0x000A,command=0,direction="client_to_server",manufacturer=false,
+    frame_type=0,sequence=0x55,endpoint=2,destination_endpoint=1,
+    profile=0x0104,destination_address=0,source_address=0x1234}
+  local time_reply=assert(zigbee.build_time_response(meta,{0,2,5,0x4444},"utc",1704067200+1234))
+  assert(time_reply.address_header.src_endpoint.value==1)
+  assert(time_reply.address_header.dest_endpoint.value==2)
+  assert(time_reply.address_header.dest_addr.value==0x1234)
+  assert(time_reply.address_header.src_addr.value==0)
+  assert(time_reply.address_header.cluster.value==0x000A)
+  local time_header=time_reply.body.zcl_header
+  assert(time_header.seqno.value==0x55 and time_header.cmd.value==1)
+  assert(time_header.frame_ctrl:is_direction_set())
+  assert(time_header.frame_ctrl:is_disable_default_response_set())
+  assert(not time_header.frame_ctrl:is_mfg_specific_set())
+  local time_body=time_reply.body.zcl_body or time_reply.body
+  assert(#time_body.attr_records==4)
+  assert(time_body.attr_records[1].attr_id.value==0)
+  assert(time_body.attr_records[1].data_type.value==0xE2)
+  assert(time_body.attr_records[1].data.value==757383634)
+  assert(time_body.attr_records[2].data_type.value==0x2B)
+  assert(time_body.attr_records[2].data.value==0 and time_body.attr_records[3].data.value==0)
+  assert(time_body.attr_records[4].status.value==0x86)
+  assert(time_reply:get_length()>0 and #time_reply:get_fields()>0)
+  local basic_probe=assert(zigbee.build_connectivity_probe(p100_device,"basic"))
+  assert(basic_probe.address_header.cluster.value==0 and basic_probe.address_header.dest_endpoint.value==1)
+  assert(basic_probe.body.zcl_header.cmd.value==0)
+  local identify_probe=assert(zigbee.build_connectivity_probe(p100_device,"identify"))
+  assert(identify_probe.address_header.cluster.value==3 and identify_probe.address_header.dest_endpoint.value==1)
+  assert(identify_probe.body.zcl_header.frame_ctrl:is_cluster_specific_set())
+  assert(identify_probe.body.zcl_header.cmd.value==0)
+  local identify_body=identify_probe.body.zcl_body or identify_probe.body
+  assert(identify_body.identify_time.value==5)
 
   local missing_code = make_rx(0xFCC0, 0x04, write_success, 0x0C)
   local missing_meta = zigbee.message_meta(missing_code)
@@ -295,7 +333,7 @@ test.register_coroutine_test(
       environment_info = { hub_zigbee_eui = zigbee_test_utils.mock_hub_eui }
     }
     local pairing_messages = {}
-    local pairing_device = { fields = {}, sent = {} }
+    local pairing_device = { fields = {}, sent = {}, preferences = {commissioningPolicy="bindReport"} }
     function pairing_device:get_field(key) return self.fields[key] end
     function pairing_device:set_field(key, value, options) self.fields[key] = value end
     function pairing_device:send(message)
@@ -335,10 +373,53 @@ test.register_coroutine_test(
         return messages
       end
 
+      -- A genuinely fresh pairing without an explicit AD-05 selection is
+      -- radio-passive, with a durable native-baseline marker.
+      local native_device = { fields={}, sent={}, get_field=pairing_device.get_field,
+        set_field=pairing_device.set_field, send=pairing_device.send }
+      template.lifecycle_handlers.doConfigure(pairing_driver, native_device)
+      assert(#native_device.sent==0)
+      local native_runtime=lifecycle.get_state(native_device)
+      assert(native_runtime.diagnostics.last_commissioning_policy.policy=="native")
+      assert(native_runtime.join_reporting.started_at==nil)
+      local native_saved=native_device:get_field(constants.FIELD.PERSISTED)
+      assert(native_saved.diagnostics.last_commissioning_policy.policy=="native")
+
+      -- Feed the actual SDK ReadAttribute body through the registered Time
+      -- handler. An ordinary incoming Time read must be observed, not answered.
+      local read_attr = require "st.zigbee.zcl.global_commands.read_attribute"
+      local time_rx = make_rx(0x000A, 0x00,
+        read_attr.ReadAttribute.deserialize(buf.Reader("\x00\x00\x02\x00\x05\x00")), 0)
+      time_rx.address_header.src_addr = data_types.Uint16(0x1234)
+      time_rx.address_header.dest_addr = data_types.Uint16(0)
+      time_rx.address_header.dest_endpoint = data_types.Uint8(1)
+      time_rx.address_header.profile = data_types.Uint16(0x0104)
+      template.zigbee_handlers.global[0x000A][0x00](pairing_driver, native_device, time_rx)
+      assert(native_runtime.diagnostics.last_time_request.valid == true)
+      assert(native_runtime.diagnostics.last_time_request.attributes == "0000,0002,0005")
+      assert(native_runtime.diagnostics.last_time_request.outcome == "observed")
+      assert(#native_device.sent == 0)
+      native_device.preferences = { timeResponsePolicy = "utc" }
+      function native_device:send(message)
+        local saved = assert(self:get_field(constants.FIELD.PERSISTED))
+        assert(saved.diagnostics.last_time_request.outcome == "reserved")
+        assert(message.address_header.dest_addr.value == 0x1234)
+        assert(message.body.zcl_header.frame_ctrl:is_direction_set())
+        self.sent[#self.sent+1] = message
+      end
+      local original_time_now = zigbee.time_now
+      zigbee.time_now = function() return 1704067200 + 1234 end
+      local time_ok, time_error = pcall(template.zigbee_handlers.global[0x000A][0x00],
+        pairing_driver, native_device, time_rx)
+      zigbee.time_now = original_time_now
+      assert(time_ok, time_error)
+      assert(#native_device.sent == 1, native_runtime.diagnostics.last_time_request.outcome)
+      assert(native_runtime.diagnostics.last_time_request.outcome == "submitted")
+
       -- Rejoining without deleting the SmartThings device card can invoke
       -- doConfigure without added/init; AD-05 must still run in that case.
       local rejoin_device = {
-        fields = {}, sent = {},
+        fields = {}, sent = {}, preferences={commissioningPolicy="bindReport"},
         get_field = pairing_device.get_field,
         set_field = pairing_device.set_field,
         send = pairing_device.send
@@ -419,6 +500,10 @@ test.register_coroutine_test(
         make_rx(0x0006, 0x07, pairing_configure_response, 0x08))
       assert(pairing_runtime.join_reporting.targets.contact.configure.response_status == 0)
       assert(pairing_runtime.diagnostics.last_reporting_response.result == "pairing_acknowledged")
+      template.zigbee_handlers.global[0x0101][0x07](pairing_driver,pairing_device,
+        make_rx(0x0101,0x07,pairing_configure_response,0x0C,0x115F))
+      assert(pairing_runtime.join_reporting.targets.action.configure.response_status==0)
+      assert(pairing_runtime.diagnostics.last_reporting_response.manufacturer==0x115F)
       assert(pairing_runtime.engine.config.wake == nil,
         "pairing responses must not create an application wake")
       local h34_during_pairing_guard, h34_guard_reason = reporting_experiment.request(
@@ -430,7 +515,7 @@ test.register_coroutine_test(
       -- A restart after a durable reservation marks that operation
       -- uncertain and does not replay it; unattempted operations may continue.
       local interrupted_device = {
-        fields = {}, sent = {},
+        fields = {}, sent = {}, preferences={commissioningPolicy="bindReport"},
         get_field = pairing_device.get_field,
         set_field = pairing_device.set_field,
         send = pairing_device.send
@@ -779,10 +864,9 @@ test.register_coroutine_test(
     }
     local config_handlers =
       template.capability_handlers[constants.CAPABILITY.CONFIGURATION]
-    config_handlers.startActionReportingExperiment(fake_driver, p100_device, {})
-    assert(h34_runtime.reporting_experiment.status == "not_started")
-
-    -- Native action reports do not prohibit the silent contact target.
+    -- Native reports on either target do not prohibit an explicit recovery.
+    diagnostics.observe_observation(h34_runtime.diagnostics,{kind="contact",value="closed",report=true},2)
+    lifecycle.persist(p100_device,h34_runtime)
     -- The explicit H34 command sends both real SDK frames immediately.
     local h34_messages = assert(zigbee.build_reporting_experiment(
       p100_device, zigbee_test_utils.mock_hub_eui, "contact"))
@@ -844,6 +928,10 @@ test.register_coroutine_test(
     assert(h34_saved.reporting_experiment.target == "action")
     assert(h34_saved.reporting_experiment.status == "awaiting_response")
     assert(h34_saved.reporting_experiment.results.contact.status == "acknowledged")
+    template.zigbee_handlers.global[0x0101][0x07](fake_driver,p100_device,
+      make_rx(0x0101,0x07,h34_response,0x0C,0x115F))
+    test.wait_for_events()
+    assert(h34_runtime.reporting_experiment.status=="acknowledged")
 
     -- The diagnostic mode read is also an explicit send-now command, not a
     -- request queued for the next unsolicited report.
@@ -907,21 +995,25 @@ test.register_coroutine_test(
       expect_custom(constants.CAPABILITY.CONFIGURATION, "modeEvidence", evidence, QUIET)
       expect_custom(constants.CAPABILITY.CONFIGURATION, "modeConflict", conflict, QUIET)
     end
+    local function tile_time(value)
+      local iso=utc(value)
+      return iso:sub(12,19).."Z "..iso:sub(1,10)
+    end
     local function expect_diagnostics(d)
       expect_custom(constants.CAPABILITY.DIAGNOSTICS, "lastReport",
-        "Door Lock / Report Attributes / action", QUIET)
+        "0101/0A | EP1 S>C M-- #1 A0055 T21 action | "..utc(d.last_record.at), QUIET)
       expect_custom(constants.CAPABILITY.DIAGNOSTICS, "lastReportAt",
-        utc(d.last_record.at), QUIET)
+        tile_time(d.last_record.at), QUIET)
       expect_custom(constants.CAPABILITY.DIAGNOSTICS, "lastApplicationReportAt",
-        utc(d.last_application_report_at), QUIET)
+        tile_time(d.last_application_report_at), QUIET)
       expect_custom(constants.CAPABILITY.DIAGNOSTICS, "lastSensorEvent",
-        "action: vibration", QUIET)
+        "vibration | action classified; prior emission unknown @"..utc(d.last_application_event.at), QUIET)
       expect_custom(constants.CAPABILITY.DIAGNOSTICS, "lastSensorEventAt",
-        utc(d.last_application_event.at), QUIET)
+        tile_time(d.last_application_event.at), QUIET)
       expect_custom(constants.CAPABILITY.DIAGNOSTICS, "telemetryStatus",
         "complete", QUIET)
       expect_custom(constants.CAPABILITY.DIAGNOSTICS, "lastTelemetryReportAt",
-        utc(d.last_telemetry_report_at), QUIET)
+        tile_time(d.last_telemetry_report_at), QUIET)
       expect_custom(constants.CAPABILITY.DIAGNOSTICS, "applicationVersion",
         d.firmware.application_version, QUIET)
       expect_custom(constants.CAPABILITY.DIAGNOSTICS, "stackVersion",

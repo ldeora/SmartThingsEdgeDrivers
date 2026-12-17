@@ -1,5 +1,7 @@
 # Aqara Multi-State Sensor P100 — Edge Driver Technical Specification
 
+> **Current normative amendment (2026-12-17):** [FIELD_INVESTIGATION.md](FIELD_INVESTIGATION.md) updates §§1, 4.3, 8, 10 and 13 for the consolidated field-investigation candidate. In particular, AD-05 is no longer the default, H34 is permitted after earlier native reports if reporting is unreliable, the diagnostic command selects one of three probes, Time reads are explicitly observed and replies/request-wake are separately opt-in. Older wording and version records describe the previous candidate; this amendment governs conflicts.
+
 **Version:** 0.1.31 | **Date:** 2026-12-14 | **Status:** Steps A–E and pre-handover corrections #343/#344 are merged into `main` (merge commits `6314a1f` and `91d630f`). Main-branch Lua fixture, pinned APIv22 SDK integration and documentation-link workflows passed for both merges. The earlier `20c0ab2` package is superseded; replacement candidate packaging from `91d630f` is pending. AD-05 uses persisted `doConfigure` commissioning cycles, unique Bind sequences, send-now H34/mode read and first-occurrence unhandled-traffic Diagnostics publication. P100 hardware qualification remains pending. H34 stays default-off and H35 remains supervised.
 
 **Target:** SmartThings Zigbee Edge (Lua); `lumi.vibration.agl002`

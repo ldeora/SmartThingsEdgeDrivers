@@ -42,10 +42,20 @@ assert(join.reserve(state, "action", "bind", 15, 0x22))
 assert(join.mark(state, "action", "bind", "send_uncertain", 15, "local send failed"))
 assert(join.reserve(state, "action", "configure", 16))
 assert(join.mark(state, "action", "configure", "sent", 16))
+-- Manufacturer-specific Action replies accepted, foreign codes and flagged
+-- Contact replies remain rejected even with otherwise valid metadata.
+assert(not join.match_reporting_response(state, {
+  endpoint=1, cluster=0x0101, command=7, direction="server_to_client",
+  manufacturer=0x1234, global_status=0
+}, 17))
+assert(not join.match_reporting_response(state, {
+  endpoint=1, cluster=0x0006, command=7, direction="server_to_client",
+  manufacturer=0x115F, global_status=0
+}, 17))
 local failed, failed_target, failed_status, failed_result =
   join.match_reporting_response(state, {
     endpoint = 1, cluster = 0x0101, command = 0x07,
-    direction = "server_to_client", manufacturer = false,
+    direction = "server_to_client", manufacturer = 0x115F,
     records = { { direction = 0, attribute = 0x0055, status = 0x86 } }
   }, 17)
 assert(failed and failed_target == "action")

@@ -245,22 +245,22 @@ adapter.publish_diagnostics(device, {
   firmware = { application_version = 21, model_identifier = "lumi.vibration.agl002" }
 })
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastModeReadStatus",
-  "Mode setting observed: object (not active-mode verification)"))
+  "Observed | Mode setting observed: object (not active-mode verification) | time unknown"))
 adapter.publish_diagnostics(device, {
   mode_read = { status = "observed", observed = 5, conflicted_mode = 3,
     conflicted_source = "user-declared" }
 })
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastModeReadStatus",
-  "Mode setting observed: object; conflicted with declared door/window at read time; confirm actual mode before mode-dependent writes"))
+  "Observed | Mode setting observed: object; conflicted with declared door/window at read time; confirm actual mode before mode-dependent writes | time unknown"))
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastWriteStatus",
-  "sensitivity attempt 1: acknowledged; matching responses=1; unmatched same-signature responses=0"))
+  "ACK | sensitivity #1; matching=1; unmatched=0; 1970-01-01T00:01:39Z"))
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastWriteResponse",
-  "matched=true; result=acknowledged; ZCL status=0x00; response sequence=167; request sequence hint=66; sequence hint match=false"))
+  "ZCL 00 | matched=true; result=acknowledged; seq=167; hint=66; hint match=false; time unknown"))
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastReportingResponse",
-  "matched=true; result=acknowledged; ZCL status=0x00; cluster=0x0006; attribute=0x0000; sequence=85"))
+  "Report ZCL 00 matched=true acknowledged C0006 A0000 M? seq=85 @time unknown"))
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastReport"))
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastApplicationReportAt"))
-assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastSensorEvent", "contact: closed"))
+assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastSensorEvent", "closed | contact classified; prior emission unknown @1970-01-01T00:01:40Z"))
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "telemetryStatus", "complete"))
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "applicationVersion", 21))
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "modelIdentifier", "lumi.vibration.agl002"))
@@ -385,16 +385,16 @@ assert(find(constants.CAPABILITY.DIAGNOSTICS,"accelerationStatus",
 
 adapter.publish_diagnostics(device, {reset_request_count=1,last_reset_request_at=0})
 assert(find(constants.CAPABILITY.DIAGNOSTICS,"resetExperimentStatus",
-  "Matching requests: 1; last 1970-01-01T00:00:00Z; passive observation only"))
+  "1 req | Matching requests: 1; last 1970-01-01T00:00:00Z; passive observation only"))
 adapter.publish_diagnostics(device, {reset_request_count=2,reset_experiment={
   status="acknowledged",response_status=0}})
 assert(find(constants.CAPABILITY.DIAGNOSTICS,"resetExperimentStatus",
-  "Matching requests: 2; acknowledged (ZCL 0x00)"))
+  "2 req | Matching requests: 2; acknowledged (ZCL 0x00)"))
 
 adapter.publish_diagnostics(device, {reset_request_count=2,last_reset_request_at=60,
   previous_reset_request_at=0,reset_experiment={status="awaiting_response",default_success_count=1}})
 assert(find(constants.CAPABILITY.DIAGNOSTICS,"resetExperimentStatus",
-  "Matching requests: 2; last 1970-01-01T00:01:00Z; previous 1970-01-01T00:00:00Z; observed interval 60.0 s; awaiting_response; Default Response success (not acknowledgment): 1"))
+  "2 req | Matching requests: 2; last 1970-01-01T00:01:00Z; previous 1970-01-01T00:00:00Z; observed interval 60.0 s; awaiting_response; Default Response success (not acknowledgment): 1"))
 
 -- Pairing commissioning results and unhandled traffic reuse existing
 -- Diagnostics attributes; no account-level capability schema changes.
@@ -414,9 +414,9 @@ adapter.publish_diagnostics(device, {
   }
 })
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastReportingResponse",
-  "Pairing setup: contact bind=acknowledged/0x00; contact configure=sent; action bind=send_uncertain; action configure=failed/0x86"))
+  "1/4 OK | AD-05; C-B=acknowledged/0x00@time unknown; C-R=sent@time unknown; A-B=send_uncertain@time unknown; A-R=failed/0x86@time unknown"))
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastReport",
-  "Unhandled Zigbee message: cluster 0x0019 / command 0x01 (count 2)"))
+  "0019/01 | EP? ? M? #2 unhandled | 1970-01-01T00:03:20Z"))
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastReportAt"))
 
 local guidance = assert(find(constants.CAPABILITY.CONFIGURATION, "calibrationGuidance"))
@@ -443,3 +443,28 @@ adapter.initialize(device)
 assert(guidance_count()==once+1)
 
 print("Aqara P100 capability projection tests passed")
+
+-- Opt-in live History and explicit saved snapshots do not imply a new report.
+device.preferences={verboseDiagnostics=true}
+local state={
+  last_time_request={at=300,count=1,endpoint=1,sequence=8,attributes="0000,0002,0005",outcome="observed"},
+  last_projection={at=299,kind="contact",value="open",outcome="suppressed"}
+}
+adapter.reset_published_state(device)
+adapter.publish_diagnostics(device,state)
+local quiet=find(constants.CAPABILITY.DIAGNOSTICS,"lastReport",
+  "000A/00 | EP1 seq=8 attrs=0000,0002,0005 #1 observed; 1970-01-01T00:05:00Z")
+assert(quiet and quiet.options.visibility.displayed==false)
+adapter.publish_diagnostics(device,state,"snapshot")
+local snap=find(constants.CAPABILITY.DIAGNOSTICS,"lastReport",
+  quiet.value.." | saved snapshot (not new traffic)")
+assert(snap and snap.options.visibility.displayed==true)
+state.last_time_request.count=2
+state.last_time_request.at=305
+adapter.publish_diagnostics(device,state,"time")
+local live=find(constants.CAPABILITY.DIAGNOSTICS,"lastReport",
+  "000A/00 | EP1 seq=8 attrs=0000,0002,0005 #2 observed; 1970-01-01T00:05:05Z")
+assert(live and live.options.visibility.displayed==true)
+assert(find(constants.CAPABILITY.DIAGNOSTICS,"lastSensorEvent",
+  "open | contact suppressed @1970-01-01T00:04:59Z"))
+print("P100 compact and opt-in History tests passed")

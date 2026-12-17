@@ -80,4 +80,30 @@ assert(not e.mode.conflict and e.mode.mode == 5)
 assert(matching.conflicted_mode == nil)
 assert(read.describe(matching):find("not active-mode verification",1,true))
 
-print("Aqara P100 explicit diagnostic mode read tests passed")
+
+-- Basic read and Identify use the same one-shot slot and durable guard.
+local basic = assert(read.request(nil, 400, "basic"))
+assert(read.reserve(basic, 401))
+assert(not read.response(basic, record(1,1,0xFCC0,0x0116,0x20,3,0,false),402))
+assert(read.response(basic, record(1,1,0,1,0x20,25,0,false),402))
+assert(basic.status == "observed" and basic.observed == 25)
+assert(read.describe(basic):find("Basic OK",1,true))
+assert(not read.request(basic, 403, "identify"))
+local identify = assert(read.request(nil, 500, "identify"))
+assert(read.reserve(identify, 501))
+assert(not read.response(identify, record(1,1,3,0,0x21,5,0,false),502))
+assert(not read.default_response(identify, {command=0x0B,original_command=0x02,
+  endpoint=1,cluster=3,direction="server_to_client",manufacturer=false,status=0},502))
+assert(read.default_response(identify, {command=0x0B,original_command=0,
+  endpoint=1,cluster=3,direction="server_to_client",manufacturer=false,status=0},502))
+assert(identify.status == "default_response")
+assert(read.describe(identify):find("not physical confirmation",1,true))
+local default_read = assert(read.request(nil, 600, "mode"))
+assert(read.reserve(default_read,601))
+assert(read.default_response(default_read,{command=0x0B,original_command=0,
+  endpoint=1,cluster=0xFCC0,direction="server_to_client",manufacturer=0x115F,status=0},602))
+assert(read.awaiting(default_read))
+assert(read.default_response(default_read,{command=0x0B,original_command=0,
+  endpoint=1,cluster=0xFCC0,direction="server_to_client",manufacturer=0x115F,status=0x86},603))
+assert(default_read.status=="default_response" and default_read.response_status==0x86)
+print("Aqara P100 explicit connectivity probe tests passed")

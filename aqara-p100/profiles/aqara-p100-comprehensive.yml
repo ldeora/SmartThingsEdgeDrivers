@@ -159,3 +159,46 @@ preferences:
     preferenceType: boolean
     definition:
       default: false
+
+  - title: Commissioning reporting policy
+    name: commissioningPolicy
+    description: "Native reporting is the default for fresh pairing. Bind + configure is experimental AD-05, only on a future doConfigure callback. This does not undo existing sensor reporting configuration."
+    required: false
+    preferenceType: enumeration
+    definition:
+      options:
+        native: "Native reports (no AD-05)"
+        bindReport: "Bind and configure (AD-05)"
+      default: native
+
+  - title: Experimental Time response
+    name: timeResponsePolicy
+    description: "Observe by default. Enable a reply only for the supervised test after confirming the sensor location uses the chosen time rule. Hub may also answer. No automatic timezone inference."
+    required: false
+    preferenceType: enumeration
+    definition:
+      options:
+        observe: "Observe only"
+        utc: "UTC (no DST)"
+        centralEurope: "Central Europe (EU DST rule)"
+      default: observe
+
+  - title: Experimental request wake
+    name: experimentalRequestWake
+    description: "Default off. Allow a valid Time read or additional decoded unsolicited attribute report to trigger an already queued explicit setting. Never send on responses, arbitrary unknown frames or after a Time reply in the same wake."
+    required: false
+    preferenceType: boolean
+    definition:
+      default: false
+
+  - title: Connectivity probe selection
+    name: connectivityProbe
+    description: "Select the diagnostic button's next operation. Basic read, mode read (may be write-only), or Identify for five seconds. Changing this preference sends nothing. Tap the diagnostic button, then click the physical sensor button once."
+    required: false
+    preferenceType: enumeration
+    definition:
+      options:
+        mode: "Read device mode (0116)"
+        basic: "Read application version"
+        identify: "Identify (5 seconds)"
+      default: mode

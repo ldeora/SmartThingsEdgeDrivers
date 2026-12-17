@@ -1,6 +1,6 @@
 -- Explicit global handlers and capability projections for the Aqara P100.
--- Each doConfigure attempts only unattempted persisted Bind/reporting
--- operations; init, restart, driver update and driverSwitched alone are passive.
+-- Native reporting is the new default; an explicit commissioning policy
+-- enables AD-05 on doConfigure only. Init/restart/update remain passive.
 local capabilities = require "st.capabilities"
 local cosock = require "cosock"
 local log = require "log"
@@ -24,6 +24,11 @@ for _, cluster_id in ipairs(constants.CAPTURE_CLUSTERS) do
     end
   end
 end
+
+global_handlers[0x000A] = { [0x00] = zigbee.handle_time_read }
+global_handlers[0x0003] = { [0x0B] = function(driver, device, zb_rx)
+  zigbee.handle_global(driver, device, zb_rx, 0x0B)
+end }
 
 local function confirm_operating_mode(driver, device, command)
   local runtime = lifecycle.get_state(device)
@@ -73,11 +78,7 @@ end
 
 local function start_reporting_experiment(driver, device, target)
   local runtime = lifecycle.get_state(device)
-  if diagnostics.has_application_report(runtime.diagnostics, target) then
-    log.warn("Aqara P100 H34 is not applicable: native " .. target .. " report already observed")
-    events.publish_configuration(device, runtime.engine, runtime.preference_issues, runtime.reporting_experiment)
-    return
-  end
+  -- A historical report does not establish reliable ongoing reporting.
   if engine.outstanding(runtime.engine)
       or (runtime.diagnostics.mode_read
         and runtime.diagnostics.mode_read.status == "awaiting_response")
@@ -162,7 +163,8 @@ local function send_join_operation(device, runtime, target, operation, message)
     return nil
   end
 
-  local sent, send_error = pcall(device.send, device, message)
+  local ok, send_error = pcall(device.send, device, message)
+  local sent = ok and send_error ~= false
   local result = sent and "sent" or "send_uncertain"
   join_reporting.mark(runtime.join_reporting, target, operation, result, now,
     not sent and tostring(send_error) or nil)
@@ -185,12 +187,34 @@ end
 local function configure_pairing_reporting(driver, device)
   local runtime = lifecycle.get_state(device)
   local now = cosock.socket.gettime()
+  -- Default native baseline on a new association. The existing card and
+  -- previous commissioning records are preserved across an ordinary update.
+  local policy = device.preferences and device.preferences.commissioningPolicy
+  if policy ~= "bindReport" then
+    runtime.diagnostics.last_commissioning_policy = { policy = "native", at = now }
+    lifecycle.persist(device, runtime)
+    events.publish_diagnostics(device, runtime.diagnostics, "pairing")
+    log.info("Aqara P100 commissioning: native reporting; no AD-05 sends")
+    return
+  end
+  -- Never start a new four-frame commissioning burst over an active
+  -- explicit transaction; a later doConfigure may be authorized.
+  if engine.outstanding(runtime.engine)
+      or reporting_experiment.is_busy(runtime.reporting_experiment)
+      or (runtime.diagnostics.mode_read and runtime.diagnostics.mode_read.status == "awaiting_response")
+      or reset_experiment.armed(runtime.diagnostics.reset_experiment)
+      or (runtime.diagnostics.reset_experiment and runtime.diagnostics.reset_experiment.status == "awaiting_response") then
+    log.warn("Aqara P100 commissioning deferred: explicit transaction active")
+    return
+  end
   local before_join = join_reporting.snapshot(runtime.join_reporting)
   local before_h34 = reporting_experiment.snapshot(runtime.reporting_experiment)
   local before_diagnostics = diagnostics.snapshot(runtime.diagnostics)
   local previous_persisted = device:get_field(constants.FIELD.PERSISTED)
   local began, begin_reason = join_reporting.begin(runtime.join_reporting, now)
   if began then
+    runtime.diagnostics.last_commissioning_policy = { policy = "bindReport", at = now }
+    runtime.diagnostics.join_reporting = nil
     local persisted, persist_error = pcall(lifecycle.persist, device, runtime)
     if not persisted then
       persist_join_state(device, runtime, before_join, before_h34,
@@ -227,7 +251,7 @@ local function configure_pairing_reporting(driver, device)
       end
     end
   end
-  events.publish_diagnostics(device, runtime.diagnostics)
+  events.publish_diagnostics(device, runtime.diagnostics, "pairing")
 end
 
 local function do_configure(driver, device)

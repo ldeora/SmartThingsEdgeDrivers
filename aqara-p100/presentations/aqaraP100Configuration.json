@@ -151,7 +151,7 @@
       }
     },
     {
-      "label": "Read device mode setting (diagnostic)",
+      "label": "Diagnostic connectivity test (see settings)",
       "displayType": "pushButton",
       "pushButton": {
         "command": "requestModeRead"

@@ -119,8 +119,12 @@ eq(#changes, 0, "untyped previous interval remains conservative")
 eq(#issues, 1, "untyped previous interval is diagnosed")
 
 changes, issues = preferences.collect(
-  { preferences = { experimentalAcceleration = true, verboseDiagnostics = true } },
-  { old_st_store = { preferences = { experimentalAcceleration = false, verboseDiagnostics = false } } })
+  { preferences = { experimentalAcceleration = true, verboseDiagnostics = true,
+    experimentalRequestWake=true, commissioningPolicy="bindReport", timeResponsePolicy="centralEurope",
+    connectivityProbe="identify" } },
+  { old_st_store = { preferences = { experimentalAcceleration = false, verboseDiagnostics = false,
+    experimentalRequestWake=false, commissioningPolicy="native", timeResponsePolicy="observe",
+    connectivityProbe="mode" } } })
 eq(#changes, 0, "experimental local preferences never queue hardware writes")
 eq(#issues, 0)
 
