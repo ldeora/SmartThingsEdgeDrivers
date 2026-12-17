@@ -43,9 +43,17 @@ eq(wrong_cluster, nil)
 eq(wrong_reason, "H34 response metadata mismatch")
 eq(reporting.status(state), "awaiting_response")
 
+local foreign, foreign_reason = reporting.response(state, {
+  endpoint = 1, cluster = 0x0006, command = 0x07,
+  direction = "server_to_client", manufacturer = 0x1234, global_status = 0
+}, 5)
+eq(foreign, nil)
+eq(foreign_reason, "H34 response metadata mismatch")
+eq(reporting.status(state), "awaiting_response")
+
 local success, success_status = reporting.response(state, {
   endpoint = 1, cluster = 0x0006, command = 0x07,
-  direction = "server_to_client", manufacturer = false,
+  direction = "server_to_client", manufacturer = 0x115F,
   sequence = 0x55, global_status = 0
 }, 5)
 eq(success, true)

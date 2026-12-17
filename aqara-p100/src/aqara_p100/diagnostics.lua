@@ -46,6 +46,25 @@ function M.observe_unhandled_message(state, meta, now)
   return state.unhandled_cluster_command_counts[key]
 end
 
+function M.observe_time_read(state, meta, now, attribute_ids, result)
+  state.time_read_count = (state.time_read_count or 0) + 1
+  local attributes = {}
+  for index = 1, math.min(#(attribute_ids or {}), 8) do
+    local id = attribute_ids[index]
+    if type(id) == "number" and math.tointeger(id) ~= nil and id >= 0 and id <= 0xFFFF then
+      attributes[#attributes + 1] = id
+    end
+  end
+  state.last_time_read = {
+    at = now,
+    endpoint = meta.endpoint,
+    sequence = meta.sequence,
+    attributes = attributes,
+    result = result,
+    count = state.time_read_count
+  }
+end
+
 function M.observe_join_reporting(state, target, operation, status, now, response_status)
   if type(state.join_reporting) ~= "table" then state.join_reporting = {} end
   if type(state.join_reporting[target]) ~= "table" then
@@ -353,7 +372,9 @@ function M.summary(state)
     join_reporting = copy(state.join_reporting),
     unhandled_message_count = state.unhandled_message_count or 0,
     unhandled_cluster_command_counts = copy(state.unhandled_cluster_command_counts),
-    last_unhandled_message = copy(state.last_unhandled_message)
+    last_unhandled_message = copy(state.last_unhandled_message),
+    time_read_count = state.time_read_count or 0,
+    last_time_read = copy(state.last_time_read)
   }
 end
 

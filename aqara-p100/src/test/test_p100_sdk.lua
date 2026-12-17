@@ -456,7 +456,7 @@ test.register_coroutine_test(
       assert(interrupted_device.sent[3] == pairing_messages.action.configure)
 
       -- The SDK fallback publishes Diagnostics once for each previously
-      -- unseen cluster/command pair, but does not emit sensor events or send.
+      -- unseen cluster/command pair; with nothing queued it never sends.
       local fallback_publications = 0
       event_adapter.publish_diagnostics = function(device, state)
         fallback_publications = fallback_publications + 1
@@ -477,7 +477,9 @@ test.register_coroutine_test(
       assert(pairing_diagnostics.unhandled_cluster_command_counts["FCC0/44"] == 1)
       assert(fallback_publications == 3)
       assert(#pairing_device.sent == 4)
-      assert(pairing_runtime.engine.config.wake == nil)
+      -- Unsolicited frames open a wake; with nothing queued it stays unused.
+      assert(pairing_runtime.engine.config.wake ~= nil)
+      assert(pairing_runtime.engine.config.wake.used == false)
     end)
     lifecycle.do_configure = original_do_configure
     zigbee.build_reporting_experiment = original_pairing_builder
@@ -585,6 +587,10 @@ test.register_coroutine_test(
       { 0xFFF0, data_types.OctetString.ID,
         "\xAA\x10\x05\x41\x87\x01\x01\x10\x00" }
     }
+    -- A matched request is answered automatically on its own wake.
+    test.socket.zigbee:__expect_send({
+      p100_device.id, assert(zigbee.build_reset_reply(p100_device))
+    })
     test.socket.zigbee:__queue_receive({
       p100_device.id,
       incoming_report(p100_device, 0x0000, reset_report)
@@ -592,6 +598,8 @@ test.register_coroutine_test(
     test.wait_for_events()
     saved = p100_device:get_field(constants.FIELD.PERSISTED)
     assert(saved.diagnostics.reset_request_count == 1)
+    assert(saved.diagnostics.reset_experiment.automatic == true)
+    assert(saved.diagnostics.reset_experiment.status == "awaiting_response")
 
     local firmware_report = {
       { 0x0001, data_types.Uint8.ID, 21 },
@@ -1214,7 +1222,7 @@ test.register_coroutine_test(
 
 local reset_device
 test.register_coroutine_test(
-  "Aqara P100 supervised reset-prevention reply: real SDK report and write",
+  "Aqara P100 automatic reset-prevention reply: real SDK report and write",
   function()
     test.wait_for_events()
     local template=require "driver_template"
@@ -1230,19 +1238,15 @@ test.register_coroutine_test(
     local function state()
       return reset_device:get_field(constants.FIELD.PERSISTED).diagnostics
     end
+    -- The supervised arm still needs a prior matching request.
     handlers.armResetExperiment(nil,reset_device,{})
     assert(state().reset_experiment==nil)
-    receive(request)
-    assert(state().reset_request_count==1 and state().reset_experiment==nil)
-    assert(state().previous_reset_request_at==nil)
-    local first_at=state().last_reset_request_at
-    handlers.armResetExperiment(nil,reset_device,{})
-    assert(state().reset_experiment.status=="armed")
+    -- Near misses are never answered.
     receive(request:sub(1,4))
     receive(request,nil,2)
     receive(request,0x1234)
     receive(request,nil,1,data_types.CharString.ID)
-    assert(state().reset_experiment.status=="armed")
+    assert(state().reset_experiment==nil and (state().reset_request_count or 0)==0)
     -- Reserve on a fresh wake; reset only the test's ephemeral wake state.
     local runtime=lifecycle.get_state(reset_device)
     runtime.engine=engine.new(engine.snapshot(runtime.engine))
@@ -1267,11 +1271,15 @@ test.register_coroutine_test(
     receive(request,0x115F)
     zigbee.build_reset_reply=original
     assert(state().reset_experiment.status=="awaiting_response")
+    assert(state().reset_experiment.automatic==true)
+    assert(state().reset_request_count==1)
+    local first_at=state().last_reset_request_at
+    -- A repeat while the reply is outstanding is counted, not answered.
+    receive(request)
     assert(state().reset_request_count==2)
     if state().last_reset_request_at>first_at then
       assert(state().previous_reset_request_at==first_at)
     end
-    receive(request)
     handlers.cancelResetExperiment(nil,reset_device,{})
     assert(state().reset_experiment.status=="awaiting_response")
     local deadline=state().reset_experiment.deadline
@@ -1285,12 +1293,17 @@ test.register_coroutine_test(
     assert(state().reset_experiment.response_status==nil)
     local success=write_attr_response.WriteAttributeResponse.deserialize(buf.Reader("\x00"))
     template.zigbee_handlers.global[0][0x04](nil,reset_device,
-      make_rx(0,0x04,success,0x08))
+      make_rx(0,0x04,success,0x0C,0x115F))
     test.wait_for_events()
     assert(state().reset_experiment.status=="acknowledged")
     assert(state().reset_experiment.response_status==0)
     assert(state().reset_experiment.default_success_count==1)
+    -- Inside the late-response guard: neither automatic nor supervised.
+    runtime=lifecycle.get_state(reset_device)
+    runtime.engine=engine.new(engine.snapshot(runtime.engine))
     receive(request)
+    assert(state().reset_experiment.status=="acknowledged")
+    assert(state().reset_experiment.last_skipped=="late response guard")
     handlers.armResetExperiment(nil,reset_device,{})
     assert(state().reset_experiment.status=="acknowledged")
     lifecycle.init(nil,reset_device)
@@ -1302,6 +1315,74 @@ test.register_coroutine_test(
     package.loaded["driver_template"]=nil
     reset_device=make_device(profile)
     test.mock_device.add_test_device(reset_device)
+  end}
+)
+
+local time_device
+test.register_coroutine_test(
+  "Aqara P100 Time-cluster read is answered through the real SDK dispatcher",
+  function()
+    test.wait_for_events()
+    local messages = require "st.zigbee.messages"
+    local zb_const = require "st.zigbee.constants"
+    local read_attr = require "st.zigbee.zcl.global_commands.read_attribute"
+    local time_server = require "aqara_p100.time_server"
+
+    -- Byte-exact reply: global, server-to-client, default response
+    -- disabled, the request's sequence echoed, records in request order.
+    local utc = 0x30A1B2C3
+    local records = {
+      { attribute = 0x0000, status = 0, dtype = 0xE2, value = utc },
+      { attribute = 0x0002, status = 0, dtype = 0x2B, value = 0 },
+      { attribute = 0x0005, status = 0, dtype = 0x2B, value = 0 },
+      { attribute = 0x0001, status = 0x86 }
+    }
+    local reply = assert(zigbee.build_time_response(time_device,
+      { endpoint = 1, sequence = 0x31 }, records))
+    assert(reply.address_header.cluster.value == 0x000A)
+    assert(reply.address_header.dest_endpoint.value == 1)
+    assert(reply.address_header.src_endpoint.value == zb_const.HUB.ENDPOINT)
+    local wire = reply.body:_serialize()
+    assert(wire == "\x18\x31\x01"
+      .. "\x00\x00\x00\xE2\xC3\xB2\xA1\x30"
+      .. "\x02\x00\x00\x2B\x00\x00\x00\x00"
+      .. "\x05\x00\x00\x2B\x00\x00\x00\x00"
+      .. "\x01\x00\x86",
+      "unexpected Time reply bytes")
+
+    -- Dispatch a real device-to-hub Time read and expect that reply.
+    local original_records = time_server.records
+    time_server.records = function(ids, now)
+      assert(#ids == 4 and ids[1] == 0x0000 and ids[4] == 0x0001)
+      return records
+    end
+    local header = zcl.ZclHeader.deserialize(buf.Reader("\x00\x31\x00"))
+    local request = messages.ZigbeeMessageRx({
+      address_header = messages.AddressHeader(
+        time_device:get_short_address(), 1,
+        zb_const.HUB.ADDR, zb_const.HUB.ENDPOINT,
+        zb_const.HA_PROFILE_ID, 0x000A),
+      body = zcl.ZclMessageBody({
+        zcl_header = header,
+        zcl_body = read_attr.ReadAttribute({ 0x0000, 0x0002, 0x0005, 0x0001 })
+      })
+    })
+    test.socket.zigbee:__expect_send({ time_device.id, reply })
+    test.socket.zigbee:__queue_receive({ time_device.id, request })
+    test.wait_for_events()
+    time_server.records = original_records
+    local saved = time_device:get_field(constants.FIELD.PERSISTED)
+    local summary = diagnostics.summary(saved.diagnostics)
+    assert(summary.time_read_count == 1)
+    assert(summary.last_time_read.result == "answered")
+    assert(summary.unhandled_message_count == 0)
+    -- The read is unsolicited traffic: it opened an (ephemeral) wake.
+    assert(lifecycle.get_state(time_device).engine.config.wake ~= nil)
+  end,
+  {test_init=function()
+    package.loaded["driver_template"]=nil
+    time_device=make_device(profile)
+    test.mock_device.add_test_device(time_device)
   end}
 )
 

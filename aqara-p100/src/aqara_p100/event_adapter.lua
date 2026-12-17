@@ -12,6 +12,10 @@ local reset_experiment = require "aqara_p100.reset_experiment"
 local M = {}
 local C = constants.CAPABILITY
 local QUIET = { visibility = { displayed = false } }
+-- Key troubleshooting results are shown in device History, where the app
+-- displays the full text (the detail tiles truncate it). Each is emitted
+-- only when its text changes. Routine values stay hidden.
+local VISIBLE = nil
 
 local function supports(device, id)
   if type(device.supports_capability_by_id) == "function" then
@@ -300,21 +304,21 @@ function M.publish_diagnostics(device, state)
   local reset_status = reset_experiment.describe(state.reset_experiment,
     state.reset_request_count, state.last_reset_request_at, state.previous_reset_request_at)
   if reset_status then
-    emit_custom(device, C.DIAGNOSTICS, "resetExperimentStatus", reset_status, QUIET, true)
+    emit_custom(device, C.DIAGNOSTICS, "resetExperimentStatus", reset_status, VISIBLE, true)
   end
   local acceleration_status = acceleration.describe(state.acceleration)
   if acceleration_status then
     emit_custom(device, C.DIAGNOSTICS, "accelerationStatus", acceleration_status, QUIET, true)
   end
   local read_status = mode_read.describe(state.mode_read)
-  if read_status then emit_custom(device, C.DIAGNOSTICS, "lastModeReadStatus", read_status, QUIET, true) end
+  if read_status then emit_custom(device, C.DIAGNOSTICS, "lastModeReadStatus", read_status, VISIBLE, true) end
   local write = state.last_write
   if write then
     local status = string.format("%s attempt %s: %s; matching responses=%s; unmatched same-signature responses=%s",
       tostring(write.name), tostring(write.attempt), tostring(write.status or write.result or "unknown"),
       tostring(write.matching_response_count or 0),
       tostring(write.unmatched_same_signature_count or 0))
-    emit_custom(device, C.DIAGNOSTICS, "lastWriteStatus", status, QUIET, true)
+    emit_custom(device, C.DIAGNOSTICS, "lastWriteStatus", status, VISIBLE, true)
   end
 
   local response = state.last_response
@@ -377,27 +381,49 @@ function M.publish_diagnostics(device, state)
     rendered = rendered and (rendered .. "; " .. bind) or bind
   end
   if rendered then
-    emit_custom(device, C.DIAGNOSTICS, "lastReportingResponse", rendered, QUIET, true)
+    emit_custom(device, C.DIAGNOSTICS, "lastReportingResponse", rendered, VISIBLE, true)
   end
 
+  -- Last report is the newest of: a report, the sensor's Time request, or an
+  -- unhandled message. On equal or unknown times the earlier entry wins.
+  local latest
   local record = state.last_record
-  local unhandled = state.last_unhandled_message
-  if record and record.command == constants.COMMAND.REPORT_ATTRIBUTES
-      and (not unhandled or type(record.at) ~= "number"
-        or type(unhandled.at) ~= "number" or record.at >= unhandled.at) then
+  if record and record.command == constants.COMMAND.REPORT_ATTRIBUTES then
     local cluster = cluster_names[record.cluster] or "Unknown cluster"
     local command = command_names[record.command] or "ZCL message"
     local classification = record.classification or "unclassified"
-    emit_custom(device, C.DIAGNOSTICS, "lastReport",
-      cluster .. " / " .. command .. " / " .. classification, QUIET, true)
+    latest = { at = record.at, options = QUIET,
+      text = cluster .. " / " .. command .. " / " .. classification }
+  end
+  local time_read = state.last_time_read
+  if time_read then
+    local ids = {}
+    for _, id in ipairs(time_read.attributes or {}) do
+      ids[#ids + 1] = string.format("0x%04X", id)
+    end
+    local candidate = { at = time_read.at, options = VISIBLE,
+      text = string.format("Time request from sensor: %s (attributes %s; count %d)",
+        tostring(time_read.result or "unknown"),
+        #ids > 0 and table.concat(ids, ", ") or "none", time_read.count or 0) }
+    if not latest or (type(candidate.at) == "number" and type(latest.at) == "number"
+        and candidate.at > latest.at) then
+      latest = candidate
+    end
+  end
+  local unhandled = state.last_unhandled_message
+  if unhandled then
+    local candidate = { at = unhandled.at, options = VISIBLE,
+      text = string.format("Unhandled Zigbee message: cluster 0x%04X / command 0x%02X (count %d)",
+        unhandled.cluster or 0, unhandled.command or 0, unhandled.count or 0) }
+    if not latest or (type(candidate.at) == "number" and type(latest.at) == "number"
+        and candidate.at > latest.at) then
+      latest = candidate
+    end
+  end
+  if latest then
+    emit_custom(device, C.DIAGNOSTICS, "lastReport", latest.text, latest.options, true)
     emit_custom(device, C.DIAGNOSTICS, "lastReportAt",
-      timestamp(record.at) or "time unavailable", QUIET, true)
-  elseif unhandled then
-    emit_custom(device, C.DIAGNOSTICS, "lastReport",
-      string.format("Unhandled Zigbee message: cluster 0x%04X / command 0x%02X (count %d)",
-        unhandled.cluster or 0, unhandled.command or 0, unhandled.count or 0), QUIET, true)
-    emit_custom(device, C.DIAGNOSTICS, "lastReportAt",
-      timestamp(unhandled.at) or "time unavailable", QUIET, true)
+      timestamp(latest.at) or "time unavailable", QUIET, true)
   end
 
   if state.last_application_report_at then

@@ -3,6 +3,7 @@
 -- doConfigure after all four response windows have settled.
 -- Responses are correlated separately from the explicit H34 experiment.
 local configuration = require "aqara_p100.configuration"
+local constants = require "aqara_p100.constants"
 
 local M = {
   RESPONSE_WINDOW = configuration.RESPONSE_TIMEOUT + configuration.LATE_GUARD
@@ -215,7 +216,8 @@ function M.match_reporting_response(state, response, now)
   if type(response) ~= "table" or response.endpoint ~= 1
       or response.command ~= 0x07
       or response.direction ~= "server_to_client"
-      or response.manufacturer ~= false
+      or (response.manufacturer ~= false
+        and response.manufacturer ~= constants.MANUFACTURER_CODE)
       or not valid_time(now) then
     return false, nil, nil, "reporting response metadata mismatch"
   end

@@ -29,6 +29,18 @@ integrated `main` head `91d630f` after fresh read-only capability
 verification, then assigned privately and installed on the maintainer's hub.
 No P100-specific hardware qualification is claimed yet.
 
+**Field-test corrections (specification 0.1.32, 2026-12-17).** Tester runs
+T5–T7 on a SmartThings v3 hub produced one report after pairing and then
+silence, and a queued setting was most likely never sent because only a
+recognized report could open a wake. Research found that the P100 reads the
+hub's Time cluster after joining and on rejoin and that Aqara hubs answer it.
+The driver now answers that read, treats any unsolicited sensor frame as a
+wake opportunity for one queued setting, replies automatically to the exact
+`FFF0` reset-prevention request within the H32 bounds, accepts manufacturer
+code `0x115F` on Configure Reporting responses and shows key troubleshooting
+diagnostics in device History. See TECHNICAL_DOCUMENTATION.md §4.4. No
+capability re-registration is needed. These changes are not yet hardware-tested.
+
 Build one private alpha (working version 0.1.0-alpha.1) through small
 reviewed PRs. Do not distribute intermediate development builds to the tester.
 Keep one package identity and comprehensive profile for the first alpha,
@@ -47,10 +59,10 @@ A complete implementation is a goal, not a claim that the sensor or SDK is bug-f
 | Acceleration | Standard accelerationSensor in comprehensive alpha profile; independently default-off movement/static-true pairing in declared or live-inferred object mode. No synthetic inactive timer, initialization or polling. Diagnostics includes active-since UTC and identifies stale cached state; H09/H25 gate reliable use |
 | Mode discovery | Comprehensive profile; explicitly declared current mode or provisional evidence from matching native reports/direct 0116 values; label provenance; contrary live report invalidates inference but preserves explicit declaration; contrary direct configuration evidence invalidates mode; tag 65 diagnostic only |
 | Nine configuration settings | Non-writing sentinels, explicit intent, mode first, bounded wake-aware single transaction, ack distinct from observed state; no default apply |
-| Reset prevention | Default-disarmed explicit H32 arm/cancel; requires prior exact passive FFF0 evidence and maintainer approval for hardware intervention. One reply on a fresh matching report within 120 s; observed cadence aids supervised arming, unsent expiry permits immediate explicit re-arm. Separate response diagnostics distinguish generic Default Response success from write acknowledgment; shared budget and durable guard. No unconditional writes or 00FC intervention |
+| Reset prevention | Since 0.1.32: automatic one-shot reply to each exact live FFF0 request within the H32 bounds (one slot, 130-second guard, no queueing or retry). The supervised path remains: explicit H32 arm/cancel requires prior exact passive FFF0 evidence and maintainer approval for hardware intervention. One reply on a fresh matching report within 120 s; observed cadence aids supervised arming, unsent expiry permits immediate explicit re-arm. Separate response diagnostics distinguish generic Default Response success from write acknowledgment; shared budget and durable guard. No unconditional writes or 00FC intervention |
 | Advanced tilt and duration | Implement candidate typed mappings from pinned external converter; show as provisional, only emit actual valid reports, no fake defaults; test units/reference frame |
 | Calibration | Physical button calibration with read-only in-app guidance. S4 remote 0270 candidate tested offline only; live sender excluded by the existing bounded-delivery gate (H23 BLOCKED), not an unfinished alpha command |
-| Functional health and firmware | Log general traffic, 00F7, genuine application events and unhandled cluster/command pairs separately; no inactivity alarm; Basic firmware metadata when observed; use SDK raw logcat for frames not routed to Diagnostics |
+| Functional health and firmware | Log general traffic, 00F7, genuine application events, Time-cluster reads (answered since 0.1.32) and unhandled cluster/command pairs separately; no inactivity alarm; Basic firmware metadata when observed; use SDK raw logcat for frames not routed to Diagnostics |
 | Refresh/Identify | Explicit send-now diagnostic read of FCC0/0116 only; tester presses the button within 2–3 s. A matching response proves reachability; silence is inconclusive because read support and sleepy delivery are unqualified. Direct contrary mode evidence blocks mode-dependent settings until explicit confirmation. No polling, sticky action reads or Identify |
 | Profile migration | Use the comprehensive profile for both modes; D1 migrates an existing device to it on driverSwitched. Defer mode-specific profile switching unless platform migration and Routine continuity are qualified |
 | XYZ, tilted-window state, OTA, 00FC write | Diagnostic research only; no unsupported feature claims or custom OTA server |

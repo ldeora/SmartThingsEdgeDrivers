@@ -20,6 +20,11 @@ package.preload["st.zigbee.zdo"] = function()
 end
 
 package.preload["st.zigbee.data_types"] = function() return {} end
+-- Time-reply builders; the sender tests below never build a Time reply.
+for _, name in ipairs({ "st.zigbee.zcl", "st.zigbee.messages", "st.zigbee.constants",
+    "st.zigbee.zcl.frame_ctrl", "st.zigbee.zcl.global_commands.read_attribute_response" }) do
+  package.preload[name] = function() return {} end
+end
 package.preload["cosock"] = function()
   return { socket = { gettime = function() return clock end } }
 end
@@ -346,12 +351,15 @@ assert(ar.diagnostics.acceleration.last_value == "active")
 assert(#accel_device.sent == 1)
 
 -- Reset replies originate exclusively in a matching fresh report handler.
+-- A supervised arm is used when present; otherwise a matched request arms
+-- a one-shot automatic reply.
 event_adapter.emit_observations=function() return 0 end
 local reset=require "aqara_p100.reset_experiment"
 local reset_builder=zigbee.build_reset_reply
 zigbee.build_reset_reply=function() return {reset_reply=true,zcl_header={seqno=42}} end
 local function reset_frame(value,command,cluster,endpoint,dtype,manufacturer)
   local fc={is_mfg_specific_set=function() return manufacturer~=nil end,
+    is_cluster_specific_set=function() return false end,
     get_direction=function() return 8 end}
   return {address_header={src_endpoint=endpoint or 1,cluster=cluster or 0},
     body={zcl_header={cmd=command or 0x0A,seqno=42,frame_ctrl=fc,mfg_code=manufacturer},
@@ -367,8 +375,9 @@ local function setup()
   local r=lifecycle.get_state(d)
   clock=1000
   assert(not zigbee.arm_reset_experiment(d,r,clock))
-  report(d)
-  assert(#d.sent==0 and r.diagnostics.reset_request_count==1)
+  -- A prior passive observation (for example while another transaction
+  -- held the slot) allows the supervised arm.
+  r.diagnostics.reset_request_count=1
   clock=1005
   assert(zigbee.arm_reset_experiment(d,r,clock))
   assert(#d.sent==0)
@@ -396,10 +405,12 @@ clock=1015
 sd.timers[2].callback()
 assert(sr.diagnostics.reset_experiment.status=="response_timeout")
 assert(not zigbee.arm_reset_experiment(sd,sr,clock))
+-- Cancelling the supervised arm does not stop the automatic reply.
 local cd2,cr2=setup()
 assert(zigbee.cancel_reset_experiment(cd2,cr2,clock))
 report(cd2)
-assert(#cd2.sent==0 and cr2.diagnostics.reset_experiment.status=="cancelled")
+assert(#cd2.sent==1 and cr2.diagnostics.reset_experiment.status=="awaiting_response")
+assert(cr2.diagnostics.reset_experiment.automatic==true)
 local td,tr=setup()
 td.fail_timer=true
 report(td)
@@ -419,8 +430,9 @@ assert(not zigbee.cancel_reset_experiment(ud,ur,clock))
 local ed,er=setup()
 clock=1005+reset.ARM_TTL
 ed.timers[1].callback()
+assert(er.diagnostics.reset_experiment.status=="arm_expired")
 report(ed)
-assert(#ed.sent==0 and er.diagnostics.reset_experiment.status=="arm_expired")
+assert(#ed.sent==1 and er.diagnostics.reset_experiment.automatic==true)
 local fd,fr=setup()
 assert(engine.request(fr.engine,"sensitivity",5))
 assert(engine.wake(fr.engine,clock))
@@ -429,14 +441,52 @@ clock=clock+5
 report(fd)
 assert(#fd.sent==1 and fr.diagnostics.reset_experiment.status=="armed")
 assert(fr.diagnostics.reset_experiment.last_skipped=="another transaction active")
+
+-- Automatic reply: first matched request is answered at once; a repeat
+-- inside the late-response guard is skipped; a later one is answered.
+local ad=device()
+local ar2=lifecycle.get_state(ad)
+clock=3000
+report(ad)
+local auto=ar2.diagnostics.reset_experiment
+assert(#ad.sent==1 and ad.sent[1].reset_reply)
+assert(auto.status=="awaiting_response" and auto.automatic==true)
+assert(ar2.diagnostics.reset_request_count==1)
+zigbee.handle_global(nil,ad,{address_header={src_endpoint=1,cluster=0},
+  body={zcl_header={cmd=0x04,seqno=43,frame_ctrl={is_mfg_specific_set=function() return true end,
+    is_cluster_specific_set=function() return false end,
+    get_direction=function() return 8 end},mfg_code=0x115F},
+    zcl_body={attr_records={{status=0}}}}},0x04)
+assert(auto.status=="acknowledged")
+clock=3000+reset.GUARD-1
+report(ad)
+assert(#ad.sent==1 and auto.last_skipped=="late response guard")
+clock=3000+reset.GUARD+5
+report(ad)
+assert(#ad.sent==2 and ar2.diagnostics.reset_experiment.automatic==true)
+assert(ar2.diagnostics.reset_experiment.status=="awaiting_response")
+assert(reset.describe(ar2.diagnostics.reset_experiment,3,clock):find("(automatic reply)",1,true))
+-- With a setting write in flight the automatic arm is withdrawn, not left
+-- armed for a later request.
+local bd=device()
+local br=lifecycle.get_state(bd)
+clock=4000
+assert(engine.request(br.engine,"sensitivity",5))
+assert(engine.wake(br.engine,clock))
+assert(zigbee.send_pending(bd,br,clock))
+clock=4005
+report(bd)
+assert(#bd.sent==1 and br.diagnostics.reset_experiment.status=="cancelled")
+assert(br.diagnostics.reset_experiment.last_skipped=="another transaction active")
 zigbee.build_reset_reply=reset_builder
 
--- Unknown global and cluster-specific messages are counted by the
--- SDK fallback, without sensor events, wake accounting or radio sends.
+-- Unknown global and cluster-specific messages are counted by the SDK
+-- fallback, without sensor events or radio sends when nothing is queued.
 local ud = device()
-local function unhandled_rx(cluster, command, direction)
+local function unhandled_rx(cluster, command, direction, cluster_specific)
   local frame_ctrl = {
     is_mfg_specific_set = function() return false end,
+    is_cluster_specific_set = function() return cluster_specific == true end,
     get_direction = function() return direction or 0 end
   }
   return {
@@ -459,5 +509,87 @@ assert(timeout_publications.diagnostics == before_unhandled_publications + 3,
 assert(not (lifecycle.get_state(ud).engine.config.wake
   and lifecycle.get_state(ud).engine.config.wake.used))
 assert(#ud.sent == 0)
+
+-- An unsolicited unhandled frame releases one queued setting; a response
+-- (Default Response) never does.
+local qd = device()
+local qr = lifecycle.get_state(qd)
+clock = 5000
+assert(engine.request(qr.engine, "sensitivity", 5))
+zigbee.handle_unhandled(nil, qd, unhandled_rx(0x0003, 0x0B, 8))
+assert(#qd.sent == 0, "a response must not open a wake")
+clock = 5010
+zigbee.handle_unhandled(nil, qd, unhandled_rx(0x0019, 0x01, 0, true))
+assert(#qd.sent == 1 and qd.sent[1].setting.name == "sensitivity")
+-- The same burst does not release a second send.
+zigbee.handle_unhandled(nil, qd, unhandled_rx(0x0019, 0x01, 0, true))
+assert(#qd.sent == 1)
+
+-- An unrecognized report (no classified record) still releases queued work.
+local rd = device()
+local rr = lifecycle.get_state(rd)
+clock = 6000
+assert(engine.request(rr.engine, "sensitivity", 7))
+zigbee.handle_global(nil, rd, {
+  address_header = { src_endpoint = 1, cluster = 0xFCC0 },
+  body = { zcl_header = { cmd = 0x0A, seqno = 9, mfg_code = 0x115F, frame_ctrl = {
+      is_mfg_specific_set = function() return true end,
+      is_cluster_specific_set = function() return false end,
+      get_direction = function() return 8 end } },
+    zcl_body = { attr_records = { { attr_id = 0x0999, data_type = 0x20, data = 1 } } } }
+}, 0x0A)
+assert(#rd.sent == 1 and rd.sent[1].setting.value == 7)
+
+-- Time read: answered immediately with the request's sequence, then the
+-- same frame releases one queued setting.
+local time_server = require "aqara_p100.time_server"
+local time_responses = {}
+local time_builder = zigbee.build_time_response
+zigbee.build_time_response = function(device, request, records)
+  time_responses[#time_responses + 1] = { request = request, records = records }
+  return { time_reply = true }
+end
+local function time_rx(ids, manufacturer)
+  local list = {}
+  for i, id in ipairs(ids) do list[i] = { value = id } end
+  return {
+    address_header = { src_endpoint = 1, cluster = 0x000A, dest_endpoint = 1 },
+    body = { zcl_header = { cmd = 0x00, seqno = 0x31, mfg_code = manufacturer, frame_ctrl = {
+        is_mfg_specific_set = function() return manufacturer ~= nil end,
+        is_cluster_specific_set = function() return false end,
+        get_direction = function() return 0 end } },
+      zcl_body = { attr_ids = list } }
+  }
+end
+local td2 = device()
+local original_send = td2.send
+function td2:send(message)
+  if message.time_reply then self.sent[#self.sent + 1] = message return end
+  return original_send(self, message)
+end
+local tr2 = lifecycle.get_state(td2)
+assert(engine.request(tr2.engine, "sensitivity", 3))
+clock = 1766000000
+zigbee.handle_time_read(nil, td2, time_rx({ 0x0000, 0x0002, 0x0005 }))
+assert(#td2.sent == 2 and td2.sent[1].time_reply and td2.sent[2].setting)
+local answered = time_responses[1]
+assert(answered.request.sequence == 0x31 and answered.request.endpoint == 1)
+assert(answered.request.hub_endpoint == 1)
+assert(#answered.records == 3)
+assert(answered.records[1].value == 1766000000 - time_server.ZIGBEE_EPOCH)
+local time_summary = diagnostics.summary(tr2.diagnostics)
+assert(time_summary.time_read_count == 1)
+assert(time_summary.last_time_read.result == "answered")
+assert(time_summary.last_time_read.attributes[3] == 0x0005)
+-- A manufacturer-specific Time read is not ours to answer.
+zigbee.handle_time_read(nil, td2, time_rx({ 0x0000 }, 0x115F))
+assert(#time_responses == 1 and #td2.sent == 2)
+assert(diagnostics.summary(tr2.diagnostics).unhandled_cluster_command_counts["000A/00"] == 1)
+-- An unset hub clock sends no reply.
+clock = 1000
+zigbee.handle_time_read(nil, td2, time_rx({ 0x0000 }))
+assert(#time_responses == 1)
+assert(diagnostics.summary(tr2.diagnostics).last_time_read.result == "hub clock invalid")
+zigbee.build_time_response = time_builder
 
 print("Aqara P100 bounded sender tests passed")

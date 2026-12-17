@@ -2,7 +2,7 @@
 
 ## WP1a baseline and current test suites
 
-Current specification: v0.1.31 (Steps A–E and pre-handover corrections #343/#344 are merged into `main`; merge commits `6314a1f` and `91d630f` both passed main-branch Lua fixture, pinned APIv22 SDK integration and documentation-link workflows. The earlier candidate `20c0ab2` is superseded; the replacement package from main `91d630f` has not yet been built. Persisted `doConfigure` commissioning cycles, distinct Bind sequences, send-now H34/mode read and first-occurrence unhandled-frame Diagnostics publication are included. P100 hardware behavior remains unqualified. H34 remains default-off, H23 live calibration blocked, and H35 supervised). Original v0.1.2
+Current specification: v0.1.32 (field-test corrections of 2026-12-17: Time-cluster reply, wake on any unsolicited sensor frame, automatic reset-prevention reply, key diagnostics in History; see "Field-test corrections (0.1.32)" below. Earlier: Steps A–E and pre-handover corrections #343/#344 are merged into `main`; merge commits `6314a1f` and `91d630f` both passed main-branch Lua fixture, pinned APIv22 SDK integration and documentation-link workflows. The earlier candidate `20c0ab2` is superseded; the replacement package from main `91d630f` has not yet been built. Persisted `doConfigure` commissioning cycles, distinct Bind sequences, send-now H34/mode read and first-occurrence unhandled-frame Diagnostics publication are included. P100 hardware behavior remains unqualified. H34 remains default-off, H23 live calibration blocked, and H35 supervised). Original v0.1.2
 baseline merged in PR #324 (commit `e40d9664c7d13b6f298cd31373111bb563e789f1`);
 WP1a foundation merged in #325. The source tree contains the comprehensive
 driver/profile implementation. All six account-level custom capabilities and
@@ -157,7 +157,7 @@ ephemeral outstanding/wake state on restart. The alpha fingerprints are exact
 Aqara and LUMI manufacturer aliases for lumi.vibration.agl002; the LUMI alias
 is not evidence that such a unit exists. PR #344 adds the
 SDK unhandled-message fallback for otherwise-unhandled cluster/command pairs;
-it persists metadata-only counts and emits no sensor capability event, wake or response; Diagnostics is republished only for the first occurrence of each distinct pair.
+it persists metadata-only counts and emits no sensor capability event or response; Diagnostics is republished only for the first occurrence of each distinct pair. Since 0.1.32 an unsolicited unhandled frame opens a wake for one queued setting.
 On the first occurrence of each distinct cluster/command pair, the driver
 publishes Diagnostics immediately so the pair and count appear in **Last
 report**. Repeated frames update the persisted counter without repeated UI
@@ -305,8 +305,9 @@ it is not needed for raw logcat. The SDK independently logs received Zigbee
 frames with full pretty-printed payload and LQI/RSSI. Use
 `smartthings edge:drivers:logcat <driver-id>` or `--all`. Raw captures
 can contain payloads and short network addresses; share them privately and
-sanitize before publication. In that build, the Diagnostics fallback
-counts unhandled cluster/command pairs but emits no event, wake or response.
+sanitize before publication. The Diagnostics fallback counts unhandled
+cluster/command pairs and emits no event or response; since 0.1.32 an
+unsolicited one opens a wake for one queued setting.
 No Diagnostics entry does not prove no frame arrived.
 
 For H09, enable Experimental acceleration state only after the passive and
@@ -356,8 +357,12 @@ The app guidance is an instruction only. Check it after initial pairing,
 profile update and restart; it must not generate Zigbee sends. No preference,
 command or Routine action may initiate remote calibration.
 
-For H32, keep reset prevention disarmed throughout the passive baseline
-and H35. If Diagnostics reports a matching Basic FFF0 request, record its
+For H32 since 0.1.32, the driver answers each exact live FFF0 request
+automatically (one reply per 130-second guard). Record **Reset-prevention**
+status from History: count, times, "(automatic reply)", acknowledgment/error/
+timeout, and whether the sensor stays joined over the following days. The
+supervised procedure below still applies for a deliberate maintainer-armed
+reply. Do not press the arm command during the passive baseline or H35. If Diagnostics reports a matching Basic FFF0 request, record its
 count, last two distinct arrival timestamps (UTC), observed interval,
 firmware and sanitized metadata. Observe the request cadence passively; a
 single interval is not evidence of a fixed schedule. Do not induce a reset
@@ -381,6 +386,42 @@ network leave while armed, and leave the experiment disarmed for H33. If
 no exact passive request occurs, mark the intervention NOT APPLICABLE.
 There is no FCC0/00FC intervention.
 
+
+## Field-test corrections (0.1.32)
+
+Automated coverage (both suites green on 2026-12-17: `test/check.sh`, pinned
+APIv22 SDK integration 6 of 6):
+
+- `test/test_time_server.lua`: Time values (UTCTime since 2000, zero
+  offsets, LocalTime), unsupported status for other attributes, no reply for
+  an unset clock, empty or oversized request; the unsolicited-frame rule.
+- `test/test_sender.lua`: Time read answered with the request's sequence and
+  followed by one queued setting on the same wake; manufacturer-specific
+  Time read goes to the fallback; unsolicited unhandled frame and an
+  unrecognized report each release one queued setting; a Default Response
+  never does; automatic reset reply, its 130-second guard, withdrawal when
+  the slot is busy, and the unchanged supervised path.
+- `test/test_join_reporting.lua`, `test/test_reporting_experiment.lua`:
+  Configure Reporting responses with manufacturer code `0x115F` match; a
+  foreign code does not.
+- `test/test_events_adapter.lua`: key diagnostics visible in History, the
+  rest hidden; **Last report** picks the newest of report, Time request and
+  unhandled message.
+- `src/test/test_p100_sdk.lua`: byte-exact Time reply through the real SDK
+  dispatcher (`18 <seq> 01`, records in request order, `0x86` for
+  unsupported); automatic FFF0 reply on a real SDK report.
+
+Hardware checks for the next tester session (results go in the test log):
+
+1. After pairing, History shows **Last report: "Time request from sensor:
+   answered …"**. If it never appears, the sensor did not send a Time read
+   to the driver on this hub.
+2. Door/window: open and close normally three times; then tap the door and
+   open it. Record which events arrive.
+3. Change one setting (for example door/window type), then press the sensor
+   button once. History should show **Last write status** with
+   `acknowledged`. That proves the hub can reach the sensor.
+4. Next day: is the device still online, and did new Time requests arrive?
 
 ## G4 — account contracts and real-device app acceptance
 

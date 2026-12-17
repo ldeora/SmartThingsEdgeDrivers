@@ -274,12 +274,23 @@ off. It only adds bounded protocol metadata to logcat, including attribute
 IDs, types/statuses and TLV tag/type pairs; it neither changes a hardware
 setting nor exposes payload values. It cannot authorize any send. The SDK
 fallback also counts otherwise-unhandled cluster/command pairs (for example
-Time, OTA or cluster-specific traffic) in persisted metadata. On the first
+OTA or cluster-specific traffic) in persisted metadata. On the first
 occurrence of each distinct pair, it publishes Diagnostics so the pair and
 count appear in **Last report**; repeated frames update the persisted counter
-without repeated UI publication. It emits no sensor capability event, opens
-no wake opportunity and sends no response. Raw SDK logcat remains the evidence
-for the received frame itself.
+without repeated UI publication. It emits no sensor capability event and
+sends no response of its own; since 0.1.32 an unsolicited frame opens a wake
+for one queued setting. Raw SDK logcat remains the evidence for the received
+frame itself.
+
+Since 0.1.32 the sensor's Time-cluster read is handled, not unhandled: the
+driver answers it (UTC time, zero offsets) and **Last report** shows "Time
+request from sensor: answered (attributes …; count N)". **Last report** shows
+the newest of a report, a Time request or an unhandled message. Key
+troubleshooting values appear in device History with their full text:
+**Last write status**, **Last reporting response**, **Last mode read
+status**, **Reset-prevention status**, and **Last report** when it shows a
+Time request or an unhandled message. Other diagnostics stay hidden. No
+capability definition or presentation changed.
 
 Account-level registration and readback (G4a) precede packaging; real-device
 app presentation (G4b) and AD-05 hardware behavior are verified by the tester
@@ -328,8 +339,11 @@ Arming itself sends nothing and expires after 120 seconds. Only a subsequent
 matching unsolicited Basic FFF0 report can trigger the fixed manufacturer-
 specific reply, at most once per arm, subject to the shared transaction and
 wake budget. A 10-second response window and durable 130-second guard
-prevent immediate replay; restart interrupts active experiments. No
-automatic reply, retry, polling or prevent-leave write.
+prevent immediate replay; restart interrupts active experiments. No retry,
+polling or prevent-leave write. Since 0.1.32 an exact live request that finds
+no armed reply is also answered automatically under the same bounds (shown as
+"(automatic reply)"); the arm command remains for a deliberate supervised
+reply.
 
 Diagnostics shows the matching-request count, the last two distinct
 arrival times (UTC), their observed interval if available, arm/response

@@ -1,6 +1,7 @@
 -- One-shot, explicitly requested H34 reporting experiment.
 -- The request is durable but never replayed after restart/driver switch.
 local configuration = require "aqara_p100.configuration"
+local constants = require "aqara_p100.constants"
 local M = { RESPONSE_TIMEOUT = configuration.RESPONSE_TIMEOUT,
   LATE_GUARD = configuration.LATE_GUARD }
 
@@ -218,7 +219,8 @@ function M.response(state, response, now)
       or response.cluster ~= target.cluster
       or response.command ~= 0x07
       or response.direction ~= "server_to_client"
-      or response.manufacturer ~= false then
+      or (response.manufacturer ~= false
+        and response.manufacturer ~= constants.MANUFACTURER_CODE) then
     return nil, "H34 response metadata mismatch"
   end
   if not valid_time(now) then return nil, "invalid response time" end

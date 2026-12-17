@@ -1,5 +1,23 @@
 # Aqara P100 — Kurzleitfaden für den Alpha-Test
 
+## 0. Kurztest mit der neuen Version (Dezember 2026)
+
+Erst prüfen, dass die neue Treiberversion installiert ist. Dann:
+
+1. Sensor in der App **löschen**.
+2. Sensor zurücksetzen: Taste **10-mal schnell** drücken.
+3. Sensor **direkt neben dem Hub** hinzufügen.
+4. **Noch einmal koppeln**, ohne zu löschen: In der App wieder „Gerät hinzufügen“ starten und die Sensor-Taste **5 Sekunden** halten. Wenn das nicht klappt: überspringen.
+5. Sensor **senkrecht** an die Tür kleben, **nahe am Griff** (nicht an der Scharnierseite).
+6. Tür ganz schließen. Taste **3-mal** drücken. Auf das Licht achten: **9-mal schnell blinken, dann 2 Sekunden an** = richtig. Sonst wiederholen.
+7. Tür **3-mal** normal öffnen und schließen.
+8. Dann **an die Tür klopfen** und sie öffnen.
+9. **⋮ → Einstellungen → Door/window type → Hinged door** wählen. Danach die Sensor-Taste **einmal** drücken.
+10. Screenshot vom **Verlauf** schicken.
+11. Am nächsten Tag: Ist der Sensor „offline“? Screenshot vom Verlauf schicken.
+
+Bitte auch sagen: Welches Modell ist der zweite Hub?
+
 ## 1. Zuerst den Funkweg prüfen — mit dem bisherigen Treiber
 
 Bitte den Sensor nicht nur näher an den Hub legen. Ein schlafender Zigbee-Endknoten bleibt normalerweise mit seinem bisherigen Parent-Router verbunden, solange die Verbindung zu diesem Router nicht abbricht. Das bloße Umstellen testet daher nicht zuverlässig eine direkte Verbindung zum Hub.

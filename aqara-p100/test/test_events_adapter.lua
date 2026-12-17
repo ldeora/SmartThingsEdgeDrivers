@@ -264,12 +264,54 @@ assert(find(constants.CAPABILITY.DIAGNOSTICS, "lastSensorEvent", "contact: close
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "telemetryStatus", "complete"))
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "applicationVersion", 21))
 assert(find(constants.CAPABILITY.DIAGNOSTICS, "modelIdentifier", "lumi.vibration.agl002"))
+-- Key troubleshooting results appear in History (full text); a Last report
+-- for a classified report and all other diagnostics stay hidden.
+local HISTORY = { lastWriteStatus = true, lastReportingResponse = true,
+  lastModeReadStatus = true, resetExperimentStatus = true }
 for _, item in ipairs(device.events) do
   if item.capability == constants.CAPABILITY.DIAGNOSTICS then
-    assert(item.options and item.options.visibility.displayed == false,
-      item.attribute .. " diagnostic events must be hidden from device History")
+    if HISTORY[item.attribute] then
+      assert(item.options == nil, item.attribute .. " must be shown in device History")
+    else
+      assert(item.options and item.options.visibility.displayed == false,
+        item.attribute .. " diagnostic events must be hidden from device History")
+    end
   end
 end
+
+-- Last report: the newest of report, Time request and unhandled message.
+-- Time requests and unhandled messages are shown in History.
+local function last_report()
+  for i = #device.events, 1, -1 do
+    local item = device.events[i]
+    if item.capability == constants.CAPABILITY.DIAGNOSTICS
+        and item.attribute == "lastReport" then return item end
+  end
+end
+adapter.publish_diagnostics(device, {
+  last_record = { at = 200, cluster = 0x0006, command = 0x0A, classification = "contact" },
+  last_time_read = { at = 201, result = "answered", attributes = { 0x0000, 0x0002, 0x0005 }, count = 2 }
+})
+local shown = last_report()
+assert(shown.value == "Time request from sensor: answered (attributes 0x0000, 0x0002, 0x0005; count 2)",
+  tostring(shown.value))
+assert(shown.options == nil)
+adapter.publish_diagnostics(device, {
+  last_record = { at = 210, cluster = 0x0006, command = 0x0A, classification = "contact" },
+  last_time_read = { at = 201, result = "answered", attributes = { 0x0000 }, count = 2 },
+  last_unhandled_message = { at = 205, cluster = 0x0019, command = 0x01, count = 1 }
+})
+shown = last_report()
+assert(shown.value == "On/Off / Report Attributes / contact")
+assert(shown.options.visibility.displayed == false)
+adapter.publish_diagnostics(device, {
+  last_record = { at = 210, cluster = 0x0006, command = 0x0A, classification = "contact" },
+  last_time_read = { at = 201, result = "answered", attributes = { 0x0000 }, count = 2 },
+  last_unhandled_message = { at = 215, cluster = 0x0019, command = 0x01, count = 1 }
+})
+shown = last_report()
+assert(shown.value == "Unhandled Zigbee message: cluster 0x0019 / command 0x01 (count 1)")
+assert(shown.options == nil)
 
 local before_reset = #device.events
 adapter.reset_published_state(device)

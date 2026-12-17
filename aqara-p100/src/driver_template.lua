@@ -24,6 +24,9 @@ for _, cluster_id in ipairs(constants.CAPTURE_CLUSTERS) do
     end
   end
 end
+-- The sensor's Time client reads the hub's Time server after joining and on
+-- rejoin; the driver answers it (see time_server.lua).
+global_handlers[0x000A] = { [0x00] = zigbee.handle_time_read }
 
 local function confirm_operating_mode(driver, device, command)
   local runtime = lifecycle.get_state(device)

@@ -1,5 +1,6 @@
--- Bounded, explicitly armed Basic FFF0 intervention. S11 pinned protocol
--- facts only; no queued replay, automatic retries or prevent-leave behavior.
+-- Bounded Basic FFF0 reset-prevention reply. A matched live request arms a
+-- one-shot automatic reply (as an Aqara hub and Zigbee2MQTT answer it); the
+-- supervised arm command remains. No queued replay, retries or prevent-leave.
 local cfg = require "aqara_p100.configuration"
 local M = { ARM_TTL=120, RESPONSE_TIMEOUT=cfg.RESPONSE_TIMEOUT,
   GUARD=cfg.RESPONSE_TIMEOUT+cfg.LATE_GUARD }
@@ -108,6 +109,7 @@ function M.describe(s,count,last_at,previous_at)
       ..string.format("; observed interval %.1f s",last_at-previous_at)
   end
   result=result.."; "..(s and s.status or "passive observation only")
+  if s and s.automatic then result=result.." (automatic reply)" end
   if s and s.response_status~=nil then result=result..string.format(" (ZCL 0x%02X)",s.response_status) end
   if s and s.default_success_count then
     result=result.."; Default Response success (not acknowledgment): "..s.default_success_count

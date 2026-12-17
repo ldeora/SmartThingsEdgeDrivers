@@ -4,6 +4,11 @@ local cluster_base = require "st.zigbee.cluster_base"
 local device_management = require "st.zigbee.device_management"
 local zdo_messages = require "st.zigbee.zdo"
 local data_types = require "st.zigbee.data_types"
+local zcl_messages = require "st.zigbee.zcl"
+local zb_messages = require "st.zigbee.messages"
+local zb_const = require "st.zigbee.constants"
+local FrameCtrl = require "st.zigbee.zcl.frame_ctrl"
+local read_attr_response = require "st.zigbee.zcl.global_commands.read_attribute_response"
 local cosock = require "cosock"
 local log = require "log"
 
@@ -18,6 +23,8 @@ local event_adapter = require "aqara_p100.event_adapter"
 local mode_read = require "aqara_p100.mode_read"
 local acceleration = require "aqara_p100.acceleration"
 local reset_experiment = require "aqara_p100.reset_experiment"
+local classifier = require "aqara_p100.events"
+local time_server = require "aqara_p100.time_server"
 
 local M = {}
 local socket = cosock.socket
@@ -67,6 +74,10 @@ local function message_meta(zb_rx)
       direction = direction_value ~= 0 and "server_to_client" or "client_to_server"
     end
   end
+  local cluster_specific
+  if type(frame_ctrl) == "table" and type(frame_ctrl.is_cluster_specific_set) == "function" then
+    cluster_specific = frame_ctrl:is_cluster_specific_set() == true
+  end
 
   local meta = {
     endpoint = scalar(address.src_endpoint),
@@ -74,6 +85,7 @@ local function message_meta(zb_rx)
     command = scalar(zcl_header.cmd),
     sequence = scalar(zcl_header.seqno),
     direction = direction,
+    cluster_specific = cluster_specific,
     manufacturer = manufacturer,
     manufacturer_flag = manufacturer_flag
   }
@@ -353,6 +365,60 @@ end
 
 local send_reset_reply
 
+-- Answer a matched Basic FFF0 reset-prevention request, as an Aqara hub and
+-- Zigbee2MQTT do. A supervised arm is used when present; otherwise the
+-- request arms a one-shot automatic reply. Bounded by the late-response guard.
+local function answer_reset_request(device, runtime, now)
+  local state = runtime.diagnostics.reset_experiment
+  local automatic = false
+  if not reset_experiment.armed(state) then
+    local armed, reason = reset_experiment.arm(state, now, true)
+    if not armed then
+      if state then state.last_skipped = reason end
+      log.info("Aqara P100 reset-prevention reply skipped: " .. tostring(reason))
+      return false
+    end
+    armed.automatic = true
+    runtime.diagnostics.reset_experiment = armed
+    state, automatic = armed, true
+  end
+  local sent, reason = send_reset_reply(device, runtime, now)
+  if not sent and reset_experiment.armed(state) then
+    if automatic then reset_experiment.cancel(state) end
+    state.last_skipped = reason
+  end
+  log.info("Aqara P100 reset-prevention reply: " .. tostring(sent and "sent" or reason))
+  return sent == true
+end
+
+-- One bounded send per wake opportunity. A wake opens only on unsolicited
+-- sensor traffic, never on a response to the driver's own send. Returns
+-- true when a frame was sent.
+local function use_wake(device, runtime, now, reset_match)
+  reporting_experiment.expire(runtime.reporting_experiment, now)
+  local opened = engine.wake(runtime.engine, now)
+  if not opened then
+    runtime.diagnostics.clock_deferred_frames =
+      (runtime.diagnostics.clock_deferred_frames or 0) + 1
+    return false
+  end
+  -- H34 and the 0116 diagnostic read are send-now commands and are never
+  -- queued or replayed from this path.
+  if reset_experiment.awaiting(runtime.diagnostics.reset_experiment) then
+    -- A reset transaction occupies the live slot.
+  elseif reset_match then
+    -- Exact live request only: never queued for a later wake.
+    return answer_reset_request(device, runtime, now)
+  elseif mode_read.awaiting(runtime.diagnostics.mode_read) then
+    -- An explicit diagnostic read occupies the live slot.
+  elseif reporting_experiment.is_busy(runtime.reporting_experiment) then
+    -- An explicit H34 transaction occupies the live slot.
+  else
+    return M.send_pending(device, runtime, now) ~= nil
+  end
+  return false
+end
+
 local function handle_attribute_message(driver, device, runtime, zb_rx, meta, body, now)
   local records = type(body.attr_records) == "table" and body.attr_records or {}
   diagnostics.observe_message(runtime.diagnostics, meta, now, #records)
@@ -409,32 +475,10 @@ local function handle_attribute_message(driver, device, runtime, zb_rx, meta, bo
     end
   end
 
-  if wake_eligible then
-    reporting_experiment.expire(runtime.reporting_experiment, now)
-    local opened = engine.wake(runtime.engine, now)
-    if not opened then
-      runtime.diagnostics.clock_deferred_frames =
-        (runtime.diagnostics.clock_deferred_frames or 0) + 1
-    else
-      -- Only explicit H32 replies and explicit setting preferences can use
-      -- an application wake. H34 and the 0116 diagnostic read are send-now
-      -- commands and are never queued or replayed from this report path.
-      if reset_experiment.awaiting(runtime.diagnostics.reset_experiment) then
-        -- A reset transaction occupies the live slot.
-      elseif reset_match and reset_experiment.armed(runtime.diagnostics.reset_experiment) then
-        -- Exact request only: do not queue a response for a later wake.
-        local sent, reason = send_reset_reply(device, runtime, now)
-        if not sent and reset_experiment.armed(runtime.diagnostics.reset_experiment) then
-          runtime.diagnostics.reset_experiment.last_skipped = reason
-        end
-      elseif mode_read.awaiting(runtime.diagnostics.mode_read) then
-        -- An explicit diagnostic read occupies the live slot.
-      elseif reporting_experiment.is_busy(runtime.reporting_experiment) then
-        -- An explicit H34 transaction occupies the live slot.
-      else
-        M.send_pending(device, runtime, now)
-      end
-    end
+  -- Any report proves the sensor is awake, even when no record in it is
+  -- recognized (for example after the single-click hub check).
+  if wake_eligible or classifier.unsolicited_frame(meta) then
+    use_wake(device, runtime, now, reset_match)
   end
   -- A setting reservation can start a mode transition during this wake.
   lifecycle.sync_acceleration(device, runtime)
@@ -521,8 +565,8 @@ function M.handle_global(driver, device, zb_rx, expected_command)
 end
 
 -- The SDK dispatcher invokes this only when no registered handler
--- matches. It is intentionally diagnostic-only: no sensor events, wake
--- accounting, queued work or Zigbee sends.
+-- matches. It never emits sensor events. An unsolicited frame (see
+-- events.unsolicited_frame) is a wake opportunity for queued work.
 local function unhandled_meta(zb_rx)
   local meta = message_meta(zb_rx)
   if meta then return meta end
@@ -548,12 +592,17 @@ local function unhandled_meta(zb_rx)
       manufacturer_flag, manufacturer = false, false
     end
   end
+  local cluster_specific
+  if type(frame_ctrl) == "table" and type(frame_ctrl.is_cluster_specific_set) == "function" then
+    cluster_specific = frame_ctrl:is_cluster_specific_set() == true
+  end
   return {
     endpoint = scalar(address.src_endpoint),
     cluster = cluster,
     command = command,
     sequence = scalar(header.seqno),
     direction = direction,
+    cluster_specific = cluster_specific,
     manufacturer = manufacturer,
     manufacturer_flag = manufacturer_flag
   }
@@ -573,11 +622,20 @@ function M.handle_unhandled(driver, device, zb_rx)
       "Aqara P100 unhandled Zigbee traffic: cluster=0x%04X command=0x%02X direction=%s count=%d",
       meta.cluster, meta.command, tostring(meta.direction), count))
   end
-  -- Persist metadata only. Publish Diagnostics on the first occurrence of
-  -- each distinct pair so Last report becomes visible; repeated frames do not
-  -- cause repeated UI updates. No sensor event, wake opportunity or response.
+  local sent = false
+  if classifier.unsolicited_frame(meta) then
+    sent = use_wake(device, runtime, now, false)
+  end
+  -- Publish Diagnostics on the first occurrence of each distinct pair so
+  -- Last report becomes visible; repeated frames do not cause repeated UI
+  -- updates unless they released queued work.
   lifecycle.persist(device, runtime)
-  if count == 1 then
+  if sent then
+    event_adapter.publish_mode(device, runtime.engine)
+    event_adapter.publish_configuration(device, runtime.engine,
+      runtime.preference_issues, runtime.reporting_experiment)
+  end
+  if count == 1 or sent then
     local published, publish_error = pcall(
       event_adapter.publish_diagnostics, device, runtime.diagnostics)
     if not published then
@@ -585,6 +643,100 @@ function M.handle_unhandled(driver, device, zb_rx)
         .. tostring(publish_error))
     end
   end
+end
+
+-- Read Attributes Response from the hub's Time server to the sensor's Time
+-- client: global, server-to-client, default response disabled, and the
+-- request's ZCL sequence number echoed.
+function M.build_time_response(device, request, records)
+  local Record = read_attr_response.ReadAttributeResponseAttributeRecord
+  local sdk_records = {}
+  for _, record in ipairs(records) do
+    if record.status == 0 then
+      sdk_records[#sdk_records + 1] =
+        Record(record.attribute, record.status, record.dtype, record.value)
+    else
+      sdk_records[#sdk_records + 1] = Record(record.attribute, record.status)
+    end
+  end
+  local frame_ctrl = FrameCtrl(0x00)
+  frame_ctrl:set_direction_client()
+  frame_ctrl:set_disable_default_response()
+  local header = zcl_messages.ZclHeader({
+    frame_ctrl = frame_ctrl,
+    seqno = data_types.Uint8(request.sequence),
+    cmd = data_types.ZCLCommandId(read_attr_response.READ_ATTRIBUTE_RESPONSE_ID)
+  })
+  local address = zb_messages.AddressHeader(
+    zb_const.HUB.ADDR, request.hub_endpoint or zb_const.HUB.ENDPOINT,
+    device:get_short_address(), request.endpoint,
+    zb_const.HA_PROFILE_ID, time_server.CLUSTER)
+  return zb_messages.ZigbeeMessageTx({
+    address_header = address,
+    body = zcl_messages.ZclMessageBody({
+      zcl_header = header,
+      zcl_body = read_attr_response.ReadAttributeResponse(sdk_records)
+    })
+  })
+end
+
+-- The sensor's Time read (after joining and on rejoin) is answered at once;
+-- the reply is not queued behind settings and uses no wake budget. The
+-- read itself is unsolicited traffic and so also opens a wake opportunity.
+function M.handle_time_read(driver, device, zb_rx)
+  local meta = message_meta(zb_rx)
+  local _, body = zcl_parts(zb_rx)
+  if not meta or meta.cluster ~= time_server.CLUSTER
+      or meta.command ~= time_server.READ_ATTRIBUTES
+      or meta.cluster_specific ~= false
+      or meta.direction ~= "client_to_server"
+      or meta.manufacturer ~= false
+      or type(body) ~= "table" then
+    return M.handle_unhandled(driver, device, zb_rx)
+  end
+  local now = socket.gettime()
+  local runtime = lifecycle.get_state(device)
+  diagnostics.observe_message(runtime.diagnostics, meta, now, 0)
+
+  local ids = {}
+  for _, id in ipairs(type(body.attr_ids) == "table" and body.attr_ids or {}) do
+    ids[#ids + 1] = scalar(id)
+  end
+  local hub_endpoint = scalar(zb_rx.address_header.dest_endpoint)
+  local request = {
+    endpoint = meta.endpoint,
+    sequence = meta.sequence,
+    hub_endpoint = type(hub_endpoint) == "number" and hub_endpoint >= 1
+      and hub_endpoint <= 240 and hub_endpoint or nil
+  }
+  local result
+  local records, reason = time_server.records(ids, now)
+  if not records then
+    result = reason
+  else
+    local built, message = pcall(M.build_time_response, device, request, records)
+    if not built or not message then
+      result = "reply construction failed"
+      log.warn("Aqara P100 Time reply builder failed: " .. tostring(message))
+    else
+      local sent, send_error = pcall(device.send, device, message)
+      result = sent and "answered" or "reply send uncertain"
+      if not sent then
+        log.warn("Aqara P100 Time reply send uncertain: " .. tostring(send_error))
+      end
+    end
+  end
+  diagnostics.observe_time_read(runtime.diagnostics, meta, now, ids, result)
+  log.info(string.format("Aqara P100 Time read: endpoint=%s attributes=%d result=%s",
+    tostring(meta.endpoint), #ids, result))
+
+  use_wake(device, runtime, now, false)
+  lifecycle.sync_acceleration(device, runtime)
+  event_adapter.publish_mode(device, runtime.engine)
+  event_adapter.publish_configuration(device, runtime.engine,
+    runtime.preference_issues, runtime.reporting_experiment)
+  event_adapter.publish_diagnostics(device, runtime.diagnostics)
+  lifecycle.persist(device, runtime)
 end
 
 local sdk_types = {

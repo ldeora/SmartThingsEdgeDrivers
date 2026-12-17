@@ -101,6 +101,20 @@ function M.wake_eligible(obs)
   return true
 end
 
+-- Any unsolicited frame from the sensor also proves it is awake, even when
+-- no record in it is recognized: a cluster-specific command, or a global
+-- Read/Write/Report request (for example the Time read after a rejoin).
+-- Responses never qualify, so a response to the driver's own send cannot
+-- chain another send. meta.cluster_specific must be known (true or false).
+local UNSOLICITED_GLOBAL = { [0x00] = true, [0x02] = true, [0x05] = true, [0x0A] = true }
+
+function M.unsolicited_frame(meta)
+  if type(meta) ~= "table" or type(meta.command) ~= "number" then return false end
+  if meta.cluster_specific == true then return true end
+  if meta.cluster_specific ~= false then return false end
+  return UNSOLICITED_GLOBAL[meta.command] == true
+end
+
 -- Map one classified observation to semantic emission descriptors, NOT SDK events.
 -- Caller obtains permission from the per-device mode manager first.
 function M.emissions(obs, allowed)
