@@ -19,6 +19,7 @@ local mode_read = require "aqara_p100.mode_read"
 local acceleration = require "aqara_p100.acceleration"
 local reset_experiment = require "aqara_p100.reset_experiment"
 local time_service = require "aqara_p100.time_service"
+local report_events = require "aqara_p100.events"
 
 local M = {}
 local socket = cosock.socket
@@ -350,7 +351,7 @@ local send_reset_reply
 local function handle_attribute_message(driver, device, runtime, zb_rx, meta, body, now)
   local records = type(body.attr_records) == "table" and body.attr_records or {}
   diagnostics.observe_message(runtime.diagnostics, meta, now, #records)
-  local wake_eligible, reset_match = false, false
+  local wake_eligible, reset_match, extra_report_wake = false, false, false
   reset_experiment.expire(runtime.diagnostics.reset_experiment, now)
   lifecycle.sync_acceleration(device, runtime)
   local verbose = device.preferences and device.preferences.verboseDiagnostics == true
@@ -401,9 +402,21 @@ local function handle_attribute_message(driver, device, runtime, zb_rx, meta, bo
           record.dtype, record.value, record.status)
       end
       wake_eligible = wake_eligible or eligible
+      if device.preferences and device.preferences.experimentalRequestWake == true
+          and report_events.experimental_wake_eligible(record, observation) then
+        extra_report_wake = true
+      end
     end
   end
 
+  if extra_report_wake and not wake_eligible
+      and not reset_experiment.armed(runtime.diagnostics.reset_experiment) then
+    -- Extra evidence is about a possible wake only, never a classified event.
+    runtime.diagnostics.experimental_report_wake_count =
+      (runtime.diagnostics.experimental_report_wake_count or 0) + 1
+    log.info("Aqara P100 experimental unsolicited report wake")
+    wake_eligible = true
+  end
   if wake_eligible then
     reporting_experiment.expire(runtime.reporting_experiment, now)
     local opened = engine.wake(runtime.engine, now)
@@ -671,10 +684,15 @@ function M.handle_time_read(driver, device, zb_rx)
     if duplicate then
       evidence.outcome = "duplicate"
     else
-      local ok, tx = pcall(function()
-        return M.build_time_response(meta, ids, policy, M.time_now())
-      end)
-      if ok and tx then
+      local clock_ok, civil_now = pcall(M.time_now)
+      local valid_clock = clock_ok and time_service.valid_clock(civil_now)
+      local ok, tx
+      if valid_clock then
+        ok, tx = pcall(M.build_time_response, meta, ids, policy, civil_now)
+      end
+      if not valid_clock then
+        evidence.outcome = "invalid_clock"
+      elseif ok and tx then
         evidence.outcome = "reserved"
         if pcall(lifecycle.persist, device, runtime) then
           local submitted, result = pcall(device.send, device, tx)

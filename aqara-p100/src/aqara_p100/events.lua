@@ -101,6 +101,28 @@ function M.wake_eligible(obs)
   return true
 end
 
+-- Optional wider wake evidence for SDK-decoded, unsolicited attribute reports.
+-- Do not turn malformed known values, security/reset traffic, or unknown
+-- manufacturer/direction/endpoint metadata into a reason to transmit.
+-- Endpoint 2 Analog Input is diagnostic-only for event projection.
+function M.experimental_wake_eligible(r, obs)
+  if type(r) ~= "table" or type(obs) ~= "table" or obs.kind ~= "ignored"
+      or r.command ~= REPORT or r.direction ~= "server_to_client"
+      or r.status ~= 0 or (r.manufacturer ~= false and r.manufacturer ~= 0x115F)
+      or not (r.endpoint == 1 or (r.endpoint == 2 and r.cluster == 0x000C)) then return false end
+  if r.cluster ~= 0 and r.cluster ~= 0x0006 and r.cluster ~= 0x000C
+      and r.cluster ~= 0x0101 and r.cluster ~= 0xFCC0 then return false end
+  if obs.reason ~= "unknown attribute"
+      and not (r.endpoint == 2 and r.cluster == 0x000C and obs.reason == "endpoint/direction") then return false end
+  local attr, dtype = integer(r.attribute), integer(r.dtype)
+  if not attr or attr < 0 or attr >= 0xFFFF or not dtype or dtype <= 0 or dtype >= 0xFF
+      or (r.cluster == 0 and attr == 0xFFF0)
+      or (r.cluster == 0xFCC0 and attr == 0x00FC) then return false end
+  -- Scalar values only; undecoded tables and absent/null values are not
+  -- sufficient evidence. Semantic interpretation remains in classify().
+  return finite(r.value) or type(r.value) == "boolean" or type(r.value) == "string"
+end
+
 -- Map one classified observation to semantic emission descriptors, NOT SDK events.
 -- Caller obtains permission from the per-device mode manager first.
 function M.emissions(obs, allowed)

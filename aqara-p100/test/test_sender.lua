@@ -529,4 +529,66 @@ clock=clock+1
 zigbee.handle_time_read(nil,t2,time_rx(5))
 assert(#t2.sent==1 and t2r.diagnostics.last_time_request.outcome=="duplicate")
 zigbee.build_time_response=old_builder
+
+-- Invalid civil clock never reaches the builder or radio, and does not
+-- fall through to a pending setting even when both experiments are enabled.
+local invalid_time_device=device()
+local it=lifecycle.get_state(invalid_time_device)
+invalid_time_device.preferences={timeResponsePolicy="utc",experimentalRequestWake=true}
+assert(engine.request(it.engine,"sensitivity",7))
+local saved_time_now=zigbee.time_now
+zigbee.time_now=function() return 1704067199 end
+local builder_called=false
+zigbee.build_time_response=function() builder_called=true; error("must not build") end
+clock=clock+10
+zigbee.handle_time_read(nil,invalid_time_device,time_rx(6))
+assert(not builder_called and #invalid_time_device.sent==0)
+assert(it.diagnostics.last_time_request.outcome=="invalid_clock")
+assert(not engine.outstanding(it.engine))
+zigbee.time_now=saved_time_now
+zigbee.build_time_response=old_builder
+
+-- Extra decoded-report wake is opt-in. The report remains unclassified
+-- and cannot fabricate an application event or a valid application report.
+local function extra_report(d, cluster, attr, options)
+  options=options or {}
+  local cmd=options.command or 0x0A
+  local frame={address_header={src_endpoint=options.endpoint or 1,cluster=cluster},
+    body={zcl_header={cmd=cmd,seqno=42,frame_ctrl={
+      is_mfg_specific_set=function() return options.manufacturer~=nil end,
+      get_direction=function() return options.direction or 8 end},
+      mfg_code=options.manufacturer},zcl_body={attr_records={
+        {attr_id=attr,data_type=options.dtype or 0x20,data=options.value or 25,status=0}}}}}
+  zigbee.handle_global(nil,d,frame,cmd)
+end
+local extra=device()
+local xr=lifecycle.get_state(extra)
+assert(engine.request(xr.engine,"sensitivity",7))
+clock=clock+10
+extra_report(extra,0,1)
+assert(#extra.sent==0 and xr.engine.config.wake==nil)
+extra.preferences={experimentalRequestWake=true}
+extra_report(extra,0,1,{command=1})
+extra_report(extra,0,1,{manufacturer=0x1234})
+extra_report(extra,0,1,{direction=0})
+extra_report(extra,0,1,{endpoint=3})
+extra_report(extra,0,0xFFF0)
+extra_report(extra,0xFCC0,0x00FC)
+extra_report(extra,6,0,{dtype=0x20})
+assert(#extra.sent==0 and xr.engine.config.wake==nil)
+extra_report(extra,0,1)
+assert(#extra.sent==1 and engine.outstanding(xr.engine))
+assert(xr.diagnostics.experimental_report_wake_count==1)
+assert(xr.diagnostics.last_application_report_at==nil)
+assert(xr.diagnostics.last_application_event==nil)
+clock=clock+1
+extra_report(extra,0x000C,0x0055,{endpoint=2})
+assert(#extra.sent==1)
+local analog=device()
+analog.preferences={experimentalRequestWake=true}
+local an=lifecycle.get_state(analog)
+assert(engine.request(an.engine,"sensitivity",7))
+clock=clock+10
+extra_report(analog,0x000C,0x0055,{endpoint=2,dtype=0x39,value=1.5})
+assert(#analog.sent==1 and an.diagnostics.last_application_report_at==nil)
 print("Aqara P100 bounded sender tests passed")

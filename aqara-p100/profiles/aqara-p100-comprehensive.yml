@@ -185,7 +185,7 @@ preferences:
 
   - title: Experimental request wake
     name: experimentalRequestWake
-    description: "Default off. Allow a valid device-initiated Time read to trigger an already queued explicit setting. Never chain a write after a Time reply, or send on an unknown frame."
+    description: "Default off. Allow a valid Time read or additional decoded unsolicited attribute report to trigger an already queued explicit setting. Never send on responses, arbitrary unknown frames or after a Time reply in the same wake."
     required: false
     preferenceType: boolean
     definition:

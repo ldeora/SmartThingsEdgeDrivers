@@ -372,6 +372,7 @@ function M.summary(state)
     last_reset_request_at = state.last_reset_request_at,
     previous_reset_request_at = state.previous_reset_request_at,
     clock_deferred_frames = state.clock_deferred_frames or 0,
+    experimental_report_wake_count = state.experimental_report_wake_count or 0,
     join_reporting = copy(state.join_reporting),
     unhandled_message_count = state.unhandled_message_count or 0,
     unhandled_cluster_command_counts = copy(state.unhandled_cluster_command_counts),

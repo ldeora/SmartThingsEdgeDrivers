@@ -264,7 +264,7 @@ local function check_sdk_parsers_and_handler_registration()
   local meta={cluster=0x000A,command=0,direction="client_to_server",manufacturer=false,
     frame_type=0,sequence=0x55,endpoint=2,destination_endpoint=1,
     profile=0x0104,destination_address=0,source_address=0x1234}
-  local time_reply=assert(zigbee.build_time_response(meta,{0,2,5,0x4444},"utc",946684800+1234))
+  local time_reply=assert(zigbee.build_time_response(meta,{0,2,5,0x4444},"utc",1704067200+1234))
   assert(time_reply.address_header.src_endpoint.value==1)
   assert(time_reply.address_header.dest_endpoint.value==2)
   assert(time_reply.address_header.dest_addr.value==0x1234)
@@ -279,7 +279,7 @@ local function check_sdk_parsers_and_handler_registration()
   assert(#time_body.attr_records==4)
   assert(time_body.attr_records[1].attr_id.value==0)
   assert(time_body.attr_records[1].data_type.value==0xE2)
-  assert(time_body.attr_records[1].data.value==1234)
+  assert(time_body.attr_records[1].data.value==757383634)
   assert(time_body.attr_records[2].data_type.value==0x2B)
   assert(time_body.attr_records[2].data.value==0 and time_body.attr_records[3].data.value==0)
   assert(time_body.attr_records[4].status.value==0x86)
@@ -408,7 +408,7 @@ test.register_coroutine_test(
         self.sent[#self.sent+1] = message
       end
       local original_time_now = zigbee.time_now
-      zigbee.time_now = function() return 946684800 + 1234 end
+      zigbee.time_now = function() return 1704067200 + 1234 end
       local time_ok, time_error = pcall(template.zigbee_handlers.global[0x000A][0x00],
         pairing_driver, native_device, time_rx)
       zigbee.time_now = original_time_now

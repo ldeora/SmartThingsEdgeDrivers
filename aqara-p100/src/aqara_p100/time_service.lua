@@ -1,6 +1,6 @@
 -- Pure UTC/timezone policy and bounded Time-cluster read response body.
 -- No assumption about the Lua process's timezone or the tester's location.
-local M = { MAX_ATTRIBUTES = 16, ZIGBEE_EPOCH = 946684800 }
+local M = { MAX_ATTRIBUTES = 16, ZIGBEE_EPOCH = 946684800, MIN_CIVIL_TIME = 1704067200 }
 local function integer(v)
   return type(v) == "number" and math.tointeger(v) or nil
 end
@@ -23,9 +23,14 @@ end
 
 -- Explicit Central European civil-time policy, EU last-Sunday rule, 01:00 UTC.
 -- Only offer this option for a location using that rule; no guessed timezone.
+function M.valid_clock(now)
+  -- A hub with an unset/stale clock must not seed the sensor with a bogus date.
+  return type(now) == "number" and now == now and now >= M.MIN_CIVIL_TIME
+    and now < M.ZIGBEE_EPOCH + 0xFFFFFFFF
+end
+
 function M.offsets(policy, now)
-  if type(now) ~= "number" or now ~= now or now < M.ZIGBEE_EPOCH
-      or now >= M.ZIGBEE_EPOCH + 0xFFFFFFFF then return nil end
+  if not M.valid_clock(now) then return nil end
   if policy == "utc" then return 0, 0 end
   if policy ~= "centralEurope" then return nil end
   local ok, t = pcall(os.date, "!*t", math.floor(now))
