@@ -219,6 +219,13 @@ function M.info_changed(driver, device, event, args)
     M.ensure_profile(device, false)
     publish_current_profile(device, runtime)
     apply_preference_changes(device, runtime, args)
+    local old = args and args.old_st_store and args.old_st_store.preferences
+    if device.preferences and device.preferences.verboseDiagnostics == true
+        and (not old or old.verboseDiagnostics ~= true) then
+      -- Explicitly expose the persisted evidence with its original dates;
+      -- do not claim historical events have just been received.
+      events.publish_diagnostics(device, runtime.diagnostics, "snapshot")
+    end
   else
     M.ensure_profile(device, false, true)
   end

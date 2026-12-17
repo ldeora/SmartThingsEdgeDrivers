@@ -262,7 +262,8 @@ function M.observe_reporting_response(state, response, result, matched)
     status = status,
     result = result,
     matched = matched == true,
-    sequence = response.sequence
+    sequence = response.sequence,
+    manufacturer = response.manufacturer
   }
 end
 

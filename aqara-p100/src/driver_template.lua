@@ -193,7 +193,7 @@ local function configure_pairing_reporting(driver, device)
   if policy ~= "bindReport" then
     runtime.diagnostics.last_commissioning_policy = { policy = "native", at = now }
     lifecycle.persist(device, runtime)
-    events.publish_diagnostics(device, runtime.diagnostics, true)
+    events.publish_diagnostics(device, runtime.diagnostics, "pairing")
     log.info("Aqara P100 commissioning: native reporting; no AD-05 sends")
     return
   end
@@ -207,13 +207,14 @@ local function configure_pairing_reporting(driver, device)
     log.warn("Aqara P100 commissioning deferred: explicit transaction active")
     return
   end
-  runtime.diagnostics.last_commissioning_policy = { policy = "bindReport", at = now }
   local before_join = join_reporting.snapshot(runtime.join_reporting)
   local before_h34 = reporting_experiment.snapshot(runtime.reporting_experiment)
   local before_diagnostics = diagnostics.snapshot(runtime.diagnostics)
   local previous_persisted = device:get_field(constants.FIELD.PERSISTED)
   local began, begin_reason = join_reporting.begin(runtime.join_reporting, now)
   if began then
+    runtime.diagnostics.last_commissioning_policy = { policy = "bindReport", at = now }
+    runtime.diagnostics.join_reporting = nil
     local persisted, persist_error = pcall(lifecycle.persist, device, runtime)
     if not persisted then
       persist_join_state(device, runtime, before_join, before_h34,
@@ -250,7 +251,7 @@ local function configure_pairing_reporting(driver, device)
       end
     end
   end
-  events.publish_diagnostics(device, runtime.diagnostics, true)
+  events.publish_diagnostics(device, runtime.diagnostics, "pairing")
 end
 
 local function do_configure(driver, device)

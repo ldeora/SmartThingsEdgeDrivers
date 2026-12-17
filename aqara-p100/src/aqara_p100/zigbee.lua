@@ -235,7 +235,7 @@ function M.handle_bind_response(driver, device, zb_rx)
   end
   event_adapter.publish_configuration(device, runtime.engine,
     runtime.preference_issues, runtime.reporting_experiment)
-  event_adapter.publish_diagnostics(device, runtime.diagnostics)
+  event_adapter.publish_diagnostics(device, runtime.diagnostics, "reporting")
   lifecycle.persist(device, runtime)
 end
 
@@ -314,8 +314,8 @@ function M.send_reporting_experiment(driver, device, runtime, now)
     return nil, "timeout timer unavailable"
   end
 
-  local bind_ok, bind_error = pcall(function() device:send(messages.bind) end)
-  if not bind_ok then
+  local bind_ok, bind_error = pcall(device.send, device, messages.bind)
+  if not bind_ok or bind_error == false then
     reporting_experiment.mark_uncertain(state, token, now, "bind send: " .. tostring(bind_error))
     pcall(lifecycle.persist, device, runtime)
     event_adapter.publish_configuration(device, runtime.engine, runtime.preference_issues, runtime.reporting_experiment)
@@ -323,10 +323,8 @@ function M.send_reporting_experiment(driver, device, runtime, now)
     return nil, "bind send uncertain"
   end
 
-  local configure_ok, configure_error = pcall(function()
-    device:send(messages.configure)
-  end)
-  if not configure_ok then
+  local configure_ok, configure_error = pcall(device.send, device, messages.configure)
+  if not configure_ok or configure_error == false then
     reporting_experiment.mark_uncertain(
       state, token, now, "Configure Reporting send: " .. tostring(configure_error))
     pcall(lifecycle.persist, device, runtime)
@@ -437,7 +435,10 @@ local function handle_attribute_message(driver, device, runtime, zb_rx, meta, bo
   lifecycle.sync_acceleration(device, runtime)
   event_adapter.publish_mode(device, runtime.engine)
   event_adapter.publish_configuration(device, runtime.engine, runtime.preference_issues, runtime.reporting_experiment)
-  event_adapter.publish_diagnostics(device, runtime.diagnostics)
+  local source = "report"
+  if runtime.diagnostics.mode_read and runtime.diagnostics.mode_read.response_at == now then source = "probe" end
+  if reset_match then source = "reset" end
+  event_adapter.publish_diagnostics(device, runtime.diagnostics, source)
   lifecycle.persist(device, runtime)
 end
 
@@ -484,16 +485,19 @@ function M.handle_global(driver, device, zb_rx, expected_command)
       runtime.diagnostics.last_reporting_response_issue = reason
     end
     event_adapter.publish_configuration(device, runtime.engine, runtime.preference_issues, runtime.reporting_experiment)
-    event_adapter.publish_diagnostics(device, runtime.diagnostics)
+    event_adapter.publish_diagnostics(device, runtime.diagnostics, "reporting")
     lifecycle.persist(device, runtime)
   elseif meta.command == constants.COMMAND.WRITE_ATTRIBUTES_RESPONSE
       or meta.command == constants.COMMAND.DEFAULT_RESPONSE then
     diagnostics.observe_message(runtime.diagnostics, meta, now, 0)
     local response, reason = M.normalize_response(zb_rx)
+    local source = "setting"
     if response then
       if mode_read.default_response(runtime.diagnostics.mode_read, response, now) then
+        source = "probe"
         log.info("Aqara P100 connectivity probe Default Response status=" .. tostring(response.status))
       elseif response.cluster == 0 then
+        source = "reset"
         -- Basic is not a setting-write signature. Retain the reset outcome
         -- independently, including unexpected/late responses on its signature.
         reset_experiment.observe_response(runtime.diagnostics.reset_experiment, response, now)
@@ -514,7 +518,7 @@ function M.handle_global(driver, device, zb_rx, expected_command)
     end
     event_adapter.publish_mode(device, runtime.engine)
     event_adapter.publish_configuration(device, runtime.engine, runtime.preference_issues, runtime.reporting_experiment)
-    event_adapter.publish_diagnostics(device, runtime.diagnostics)
+    event_adapter.publish_diagnostics(device, runtime.diagnostics, source)
     lifecycle.persist(device, runtime)
   end
 end
@@ -582,7 +586,7 @@ function M.handle_unhandled(driver, device, zb_rx)
   if count == 1 or (verbose and due) then
     device:set_field("aqara_p100_unhandled_published_at", now)
     local published, publish_error = pcall(
-      event_adapter.publish_diagnostics, device, runtime.diagnostics, true)
+      event_adapter.publish_diagnostics, device, runtime.diagnostics, "unhandled")
     if not published then
       log.warn("Aqara P100 unhandled Diagnostics publication failed: "
         .. tostring(publish_error))
@@ -678,6 +682,7 @@ function M.handle_time_read(driver, device, zb_rx)
     local opened = engine.wake(runtime.engine, now)
     if opened and not reset_experiment.armed(state.reset_experiment) then
       local sent, reason = M.send_pending(device, runtime, now)
+      evidence = runtime.diagnostics.last_time_request
       evidence.outcome = sent and "setting_submitted" or "wake_observed"
       evidence.wake_result = sent and "submitted" or tostring(reason or "no eligible setting")
     end
@@ -686,7 +691,7 @@ function M.handle_time_read(driver, device, zb_rx)
     evidence.count, signature, evidence.outcome))
   lifecycle.persist(device, runtime)
   event_adapter.publish_configuration(device, runtime.engine, runtime.preference_issues, runtime.reporting_experiment)
-  event_adapter.publish_diagnostics(device, state, true)
+  event_adapter.publish_diagnostics(device, runtime.diagnostics, "time")
 end
 
 local sdk_types = {
@@ -846,7 +851,7 @@ local function schedule_read_expiry(device, state, delay)
     if current.diagnostics.mode_read == state
         and mode_read.expire(state, socket.gettime(), id, phase) then
       lifecycle.persist(device, current)
-      event_adapter.publish_diagnostics(device, current.diagnostics)
+      event_adapter.publish_diagnostics(device, current.diagnostics, "probe")
     end
   end)
   return ok and timer ~= false
@@ -873,7 +878,7 @@ function M.request_mode_read(device, runtime, now)
   end
   runtime.diagnostics.mode_read = state
   local sent, send_reason = M.send_mode_read(device, runtime, now)
-  event_adapter.publish_diagnostics(device, runtime.diagnostics)
+  event_adapter.publish_diagnostics(device, runtime.diagnostics, "probe")
   return sent, send_reason or state.status
 end
 
@@ -1000,7 +1005,7 @@ function M.send_pending(device, runtime, now)
         event_adapter.publish_mode(device, current.engine)
         event_adapter.publish_configuration(
           device, current.engine, current.preference_issues, current.reporting_experiment)
-        event_adapter.publish_diagnostics(device, current.diagnostics)
+        event_adapter.publish_diagnostics(device, current.diagnostics, "setting")
         local saved, save_error = pcall(lifecycle.persist, device, current)
         if not saved then
           log.warn("Aqara P100 timeout persistence failed: " .. tostring(save_error))
@@ -1028,8 +1033,8 @@ function M.send_pending(device, runtime, now)
     return nil, "timeout timer unavailable"
   end
 
-  local sent, send_error = pcall(function() device:send(message) end)
-  if not sent then
+  local sent, send_error = pcall(device.send, device, message)
+  if not sent or send_error == false then
     engine.send_failed(runtime.engine, tx, now)
     diagnostics.observe_write(runtime.diagnostics, tx, now, "local send uncertain")
     event_adapter.publish_configuration(
