@@ -94,6 +94,10 @@ for _, capability_id in ipairs(constants.REQUIRED_PROFILE_CAPABILITIES) do
     id = capability_id
   }
 end
+-- Mirrors the shipped profile: hub-managed firmware version display.
+comprehensive_profile.components.main.capabilities[capabilities.firmwareUpdate.ID] = {
+  id = capabilities.firmwareUpdate.ID
+}
 
 local function make_device(device_profile)
   return test.mock_device.build_test_zigbee_device({
@@ -166,6 +170,14 @@ end
 local function check_sdk_parsers_and_handler_registration()
   local registered_template = require "driver_template"
   assert(type(registered_template.zigbee_handlers.fallback) == "function")
+  -- firmwareUpdate is hub-managed: never a driver capability, never required
+  -- for profile currency.
+  for _, supported in ipairs(registered_template.supported_capabilities) do
+    assert(supported.ID ~= capabilities.firmwareUpdate.ID)
+  end
+  for _, required in ipairs(constants.REQUIRED_PROFILE_CAPABILITIES) do
+    assert(required ~= capabilities.firmwareUpdate.ID)
+  end
   local report = report_attr.ReportAttribute.deserialize(
     buf.Reader("\xF2\x01\x39\x00\x00\x48\x41"))
   local report_rx = make_rx(0xFCC0, 0x0A, report, 0x0C, 0x115F)

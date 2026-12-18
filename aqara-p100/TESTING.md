@@ -579,7 +579,11 @@ response, 130-second window, hub model reads excluded) and History rendering;
 the pinned SDK test checks the exact frame bytes
 (`00 40 06 00 02 00 03 00`), that the read precedes AD-05 under bindReport, is
 the only send under native policy and is absent on `driverSwitched`. If these
-fields remain empty, record the sensor firmware from another source.
+fields remain empty, record the sensor firmware from another source. The
+profile validator requires the hub-managed `firmwareUpdate` capability and
+fails if it enters the driver's supported capabilities or the profile-currency
+list; the SDK test profile mirrors it. Its displayed value is hub behavior and
+needs a physical screenshot of the device's Information page.
 No real device or hub timing has been exercised in this Step C offline evidence.
 Subsequent account registration/readback and package installation are recorded
 separately in this document and CAPABILITIES.md.

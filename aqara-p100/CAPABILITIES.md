@@ -169,7 +169,10 @@ provisional advanced measurements, mode evidence and read-only diagnostics.
 The standard accelerationSensor is included for the independently opt-in
 experimental movement/static pairing described below. No motionSensor is
 included; static-false behavior and reliable physical clearing remain
-unqualified.
+unqualified. Since 2026-12-18 the profile also lists the standard
+`firmwareUpdate` capability. It is hub-managed (firmware version on the
+device's Information page), is not in the driver's supported-capability list,
+is never emitted by the driver and does not affect profile migration.
 
 `Confirm existing operating mode` is a local commissioning assertion only.
 It does not write `FCC0/0116`, change a hardware preference, or claim that the
