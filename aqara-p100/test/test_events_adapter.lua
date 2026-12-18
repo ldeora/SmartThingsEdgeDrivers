@@ -467,4 +467,41 @@ local live=find(constants.CAPABILITY.DIAGNOSTICS,"lastReport",
 assert(live and live.options.visibility.displayed==true)
 assert(find(constants.CAPABILITY.DIAGNOSTICS,"lastSensorEvent",
   "open | contact suppressed @1970-01-01T00:04:59Z"))
+
+-- The firmware identity read is appended to the commissioning line. It is
+-- live in History at pairing and when the sensor answers, quiet otherwise.
+local id_state={
+  last_commissioning_policy={policy="native",at=400},
+  identity_read={at=400,count=1,outcome="submitted"}
+}
+adapter.reset_published_state(device)
+adapter.publish_diagnostics(device,id_state,"pairing")
+local id_pairing=find(constants.CAPABILITY.DIAGNOSTICS,"lastReportingResponse",
+  "Native | no AD-05 on 1970-01-01T00:06:40Z; ID read #1 submitted @1970-01-01T00:06:40Z, no answer yet")
+assert(id_pairing and id_pairing.options.visibility.displayed==true)
+id_state.identity_read.statuses={["4000"]=0,["0006"]=0x86,["0002"]=0}
+id_state.identity_read.response_at=410
+id_state.firmware={software_build_id="0.0.0_0025",stack_version=2}
+adapter.publish_diagnostics(device,id_state,"identity")
+local id_answer=find(constants.CAPABILITY.DIAGNOSTICS,"lastReportingResponse",
+  "Native | no AD-05 on 1970-01-01T00:06:40Z; ID read #1 submitted @1970-01-01T00:06:40Z,"
+  .." answered @1970-01-01T00:06:50Z: SW build=0.0.0_0025 date=ZCL 0x86 stack=2 HW=-")
+assert(id_answer and id_answer.options.visibility.displayed==true)
+assert(find(constants.CAPABILITY.DIAGNOSTICS,"softwareBuildId","0.0.0_0025"))
+id_state.identity_read.count=2
+adapter.publish_diagnostics(device,id_state,"report")
+local id_quiet=device.events[#device.events]
+for i=#device.events,1,-1 do
+  if device.events[i].attribute=="lastReportingResponse" then id_quiet=device.events[i]; break end
+end
+assert(id_quiet.value:find("ID read #2",1,true) and id_quiet.options.visibility.displayed==false)
+device.preferences=nil
+id_state.identity_read.count=3
+adapter.publish_diagnostics(device,id_state,"pairing")
+local id_off=device.events[#device.events]
+for i=#device.events,1,-1 do
+  if device.events[i].attribute=="lastReportingResponse" then id_off=device.events[i]; break end
+end
+assert(id_off.value:find("ID read #3",1,true) and id_off.options.visibility.displayed==false,
+  "without verbose diagnostics the line stays out of History")
 print("P100 compact and opt-in History tests passed")

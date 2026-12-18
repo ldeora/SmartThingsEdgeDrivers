@@ -70,3 +70,47 @@ diagnostics.observe_projection(p,{kind="action",value="movement",report=true},
 assert(p.last_projection.outcome=="emit_failed" and p.last_emitted_event.at==202)
 assert(diagnostics.summary(diagnostics.new(diagnostics.snapshot(p))).last_emitted_event.at==202)
 print("P100 projection evidence tests passed")
+
+-- Firmware identity read evidence: guard, correlation and rendering.
+local ids=diagnostics.new()
+for _, attribute in ipairs(diagnostics.IDENTITY_ATTRIBUTES) do
+  assert(attribute~=0x0001, "identity read must not satisfy the Basic connectivity probe")
+end
+assert(diagnostics.identity_read_due(ids,100))
+assert(not diagnostics.identity_read_due(ids,0/0))
+assert(diagnostics.describe_identity_read(ids)==nil)
+local function rec(attribute,status,fields)
+  local r={cluster=0x0000,command=0x01,endpoint=1,direction="server_to_client",
+    attribute=attribute,status=status}
+  for k,v in pairs(fields or {}) do r[k]=v end
+  return r
+end
+assert(not diagnostics.observe_identity_record(ids,rec(0x4000,0),101), "no read sent yet")
+diagnostics.begin_identity_read(ids,100,"submitted")
+assert(not diagnostics.identity_read_due(ids,105))
+assert(diagnostics.identity_read_due(ids,110))
+assert(diagnostics.identity_read_due(ids,99), "clock rollback must not block forever")
+local function stamp(v) return "t"..tostring(v) end
+assert(diagnostics.describe_identity_read(ids,stamp)=="ID read #1 submitted @t100, no answer yet")
+assert(not diagnostics.observe_identity_record(ids,rec(0x0005,0),101))
+assert(not diagnostics.observe_identity_record(ids,rec(0x0001,0),101))
+assert(not diagnostics.observe_identity_record(ids,rec(0x4000,0,{command=0x0A}),101))
+assert(not diagnostics.observe_identity_record(ids,rec(0x4000,0,{cluster=0xFCC0}),101))
+assert(not diagnostics.observe_identity_record(ids,rec(0x4000,0,{direction="client_to_server"}),101))
+assert(not diagnostics.observe_identity_record(ids,rec(0x4000,0,{endpoint=2}),101))
+assert(not diagnostics.observe_identity_record(ids,rec(0x4000,0),99))
+assert(not diagnostics.observe_identity_record(ids,rec(0x4000,256),101))
+assert(not diagnostics.observe_identity_record(ids,rec(0x4000,0),100+diagnostics.IDENTITY_RESPONSE_WINDOW+1))
+assert(diagnostics.observe_identity_record(ids,rec(0x4000,0),102))
+assert(diagnostics.observe_identity_record(ids,rec(0x0006,0x86),102))
+assert(diagnostics.observe_firmware(ids,0x4000,0x42,"0.0.0_0025",0))
+assert(diagnostics.describe_identity_read(ids,stamp)
+  =="ID read #1 submitted @t100, answered @t102: SW build=0.0.0_0025 date=ZCL 0x86 stack=- HW=-")
+assert(diagnostics.observe_identity_record(ids,rec(0x0002,0),103))
+assert(diagnostics.describe_identity_read(ids,stamp):find("stack=invalid",1,true),
+  "success without a decodable value must not look like an answer")
+diagnostics.begin_identity_read(ids,200,"send_uncertain")
+assert(diagnostics.describe_identity_read(ids,stamp)=="ID read #2 send_uncertain @t200")
+local restored=diagnostics.summary(diagnostics.new(diagnostics.snapshot(ids)))
+assert(restored.identity_read.count==2 and restored.identity_read.outcome=="send_uncertain")
+print("P100 firmware identity read tests passed")

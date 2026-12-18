@@ -296,6 +296,81 @@ function M.observe_firmware(state, attribute, dtype, value, status)
   return false
 end
 
+-- One Basic identity read per doConfigure, while a newly joined sleepy device
+-- is still polling. 0x0001 is excluded so the explicit Basic connectivity
+-- probe (which reads 0x0001) can never be satisfied by this read's response.
+M.IDENTITY_ATTRIBUTES = { 0x4000, 0x0006, 0x0002, 0x0003 }
+M.IDENTITY_GUARD = 10
+M.IDENTITY_RESPONSE_WINDOW = 130
+local IDENTITY_LABELS = {
+  [0x4000] = "SW build", [0x0006] = "date", [0x0002] = "stack", [0x0003] = "HW"
+}
+local IDENTITY_FIRMWARE_KEYS = {
+  [0x4000] = "software_build_id", [0x0006] = "date_code",
+  [0x0002] = "stack_version", [0x0003] = "hardware_version"
+}
+
+local function identity_key(attribute) return string.format("%04X", attribute) end
+
+-- Returns true when a new read may be sent now; a duplicate lifecycle event
+-- inside the guard sends nothing.
+function M.identity_read_due(state, now)
+  local read = state.identity_read
+  return type(now) == "number" and now == now
+    and not (type(read) == "table" and type(read.at) == "number"
+      and now >= read.at and now - read.at < M.IDENTITY_GUARD)
+end
+
+function M.begin_identity_read(state, now, outcome)
+  local previous = type(state.identity_read) == "table" and state.identity_read or {}
+  state.identity_read = { at = now, outcome = outcome, count = (previous.count or 0) + 1 }
+  return state.identity_read
+end
+
+-- Diagnostic correlation only: a Basic Read Attributes Response from endpoint 1
+-- after the latest identity read, inside the response window. A response
+-- without any identity attribute (for example the hub's own model read) is
+-- not counted. Values themselves are recorded by observe_firmware.
+function M.observe_identity_record(state, record, now)
+  local read = state.identity_read
+  if type(read) ~= "table" or type(read.at) ~= "number" or type(now) ~= "number"
+      or now < read.at or now - read.at > M.IDENTITY_RESPONSE_WINDOW
+      or type(record) ~= "table" or record.cluster ~= 0x0000 or record.command ~= 0x01
+      or record.endpoint ~= 1 or record.direction ~= "server_to_client"
+      or not IDENTITY_LABELS[record.attribute]
+      or type(record.status) ~= "number" or math.tointeger(record.status) == nil
+      or record.status < 0 or record.status > 255 then return false end
+  read.statuses = type(read.statuses) == "table" and read.statuses or {}
+  read.statuses[identity_key(record.attribute)] = record.status
+  read.response_at = now
+  return true
+end
+
+function M.describe_identity_read(state, stamp)
+  local read = state.identity_read
+  if type(read) ~= "table" then return nil end
+  stamp = stamp or tostring
+  local text = string.format("ID read #%s %s @%s", tostring(read.count or "?"),
+    tostring(read.outcome or "?"), stamp(read.at))
+  if type(read.statuses) ~= "table" then
+    if read.outcome == "submitted" then text = text .. ", no answer yet" end
+    return text
+  end
+  local firmware = type(state.firmware) == "table" and state.firmware or {}
+  local parts = {}
+  for _, attribute in ipairs(M.IDENTITY_ATTRIBUTES) do
+    local status = read.statuses[identity_key(attribute)]
+    local value = firmware[IDENTITY_FIRMWARE_KEYS[attribute]]
+    local shown
+    if status == 0 and value ~= nil then shown = tostring(value)
+    elseif status == 0 then shown = "invalid"
+    elseif status ~= nil then shown = string.format("ZCL 0x%02X", status)
+    else shown = "-" end
+    parts[#parts + 1] = IDENTITY_LABELS[attribute] .. "=" .. shown
+  end
+  return text .. ", answered @" .. stamp(read.response_at) .. ": " .. table.concat(parts, " ")
+end
+
 -- Diagnostic rendering deliberately excludes raw bytes. Only already-decoded
 -- scalar values are shown; strings and all other opaque payloads show length.
 function M.format_tlv_records(records)
@@ -381,7 +456,8 @@ function M.summary(state)
     last_emitted_event = copy(state.last_emitted_event),
     last_time_request = copy(state.last_time_request),
     time_request_count = state.time_request_count or 0,
-    last_commissioning_policy = copy(state.last_commissioning_policy)
+    last_commissioning_policy = copy(state.last_commissioning_policy),
+    identity_read = copy(state.identity_read)
   }
 end
 

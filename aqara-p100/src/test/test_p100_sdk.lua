@@ -287,6 +287,19 @@ local function check_sdk_parsers_and_handler_registration()
   local basic_probe=assert(zigbee.build_connectivity_probe(p100_device,"basic"))
   assert(basic_probe.address_header.cluster.value==0 and basic_probe.address_header.dest_endpoint.value==1)
   assert(basic_probe.body.zcl_header.cmd.value==0)
+  -- One Basic Read Attributes frame for the firmware identity: unflagged,
+  -- global, client-to-server, endpoint 1, never 0x0001 (the Basic probe's).
+  local identity_read=assert(zigbee.build_identity_read(p100_device))
+  assert(identity_read.address_header.cluster.value==0)
+  assert(identity_read.address_header.dest_endpoint.value==1)
+  assert(identity_read.address_header.profile.value==0x0104)
+  local identity_header=identity_read.body.zcl_header
+  assert(identity_header.cmd.value==0)
+  assert(not identity_header.frame_ctrl:is_mfg_specific_set())
+  assert(not identity_header.frame_ctrl:is_cluster_specific_set())
+  assert(not identity_header.frame_ctrl:is_direction_set())
+  assert(identity_read.body.zcl_body:_serialize()=="\x00\x40\x06\x00\x02\x00\x03\x00")
+  assert(identity_read:get_length()>0 and #identity_read:_serialize()>0)
   local identify_probe=assert(zigbee.build_connectivity_probe(p100_device,"identify"))
   assert(identify_probe.address_header.cluster.value==3 and identify_probe.address_header.dest_endpoint.value==1)
   assert(identify_probe.body.zcl_header.frame_ctrl:is_cluster_specific_set())
@@ -336,7 +349,17 @@ test.register_coroutine_test(
     local pairing_device = { fields = {}, sent = {}, preferences = {commissioningPolicy="bindReport"} }
     function pairing_device:get_field(key) return self.fields[key] end
     function pairing_device:set_field(key, value, options) self.fields[key] = value end
+    local identity_messages = {}
     function pairing_device:send(message)
+      self.order = self.order or {}
+      for _, identity in ipairs(identity_messages) do
+        if message == identity then
+          self.identity_sent = (self.identity_sent or 0) + 1
+          self.order[#self.order + 1] = "identity"
+          return
+        end
+      end
+      self.order[#self.order + 1] = "ad05"
       local target, operation
       for _, target_name in ipairs({ "contact", "action" }) do
         local messages = pairing_messages[target_name]
@@ -357,6 +380,7 @@ test.register_coroutine_test(
 
     local original_do_configure = lifecycle.do_configure
     local original_pairing_builder = zigbee.build_reporting_experiment
+    local original_identity_builder = zigbee.build_identity_read
     local original_publish_diagnostics = event_adapter.publish_diagnostics
     local original_publish_configuration = event_adapter.publish_configuration
     local pairing_ok, pairing_error = pcall(function()
@@ -372,6 +396,12 @@ test.register_coroutine_test(
         pairing_messages[target] = messages
         return messages
       end
+      zigbee.build_identity_read = function(device)
+        assert(device ~= nil)
+        local message = assert(original_identity_builder(p100_device))
+        identity_messages[#identity_messages + 1] = message
+        return message
+      end
 
       -- A genuinely fresh pairing without an explicit AD-05 selection is
       -- radio-passive, with a durable native-baseline marker.
@@ -379,11 +409,15 @@ test.register_coroutine_test(
         set_field=pairing_device.set_field, send=pairing_device.send }
       template.lifecycle_handlers.doConfigure(pairing_driver, native_device)
       assert(#native_device.sent==0)
+      -- Native still reads the firmware identity once (no setting/reporting change).
+      assert(native_device.identity_sent==1)
       local native_runtime=lifecycle.get_state(native_device)
       assert(native_runtime.diagnostics.last_commissioning_policy.policy=="native")
       assert(native_runtime.join_reporting.started_at==nil)
       local native_saved=native_device:get_field(constants.FIELD.PERSISTED)
       assert(native_saved.diagnostics.last_commissioning_policy.policy=="native")
+      assert(native_saved.diagnostics.identity_read.outcome=="submitted")
+      assert(native_saved.diagnostics.identity_read.count==1)
 
       -- Feed the actual SDK ReadAttribute body through the registered Time
       -- handler. An ordinary incoming Time read must be observed, not answered.
@@ -426,6 +460,7 @@ test.register_coroutine_test(
       }
       template.lifecycle_handlers.doConfigure(pairing_driver, rejoin_device)
       assert(#rejoin_device.sent == 4)
+      assert(rejoin_device.identity_sent == 1 and rejoin_device.order[1] == "identity")
 
       -- Driver switching itself remains radio-passive.
       local switched_device = {
@@ -437,7 +472,7 @@ test.register_coroutine_test(
       template.lifecycle_handlers.added(pairing_driver, switched_device)
       lifecycle.init(nil, switched_device)
       lifecycle.driver_switched(nil, switched_device)
-      assert(#switched_device.sent == 0)
+      assert(#switched_device.sent == 0 and switched_device.identity_sent == nil)
 
       -- A normal first pairing also reaches doConfigure after added/init.
       template.lifecycle_handlers.added(pairing_driver, pairing_device)
@@ -462,6 +497,8 @@ test.register_coroutine_test(
       lifecycle.driver_switched(nil, pairing_device)
       template.lifecycle_handlers.doConfigure(pairing_driver, pairing_device)
       assert(#pairing_device.sent == 4)
+      assert(pairing_device.identity_sent == 1,
+        "a duplicate doConfigure inside the guard must not repeat the identity read")
 
       local pairing_runtime = lifecycle.get_state(pairing_device)
       local contact_bind_sequence = zigbee.zdo_sequence(pairing_messages.contact.bind)
@@ -511,6 +548,28 @@ test.register_coroutine_test(
         pairing_runtime.reporting_experiment.guard_started_at + 1)
       assert(h34_during_pairing_guard == nil)
       assert(h34_guard_reason == "H34 waiting for late response guard")
+
+      -- The sensor's answer to the identity read: build ID recorded,
+      -- unsupported date code kept as a status, no event, wake or send.
+      local identity_response = read_attr_response.ReadAttributeResponse.deserialize(buf.Reader(
+        "\x00\x40\x00\x42\x0A0.0.0_0025" .. "\x06\x00\x86"
+        .. "\x02\x00\x00\x20\x02" .. "\x03\x00\x00\x20\x01"))
+      template.zigbee_handlers.global[0x0000][0x01](pairing_driver, pairing_device,
+        make_rx(0x0000, 0x01, identity_response, 0x08))
+      local identity_state = pairing_runtime.diagnostics.identity_read
+      assert(identity_state.statuses["4000"] == 0 and identity_state.statuses["0006"] == 0x86)
+      assert(identity_state.statuses["0002"] == 0 and identity_state.statuses["0003"] == 0)
+      assert(pairing_runtime.diagnostics.firmware.software_build_id == "0.0.0_0025")
+      assert(pairing_runtime.diagnostics.firmware.stack_version == 2)
+      assert(pairing_runtime.diagnostics.firmware.hardware_version == 1)
+      local identity_text = diagnostics.describe_identity_read(pairing_runtime.diagnostics)
+      assert(identity_text:find("SW build=0.0.0_0025", 1, true), identity_text)
+      assert(identity_text:find("date=ZCL 0x86", 1, true), identity_text)
+      assert(pairing_runtime.diagnostics.last_application_report_at == nil)
+      assert(pairing_runtime.engine.config.wake == nil)
+      assert(#pairing_device.sent == 4 and pairing_device.identity_sent == 1)
+      local saved_identity = pairing_device:get_field(constants.FIELD.PERSISTED).diagnostics.identity_read
+      assert(saved_identity.statuses["4000"] == 0)
 
       -- A restart after a durable reservation marks that operation
       -- uncertain and does not replay it; unattempted operations may continue.
@@ -566,6 +625,7 @@ test.register_coroutine_test(
     end)
     lifecycle.do_configure = original_do_configure
     zigbee.build_reporting_experiment = original_pairing_builder
+    zigbee.build_identity_read = original_identity_builder
     event_adapter.publish_diagnostics = original_publish_diagnostics
     event_adapter.publish_configuration = original_publish_configuration
     if not pairing_ok then error(pairing_error, 0) end

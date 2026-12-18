@@ -8,6 +8,7 @@ local settings = require "aqara_p100.settings"
 local mode_read = require "aqara_p100.mode_read"
 local acceleration = require "aqara_p100.acceleration"
 local reset_experiment = require "aqara_p100.reset_experiment"
+local diagnostics = require "aqara_p100.diagnostics"
 
 local M = {}
 local C = constants.CAPABILITY
@@ -419,7 +420,14 @@ function M.publish_diagnostics(device, state, source)
       tostring(bind_response.matched == true), stamp(bind_response.at))
     rendered = rendered and (rendered .. "; " .. bind) or bind
   end
-  if rendered then diagnostic("lastReportingResponse", rendered, source == "pairing" or source == "reporting", 512) end
+  -- Firmware identity read evidence (one Basic read per doConfigure). Shown
+  -- live in History at pairing and when the sensor answers it.
+  local identity = diagnostics.describe_identity_read(state, stamp)
+  if identity then rendered = rendered and (rendered .. "; " .. identity) or identity end
+  if rendered then
+    diagnostic("lastReportingResponse", rendered,
+      source == "pairing" or source == "reporting" or source == "identity", 512)
+  end
 
   -- Choose the most recent *actual* decoded record/request/fallback. Include
   -- timestamps and count so repeated reports are distinguishable in History.
@@ -455,7 +463,8 @@ function M.publish_diagnostics(device, state, source)
     end
     diagnostic("lastReport", value, (kind == "time" and source == "time")
       or (kind == "unhandled" and source == "unhandled")
-      or (kind == "record" and (source == "report" or source == "probe" or source == "reset")), 512)
+      or (kind == "record" and (source == "report" or source == "probe" or source == "reset"
+        or source == "identity")), 512)
     emit_custom(device, C.DIAGNOSTICS, "lastReportAt", tile_time(latest.at), QUIET, true)
   end
 

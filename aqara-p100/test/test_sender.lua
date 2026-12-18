@@ -67,6 +67,8 @@ local function device()
     elseif message.time_reply then
       assert(saved and saved.diagnostics.last_time_request.outcome == "reserved",
         "Time reply evidence must be persisted before device:send")
+    elseif message.identity_read then
+      -- A diagnostic read reserves no transaction slot.
     elseif message.mode_read then
       assert(saved and saved.diagnostics.mode_read.status == "awaiting_response",
         "read reservation must be persisted before device:send")
@@ -591,4 +593,76 @@ assert(engine.request(an.engine,"sensitivity",7))
 clock=clock+10
 extra_report(analog,0x000C,0x0055,{endpoint=2,dtype=0x39,value=1.5})
 assert(#analog.sent==1 and an.diagnostics.last_application_report_at==nil)
+
+-- Firmware identity read: one Basic read per doConfigure, guarded against a
+-- duplicate lifecycle event. Failures are recorded and never looped.
+local old_identity_builder=zigbee.build_identity_read
+zigbee.build_identity_read=function() return { identity_read=true } end
+local idd=device()
+local idr=lifecycle.get_state(idd)
+clock=clock+100
+local id_sent,id_outcome=zigbee.send_identity_read(idd,idr,clock)
+assert(id_sent==true and id_outcome=="submitted" and #idd.sent==1)
+assert(idr.diagnostics.identity_read.count==1)
+assert(idd.fields[constants.FIELD.PERSISTED].diagnostics.identity_read.outcome=="submitted")
+assert(zigbee.send_identity_read(idd,idr,clock+5)==nil and #idd.sent==1)
+clock=clock+15
+assert(zigbee.send_identity_read(idd,idr,clock)==true and #idd.sent==2)
+assert(idr.diagnostics.identity_read.count==2)
+idd.fail_send=true
+clock=clock+15
+id_sent,id_outcome=zigbee.send_identity_read(idd,idr,clock)
+assert(id_sent==false and id_outcome=="send_uncertain" and #idd.sent==2)
+idd.fail_send=nil
+zigbee.build_identity_read=function() error("no SDK device") end
+clock=clock+15
+id_sent,id_outcome=zigbee.send_identity_read(idd,idr,clock)
+assert(id_sent==false and id_outcome=="build_failed" and #idd.sent==2)
+assert(idr.diagnostics.identity_read.count==4)
+zigbee.build_identity_read=function() return { identity_read=true } end
+
+local function basic_response(d, records, options)
+  options=options or {}
+  local frame={address_header={src_endpoint=options.endpoint or 1,cluster=0x0000},
+    body={zcl_header={cmd=0x01,seqno=43,frame_ctrl={
+      is_mfg_specific_set=function() return false end,
+      get_direction=function() return 8 end}},zcl_body={attr_records=records}}}
+  zigbee.handle_global(nil,d,frame,0x01)
+end
+local answer=device()
+local ans=lifecycle.get_state(answer)
+assert(engine.request(ans.engine,"sensitivity",7))
+clock=clock+100
+assert(zigbee.send_identity_read(answer,ans,clock)==true)
+-- The hub's own model read is not an answer to the identity read.
+basic_response(answer,{{attr_id=0x0005,data_type=0x42,data="lumi.vibration.agl002",status=0}})
+assert(ans.diagnostics.identity_read.statuses==nil)
+-- Neither is a response from another endpoint.
+basic_response(answer,{{attr_id=0x4000,data_type=0x42,data="0.0.0_9999",status=0}},{endpoint=2})
+assert(ans.diagnostics.identity_read.statuses==nil)
+clock=clock+2
+basic_response(answer,{
+  {attr_id=0x4000,data_type=0x42,data="0.0.0_0025",status=0},
+  {attr_id=0x0006,status=0x86},
+  {attr_id=0x0002,data_type=0x20,data=2,status=0},
+  {attr_id=0x0003,data_type=0x20,data=1,status=0}})
+local answered=ans.diagnostics.identity_read
+assert(answered.statuses["4000"]==0 and answered.statuses["0006"]==0x86)
+assert(answered.response_at==clock)
+assert(ans.diagnostics.firmware.software_build_id=="0.0.0_0025")
+assert(ans.diagnostics.firmware.stack_version==2 and ans.diagnostics.firmware.hardware_version==1)
+-- A read response never wakes the sensor for a queued setting or counts as
+-- a valid application report.
+assert(#answer.sent==1 and ans.engine.config.wake==nil)
+assert(ans.diagnostics.last_application_report_at==nil)
+assert(answer.fields[constants.FIELD.PERSISTED].diagnostics.identity_read.statuses["4000"]==0)
+-- A late response outside the window is not attributed to the read.
+local late=device()
+local lr=lifecycle.get_state(late)
+clock=clock+100
+assert(zigbee.send_identity_read(late,lr,clock)==true)
+clock=clock+diagnostics.IDENTITY_RESPONSE_WINDOW+1
+basic_response(late,{{attr_id=0x4000,data_type=0x42,data="0.0.0_0025",status=0}})
+assert(lr.diagnostics.identity_read.statuses==nil)
+zigbee.build_identity_read=old_identity_builder
 print("Aqara P100 bounded sender tests passed")

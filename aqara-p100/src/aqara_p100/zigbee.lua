@@ -352,6 +352,7 @@ local function handle_attribute_message(driver, device, runtime, zb_rx, meta, bo
   local records = type(body.attr_records) == "table" and body.attr_records or {}
   diagnostics.observe_message(runtime.diagnostics, meta, now, #records)
   local wake_eligible, reset_match, extra_report_wake = false, false, false
+  local identity_answer = false
   reset_experiment.expire(runtime.diagnostics.reset_experiment, now)
   lifecycle.sync_acceleration(device, runtime)
   local verbose = device.preferences and device.preferences.verboseDiagnostics == true
@@ -400,6 +401,9 @@ local function handle_attribute_message(driver, device, runtime, zb_rx, meta, bo
       if meta.cluster == 0x0000 then
         diagnostics.observe_firmware(runtime.diagnostics, record.attribute,
           record.dtype, record.value, record.status)
+        if diagnostics.observe_identity_record(runtime.diagnostics, record, now) then
+          identity_answer = true
+        end
       end
       wake_eligible = wake_eligible or eligible
       if device.preferences and device.preferences.experimentalRequestWake == true
@@ -451,6 +455,7 @@ local function handle_attribute_message(driver, device, runtime, zb_rx, meta, bo
   local source = "report"
   if runtime.diagnostics.mode_read and runtime.diagnostics.mode_read.response_at == now then source = "probe" end
   if reset_match then source = "reset" end
+  if identity_answer and source == "report" then source = "identity" end
   event_adapter.publish_diagnostics(device, runtime.diagnostics, source)
   lifecycle.persist(device, runtime)
 end
@@ -836,6 +841,45 @@ send_reset_reply = function(device,runtime,now)
     return nil,"local send uncertain"
   end
   return true,state.status
+end
+
+-- One Basic Read Attributes frame for the firmware identity attributes
+-- (software build ID, date code, stack and hardware version). Construct only.
+function M.build_identity_read(device)
+  local read_attribute = require "st.zigbee.zcl.global_commands.read_attribute"
+  local ids = diagnostics.IDENTITY_ATTRIBUTES
+  local message = cluster_base.read_attribute(device,
+    data_types.ClusterId(0x0000), data_types.AttributeId(ids[1]))
+  message.body.zcl_body = read_attribute.ReadAttribute(ids)
+  if type(message.to_endpoint) == "function" then message:to_endpoint(1) end
+  return message
+end
+
+-- Called from doConfigure only, under either commissioning policy. A read
+-- changes no sensor setting or reporting configuration; it needs no live
+-- transaction slot because its response is only observed, never matched to
+-- a write. A duplicate lifecycle event inside the guard sends nothing.
+function M.send_identity_read(device, runtime, now)
+  local state = runtime.diagnostics
+  if not diagnostics.identity_read_due(state, now) then
+    return nil, "duplicate inside guard"
+  end
+  local built, message = pcall(M.build_identity_read, device)
+  local outcome
+  if not built or not message then
+    outcome = "build_failed"
+    log.warn("Aqara P100 identity read not built: " .. tostring(message))
+  else
+    local sent, result = pcall(device.send, device, message)
+    outcome = (sent and result ~= false) and "submitted" or "send_uncertain"
+  end
+  diagnostics.begin_identity_read(state, now, outcome)
+  local saved, save_error = pcall(lifecycle.persist, device, runtime)
+  if not saved then
+    log.warn("Aqara P100 identity read persistence failed: " .. tostring(save_error))
+  end
+  log.info("Aqara P100 identity read (Basic 4000,0006,0002,0003): " .. outcome)
+  return outcome == "submitted", outcome
 end
 
  function M.build_read(device, cluster, attribute, manufacturer, endpoint)

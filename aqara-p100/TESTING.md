@@ -569,10 +569,17 @@ duplicate suppression remain hardware qualification items.
 Only explicitly correlated fresh observations may be marked trusted by the
 adapter; a matching passive observation preserves existing verification,
 but cannot establish it. Basic firmware identification (application, stack and hardware version,
-date code and software build ID) is implemented in Step C diagnostics only
-for Basic attributes the sensor sends on its own; the driver never reads the
-Basic cluster. If these fields remain empty, record the sensor firmware from
-another source, for example Aqara Home before switching the sensor to Zigbee.
+date code and software build ID) is implemented in Step C diagnostics for
+Basic attributes the sensor reports. Since 2026-12-18 every `doConfigure`
+also sends one Basic read of software build ID, date code, stack and hardware
+version (not application version, which the Basic connectivity probe reads);
+see FIELD_INVESTIGATION.md. Fixture tests cover the 10-second duplicate guard,
+build/send failure recording, response correlation (endpoint 1, read
+response, 130-second window, hub model reads excluded) and History rendering;
+the pinned SDK test checks the exact frame bytes
+(`00 40 06 00 02 00 03 00`), that the read precedes AD-05 under bindReport, is
+the only send under native policy and is absent on `driverSwitched`. If these
+fields remain empty, record the sensor firmware from another source.
 No real device or hub timing has been exercised in this Step C offline evidence.
 Subsequent account registration/readback and package installation are recorded
 separately in this document and CAPABILITIES.md.
