@@ -570,13 +570,15 @@ Only explicitly correlated fresh observations may be marked trusted by the
 adapter; a matching passive observation preserves existing verification,
 but cannot establish it. Basic firmware identification (application, stack and hardware version,
 date code and software build ID) is implemented in Step C diagnostics for
-Basic attributes the sensor reports. Since 2026-12-18 every `doConfigure`
-also sends one Basic read of software build ID, date code, stack and hardware
-version (not application version, which the Basic connectivity probe reads);
-see FIELD_INVESTIGATION.md. Fixture tests cover the 10-second duplicate guard,
-build/send failure recording, response correlation (endpoint 1, read
-response, 130-second window, hub model reads excluded) and History rendering;
-the pinned SDK test checks the exact frame bytes
+Basic attributes the sensor reports. On `doConfigure` the driver also requests
+software build ID, date code, stack and hardware version in one Basic read.
+The explicit Basic probe reads application version separately.
+See [FIELD_INVESTIGATION.md](FIELD_INVESTIGATION.md). Fixtures cover the
+30-second duplicate guard, failed or uncertain sends, unflagged endpoint-1
+responses within 130 seconds, partial and malformed records, cache isolation,
+repeated build observations and the 512-byte History budget with prior AD-05
+results and a saved snapshot.
+The pinned SDK test checks the exact frame bytes
 (`00 40 06 00 02 00 03 00`), that the read precedes AD-05 under bindReport, is
 the only send under native policy and is absent on `driverSwitched`. If these
 fields remain empty, record the sensor firmware from another source. The

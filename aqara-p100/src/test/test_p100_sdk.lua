@@ -415,8 +415,7 @@ test.register_coroutine_test(
         return message
       end
 
-      -- A genuinely fresh pairing without an explicit AD-05 selection is
-      -- radio-passive, with a durable native-baseline marker.
+      -- A fresh pairing reads identity and records a durable native baseline.
       local native_device = { fields={}, sent={}, get_field=pairing_device.get_field,
         set_field=pairing_device.set_field, send=pairing_device.send }
       template.lifecycle_handlers.doConfigure(pairing_driver, native_device)
@@ -582,6 +581,15 @@ test.register_coroutine_test(
       assert(#pairing_device.sent == 4 and pairing_device.identity_sent == 1)
       local saved_identity = pairing_device:get_field(constants.FIELD.PERSISTED).diagnostics.identity_read
       assert(saved_identity.statuses["4000"] == 0)
+      assert(saved_identity.values["4000"] == "0.0.0_0025" and saved_identity.values["0006"] == nil)
+      assert(saved_identity.values["0002"] == 2 and saved_identity.values["0003"] == 1)
+      assert(identity_text:find("last observed", 1, true))
+      local foreign_response = read_attr_response.ReadAttributeResponse.deserialize(
+        buf.Reader("\x00\x40\x00\x42\x0A0.0.0_9999"))
+      template.zigbee_handlers.global[0x0000][0x01](pairing_driver, pairing_device,
+        make_rx(0x0000, 0x01, foreign_response, 0x0C, 0x1234))
+      assert(pairing_runtime.diagnostics.firmware.software_build_id == "0.0.0_0025")
+      assert(diagnostics.describe_identity_read(pairing_runtime.diagnostics) == identity_text)
 
       -- A restart after a durable reservation marks that operation
       -- uncertain and does not replay it; unattempted operations may continue.

@@ -82,7 +82,8 @@ local function emit_custom(device, id, attribute, value, options, only_if_change
   if not supports(device, id) then return false end
   local field = "aqara_p100_published_" .. id:gsub("[^%w]", "_")
       .. "_" .. attribute
-  if only_if_changed and device:get_field(field) == value then return true end
+  if only_if_changed and not (options and options.state_change)
+      and device:get_field(field) == value then return true end
 
   local ok, err = pcall(function()
     local capability = capabilities[id]
@@ -326,12 +327,13 @@ end
 -- capability event, so no artificial double update or schema registration.
 -- A visible snapshot is explicitly historical and only published on enabling
 -- verbose diagnostics; ordinary init/migration replays are quiet.
-function M.publish_diagnostics(device, state, source)
+function M.publish_diagnostics(device, state, source, observed_build)
   local verbose = device.preferences and device.preferences.verboseDiagnostics == true
-  local function diagnostic(attribute, value, live, max)
+  local function diagnostic(attribute, value, live, max, detail)
     if not value then return end
     local snapshot = source == "snapshot"
     local suffix = snapshot and " | saved snapshot (not new traffic)" or ""
+    if detail then suffix = "; " .. detail .. suffix end
     if max and #value + #suffix > max then value = value:sub(1, max-#suffix-3) .. "..." end
     value = value .. suffix
     emit_custom(device, C.DIAGNOSTICS, attribute, value,
@@ -420,13 +422,13 @@ function M.publish_diagnostics(device, state, source)
       tostring(bind_response.matched == true), stamp(bind_response.at))
     rendered = rendered and (rendered .. "; " .. bind) or bind
   end
-  -- Firmware identity read evidence (one Basic read per doConfigure). Shown
-  -- live in History at pairing and when the sensor answers it.
+  -- Reserve room for the entire identity observation and snapshot label.
+  -- Long AD-05 details may be shortened before this suffix.
   local identity = diagnostics.describe_identity_read(state, stamp)
-  if identity then rendered = rendered and (rendered .. "; " .. identity) or identity end
+  if not rendered then rendered, identity = identity, nil end
   if rendered then
     diagnostic("lastReportingResponse", rendered,
-      source == "pairing" or source == "reporting" or source == "identity", 512)
+      source == "pairing" or source == "reporting" or source == "identity", 512, identity)
   end
 
   -- Choose the most recent *actual* decoded record/request/fallback. Include
@@ -506,7 +508,11 @@ function M.publish_diagnostics(device, state, source)
   for _, pair in ipairs(firmware_attributes) do
     local value = firmware[pair[1]]
     if value ~= nil then
-      emit_custom(device, C.DIAGNOSTICS, pair[2], value, QUIET, true)
+      -- Only a validated build in this frame gets a live entry. Repeated
+      -- versions are useful evidence after another join. Keep replays quiet.
+      local live = verbose and pair[2] == "softwareBuildId" and observed_build == value
+      emit_custom(device, C.DIAGNOSTICS, pair[2], value,
+        live and { visibility = { displayed = true }, state_change = true } or QUIET, true)
     end
   end
 end

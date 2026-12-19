@@ -352,7 +352,7 @@ local function handle_attribute_message(driver, device, runtime, zb_rx, meta, bo
   local records = type(body.attr_records) == "table" and body.attr_records or {}
   diagnostics.observe_message(runtime.diagnostics, meta, now, #records)
   local wake_eligible, reset_match, extra_report_wake = false, false, false
-  local identity_answer = false
+  local identity_observed, observed_build = false, nil
   reset_experiment.expire(runtime.diagnostics.reset_experiment, now)
   lifecycle.sync_acceleration(device, runtime)
   local verbose = device.preferences and device.preferences.verboseDiagnostics == true
@@ -398,11 +398,16 @@ local function handle_attribute_message(driver, device, runtime, zb_rx, meta, bo
         diagnostics.observe_telemetry(runtime.diagnostics, observation.telemetry, now, observation.report)
       end
       if eligible then diagnostics.observe_valid_application(runtime.diagnostics, now) end
-      if meta.cluster == 0x0000 then
+      if meta.cluster == 0x0000 and meta.endpoint == 1 and meta.direction == "server_to_client"
+          and meta.manufacturer == false then
         diagnostics.observe_firmware(runtime.diagnostics, record.attribute,
           record.dtype, record.value, record.status)
-        if diagnostics.observe_identity_record(runtime.diagnostics, record, now) then
-          identity_answer = true
+        local observed, value = diagnostics.observe_identity_record(runtime.diagnostics, record, now)
+        if observed then
+          identity_observed = true
+          if record.attribute == constants.BASIC_ATTRIBUTE.SOFTWARE_BUILD_ID then
+            observed_build = value
+          end
         end
       end
       wake_eligible = wake_eligible or eligible
@@ -455,8 +460,8 @@ local function handle_attribute_message(driver, device, runtime, zb_rx, meta, bo
   local source = "report"
   if runtime.diagnostics.mode_read and runtime.diagnostics.mode_read.response_at == now then source = "probe" end
   if reset_match then source = "reset" end
-  if identity_answer and source == "report" then source = "identity" end
-  event_adapter.publish_diagnostics(device, runtime.diagnostics, source)
+  if identity_observed and source == "report" then source = "identity" end
+  event_adapter.publish_diagnostics(device, runtime.diagnostics, source, observed_build)
   lifecycle.persist(device, runtime)
 end
 
