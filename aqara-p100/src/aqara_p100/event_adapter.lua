@@ -8,6 +8,7 @@ local settings = require "aqara_p100.settings"
 local mode_read = require "aqara_p100.mode_read"
 local acceleration = require "aqara_p100.acceleration"
 local reset_experiment = require "aqara_p100.reset_experiment"
+local diagnostics = require "aqara_p100.diagnostics"
 
 local M = {}
 local C = constants.CAPABILITY
@@ -81,7 +82,8 @@ local function emit_custom(device, id, attribute, value, options, only_if_change
   if not supports(device, id) then return false end
   local field = "aqara_p100_published_" .. id:gsub("[^%w]", "_")
       .. "_" .. attribute
-  if only_if_changed and device:get_field(field) == value then return true end
+  if only_if_changed and not (options and options.state_change)
+      and device:get_field(field) == value then return true end
 
   local ok, err = pcall(function()
     local capability = capabilities[id]
@@ -325,12 +327,13 @@ end
 -- capability event, so no artificial double update or schema registration.
 -- A visible snapshot is explicitly historical and only published on enabling
 -- verbose diagnostics; ordinary init/migration replays are quiet.
-function M.publish_diagnostics(device, state, source)
+function M.publish_diagnostics(device, state, source, observed_build)
   local verbose = device.preferences and device.preferences.verboseDiagnostics == true
-  local function diagnostic(attribute, value, live, max)
+  local function diagnostic(attribute, value, live, max, detail)
     if not value then return end
     local snapshot = source == "snapshot"
     local suffix = snapshot and " | saved snapshot (not new traffic)" or ""
+    if detail then suffix = "; " .. detail .. suffix end
     if max and #value + #suffix > max then value = value:sub(1, max-#suffix-3) .. "..." end
     value = value .. suffix
     emit_custom(device, C.DIAGNOSTICS, attribute, value,
@@ -419,7 +422,14 @@ function M.publish_diagnostics(device, state, source)
       tostring(bind_response.matched == true), stamp(bind_response.at))
     rendered = rendered and (rendered .. "; " .. bind) or bind
   end
-  if rendered then diagnostic("lastReportingResponse", rendered, source == "pairing" or source == "reporting", 512) end
+  -- Reserve room for the entire identity observation and snapshot label.
+  -- Long AD-05 details may be shortened before this suffix.
+  local identity = diagnostics.describe_identity_read(state, stamp)
+  if not rendered then rendered, identity = identity, nil end
+  if rendered then
+    diagnostic("lastReportingResponse", rendered,
+      source == "pairing" or source == "reporting" or source == "identity", 512, identity)
+  end
 
   -- Choose the most recent *actual* decoded record/request/fallback. Include
   -- timestamps and count so repeated reports are distinguishable in History.
@@ -455,7 +465,8 @@ function M.publish_diagnostics(device, state, source)
     end
     diagnostic("lastReport", value, (kind == "time" and source == "time")
       or (kind == "unhandled" and source == "unhandled")
-      or (kind == "record" and (source == "report" or source == "probe" or source == "reset")), 512)
+      or (kind == "record" and (source == "report" or source == "probe" or source == "reset"
+        or source == "identity")), 512)
     emit_custom(device, C.DIAGNOSTICS, "lastReportAt", tile_time(latest.at), QUIET, true)
   end
 
@@ -497,7 +508,11 @@ function M.publish_diagnostics(device, state, source)
   for _, pair in ipairs(firmware_attributes) do
     local value = firmware[pair[1]]
     if value ~= nil then
-      emit_custom(device, C.DIAGNOSTICS, pair[2], value, QUIET, true)
+      -- Only a validated build in this frame gets a live entry. Repeated
+      -- versions are useful evidence after another join. Keep replays quiet.
+      local live = verbose and pair[2] == "softwareBuildId" and observed_build == value
+      emit_custom(device, C.DIAGNOSTICS, pair[2], value,
+        live and { visibility = { displayed = true }, state_change = true } or QUIET, true)
     end
   end
 end

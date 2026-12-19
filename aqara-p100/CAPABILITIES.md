@@ -1,6 +1,6 @@
 # Aqara P100 capability registration
 
-> **2026-12-17 candidate amendment:** the same six capability definitions and IDs are retained. Two existing v1 presentations (Configuration and Diagnostics) have label changes only. The maintainer must update those existing presentations from the corresponding JSON files, then run `scripts/register_capabilities.sh --verify-only` before packaging. The verification script remains strictly read-only; do not create new capabilities. New profile preferences select commissioning, Time response, Time-request wake and connectivity probe. See [FIELD_INVESTIGATION.md](FIELD_INVESTIGATION.md) for current behavior; earlier acceptance below is historical.
+> **Firmware candidate (2026-12-19)** The maintainer updated the Configuration and Diagnostics v1 presentations and verified all six definitions and presentations for PR #351. The firmware candidate reuses those custom contracts. The standard `firmwareUpdate` capability needs no custom registration. Run `scripts/register_capabilities.sh --verify-only` before packaging. See [FIELD_INVESTIGATION.md](FIELD_INVESTIGATION.md) for the current test.
 
 The comprehensive profile uses six account-level custom capabilities in the
 existing `oceancircle09600` namespace. Their definitions and presentations
@@ -169,7 +169,10 @@ provisional advanced measurements, mode evidence and read-only diagnostics.
 The standard accelerationSensor is included for the independently opt-in
 experimental movement/static pairing described below. No motionSensor is
 included; static-false behavior and reliable physical clearing remain
-unqualified.
+unqualified. Since 2026-12-18 the profile also lists the standard
+`firmwareUpdate` capability. It is hub-managed (firmware version on the
+device's Information page), is not in the driver's supported-capability list,
+is never emitted by the driver and does not affect profile migration.
 
 `Confirm existing operating mode` is a local commissioning assertion only.
 It does not write `FCC0/0116`, change a hardware preference, or claim that the
