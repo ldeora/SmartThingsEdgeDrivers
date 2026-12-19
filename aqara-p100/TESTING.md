@@ -1,24 +1,20 @@
 # Aqara P100 — testing and evidence
 
-> **Current test plan (2026-12-17):** follow [FIELD_INVESTIGATION.md](FIELD_INVESTIGATION.md) and [the German tester guide](TESTER_GUIDE_DE.md) in place of the previous A/B handover, unconditional AD-05 and mode-read-only instructions below. The historical tests and previous candidate records are retained. The next candidate requires final-head green CI and updated presentation readback before packaging.
+> **Current firmware test (2026-12-19)** Follow [FIELD_INVESTIGATION.md](FIELD_INVESTIGATION.md) and the first section of [the German tester guide](TESTER_GUIDE_DE.md). Keep the existing Zigbee card and settings. The earlier T6 reset and Time comparison are separate experiments.
 
 ## WP1a baseline and current test suites
 
-Current specification: v0.1.31 (Steps A–E and pre-handover corrections #343/#344 are merged into `main`; merge commits `6314a1f` and `91d630f` both passed main-branch Lua fixture, pinned APIv22 SDK integration and documentation-link workflows. The earlier candidate `20c0ab2` is superseded; the replacement package from main `91d630f` has not yet been built. Persisted `doConfigure` commissioning cycles, distinct Bind sequences, send-now H34/mode read and first-occurrence unhandled-frame Diagnostics publication are included. P100 hardware behavior remains unqualified. H34 remains default-off, H23 live calibration blocked, and H35 supervised). Original v0.1.2
-baseline merged in PR #324 (commit `e40d9664c7d13b6f298cd31373111bb563e789f1`);
-WP1a foundation merged in #325. The source tree contains the comprehensive
-driver/profile implementation. All six account-level custom capabilities and
-presentations were registered and verified by the maintainer; the consolidated
-read-only verifier passed at `f9a6a80`. Candidate `20c0ab2` was packaged,
-assigned and installed as the earlier platform-validation build. It predates
-#343/#344 and is superseded. Both PRs are now merged into `main` at
-`91d630f`, and main-branch CI passed on both merge commits. The replacement
-candidate still requires a fresh read-only capability verification, package
-upload, private assignment and installation on the maintainer's hub before
-mode-change qualification. No capability registration/update is needed.
-The private alpha includes the complete write path; physical response
-qualification is performed in the supervised H35 session, not as a pre-build
-gate.
+[Specification v0.1.32](TECHNICAL_DOCUMENTATION.md) adds firmware identification
+to the private candidate based on PR #351 (`4acf284`). The original v0.1.2
+baseline merged in PR #324 and the WP1a foundation in #325. Earlier candidate
+records below remain historical.
+
+The maintainer verified all six custom capability definitions and presentations
+before packaging the December 17 build. The firmware candidate uses the same
+contracts. After final-head CI, repeat the read-only verification, package the
+driver and confirm private installation and version before field testing.
+P100 hardware qualification remains open. H34 stays default-off, H23 uses
+physical calibration and H35 requires supervision of the first setting write.
 
 From the repository root:
 
