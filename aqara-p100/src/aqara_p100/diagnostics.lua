@@ -267,8 +267,8 @@ function M.observe_reporting_response(state, response, result, matched)
   }
 end
 
-function M.observe_firmware(state, attribute, dtype, value, status)
-  if status ~= 0 then return false end
+local function firmware_key(attribute, dtype, value, status)
+  if status ~= 0 then return nil end
   local numeric = {
     [0x0001] = "application_version",
     [0x0002] = "stack_version",
@@ -283,17 +283,95 @@ function M.observe_firmware(state, attribute, dtype, value, status)
   local key = numeric[attribute]
   if key and dtype == 0x20 and type(value) == "number"
       and math.tointeger(value) ~= nil and value >= 0 and value <= 255 then
-    state.firmware = state.firmware or {}
-    state.firmware[key] = value
-    return true
+    return key
   end
   key = strings[attribute]
-  if key and dtype == 0x42 and type(value) == "string" and #value <= 64 then
-    state.firmware = state.firmware or {}
-    state.firmware[key] = value
-    return true
+  if key and dtype == 0x42 and type(value) == "string" and #value <= 64
+      and value:find("%S") and not value:find("%c") and utf8.len(value) then
+    return key
   end
-  return false
+end
+
+function M.observe_firmware(state, attribute, dtype, value, status)
+  local key = firmware_key(attribute, dtype, value, status)
+  if not key then return false end
+  state.firmware = state.firmware or {}
+  state.firmware[key] = value
+  return true
+end
+
+-- One Basic identity read per doConfigure, while a newly joined sleepy device
+-- is still polling. 0x0001 is excluded so the explicit Basic connectivity
+-- probe (which reads 0x0001) can never be satisfied by this read's response.
+M.IDENTITY_ATTRIBUTES = { 0x4000, 0x0006, 0x0002, 0x0003 }
+M.IDENTITY_GUARD = 30
+M.IDENTITY_RESPONSE_WINDOW = 130
+local IDENTITY_LABELS = {
+  [0x4000] = "SW build", [0x0006] = "date", [0x0002] = "stack", [0x0003] = "HW"
+}
+
+local function identity_key(attribute) return string.format("%04X", attribute) end
+
+-- Returns true when a new read may be sent now; a duplicate lifecycle event
+-- inside the guard sends nothing.
+function M.identity_read_due(state, now)
+  local read = state.identity_read
+  return type(now) == "number" and now >= 0 and now < math.huge
+    and not (type(read) == "table" and type(read.at) == "number"
+      and now >= read.at and now - read.at < M.IDENTITY_GUARD)
+end
+
+function M.begin_identity_read(state, now, outcome)
+  local previous = type(state.identity_read) == "table" and state.identity_read or {}
+  state.identity_read = { at = now, outcome = outcome, count = (previous.count or 0) + 1 }
+  return state.identity_read
+end
+
+-- The hub may also read Basic. Record what was observed in the window
+-- without claiming that our request caused it. Never borrow a cached value.
+function M.observe_identity_record(state, record, now)
+  local read = state.identity_read
+  if type(read) ~= "table" or read.outcome ~= "submitted"
+      or type(read.at) ~= "number" or type(now) ~= "number" or now ~= now
+      or now < read.at or now - read.at > M.IDENTITY_RESPONSE_WINDOW
+      or type(record) ~= "table" or record.cluster ~= 0x0000 or record.command ~= 0x01
+      or record.endpoint ~= 1 or record.direction ~= "server_to_client"
+      or record.manufacturer ~= false or not IDENTITY_LABELS[record.attribute]
+      or type(record.status) ~= "number" or math.tointeger(record.status) == nil
+      or record.status < 0 or record.status > 255 then return false end
+  read.statuses = type(read.statuses) == "table" and read.statuses or {}
+  read.values = type(read.values) == "table" and read.values or {}
+  local key = identity_key(record.attribute)
+  read.statuses[key] = record.status
+  read.values[key] = firmware_key(record.attribute, record.dtype, record.value, record.status)
+    and record.value or nil
+  read.response_at = now
+  return true, read.values[key]
+end
+
+function M.describe_identity_read(state, stamp)
+  local read = state.identity_read
+  if type(read) ~= "table" then return nil end
+  stamp = stamp or tostring
+  local text = string.format("ID read #%s %s @%s", tostring(read.count or "?"),
+    tostring(read.outcome or "?"), stamp(read.at))
+  if type(read.statuses) ~= "table" then
+    if read.outcome == "submitted" then text = text .. ", no response observed" end
+    return text
+  end
+  local values = read.values or {}
+  local parts = {}
+  for _, attribute in ipairs(M.IDENTITY_ATTRIBUTES) do
+    local status = read.statuses[identity_key(attribute)]
+    local value = values[identity_key(attribute)]
+    local shown
+    if status == 0 and value ~= nil then shown = tostring(value)
+    elseif status == 0 then shown = "invalid"
+    elseif status ~= nil then shown = string.format("ZCL 0x%02X", status)
+    else shown = "-" end
+    parts[#parts + 1] = IDENTITY_LABELS[attribute] .. "=" .. shown
+  end
+  return text .. ", last observed @" .. stamp(read.response_at) .. " | " .. table.concat(parts, " ")
 end
 
 -- Diagnostic rendering deliberately excludes raw bytes. Only already-decoded
@@ -381,7 +459,8 @@ function M.summary(state)
     last_emitted_event = copy(state.last_emitted_event),
     last_time_request = copy(state.last_time_request),
     time_request_count = state.time_request_count or 0,
-    last_commissioning_policy = copy(state.last_commissioning_policy)
+    last_commissioning_policy = copy(state.last_commissioning_policy),
+    identity_read = copy(state.identity_read)
   }
 end
 

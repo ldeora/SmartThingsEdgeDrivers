@@ -467,4 +467,84 @@ local live=find(constants.CAPABILITY.DIAGNOSTICS,"lastReport",
 assert(live and live.options.visibility.displayed==true)
 assert(find(constants.CAPABILITY.DIAGNOSTICS,"lastSensorEvent",
   "open | contact suppressed @1970-01-01T00:04:59Z"))
+
+-- The firmware identity read is appended to the commissioning line. It is
+-- live in History at pairing and on observations, quiet on replay.
+local id_state={
+  last_commissioning_policy={policy="native",at=400},
+  identity_read={at=400,count=1,outcome="submitted"}
+}
+adapter.reset_published_state(device)
+adapter.publish_diagnostics(device,id_state,"pairing")
+local id_pairing=find(constants.CAPABILITY.DIAGNOSTICS,"lastReportingResponse",
+  "Native | no AD-05 on 1970-01-01T00:06:40Z; ID read #1 submitted @1970-01-01T00:06:40Z, no response observed")
+assert(id_pairing and id_pairing.options.visibility.displayed==true)
+id_state.identity_read.statuses={["4000"]=0,["0006"]=0x86,["0002"]=0}
+id_state.identity_read.values={["4000"]="0.0.0_0025",["0002"]=2}
+id_state.identity_read.response_at=410
+id_state.firmware={software_build_id="0.0.0_0025",stack_version=2}
+adapter.publish_diagnostics(device,id_state,"identity","0.0.0_0025")
+local id_answer=find(constants.CAPABILITY.DIAGNOSTICS,"lastReportingResponse",
+  "Native | no AD-05 on 1970-01-01T00:06:40Z; ID read #1 submitted @1970-01-01T00:06:40Z,"
+  .." last observed @1970-01-01T00:06:50Z | SW build=0.0.0_0025 date=ZCL 0x86 stack=2 HW=-")
+assert(id_answer and id_answer.options.visibility.displayed==true)
+local build=find(constants.CAPABILITY.DIAGNOSTICS,"softwareBuildId","0.0.0_0025")
+assert(build and build.options.visibility.displayed and build.options.state_change)
+local before_repeat=#device.events
+adapter.publish_diagnostics(device,id_state,"identity","0.0.0_0025")
+assert(#device.events==before_repeat+1 and device.events[#device.events].attribute=="softwareBuildId")
+adapter.publish_diagnostics(device,id_state,"identity")
+assert(#device.events==before_repeat+1, "other identity attributes must not replay the build")
+id_state.identity_read.count=2
+adapter.publish_diagnostics(device,id_state,"report")
+local id_quiet=device.events[#device.events]
+for i=#device.events,1,-1 do
+  if device.events[i].attribute=="lastReportingResponse" then id_quiet=device.events[i]; break end
+end
+assert(id_quiet.value:find("ID read #2",1,true) and id_quiet.options.visibility.displayed==false)
+device.preferences=nil
+id_state.identity_read.count=3
+adapter.publish_diagnostics(device,id_state,"pairing")
+local id_off=device.events[#device.events]
+for i=#device.events,1,-1 do
+  if device.events[i].attribute=="lastReportingResponse" then id_off=device.events[i]; break end
+end
+assert(id_off.value:find("ID read #3",1,true) and id_off.options.visibility.displayed==false,
+  "without verbose diagnostics the line stays out of History")
+adapter.reset_published_state(device)
+adapter.publish_diagnostics(device,id_state,"identity","0.0.0_0025")
+assert(device.events[#device.events].attribute=="softwareBuildId")
+assert(device.events[#device.events].options.visibility.displayed==false)
+
+-- A native rejoin can retain prior AD-05, reporting and Bind responses.
+-- Both the live and saved lines must fit the schema with full identity data.
+device.preferences={verboseDiagnostics=true}
+id_state.join_reporting={}
+for _,target in ipairs({"contact","action"}) do
+  id_state.join_reporting[target]={}
+  for _,operation in ipairs({"bind","configure"}) do
+    id_state.join_reporting[target][operation]={status="acknowledged",response_status=0,at=400}
+  end
+end
+id_state.last_reporting_response={status=0,matched=true,result="pairing_acknowledged",
+  cluster=0x0101,manufacturer=0x115F,sequence=143,at=400}
+id_state.last_bind_response={status=0,matched=true,sequence=144,at=400}
+local long_build, long_date=string.rep("B",64),string.rep("D",64)
+id_state.identity_read.values["4000"]=long_build
+id_state.identity_read.values["0006"]=long_date
+id_state.identity_read.statuses["0006"]=0
+for _,source in ipairs({"identity","snapshot"}) do
+  adapter.reset_published_state(device)
+  local start=#device.events
+  adapter.publish_diagnostics(device,id_state,source)
+  local line
+  for i=start+1,#device.events do
+    local e=device.events[i]
+    if e.attribute=="lastReportingResponse" then line=e.value end
+    if e.attribute=="softwareBuildId" then assert(not e.options.visibility.displayed) end
+  end
+  assert(line and #line<=512 and line:match("^Native") and line:find("4/4 OK",1,true))
+  assert(line:find("SW build="..long_build.." date="..long_date.." stack=2 HW=-",1,true),line)
+  if source=="snapshot" then assert(line:find("saved snapshot (not new traffic)",1,true)) end
+end
 print("P100 compact and opt-in History tests passed")

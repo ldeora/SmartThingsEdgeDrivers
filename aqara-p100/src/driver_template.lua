@@ -1,6 +1,7 @@
 -- Explicit global handlers and capability projections for the Aqara P100.
 -- Native reporting is the new default; an explicit commissioning policy
--- enables AD-05 on doConfigure only. Init/restart/update remain passive.
+-- enables AD-05 on doConfigure only. Every doConfigure also sends one Basic
+-- identity read (firmware build). Init/restart/update remain passive.
 local capabilities = require "st.capabilities"
 local cosock = require "cosock"
 local log = require "log"
@@ -187,6 +188,9 @@ end
 local function configure_pairing_reporting(driver, device)
   local runtime = lifecycle.get_state(device)
   local now = cosock.socket.gettime()
+  -- The sensor is still polling right after a join or rejoin; read its
+  -- firmware identity first, independent of the reporting policy.
+  zigbee.send_identity_read(device, runtime, now)
   -- Default native baseline on a new association. The existing card and
   -- previous commissioning records are preserved across an ordinary update.
   local policy = device.preferences and device.preferences.commissioningPolicy
