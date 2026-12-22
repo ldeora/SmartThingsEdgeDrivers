@@ -548,3 +548,52 @@ for _,source in ipairs({"identity","snapshot"}) do
   if source=="snapshot" then assert(line:find("saved snapshot (not new traffic)",1,true)) end
 end
 print("P100 compact and opt-in History tests passed")
+
+-- Version on the Information page and the silence note on the check-in line.
+local function newest(id,attribute)
+  for i=#device.events,1,-1 do
+    local e=device.events[i]
+    if e.capability==id and e.attribute==attribute then return e,i end
+  end
+end
+assert(not newest("firmwareUpdate","currentVersion"),"no version without the profile capability")
+supported.firmwareUpdate=true
+custom.firmwareUpdate=custom_capability("firmwareUpdate",{"currentVersion"})
+local H=3600
+local st={ firmware={application_version=25}, last_message={at=100*H},
+  last_commissioning_policy={policy="native",at=67*H},
+  application_report_at={contact=91*H}, last_telemetry={at=100*H,status="complete"},
+  last_telemetry_report_at=100*H }
+adapter.reset_published_state(device)
+adapter.publish_diagnostics(device,st)
+assert(not newest("firmwareUpdate","currentVersion"),"the application version is not the build")
+local note=newest(constants.CAPABILITY.DIAGNOSTICS,"lastTelemetryReportAt")
+assert(note.value=="04:00:00Z 1970-01-05 | no open/close or action for 9 h; paired 33 h ago",note.value)
+assert(note.options.visibility.displayed==false,"a replay stays out of History")
+assert(newest(constants.CAPABILITY.DIAGNOSTICS,"telemetryStatus").value=="complete")
+st.firmware.software_build_id="0.0.0_0025"
+adapter.publish_diagnostics(device,st)
+local version,at=newest("firmwareUpdate","currentVersion")
+assert(version.value=="0.0.0_0025")
+adapter.publish_diagnostics(device,st)
+assert(select(2,newest("firmwareUpdate","currentVersion"))==at,"an unchanged version is sent once")
+st.firmware.software_build_id="0.0.0_0026"
+adapter.publish_diagnostics(device,st)
+assert(newest("firmwareUpdate","currentVersion").value=="0.0.0_0026")
+adapter.reset_published_state(device)
+adapter.publish_diagnostics(device,st)
+assert(select(2,newest("firmwareUpdate","currentVersion"))>at+1,"a restart sends the version again")
+-- Live check-in: visible with verbose diagnostics only.
+for _,verbose in ipairs({true,false}) do
+  device.preferences={verboseDiagnostics=verbose}
+  adapter.reset_published_state(device)
+  adapter.publish_diagnostics(device,st,"report")
+  assert(newest(constants.CAPABILITY.DIAGNOSTICS,"lastTelemetryReportAt").options.visibility.displayed==verbose)
+end
+device.preferences={verboseDiagnostics=true}
+st.last_message.at=101*H
+st.application_report_at.contact=101*H
+adapter.publish_diagnostics(device,st,"report")
+note=newest(constants.CAPABILITY.DIAGNOSTICS,"lastTelemetryReportAt")
+assert(note.value=="04:00:00Z 1970-01-05" and note.options.visibility.displayed==false)
+print("P100 firmware version and silence line tests passed")

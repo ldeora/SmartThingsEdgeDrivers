@@ -170,9 +170,18 @@ The standard accelerationSensor is included for the independently opt-in
 experimental movement/static pairing described below. No motionSensor is
 included; static-false behavior and reliable physical clearing remain
 unqualified. Since 2026-12-18 the profile also lists the standard
-`firmwareUpdate` capability. It is hub-managed (firmware version on the
-device's Information page), is not in the driver's supported-capability list,
-is never emitted by the driver and does not affect profile migration.
+`firmwareUpdate` capability for the firmware version on the device's Information
+page. Since 0.1.33 the driver sends `currentVersion` with the Basic software
+build ID (`0x4000`) it has read. It handles no update commands. The capability
+is not in the driver's supported-capability list and does not affect profile
+migration.
+
+**Last telemetry report time** also shows, for example, `no open/close or action
+for 9 h; paired 33 h ago`. Both ages refer to that check-in; "paired" is the
+last `doConfigure`. The note is absent if a report arrived after the check-in or
+less than an hour before it. It is not a fault by itself: the door may not have
+moved. **Last valid application report** cannot show this, because check-ins
+advance it too.
 
 `Confirm existing operating mode` is a local commissioning assertion only.
 It does not write `FCC0/0116`, change a hardware preference, or claim that the

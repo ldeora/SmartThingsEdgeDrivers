@@ -24,8 +24,8 @@ components:
         version: 1
       - id: oceancircle09600.aqaraP100Diagnostics
         version: 1
-      # Hub-managed: the hub fills the firmware version shown on the device's
-      # Information page. The driver neither handles nor emits it.
+      # Firmware version on the device's Information page. The driver sends the
+      # Basic build it has read; it handles no update commands.
       - id: firmwareUpdate
         version: 1
     categories:

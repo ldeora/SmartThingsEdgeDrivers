@@ -36,7 +36,13 @@ end
 
 M.supports = supports
 
+-- Standard capability, sent by the driver from the Basic build it has read.
+-- The SDK exempts it from the supported-capability match, so it stays out of
+-- the driver template and of the profile-currency requirement.
+local FIRMWARE_UPDATE = "firmwareUpdate"
+
 local PUBLISHED_ATTRIBUTES = {
+  [FIRMWARE_UPDATE] = { "currentVersion" },
   [C.ACTION] = { "lastAction" },
   [C.ORIENTATION] = { "orientation" },
   [C.POSTURE] = { "posture" },
@@ -491,8 +497,14 @@ function M.publish_diagnostics(device, state, source, observed_build)
       state.last_telemetry.status or "invalid", QUIET, true)
   end
   if state.last_telemetry_report_at then
+    -- The valid-application-report time above also advances on check-ins, so
+    -- only this line shows open/close and actions staying silent.
+    local silence = diagnostics.describe_silence(state)
+    local live = verbose and silence and source == "report" and state.last_message
+      and state.last_message.at == state.last_telemetry_report_at
     emit_custom(device, C.DIAGNOSTICS, "lastTelemetryReportAt",
-      tile_time(state.last_telemetry_report_at), QUIET, true)
+      tile_time(state.last_telemetry_report_at) .. (silence and (" | " .. silence) or ""),
+      live and VISIBLE or QUIET, true)
   end
 
   local firmware = state.firmware or {}
@@ -514,6 +526,11 @@ function M.publish_diagnostics(device, state, source, observed_build)
       emit_custom(device, C.DIAGNOSTICS, pair[2], value,
         live and { visibility = { displayed = true }, state_change = true } or QUIET, true)
     end
+  end
+  -- Version on the device's Information page; also fills in from a saved build
+  -- after a driver update, without a new pairing.
+  if firmware.software_build_id ~= nil then
+    emit_custom(device, FIRMWARE_UPDATE, "currentVersion", firmware.software_build_id, nil, true)
   end
 end
 

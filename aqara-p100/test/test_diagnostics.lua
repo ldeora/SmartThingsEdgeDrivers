@@ -128,3 +128,41 @@ assert(diagnostics.describe_identity_read(ids,stamp)=="ID read #2 send_uncertain
 local restored=diagnostics.summary(diagnostics.new(diagnostics.snapshot(ids)))
 assert(restored.identity_read.count==2 and restored.identity_read.outcome=="send_uncertain")
 print("P100 firmware identity read tests passed")
+
+-- Silence note: ages refer to the last check-in, and a report after it,
+-- or less than an hour before it, clears the note.
+local H=3600
+local quiet=diagnostics.new()
+assert(diagnostics.describe_silence(quiet)==nil,"no check-in, no note")
+quiet.last_telemetry_report_at=100*H
+assert(diagnostics.describe_silence(quiet)=="no open/close or action recorded")
+quiet.last_commissioning_policy={policy="native",at=94*H}
+assert(diagnostics.describe_silence(quiet)=="no open/close or action since pairing 6 h ago")
+diagnostics.observe_observation(quiet,{kind="contact",value="open",report=false},99*H)
+assert(diagnostics.describe_silence(quiet)=="no open/close or action since pairing 6 h ago",
+  "a read response is not a report")
+quiet.last_commissioning_policy.at=67*H
+diagnostics.observe_observation(quiet,{kind="contact",value="open",report=true},91*H-1)
+assert(diagnostics.describe_silence(quiet)=="no open/close or action for 9 h; paired 33 h ago")
+quiet=diagnostics.new(diagnostics.snapshot(quiet))
+assert(diagnostics.describe_silence(quiet)=="no open/close or action for 9 h; paired 33 h ago",
+  "the note must survive a restart")
+diagnostics.observe_telemetry(quiet,{status="invalid"},110*H,true)
+diagnostics.observe_telemetry(quiet,{status="complete"},110*H,false)
+assert(diagnostics.describe_silence(quiet)=="no open/close or action for 9 h; paired 33 h ago",
+  "only a complete check-in report moves the reference time")
+quiet.last_commissioning_policy.at=95*H
+assert(diagnostics.describe_silence(quiet)=="no open/close or action since pairing 5 h ago",
+  "reports from before a new pairing do not count")
+quiet.last_commissioning_policy.at=200*H
+assert(diagnostics.describe_silence(quiet)=="no open/close or action for 9 h",
+  "a pairing time after the check-in is not usable")
+quiet.last_commissioning_policy=nil
+diagnostics.observe_observation(quiet,{kind="action",value="vibration",report=true},99*H)
+assert(diagnostics.describe_silence(quiet)=="no open/close or action for 1 h",
+  "the newer of both report kinds counts")
+diagnostics.observe_observation(quiet,{kind="action",value="vibration",report=true},99*H+1)
+assert(diagnostics.describe_silence(quiet)==nil)
+diagnostics.observe_observation(quiet,{kind="contact",value="closed",report=true},101*H)
+assert(diagnostics.describe_silence(quiet)==nil,"a report after the check-in clears the note")
+print("P100 silence note tests passed")

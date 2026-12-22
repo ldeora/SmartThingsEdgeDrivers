@@ -4,7 +4,7 @@
 
 ## WP1a baseline and current test suites
 
-[Specification v0.1.32](TECHNICAL_DOCUMENTATION.md) adds firmware identification
+[Specification v0.1.33](TECHNICAL_DOCUMENTATION.md) adds firmware identification
 to the private candidate based on PR #351 (`4acf284`). The original v0.1.2
 baseline merged in PR #324 and the WP1a foundation in #325. Earlier candidate
 records below remain historical.
@@ -578,10 +578,11 @@ The pinned SDK test checks the exact frame bytes
 (`00 40 06 00 02 00 03 00`), that the read precedes AD-05 under bindReport, is
 the only send under native policy and is absent on `driverSwitched`. If these
 fields remain empty, record the sensor firmware from another source. The
-profile validator requires the hub-managed `firmwareUpdate` capability and
-fails if it enters the driver's supported capabilities or the profile-currency
-list; the SDK test profile mirrors it. Its displayed value is hub behavior and
-needs a physical screenshot of the device's Information page.
+profile validator requires the `firmwareUpdate` capability and fails if it
+enters the driver's supported capabilities or the profile-currency list. The SDK
+test checks the `currentVersion` event with the real capability definition.
+Whether the app shows it needs a physical screenshot of the device's
+Information page.
 No real device or hub timing has been exercised in this Step C offline evidence.
 Subsequent account registration/readback and package installation are recorded
 separately in this document and CAPABILITIES.md.

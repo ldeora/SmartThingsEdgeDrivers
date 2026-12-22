@@ -2,7 +2,7 @@
 
 > **Current normative amendment (2026-12-17):** [FIELD_INVESTIGATION.md](FIELD_INVESTIGATION.md) updates §§1, 4.3, 8, 10 and 13 for the consolidated field-investigation candidate. In particular, AD-05 is no longer the default, H34 is permitted after earlier native reports if reporting is unreliable, the diagnostic command selects one of three probes, Time reads are explicitly observed and replies/request-wake are separately opt-in. Version 0.1.32 adds a Basic firmware identity read on `doConfigure` with a 30-second duplicate guard. Older wording and version records describe the previous candidate; this amendment governs conflicts.
 
-**Version:** 0.1.32 | **Date:** 2026-12-19 | **Status:** Firmware identification candidate based on PR #351 (`4acf284`). P100 hardware qualification remains pending. H34 stays default-off and H35 remains supervised.
+**Version:** 0.1.33 | **Date:** 2026-12-22 | **Status:** Firmware identification candidate based on PR #351 (`4acf284`), with version display and silence note. P100 hardware qualification remains pending. H34 stays default-off and H35 remains supervised.
 
 **Target:** SmartThings Zigbee Edge (Lua); `lumi.vibration.agl002`
 
@@ -294,7 +294,7 @@ maintainer-side verification.
 | Tilt/duration | Provisional | Provisional | `oceancircle09600.aqaraP100AdvancedMeasurements`; numerical attributes only, no qualified production claim |
 | Calibration | Physical button | Physical button | Read-only guidance; remote candidate verified offline, live delivery blocked by §7 gate |
 | Identify | Candidate | Candidate | Upstream supports sleepy Identify; evaluate useful SmartThings action and safe timeout |
-| Firmware | Diagnostic | Diagnostic | Read-only Basic metadata through the diagnostics capability (one identity read on `doConfigure` with a 30-second duplicate guard); standard hub-managed `firmwareUpdate` in the profile for the hub's version display only; SmartThings offers no Zigbee OTA for this device, and the update check must not be used in testing |
+| Firmware | Diagnostic | Diagnostic | Read-only Basic metadata through the diagnostics capability (one identity read on `doConfigure` with a 30-second duplicate guard); standard `firmwareUpdate` in the profile for the version display only, filled by the driver with the software build ID; SmartThings offers no Zigbee OTA for this device, and the update check must not be used in testing |
 
 The exact-action enum is `tripleTap`, `movement`, `vibration`,
 `orientation`, `fall` and `static`; no unknown action is emitted. There is
@@ -717,3 +717,5 @@ Content snapshots rechecked on 2026-12-12 (full Git blob SHA, now fetched at the
 **0.1.31 — 2026-12-14:** Record squash-merges of PR #343 and PR #344 into `main` (merge commits `6314a1f` and `91d630f`) and successful main-branch Lua fixture, pinned APIv22 SDK integration and documentation-link workflows for both commits. Mark the `20c0ab2` package as the superseded platform-validation candidate; require fresh read-only capability verification, replacement candidate packaging and maintainer-hub installation from the integrated main head before mode-change qualification. No P100 hardware result or public-release authorization is claimed.
 
 **0.1.32 — 2026-12-19** Add a Basic read for software build ID `0x4000`, date code `0x0006`, stack `0x0002` and hardware `0x0003` on `doConfigure` before AD-05 under either policy. Suppress duplicate reads for 30 seconds. Store validated observations separately for each submitted read within a 130-second window. Preserve the identity summary in saved History and publish fresh build observations separately when verbose diagnostics are enabled. Add the hub-managed `firmwareUpdate` capability to the profile only. No P100 hardware result is claimed.
+
+**0.1.33 — 2026-12-22** Send the software build ID as `firmwareUpdate.currentVersion`. On **Last telemetry report time** and in the log, state how long the last check-in found no open/close or action report, and the time since pairing. Reason: other platforms report that P100 firmware appVersion 25 stops these reports about 24 h after joining while check-ins continue (§10.3, [S2]). The note adds no radio traffic, wake or automatic recovery, and silence alone is not evidence of that failure. Behavior on SmartThings remains untested.

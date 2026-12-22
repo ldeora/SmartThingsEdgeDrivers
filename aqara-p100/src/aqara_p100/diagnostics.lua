@@ -118,6 +118,40 @@ function M.observe_telemetry(state, telemetry, now, report)
   end
 end
 
+local function hours(from, to)
+  return string.format("%d h", math.floor((to - from) / 3600))
+end
+
+-- Some hubs see a P100 stop its open/close and action reports about 24 h after
+-- joining while its periodic check-ins (FCC0/00F7) continue. Describe how long
+-- the last check-in found no such report. Ages refer to that check-in, not to
+-- the current time, so a replay yields the same text. Silence alone is not a
+-- fault: the door may simply not have moved.
+-- Returns nil when there is no check-in, when a report arrived after it, or
+-- when the last report was less than an hour old.
+function M.describe_silence(state)
+  local checkin = state.last_telemetry_report_at
+  if type(checkin) ~= "number" then return nil end
+  local last
+  for _, kind in ipairs({ "contact", "action" }) do
+    local at = state.application_report_at and state.application_report_at[kind]
+    if type(at) == "number" and (not last or at > last) then last = at end
+  end
+  if last and checkin - last < 3600 then return nil end
+  -- doConfigure time, recorded under either commissioning policy.
+  local policy = state.last_commissioning_policy
+  local paired = type(policy) == "table" and policy.at
+  if type(paired) ~= "number" or paired > checkin then paired = nil end
+  if last and not (paired and last < paired) then
+    return "no open/close or action for " .. hours(last, checkin)
+      .. (paired and ("; paired " .. hours(paired, checkin) .. " ago") or "")
+  end
+  if paired then
+    return "no open/close or action since pairing " .. hours(paired, checkin) .. " ago"
+  end
+  return "no open/close or action recorded"
+end
+
 function M.observe_observation(state, observation, now)
   if observation and observation.report == true
       and (observation.kind == "contact" or observation.kind == "action") then

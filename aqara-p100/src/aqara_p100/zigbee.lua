@@ -353,6 +353,7 @@ local function handle_attribute_message(driver, device, runtime, zb_rx, meta, bo
   diagnostics.observe_message(runtime.diagnostics, meta, now, #records)
   local wake_eligible, reset_match, extra_report_wake = false, false, false
   local identity_observed, observed_build = false, nil
+  local checkin = false
   reset_experiment.expire(runtime.diagnostics.reset_experiment, now)
   lifecycle.sync_acceleration(device, runtime)
   local verbose = device.preferences and device.preferences.verboseDiagnostics == true
@@ -396,6 +397,7 @@ local function handle_attribute_message(driver, device, runtime, zb_rx, meta, bo
       end
       if observation.kind == "telemetry" then
         diagnostics.observe_telemetry(runtime.diagnostics, observation.telemetry, now, observation.report)
+        checkin = checkin or runtime.diagnostics.last_telemetry_report_at == now
       end
       if eligible then diagnostics.observe_valid_application(runtime.diagnostics, now) end
       if meta.cluster == 0x0000 and meta.endpoint == 1 and meta.direction == "server_to_client"
@@ -418,6 +420,10 @@ local function handle_attribute_message(driver, device, runtime, zb_rx, meta, bo
     end
   end
 
+  if checkin then
+    log.info("Aqara P100 check-in: " .. (diagnostics.describe_silence(runtime.diagnostics)
+      or "open/close or action reported within the last hour"))
+  end
   if extra_report_wake and not wake_eligible
       and not reset_experiment.armed(runtime.diagnostics.reset_experiment) then
     -- Extra evidence is about a possible wake only, never a classified event.

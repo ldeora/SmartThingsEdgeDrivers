@@ -43,9 +43,9 @@ assert profile["components"][0]["capabilities"][0]["id"] == "contactSensor", (
 )
 assert {f"{NAMESPACE}.{name}" for name in EXPECTED} <= capabilities
 assert not (capabilities & FORBIDDEN), f"unsafe/unqualified capability present: {capabilities & FORBIDDEN}"
-# Hub-managed firmware version display. It must stay out of the driver's
-# supported capability list and out of the profile-currency requirement.
-assert "firmwareUpdate" in capabilities, "firmwareUpdate (hub-managed version display) missing"
+# Firmware version display. The driver only sends the version: it must stay out
+# of the supported capability list and of the profile-currency requirement.
+assert "firmwareUpdate" in capabilities, "firmwareUpdate (firmware version display) missing"
 driver_template = (ROOT / "src" / "driver_template.lua").read_text()
 assert "capabilities.firmwareUpdate" not in driver_template
 constants_source = (ROOT / "src" / "aqara_p100" / "constants.lua").read_text()

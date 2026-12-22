@@ -94,7 +94,7 @@ for _, capability_id in ipairs(constants.REQUIRED_PROFILE_CAPABILITIES) do
     id = capability_id
   }
 end
--- Mirrors the shipped profile: hub-managed firmware version display.
+-- Mirrors the shipped profile: firmware version on the Information page.
 comprehensive_profile.components.main.capabilities[capabilities.firmwareUpdate.ID] = {
   id = capabilities.firmwareUpdate.ID
 }
@@ -170,8 +170,8 @@ end
 local function check_sdk_parsers_and_handler_registration()
   local registered_template = require "driver_template"
   assert(type(registered_template.zigbee_handlers.fallback) == "function")
-  -- firmwareUpdate is hub-managed: never a driver capability, never required
-  -- for profile currency.
+  -- The driver only sends the version. firmwareUpdate is never a listed driver
+  -- capability and never required for profile currency.
   for _, supported in ipairs(registered_template.supported_capabilities) do
     assert(supported.ID ~= capabilities.firmwareUpdate.ID)
   end
@@ -1108,6 +1108,7 @@ test.register_coroutine_test(
         d.firmware.date_code, QUIET)
       expect_custom(constants.CAPABILITY.DIAGNOSTICS, "softwareBuildId",
         d.firmware.software_build_id, QUIET)
+      expect_message(capabilities.firmwareUpdate.currentVersion(d.firmware.software_build_id))
     end
 
     -- init-time expectations are registered in test_init (before dispatch).
